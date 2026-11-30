@@ -1,0 +1,220 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { chromium, webkit, devices } from "playwright-core";
+import { preview } from "vite";
+
+const firestore = process.env.FIRESTORE_EMULATOR_HOST;
+const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+for (const host of [firestore, auth]) assert.match(host ?? "", /^127\.0\.0\.1:\d+$/);
+const app = initializeApp({ projectId: "demo-bookser" });
+const db = getFirestore(app);
+const accounts = getAuth(app);
+const base = "http://127.0.0.1:4173";
+const downloads = [];
+let holdNext;
+const server = await preview({
+  logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: true },
+  plugins: [{
+    name: "observe-model-downloads",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith("/assets/speech/")) return next();
+        downloads.push(req.url);
+        if (holdNext) {
+          const hold = holdNext;
+          holdNext = undefined;
+          hold(() => { if (!res.destroyed) next(); });
+        } else next();
+      });
+    },
+  }],
+});
+
+const samples = [
+  { lang: "ru", pack: "ru", text: "Книга лежит рядом.", file: "kniga", before: 0 },
+  { lang: "en", pack: "en-us", text: "My book opens.", file: "book", before: 1 },
+  { lang: "kk", pack: "kz", text: "Қазақстан үлкен мемлекет.", file: "kazakhstan", before: 0 },
+];
+
+// Only the broken platform service and the microphone input are substituted. The worker,
+// model files, decoded PCM, Web Audio graph, aligner, controls and persistence are real.
+function installTestAudio({ firestore, auth }) {
+  window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
+  window.micTest = { attempts: 0, tracks: [], calls: 0, nativeError: "network" };
+  const state = window.micTest;
+  let virtualContext;
+  window.addEventListener("click", () => {
+    virtualContext ??= new AudioContext();
+    void virtualContext.resume();
+  }, { capture: true });
+  const PlatformWorker = window.Worker;
+  window.Worker = class extends PlatformWorker {
+    constructor(url, options) {
+      super(url, options);
+      this.addEventListener("message", ({ data }) => {
+        if (data?.event === "error") console.error("Speech worker:", data.error);
+      });
+      this.addEventListener("error", event => console.error("Speech worker:", event.message));
+    }
+  };
+  Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
+    start() {
+      state.attempts++;
+      if (state.prefix) {
+        this.onstart?.();
+        this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.prefix }, isFinal: true }] });
+      }
+      setTimeout(() => this.onerror?.({ error: state.nativeError }), 100);
+    }
+    stop() {
+      this.onend?.();
+      setTimeout(() => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "лежит opens үлкен" }, isFinal: true }] }), 50);
+    }
+  }});
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+    async getUserMedia() {
+      state.calls++;
+      const context = virtualContext;
+      await context.resume();
+      const output = context.createMediaStreamDestination();
+      const tracks = output.stream.getAudioTracks();
+      state.tracks.push(...tracks);
+      state.speak = encoded => {
+        const bytes = Uint8Array.from(atob(encoded), x => x.charCodeAt(0));
+        const samples = new DataView(bytes.buffer);
+        const buffer = context.createBuffer(1, bytes.length / 2, 16000);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = samples.getInt16(i * 2, true) / 32768;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(output);
+        source.start(context.currentTime + 0.15);
+      };
+      // Keep silent frames flowing before and after the pronunciation.
+      const silence = context.createConstantSource();
+      silence.offset.value = 0;
+      silence.connect(output);
+      silence.start();
+      return output.stream;
+    },
+  }});
+}
+
+async function waitForListening(page) {
+  await page.waitForFunction(() => document.querySelector(".reader-controls .eyebrow")?.textContent === "Слушаю на устройстве"
+    || Boolean(document.querySelector(".reader-controls [role=alert]")), { }, { timeout: 150000 });
+  const alert = page.locator(".reader-controls [role=alert]");
+  if (await alert.count()) {
+    assert.match(await alert.innerText(), /Язык готов/);
+    await page.getByRole("button", { name: "Читать на устройстве", exact: true }).click();
+  }
+  await page.getByText("Слушаю на устройстве", { exact: true }).waitFor();
+}
+
+async function check(engine) {
+  const browser = await (engine === "webkit" ? webkit : chromium).launch();
+  const context = await browser.newContext(engine === "webkit" ? devices["iPhone 13"] : {});
+  await context.addInitScript(installTestAudio, { firestore, auth });
+  const page = await context.newPage();
+  const button = name => page.getByRole("button", { name, exact: true });
+  const network = [];
+  context.on("request", req => network.push(req.url()));
+  page.on("console", msg => { if (msg.type() === "error") console.error(engine, msg.text().slice(0, 450)); });
+  page.on("pageerror", err => console.error(engine, "page error", err.message));
+  page.setDefaultTimeout(65000);
+  try {
+    const firstDownload = downloads.length;
+    const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
+    await page.goto(base);
+    // The emulator injects a fixed footer over phone controls.
+    await page.addStyleTag({ content: ".firebase-emulator-warning { pointer-events: none !important; }" });
+    await button("Попробовать без входа").click();
+    await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
+    const uid = (await accounts.listUsers()).users.find(user => !previous.has(user.uid))?.uid;
+    assert.ok(uid);
+    const profile = db.collection("users").doc(uid).collection("profiles").doc("reader-" + engine);
+    await profile.set({ name: "Тест чтения", age: 8, avatar: "🦊", defaultLanguage: "ru",
+      totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: Date.now() });
+    for (const { lang, text } of samples) {
+      const id = "device-" + engine + "-" + lang;
+      await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
+        coverUrl: null, coverEmoji: "📖", band: "8-9", pages: [text], totalWords: 3, createdAt: Date.now() });
+    }
+    await page.getByRole("button", { name: /Тест чтения/ }).click();
+    const languageGroups = page.getByRole("group", { name: "Язык книг" });
+    const names = { ru: /Русский/, kk: /Қазақша/, en: /English/ };
+    for (const { lang, pack, file, before } of samples) {
+      const id = "device-" + engine + "-" + lang;
+      await page.evaluate(() => { window.micTest.prefix = ""; window.micTest.calls = 0; });
+      await languageGroups.getByRole("button", { name: names[lang] }).click();
+      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      await button("Читать вслух").waitFor();
+      assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Opening a book never starts a second microphone");
+      if (lang === "ru") {
+        const downloading = new Promise(resolve => { holdNext = resolve; });
+        await button("Читать вслух").click();
+        const resumeResponse = await Promise.race([
+          downloading,
+          new Promise((_, reject) => { const t = setTimeout(() => reject(Error("Model request did not arrive")), 45000); t.unref(); }),
+        ]);
+        try {
+          await button("Отмена").click();
+          await button("Читать на устройстве").waitFor();
+          assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Cancelling never opens the mic");
+        } finally { resumeResponse(); }
+      }
+      if (lang === "kk") {
+        await page.evaluate(() => { window.micTest.nativeError = "not-allowed"; });
+        await button("Читать вслух").click();
+        await page.locator(".reader-controls [role=alert]").filter({ hasText: /микрофон/ }).waitFor();
+        assert.equal(await page.evaluate(() => window.micTest.calls), 0);
+        assert.equal(downloads.slice(firstDownload).some(url => url.includes("small-kz-")), false);
+        await page.evaluate(() => { window.micTest.nativeError = "network"; });
+      }
+      if (before) await page.evaluate(() => { window.micTest.prefix = "My"; });
+      await button(lang === "ru" ? "Читать на устройстве" : "Читать вслух").click();
+      await waitForListening(page);
+      const word = page.locator(".word-current");
+      await page.waitForTimeout(1100);
+      assert.equal(await word.getAttribute("data-word-index"), String(before), "Silence and late native results preserve the cursor");
+      const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
+      await page.evaluate(encoded => window.micTest.speak(encoded), pcm.toString("base64"));
+      await page.locator('.word-current[data-word-index="' + (before + 1) + '"]').waitFor({ timeout: 18000 });
+      await button("Пауза").click();
+      assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")), true);
+      const attempts = await page.evaluate(() => window.micTest.attempts);
+      const packsBeforeRestart = downloads.length;
+      assert.ok(downloads.slice(firstDownload).some(url => url.includes("small-" + pack + "-")));
+      await button("Читать на устройстве").click();
+      await waitForListening(page);
+      assert.equal(await page.evaluate(() => window.micTest.attempts), attempts);
+      assert.equal(downloads.length, packsBeforeRestart);
+      await button("Пауза").click();
+      await button("Остановиться и продолжить позже").click();
+      await page.waitForURL("**/library?profile=*");
+      const records = await profile.collection("sessions").where("bookId", "==", id).get();
+      assert.equal(records.size, 1);
+      const saved = records.docs[0].data();
+      assert.equal(saved.wordsRead, before + 1);
+      assert.equal(saved.skippedWords ?? 0, 0);
+      assert.equal(saved.currentWordIndex, before + 1);
+      assert.ok(saved.durationMs > 0);
+      console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
+    }
+    assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
+  } catch (error) {
+    console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  for (const engine of process.argv.slice(2).length ? process.argv.slice(2) : ["chromium", "webkit"]) await check(engine);
+} finally {
+  await new Promise(resolve => server.httpServer.close(resolve));
+}

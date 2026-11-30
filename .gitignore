@@ -7,3 +7,6 @@ dist/
 .firebase/
 serviceAccountKey.json
 seed/books.exported.json
+
+/.cache/bookser-device-speech/
+/public/assets/speech/
