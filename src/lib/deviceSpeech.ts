@@ -47,7 +47,7 @@ async function loadModel(language: Language, signal: AbortSignal): Promise<Model
   const { Model } = await import("vosk-browser");
   if (signal.aborted) throw aborted();
   const spec = models[language];
-  const url = new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".tar.gz", location.origin);
+  const url = new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".vosk", location.origin);
   const model = new Model(url.href, -1);
   const worker = loadingWorker(model);
   return new Promise((resolve, reject) => {

@@ -45,6 +45,21 @@ function installTestAudio({ firestore, auth }) {
   window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
   window.micTest = { attempts: 0, tracks: [], calls: 0, nativeError: "network" };
   const state = window.micTest;
+  let virtualContext;
+  window.addEventListener("click", () => {
+    virtualContext ??= new AudioContext();
+    void virtualContext.resume();
+  }, { capture: true });
+  const PlatformWorker = window.Worker;
+  window.Worker = class extends PlatformWorker {
+    constructor(url, options) {
+      super(url, options);
+      this.addEventListener("message", ({ data }) => {
+        if (data?.event === "error") console.error("Speech worker:", data.error);
+      });
+      this.addEventListener("error", event => console.error("Speech worker:", event.message));
+    }
+  };
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
     start() {
       state.attempts++;
@@ -62,7 +77,7 @@ function installTestAudio({ firestore, auth }) {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
     async getUserMedia() {
       state.calls++;
-      const context = new AudioContext();
+      const context = virtualContext;
       await context.resume();
       const output = context.createMediaStreamDestination();
       const tracks = output.stream.getAudioTracks();
@@ -107,6 +122,7 @@ async function check(engine) {
   const button = name => page.getByRole("button", { name, exact: true });
   const network = [];
   context.on("request", req => network.push(req.url()));
+  page.on("console", msg => { if (msg.type() === "error") console.error(engine, msg.text().slice(0, 450)); });
   page.on("pageerror", err => console.error(engine, "page error", err.message));
   page.setDefaultTimeout(45000);
   try {

@@ -31,7 +31,7 @@ async function sourceZip(model, sha256) {
 }
 
 for (const { model, sha256 } of Object.values(models)) {
-  const target = join(out, model + "-" + sha256.slice(0, 12) + ".tar.gz");
+  const target = join(out, model + "-" + sha256.slice(0, 12) + ".vosk");
   // Only a fully written archive ever appears at its public, versioned URL.
   if ((await stat(target).catch(() => null))?.size > 0) continue;
   const files = unzipSync(await sourceZip(model, sha256), {
@@ -41,9 +41,20 @@ for (const { model, sha256 } of Object.values(models)) {
   const pack = tar.pack();
   const stream = pipeline(pack, createGzip(), createWriteStream(temporary));
   try {
-    for (const name of Object.keys(files).sort()) {
+    const names = Object.keys(files).sort();
+    const directories = new Set(["model"]);
+    for (const name of names) {
+      const parts = name.slice(model.length + 1).split("/");
+      if (parts.some(part => !part || part === "." || part === "..")) throw new Error("Unexpected model path");
+      for (let i = 1; i < parts.length; i++) directories.add("model/" + parts.slice(0, i).join("/"));
+    }
+    for (const name of directories) {
+      await new Promise((resolve, reject) => pack.entry({
+        name: name + "/", type: "directory", mode: 0o755, mtime: new Date(0),
+      }, error => error ? reject(error) : resolve()));
+    }
+    for (const name of names) {
       const relative = name.slice(model.length + 1);
-      if (relative.split("/").some(part => !part || part === "." || part === "..")) throw new Error("Unexpected model path");
       const data = Buffer.from(files[name].buffer, files[name].byteOffset, files[name].byteLength);
       await new Promise((resolve, reject) => pack.entry({
         name: "model/" + relative, size: data.length, mode: 0o644, mtime: new Date(0),
