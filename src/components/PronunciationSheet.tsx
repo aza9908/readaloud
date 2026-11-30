@@ -4,7 +4,7 @@ import { Ear, Mic } from "lucide-react";
 import { app } from "@/lib/firebase";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
-import { RoomSheet } from "./RoomControls";
+import { CloseButton, RoomSheet } from "./RoomControls";
 
 type Result = { status: "matched" | "practice" | "unclear"; focus: string };
 const check = httpsCallable<Record<string, unknown>, Result>(getFunctions(app,"europe-west1"),"checkReadingSounds",{timeout:65000});
@@ -32,7 +32,10 @@ export function PronunciationSheet({word,language,page,wordIndex,profileId,sessi
   }, (value,ms) => { setAnswer(value); setDuration(ms); },setNotice);
   const idle = capture.stage === "idle";
   return <RoomSheet title="Произношение" onClose={onClose} className="small-sheet space-y-4">
-    <h2 className="text-xl font-bold">Произнеси одно слово</h2>
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-xl font-bold">Произнеси одно слово</h2>
+      <CloseButton onClick={onClose} />
+    </div>
     <p className="text-3xl font-bold" lang={language}>{word}</p>
     {voice && <button className="bar-link" disabled={!idle} onClick={() => {
       const sample = new SpeechSynthesisUtterance(word); sample.voice=voice; sample.lang=SPEECH_LANG_TAGS[language]; sample.rate=0.82;
