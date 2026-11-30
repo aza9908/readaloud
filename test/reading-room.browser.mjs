@@ -69,13 +69,18 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
     coverEmoji: "📖", coverUrl: null, band: "6-7", totalWords: 5,
     pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."],
     pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
-  await page.addInitScript(() => {
+  await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", {
       configurable: true, value: class { start() {} stop() {} abort() {} },
     });
   });
-  const url = base + "/read/" + bookId + "?profile=" + profileId;
-  await page.goto(url);
+  const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
+  await page.getByRole("button", { name: backToProfiles, exact: true }).click();
+  await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
+  const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
+  await russian.click();
+  await chooseBook.click();
   await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
   await page.getByRole("button", { name: "Читать вслух", exact: true }).click();
   const turns = [];
@@ -92,7 +97,8 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await page.getByRole("button", { name: "Пауза", exact: true }).click();
   await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
   await page.waitForURL("**/library?profile=*");
-  await page.goto(url);
+  await russian.click();
+  await chooseBook.click();
   await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.locator(`.reader-illustration[data-art="${turns[1]}"] .table-hero`).evaluate(img => img.decode());
 }
