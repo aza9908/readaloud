@@ -7,20 +7,27 @@ export async function checkKazakhPhrase(page, base, profileId) {
   await setting.waitFor({ state: "visible" });
   await page.waitForFunction(() => !document.querySelector('[aria-describedby="kk-speech-detail"]').disabled);
 
-  // Provide a synthetic microphone; the browser still encodes its native audio container.
-  await page.addInitScript(() => {
+  // Exercise reader state with an isolated microphone fixture. The callable test decodes real recordings in both formats.
+  await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
     Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
+    const track = { readyState: "ended", stop() { this.readyState = "ended"; } };
+    window.__phraseTrack = track;
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: async () => {
-      const context = new AudioContext();
-      const source = context.createOscillator();
-      const destination = context.createMediaStreamDestination();
-      source.connect(destination);
-      source.start();
-      await context.resume();
-      window.__phraseTrack = destination.stream.getAudioTracks()[0];
-      return destination.stream;
+      track.readyState = "live";
+      return { getTracks: () => [track] };
     } });
+    class FixtureRecorder {
+      static isTypeSupported(type) { return type === "audio/mp4"; }
+      state = "inactive";
+      start() { this.state = "recording"; }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable({ data: new Blob([new Uint8Array(256)], { type: "audio/mp4" }) });
+        this.onstop();
+      }
+    }
+    Object.defineProperty(window, "MediaRecorder", { configurable: true, value: FixtureRecorder });
   });
   let sent = 0;
   let release;
@@ -42,7 +49,10 @@ export async function checkKazakhPhrase(page, base, profileId) {
     if (sent === 2) { secondSent(); await pending; }
     return route.fulfill({ json: { result: { ok: true, transcript: "Қоян үйіне келді" } }, headers });
   });
-  await page.goto(base + "/read/hare?profile=" + profileId);
+  await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  await page.getByRole("button", { name: /Қазақша/ }).first().click();
+  await page.locator('[data-book-id="hare"] .shelf-choice').click();
   const start = page.getByRole("button", { name: "Прочитать фразу на казахском" });
   const stop = page.getByRole("button", { name: "Закончить фразу" });
   const meter = page.getByRole("progressbar", { name: "Прочитано" });
@@ -50,8 +60,6 @@ export async function checkKazakhPhrase(page, base, profileId) {
     await start.click();
     await stop.waitFor();
     await page.waitForFunction(() => window.__phraseTrack?.readyState === "live");
-    // Allow native MediaRecorder to produce at least one complete audio frame.
-    await page.waitForTimeout(650);
     await stop.click();
     if (clip === 1) {
       await page.waitForFunction(() => document.querySelector('[role="progressbar"]').getAttribute("aria-valuenow") === "50");

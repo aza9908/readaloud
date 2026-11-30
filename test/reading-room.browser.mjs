@@ -87,6 +87,10 @@ async function check(screen) {
     json: { query: { search: [{ title: "Теремок", snippet: "Лесная сказка" }, { title: "Карта путешественника", snippet: "Атлас" }] } },
     headers: { "access-control-allow-origin": "*" },
   }));
+  await page.route("**/europe-west1/recommendBook", route => route.fulfill({
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    json: { result: { ok: false } },
+  }));
   await page.route("**/missing-*-for-test.webp", route => route.fulfill({ status: 404, body: "" }));
   const errors = [];
   const network = [];

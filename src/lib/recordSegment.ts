@@ -1,6 +1,6 @@
 export function recordingFormat(): string | undefined {
-  if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
-  return ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function" || !navigator.mediaDevices?.getUserMedia) return;
+  return ["audio/mp4;codecs=mp4a.40.2", "audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]
     .find(type => MediaRecorder.isTypeSupported(type));
 }
 

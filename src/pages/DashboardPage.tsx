@@ -27,11 +27,17 @@ import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
 function KazakhSpeechPreference({ uid, profile }: { uid: string; profile: ChildProfile }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+  const [pendingValue, setPendingValue] = useState<boolean | null>(null);
+  const savedValue = profile.kazakhSpeechOptIn === true;
+  useEffect(() => {
+    if (pendingValue === savedValue) setPendingValue(null);
+  }, [pendingValue, savedValue]);
   const save = async (checked: boolean) => {
     setSaving(true);
     setError(false);
+    setPendingValue(checked);
     try { await setKazakhSpeechOptIn(uid, profile.id, checked); }
-    catch { setError(true); }
+    catch { setPendingValue(null); setError(true); }
     finally { setSaving(false); }
   };
   return (
@@ -39,7 +45,7 @@ function KazakhSpeechPreference({ uid, profile }: { uid: string; profile: ChildP
       <label className="flex items-center justify-between gap-4">
         <span className="font-display font-bold">Чтение по фразам на казахском</span>
         <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" aria-describedby="kk-speech-detail"
-          checked={profile.kazakhSpeechOptIn === true} disabled={saving} onChange={event => void save(event.target.checked)} />
+          checked={pendingValue ?? savedValue} disabled={saving} onChange={event => void save(event.target.checked)} />
       </label>
       <p id="kk-speech-detail" className="text-sm text-ink-soft">
         {profile.name} сможет записать до 8 секунд чтения за раз. Сервер Bookser в Бельгии распознаёт фразу.
