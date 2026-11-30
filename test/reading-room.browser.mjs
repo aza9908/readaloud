@@ -253,7 +253,12 @@ async function check(screen) {
     await guide.locator("button .book-jacket img").first().evaluate(img => img.decode());
     await guide.getByRole("button", { name: "Поискать в интернете" }).click();
     await guide.getByText("Карта путешественника", { exact: true }).waitFor();
-    await guide.locator('[data-art="teremok"] img').evaluate(img => img.decode());
+    const onlineCover = '[role="dialog"] [data-art="teremok"] img';
+    await page.locator(onlineCover).scrollIntoViewIfNeeded();
+    await page.waitForFunction(selector => {
+      const img = document.querySelector(selector);
+      return img?.complete && img.naturalWidth > 0;
+    }, onlineCover);
     await page.keyboard.press("Escape");
     await guide.waitFor({ state: "hidden" });
     for (const [activity, label] of [["Математика", "math"], ["Матч", "arena"]]) {
