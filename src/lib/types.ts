@@ -54,6 +54,7 @@ export interface ChildProfile {
   age: number;
   avatar: string; // emoji
   kazakhSpeechOptIn?: boolean;
+  pronunciationOptIn?: boolean;
   defaultLanguage: Language;
   createdAt: number;
   // ── Aggregates (incrementally updated on session save/complete) ──
@@ -114,6 +115,15 @@ export interface ReadingSession {
   wordsRead: number;
   durationMs: number;
   wpm: number;
+  days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;
+  legacyDay?: string;
+  nextWord?: string;
+  pageCount?: number;
+  positionPct?: number;
+  skippedWords?: number;
+  struggledWords?: string[];
+  quiz?: { correct: number; total: number };
+  pronunciation?: { matched: number; practice: number; unclear: number; practiceWords?: string[] };
   completed: boolean;
 }
 

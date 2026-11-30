@@ -23,7 +23,7 @@ import { ReadingAligner, wordsPerMinute } from "@/lib/alignment";
 export interface SpeechReaderOptions {
   words: string[];
   lang: string;
-  onPageComplete: () => void;
+  onPageComplete: (matchedOnPage: number) => void;
   onProgress?: (state: ProgressSnapshot) => void;
   /**
    * Платное распознавание казахского как подстраховка. Полностью опционально:
@@ -44,6 +44,7 @@ export interface ProgressSnapshot {
   wpm: number;
   /** Words the child needed several attempts on — for the parent report. */
   struggledWords: string[];
+  skippedWords: number;
 }
 
 export interface SpeechReaderApi {
@@ -53,6 +54,9 @@ export interface SpeechReaderApi {
   elapsedMs: number;
   isListening: boolean;
   isSupported: boolean;
+  isStarting: boolean;
+  speechError: string | null;
+  acceptPractice: (elapsedMs: number) => void;
   /** Live cursor — subscribe for instant updates, never throttled. */
   subscribeCursor: (fn: (index: number) => void) => () => void;
   getCursor: () => number;
@@ -76,6 +80,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   maxAlternatives: number;
   lang: string;
+  onstart: (() => void) | null;
   onresult: ((e: SpeechResultEventLike) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
@@ -110,10 +115,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [wpm, setWpm] = useState(0);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [isListening, setIsListening] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
   const isSupported = !!getSpeechRecognitionCtor();
 
   const alignerRef = useRef<ReadingAligner>(new ReadingAligner());
   const wordsReadRef = useRef(0);
+  const skippedRef = useRef(0);
+  const matchedOnPage = useRef(0);
   /** Words the child struggled on this session (deduped, capped). */
   const struggledRef = useRef<string[]>([]);
   /** Подряд идущие такты речи без движения курсора — сигнал застревания. */
@@ -155,9 +164,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   useEffect(() => {
     alignerRef.current.setPage(words, 0);
     pageDoneRef.current = false;
+    matchedOnPage.current = 0;
     cascadeTimersRef.current.forEach(clearTimeout);
     cascadeTimersRef.current = [];
     currentElRef.current = null;
+    for (const [index, el] of wordElsRef.current) {
+      el.classList.remove("word-read", "word-current", "word-pending", "word-missed");
+      el.classList.add(index === 0 ? "word-current" : "word-pending");
+      if (index === 0) currentElRef.current = el;
+    }
     setCurrentIndex(0);
     notifyCursor(0);
   }, [words, notifyCursor]);
@@ -222,6 +237,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       elapsedMs: elapsed,
       wpm: currentWpm,
       struggledWords: struggledRef.current.slice(),
+      skippedWords: skippedRef.current,
     });
   }, [words.length]);
 
@@ -233,7 +249,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   /** Repaint after the aligner moved the cursor forward. */
   const applyAdvance = useCallback(
-    (from: number, advanced: number) => {
+    (from: number, advanced: number, matched: number) => {
       if (advanced <= 0) return;
       cascadeTimersRef.current.forEach(clearTimeout);
       cascadeTimersRef.current = [];
@@ -269,18 +285,20 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }, advanced * CASCADE_MS + 40);
       cascadeTimersRef.current.push(reconcile);
 
-      wordsReadRef.current += advanced;
+      wordsReadRef.current += matched;
+      matchedOnPage.current += matched;
+      skippedRef.current += advanced - matched;
       notifyCursor(to); // immediate — the prompt must not wait for the tick
 
       if (to >= words.length && !pageDoneRef.current) {
         pageDoneRef.current = true;
-        window.setTimeout(
+        cascadeTimersRef.current.push(window.setTimeout(
           () => {
             syncStateNow();
-            onPageCompleteRef.current();
+            onPageCompleteRef.current(matchedOnPage.current);
           },
           advanced * CASCADE_MS + 120,
-        );
+        ));
       }
     },
     [words.length, paintWord, syncStateNow, notifyCursor],
@@ -308,10 +326,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }
 
       const before = alignerRef.current.cursor;
-      const { advanced, struggled, missed } = alignerRef.current.feed(finalText, interimText);
+      const { advanced, matched, struggled, missed } = alignerRef.current.feed(finalText, interimText);
       rememberStruggles(struggled);
       if (advanced > 0) {
-        applyAdvance(before, advanced);
+        applyAdvance(before, advanced, matched);
         stallCountRef.current = 0; // курсор пошёл — сбрасываем счётчик застревания
         clearMiss();
       } else if (finalText.trim()) {
@@ -339,88 +357,85 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const handleResultsRef = useRef(handleResults);
   handleResultsRef.current = handleResults;
 
-  // ── Recogniser lifecycle ──
+  const syncRef = useRef(syncStateNow);
+  syncRef.current = syncStateNow;
+  const beginRef = useRef<(() => void) | null>(null);
+  const stopClock = () => {
+    if (startedAtRef.current !== null) accumulatedMsRef.current += Date.now() - startedAtRef.current;
+    startedAtRef.current = null;
+  };
+
   useEffect(() => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) return;
-
-    const rec = new Ctor();
-    rec.continuous = true;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-    rec.lang = lang;
-
-    rec.onresult = (event) => handleResultsRef.current(event);
-
-    rec.onend = () => {
-      listeningRef.current = false;
-      if (wantListeningRef.current) {
-        // Chrome stops on its own; restart quietly. The aligner tolerates the
-        // finals list resetting, so this causes no cursor jump.
-        window.setTimeout(() => {
-          if (wantListeningRef.current && !listeningRef.current) {
-            try {
-              rec.start();
-              listeningRef.current = true;
-            } catch {
-              /* already started */
-            }
-          }
-        }, RESTART_BACKOFF_MS);
-      } else {
-        setIsListening(false);
-      }
-    };
-
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        wantListeningRef.current = false;
-        setIsListening(false);
-      }
-    };
-
-    recognitionRef.current = rec;
-    if (wantListeningRef.current) {
-      try {
-        rec.start();
-        listeningRef.current = true;
-      } catch {
-        /* noop */
-      }
+    let rec: SpeechRecognitionLike;
+    try { rec = new Ctor(); } catch {
+      setSpeechError("Распознавание на этом устройстве недоступно.");
+      return;
     }
+    rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1; rec.lang = lang;
+    let timer: number | undefined;
+    let retries = 0;
+    const fail = (message: string) => {
+      window.clearTimeout(timer);
+      wantListeningRef.current = false; listeningRef.current = false;
+      stopClock(); setIsStarting(false); setIsListening(false); setSpeechError(message);
+      syncRef.current();
+      try { rec.stop(); } catch { /* Already stopped. */ }
+    };
+    function launch() {
+      window.clearTimeout(timer);
+      if (!wantListeningRef.current) return;
+      setIsStarting(true);
+      timer = window.setTimeout(() => fail("Микрофон не запустился. Проверь разрешение микрофона и попробуй ещё раз."), 10000);
+      try { rec.start(); } catch { fail("Не удалось включить распознавание. Проверь доступ к микрофону и повтори."); }
+    }
+    rec.onstart = () => {
+      if (!wantListeningRef.current) { try { rec.stop(); } catch { /* Stopped. */ } return; }
+      window.clearTimeout(timer);
+      alignerRef.current.beginRecognition();
+      listeningRef.current = true; startedAtRef.current = Date.now();
+      setIsStarting(false); setIsListening(true);
+    };
+    rec.onresult = event => {
+      if (!wantListeningRef.current || !listeningRef.current) return;
+      retries = 0;
+      handleResultsRef.current(event);
+    };
+    rec.onend = () => {
+      window.clearTimeout(timer); stopClock(); listeningRef.current = false;
+      setIsListening(false); setIsStarting(false); syncRef.current();
+      if (!wantListeningRef.current) return;
+      if (++retries > 2) { fail("Распознавание остановилось. Можно попробовать снова или читать по словам."); return; }
+      setIsStarting(true); timer = window.setTimeout(launch, RESTART_BACKOFF_MS);
+    };
+    rec.onerror = ({ error }) => {
+      if (!wantListeningRef.current || error === "no-speech") return;
+      const messages: Record<string, string> = {
+        "not-allowed": "Разреши Bookser использовать микрофон в настройках браузера.",
+        "service-not-allowed": "Браузер не разрешил распознавание речи. Проверь настройки диктовки и микрофона.",
+        "audio-capture": "Микрофон недоступен. Проверь, подключён ли он и не занят ли звонком.",
+        "language-not-supported": "В этом браузере нет распознавания для языка книги.",
+        network: "Служба распознавания недоступна. Проверь соединение и попробуй снова.",
+      };
+      fail(messages[error] || "Распознавание остановилось. Попробуй включить микрофон ещё раз.");
+    };
+    recognitionRef.current = rec;
+    beginRef.current = () => { if (wantListeningRef.current) return; retries = 0; setSpeechError(null); wantListeningRef.current = true; launch(); };
     return () => {
-      rec.onend = null;
-      rec.onresult = null;
-      rec.onerror = null;
-      try {
-        rec.stop();
-      } catch {
-        /* noop */
-      }
-      listeningRef.current = false;
-      recognitionRef.current = null;
+      window.clearTimeout(timer);
+      wantListeningRef.current = false; listeningRef.current = false; stopClock();
+      rec.onstart = rec.onresult = rec.onend = rec.onerror = null;
+      try { rec.stop(); } catch { /* Already stopped. */ }
+      beginRef.current = null; recognitionRef.current = null;
     };
   }, [lang]);
 
-  // ── Controls ──
-  const start = useCallback(() => {
-    if (!recognitionRef.current) return;
-    wantListeningRef.current = true;
-    if (!startedAtRef.current) startedAtRef.current = Date.now();
-    alignerRef.current.dropPendingSpeech(); // ignore anything heard while paused
-    if (!listeningRef.current) {
-      try {
-        recognitionRef.current.start();
-        listeningRef.current = true;
-      } catch {
-        /* noop */
-      }
-    }
-    setIsListening(true);
-  }, []);
+  const start = useCallback(() => { beginRef.current?.(); }, []);
 
   const pause = useCallback(() => {
     wantListeningRef.current = false;
+    setIsStarting(false);
     if (startedAtRef.current) {
       accumulatedMsRef.current += Date.now() - startedAtRef.current;
       startedAtRef.current = null;
@@ -440,7 +455,16 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (from >= words.length) return;
     alignerRef.current.seek(from + 1);
     alignerRef.current.dropPendingSpeech();
-    applyAdvance(from, 1);
+    applyAdvance(from, 1, 0);
+    syncStateNow();
+  }, [words.length, applyAdvance, syncStateNow]);
+
+  const acceptPractice = useCallback((elapsedMs: number) => {
+    const from = alignerRef.current.cursor;
+    if (from >= words.length) return;
+    accumulatedMsRef.current += Math.max(0, elapsedMs);
+    alignerRef.current.seek(from + 1);
+    applyAdvance(from, 1, 1);
     syncStateNow();
   }, [words.length, applyAdvance, syncStateNow]);
 
@@ -465,10 +489,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     (text: string, recordedMs = 0) => {
       if (recordedMs > 0) accumulatedMsRef.current += recordedMs;
       const before = alignerRef.current.cursor;
-      const { advanced, struggled } = alignerRef.current.feedSegment(text);
+      const { advanced, matched, struggled } = alignerRef.current.feedSegment(text);
       rememberStruggles(struggled);
       if (advanced > 0) {
-        applyAdvance(before, advanced);
+        applyAdvance(before, advanced, matched);
         stallCountRef.current = 0;
         clearMiss();
       }
@@ -508,8 +532,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, [clearMiss]);
 
   useEffect(() => {
-    const timers = cascadeTimersRef.current;
-    return () => timers.forEach(clearTimeout);
+    return () => { cascadeTimersRef.current.forEach(clearTimeout); if (missTimerRef.current) clearTimeout(missTimerRef.current); };
   }, []);
 
   return {
@@ -518,7 +541,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     wpm,
     elapsedMs,
     isListening,
-    isSupported,
+    isSupported, isStarting, speechError, acceptPractice,
     subscribeCursor,
     getCursor,
     start,

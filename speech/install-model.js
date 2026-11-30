@@ -18,7 +18,7 @@ async function verified(file, [size, checksum]) {
   return hash.digest("hex") === checksum;
 }
 
-async function install() {
+async function install(modelDir, baseUrl, files) {
   await mkdir(modelDir, { recursive: true });
   const staging = await mkdtemp(path.join(modelDir, ".install-"));
   try {
@@ -32,10 +32,11 @@ async function install() {
       if (!(await verified(temp, fingerprint))) throw new Error("Wrong model checksum for " + name);
       await rename(temp, target);
     }
-    console.log("Verified four GigaAM Multilingual v2 model files.");
+    console.log("Verified", Object.keys(files).length, "speech model files.");
   } finally {
     await rm(staging, { recursive: true, force: true });
   }
 }
 
-install().catch((error) => { console.error(error.message); process.exitCode = 1; });
+const phones = require("./phones");
+install(modelDir, baseUrl, files).then(() => install(phones.directory, phones.url, phones.files)).catch((error) => { console.error(error.message); process.exitCode = 1; });

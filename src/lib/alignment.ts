@@ -193,6 +193,7 @@ export interface FeedResult {
   index: number;
   /** How many words the cursor moved. */
   advanced: number;
+  matched: number;
   /**
    * Ребёнок произнёс что-то, не совпавшее с текущим словом. Нужен, чтобы
    * подсветить слово красным: без обратной связи ребёнок не понимает,
@@ -212,12 +213,8 @@ export class ReadingAligner {
   private targets: string[][] = [];
   /** Index of the word the child should read next. */
   private index = 0;
-  /** Tokens from results already marked final — these never change. */
-  private committed: string[] = [];
-  /** Tokens from the current, still-changing interim result. */
-  private interim: string[] = [];
-  /** How many tokens of (committed + interim) have been aligned already. */
-  private consumed = 0;
+  private heard: { token: string; credited: boolean }[] = [];
+  private finalCount = 0;
   private readonly allowSingleSkip: boolean;
   private readonly recoveryAfterMisses: number;
   private readonly recoveryWindow: number;
@@ -257,14 +254,17 @@ export class ReadingAligner {
 
   /** Forget any speech not yet aligned (page turn, resume, manual seek). */
   dropPendingSpeech(): void {
-    this.committed = [...this.committed, ...this.interim];
-    this.interim = [];
-    this.consumed = this.committed.length;
+    for (const entry of this.heard) entry.credited = true;
+  }
+
+  beginRecognition(): void {
+    this.heard = [];
+    this.finalCount = 0;
   }
 
   /** Move the cursor without consuming speech (skip button, restore). */
   seek(index: number): void {
-    this.index = Math.max(0, Math.min(index, Math.max(this.targets.length - 1, 0)));
+    this.index = Math.max(0, Math.min(index, this.targets.length));
     this.misses = 0;
   }
 
@@ -287,23 +287,23 @@ export class ReadingAligner {
    * @param interimText transcript of the trailing interim result ("" if none)
    */
   feed(finalText: string, interimText: string): FeedResult {
-    const finalTokens = tokenize(finalText);
-
-    // Finals only ever grow. If the recogniser restarts (Chrome does this on
-    // its own), the list can shrink — treat that as a fresh stream and keep
-    // the consumed pointer within bounds.
-    if (finalTokens.length < this.committed.length) {
-      this.consumed = Math.min(this.consumed, finalTokens.length);
+    const finals = tokenize(finalText);
+    const tokens = finals.concat(tokenize(interimText));
+    if (finals.length < this.finalCount) this.beginRecognition();
+    this.finalCount = finals.length;
+    const result: FeedResult = { index: this.index, advanced: 0, matched: 0, struggled: [], missed: false };
+    for (let i = 0; i < tokens.length; i++) {
+      const previous = this.heard[i];
+      if (previous?.token === tokens[i] || previous?.credited) continue;
+      const step = this.alignTokens([tokens[i]]);
+      this.heard[i] = { token: tokens[i], credited: step.matched > 0 };
+      result.advanced += step.advanced;
+      result.matched += step.matched;
+      result.missed ||= step.missed;
+      result.struggled.push(...step.struggled);
     }
-    this.committed = finalTokens;
-    this.interim = tokenize(interimText);
-
-    const stream = this.committed.concat(this.interim);
-    if (this.consumed > stream.length) this.consumed = stream.length;
-
-    const fresh = stream.slice(this.consumed);
-    this.consumed = stream.length;
-    return this.alignTokens(fresh);
+    result.index = this.index;
+    return result;
   }
 
   /** A standalone clip has its own transcript and does not revise the browser's results. */
@@ -312,21 +312,25 @@ export class ReadingAligner {
   }
 
   private alignTokens(fresh: string[]): FeedResult {
-    if (fresh.length === 0) return { index: this.index, advanced: 0, struggled: [], missed: false };
+    if (fresh.length === 0) return { index: this.index, advanced: 0, matched: 0, struggled: [], missed: false };
 
     const before = this.index;
     this.pendingStruggles = [];
     this.missedThisBatch = false;
 
+    let matched = 0;
     for (const spoken of fresh) {
       if (this.index >= this.targets.length) break;
+      const previous = this.index;
       this.consumeToken(spoken);
+      if (this.index > previous) matched++;
     }
 
 
     return {
       index: this.index,
       advanced: this.index - before,
+      matched,
       struggled: this.pendingStruggles,
       missed: this.missedThisBatch,
     };

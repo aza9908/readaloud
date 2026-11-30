@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPhrase } from "./kazakhPhrase.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
@@ -57,6 +58,7 @@ async function seedHistory(profileId) {
   batch.set(profile.ref.collection("sessions").doc("completed"), {
     bookId: "boat", bookTitle: "Бумажный кораблик", language: "ru", startedAt: now - 60000,
     updatedAt: now, durationMs: 60000, currentPage: 0, currentWordIndex: 30, wordsRead: 30, wpm: 30, completed: true,
+    quiz: {correct: 2, total: 3},
   });
   batch.update(profile.ref, { booksCompleted: 1, totalWords: 30, totalMs: 60000, coins: 25, "byLanguage.ru": { books: 1, ms: 60000 } });
   await batch.commit();
@@ -71,7 +73,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
     pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
   await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", {
-      configurable: true, value: class { start() {} stop() {} abort() {} },
+      configurable: true, value: class { start() { this.onstart?.(); } stop() { this.onend?.(); } abort() { this.onend?.(); } },
     });
   });
   const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
@@ -261,21 +263,10 @@ async function check(screen) {
     }, onlineCover);
     await page.keyboard.press("Escape");
     await guide.waitFor({ state: "hidden" });
-    for (const [activity, label] of [["Математика", "math"], ["Матч", "arena"]]) {
-      await button("Занятия").click();
-      await button(activity).click();
-      await page.getByRole("heading", { name: activity, exact: true }).waitFor();
-      await inspect(label);
-      if (label === "math") {
-        await page.locator(".task-list button").first().click();
-        const task = page.getByRole("dialog", { name: "Задача" });
-        await task.waitFor();
-        await page.keyboard.press("Escape");
-        await task.waitFor({ state: "hidden" });
-      }
-      await button("Назад").click();
-      await shelf.waitFor();
-    }
+    await button("Занятия").click();
+    assert.equal(await button("Математика").count(), 0);
+    assert.equal(await button("Матч").count(), 0);
+    await page.keyboard.press("Escape");
     await button("Включить тёмную тему").click();
     await inspect("library-dark");
     await shelf.scrollIntoViewIfNeeded();
@@ -350,6 +341,14 @@ async function check(screen) {
     await page.getByRole("heading", { name: "Повторите код" }).waitFor();
     for (const digit of "2580") await button(digit).click();
     await page.getByText("Книг прочитано", { exact: true }).waitFor();
+    const detail = page.getByRole("region", { name: "Подробный отчёт о чтении" });
+    await detail.getByRole("button", {name:"7 дней"}).click();
+    await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).waitFor();
+    await button("Дана").click();
+    await detail.getByText("За этот период нет сохранённых ответов на вопросы по книгам.", {exact:true}).waitFor();
+    assert.equal(await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).count(), 0);
+    await button("Ару").click();
+    await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).waitFor();
     await page.locator('img.companion-portrait[alt="Сова"]').waitFor();
     const metrics = page.locator(".report-overview .reading-metric");
     assert.deepEqual(await metrics.locator("img").evaluateAll(imgs => imgs.map(img => img.dataset.object)), ["book", "watch", "pace", "coins"]);
@@ -374,6 +373,7 @@ async function check(screen) {
 try {
   // The reader stops recording when backgrounded. Give each device the foreground
   // throughout its reading session, including when the other browsers close.
+  await checkGuestTransfer({base,db,auth,firestore});
   const failures = [];
   for (const screen of cases) {
     try { await check(screen); }

@@ -6,7 +6,7 @@ import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
 import { useAuth } from "@/hooks/useAuth";
-import { getAchievements, getSessions, setKazakhSpeechOptIn } from "@/lib/firestore";
+import { getAchievements, watchReadingSessions, setKazakhSpeechOptIn, setPronunciationOptIn } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES,
@@ -17,18 +17,20 @@ import {
 } from "@/lib/types";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingReport";
 import { WeeklyReport } from "@/components/WeeklyReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
-import { isUnlockFresh } from "@/lib/parentGate";
+import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
 
 import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
 
-function KazakhSpeechPreference({ uid, profile }: { uid: string; profile: ChildProfile }) {
+function SpeechPreference({ uid, profile, sounds = false }: { uid: string; profile: ChildProfile; sounds?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const [pendingValue, setPendingValue] = useState<boolean | null>(null);
-  const savedValue = profile.kazakhSpeechOptIn === true;
+  const savedValue = sounds ? profile.pronunciationOptIn === true : profile.kazakhSpeechOptIn === true;
+  const descriptionId = sounds ? "phonetic-detail" : "kk-speech-detail";
   useEffect(() => {
     if (pendingValue === savedValue) setPendingValue(null);
   }, [pendingValue, savedValue]);
@@ -36,19 +38,20 @@ function KazakhSpeechPreference({ uid, profile }: { uid: string; profile: ChildP
     setSaving(true);
     setError(false);
     setPendingValue(checked);
-    try { await setKazakhSpeechOptIn(uid, profile.id, checked); }
+    try { await (sounds ? setPronunciationOptIn : setKazakhSpeechOptIn)(uid, profile.id, checked); }
     catch { setPendingValue(null); setError(true); }
     finally { setSaving(false); }
   };
   return (
     <section className="card space-y-2 p-5">
       <label className="flex items-center justify-between gap-4">
-        <span className="font-display font-bold">Чтение по фразам на казахском</span>
-        <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" aria-describedby="kk-speech-detail"
+        <span className="font-display font-bold">{sounds ? "Чтение по записи и проверка произношения" : "Чтение по фразам на казахском"}</span>
+        <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" aria-describedby={descriptionId}
           checked={pendingValue ?? savedValue} disabled={saving} onChange={event => void save(event.target.checked)} />
       </label>
-      <p id="kk-speech-detail" className="text-sm text-ink-soft">
-        {profile.name} сможет записать до 8 секунд чтения за раз. Сервер Bookser в Бельгии распознаёт фразу.
+      <p id={descriptionId} className="text-sm text-ink-soft">
+        {sounds ? "Для русского, казахского и английского. Сервер Bookser в Бельгии распознаёт до 8 секунд чтения или сравнивает звуки одного слова в записи до 4 секунд. В отчёт попадут число попыток и слова для повторения."
+          : profile.name+" сможет записать до 8 секунд чтения за раз. Сервер Bookser в Бельгии распознаёт фразу."}
         Запись и расшифровка не сохраняются. Эту настройку можно выключить в любой момент.
       </p>
       {error && <p role="alert">Не удалось сохранить настройку. Попробуйте ещё раз.</p>}
@@ -70,10 +73,14 @@ export default function DashboardPage() {
   const [, navigate] = useLocation();
   const { profiles: family } = useFamilyReaders();
   const profiles = family ?? [];
-  const [choice, setSelected] = useState<string | null>(null);
+  const [choice, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("profile"));
   const selected = profiles.find(p => p.id === choice)?.id ?? profiles[0]?.id;
-  const [sessions, setSessions] = useState<ReadingSession[]>([]);
-  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [history, setHistory] = useState<{owner: string; rows: ReadingSession[]; error?: boolean} | null>(null);
+  const [badges, setBadges] = useState<{owner: string; rows: Achievement[]} | null>(null);
+  const [retry, setRetry] = useState(0);
+  const owner = user?.uid + "/" + selected;
+  const sessions = history?.owner === owner ? history.rows : [];
+  const achievements = badges?.owner === owner ? badges.rows : [];
   const [langFilter, setLangFilter] = useState<Language | "all">("all");
   /**
    * Когда родитель ввёл код. Разрешение живёт ограниченное время, иначе
@@ -81,13 +88,21 @@ export default function DashboardPage() {
    * Держим в памяти, а не в localStorage: закрыл вкладку — код нужен снова.
    */
   const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (unlockedAt === null) return;
+    const timer=window.setTimeout(() => setUnlockedAt(null), Math.max(0, unlockedAt + UNLOCK_TTL_MS - Date.now()));
+    return () => window.clearTimeout(timer);
+  },[unlockedAt]);
   const unlocked = isUnlockFresh(unlockedAt, Date.now());
 
   useEffect(() => {
-    if (!user || !selected) return;
-    void getSessions(user.uid, selected).then(setSessions);
-    void getAchievements(user.uid, selected).then(setAchievements);
-  }, [user, selected]);
+    if (!unlocked || !user || !selected) return;
+    let active = true;
+    const stop = watchReadingSessions(user.uid, selected, rows => { if(active) setHistory({owner,rows}); },
+      () => { if(active) setHistory({owner,rows:[],error:true}); });
+    void getAchievements(user.uid,selected).then(rows => { if(active) setBadges({owner,rows}); }).catch(() => { if(active) setBadges(null); });
+    return () => { active=false; stop(); };
+  }, [user, selected, owner, unlocked, retry]);
 
   const profile = profiles.find((p) => p.id === selected);
   const avgWpm =
@@ -152,27 +167,29 @@ export default function DashboardPage() {
             <ReadingMetrics books={profile.booksCompleted} time={fmtDuration(profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
           </section>
 
-          <WeeklyReport profile={profile} sessions={sessions} />
-          {KAZAKH_SPEECH_ENABLED && <KazakhSpeechPreference key={profile.id} uid={user.uid} profile={profile} />}
+          {history?.owner !== owner ? <p role="status">Загружаем отчёт о чтении…</p>
+            : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
+            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} /></>}
+          {KAZAKH_SPEECH_ENABLED && <><SpeechPreference key={profile.id+"-kk"} uid={user.uid} profile={profile} /><SpeechPreference key={profile.id+"-sounds"} uid={user.uid} profile={profile} sounds /></>}
 
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />
 
-          <div className="card p-4">
+          {history?.owner === owner && !history.error && <div className="card p-4">
             <p className="font-display font-bold text-ink dark:text-white mb-3"><Languages className="section-symbol" /> По языкам</p>
             <div className="grid grid-cols-3 gap-2 text-center">
               {LANGUAGES.map((l) => (
                 <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
                   <p className="language-caption"><LanguageMark language={l.value} />{l.label}</p>
                   <p className="text-lg font-display font-extrabold text-ink dark:text-white">
-                    {profile.byLanguage?.[l.value]?.books ?? 0}
+                    {profile.byLanguage?.[l.value]?.books ?? 0} <span className="text-xs font-normal">дочитано</span>
                   </p>
-                  <p className="text-xs text-ink-faint">{fmtDuration(profile.byLanguage?.[l.value]?.ms ?? 0)}</p>
+                  <p className="text-xs text-ink-faint">{fmtDuration(sessions.filter(s => s.language === l.value).reduce((ms, s) => ms + (s.durationMs || 0), 0))}</p>
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div>
             <p className="font-display font-bold text-ink dark:text-white mb-2"><Medal className="section-symbol" /> Достижения</p>
@@ -223,7 +240,7 @@ export default function DashboardPage() {
               </div>
             </div>
             {shownSessions.length === 0 ? (
-              <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет прочитанных книг</div>
+              <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет занятий чтением</div>
             ) : (
               <div className="space-y-2">
                 {shownSessions.map((s) => (
@@ -235,6 +252,7 @@ export default function DashboardPage() {
                       <p className="text-xs text-ink-faint">
                         {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
                       </p>
+                      <SessionDetail session={s} />
                     </div>
                     <span role="img" aria-label={s.completed ? "Прочитано" : "В процессе"}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
                   </div>

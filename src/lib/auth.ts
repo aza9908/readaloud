@@ -9,23 +9,16 @@
 
 import {
   reauthenticateWithPopup,
-  signInWithPopup,
   browserPopupRedirectResolver,
 } from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
 
-/**
- * Требует от родителя заново войти в аккаунт.
- * Для анонимных сессий переавторизация невозможна — тогда просто выполняем
- * обычный вход, что тоже подтверждает владение аккаунтом.
- */
+export function hasParentSignIn(): boolean {
+  return auth.currentUser?.providerData.some(provider => provider.providerId === "google.com") ?? false;
+}
+
 export async function reauthenticateParent(): Promise<void> {
   const user = auth.currentUser;
-  if (!user) throw new Error("not-signed-in");
-
-  if (user.isAnonymous) {
-    await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
-    return;
-  }
+  if (!user || !hasParentSignIn()) throw new Error("Parent account verification is unavailable.");
   await reauthenticateWithPopup(user, googleProvider, browserPopupRedirectResolver);
 }

@@ -8,6 +8,7 @@
  */
 
 import { Check } from "lucide-react";
+import { readingReport, dayBefore, reportDay } from "@/lib/readingReport";
 import { useMemo } from "react";
 import { Clock, BookOpen, Gauge, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import type { ChildProfile, ReadingSession } from "@/lib/types";
@@ -23,42 +24,11 @@ function localDay(d: Date): string {
 
 export function WeeklyReport({ profile, sessions }: Props) {
   const now = Date.now();
-  const weekAgo = now - 7 * 86400000;
-  const prevWeekAgo = now - 14 * 86400000;
-
-  const stats = useMemo(() => {
-    const inWindow = (from: number, to: number) =>
-      sessions.filter((s) => {
-        const t = s.updatedAt ?? s.startedAt ?? 0;
-        return t >= from && t < to;
-      });
-
-    const week = inWindow(weekAgo, now);
-    const prev = inWindow(prevWeekAgo, weekAgo);
-
-    const sum = (arr: ReadingSession[], f: (s: ReadingSession) => number) =>
-      arr.reduce((a, s) => a + (f(s) || 0), 0);
-
-    const minutes = Math.round(sum(week, (s) => s.durationMs ?? 0) / 60000);
-    const words = sum(week, (s) => s.wordsRead ?? 0);
-    const books = week.filter((s) => s.completed).length;
-
-    // Средняя скорость по неделям — для стрелки динамики.
-    const wpmOf = (arr: ReadingSession[]) => {
-      const withWpm = arr.filter((s) => (s.wpm ?? 0) > 0);
-      if (!withWpm.length) return 0;
-      return Math.round(sum(withWpm, (s) => s.wpm ?? 0) / withWpm.length);
-    };
-    const wpmNow = wpmOf(week);
-    const wpmPrev = wpmOf(prev);
-
-    // Дни недели, в которые читал — для мини-календаря.
-    const activeDays = new Set(
-      week.map((s) => localDay(new Date(s.updatedAt ?? s.startedAt ?? now))),
-    );
-
-    return { minutes, words, books, wpmNow, wpmPrev, activeDays, sessionCount: week.length };
-  }, [sessions, now, weekAgo, prevWeekAgo]);
+  const today = new Date(now);
+  const week = readingReport(sessions,dayBefore(today,6),reportDay(today));
+  const previous = readingReport(sessions,dayBefore(today,13),dayBefore(today,7));
+  const stats = { minutes: Math.round(week.ms/60000), words: week.words, books: week.books, wpmNow: week.pace ?? 0,
+    wpmPrev: previous.pace ?? 0, activeDays: week.activeDays, sessionCount: week.sessions };
 
   // Топ трудных слов из копилки профиля.
   const hardWords = useMemo(() => {
