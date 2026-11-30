@@ -184,7 +184,7 @@ CI деплоит функции автоматически (шаг помече
 
 1. **Sign-in method → Google** — включён, указан support email
 2. **Sign-in method → Anonymous** — включён (для гостевого входа)
-3. **Settings → Authorized domains** — есть `readai-4f87b.web.app`
+3. **Settings → Authorized domains** — есть `bookser.airl.kz` и `readai-4f87b.web.app`
 
 Приложение теперь показывает точную причину ошибки прямо на экране входа
 (например «Домен … не разрешён»), а также корректно обрабатывает
@@ -248,6 +248,6 @@ redirect-вход через `getRedirectResult` (раньше это был р�
 
 ### Размещение Bookser
 
-Рабочая версия приложения доступна в [Firebase Hosting](https://readai-4f87b.web.app/). VPS AIRL обслуживает ту же сборку из `/var/www/readaloud`. Для HTTPS на `bookser.airl.kz` нужны A-запись VPS и отдельный сертификат Let's Encrypt. [Конфигурация nginx для HTTPS](deploy/bookser.airl.kz.conf)
+Домен Bookser — [bookser.airl.kz](https://bookser.airl.kz/). На VPS AIRL nginx обслуживает сборку из `/var/www/readaloud`. Для подключения домена укажите A-запись `bookser` со значением `89.35.124.238` и выпустите сертификат Let's Encrypt. Копия приложения также доступна на Firebase Hosting. [Конфигурация nginx](deploy/bookser.airl.kz.conf) · [Firebase Hosting](https://readai-4f87b.web.app/)
 
 Для чтения по фразам родитель открывает дашборд, выбирает ребёнка и включает **Чтение по фразам на казахском**. В казахской книге появится кнопка **Прочитать фразу на казахском**.

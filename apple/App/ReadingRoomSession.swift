@@ -13,7 +13,7 @@ struct RoomNotice: Identifiable {
 @MainActor
 #endif
 final class ReadingRoomSession: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    static let website = URL(string: "https://readai-4f87b.web.app/")!
+    static let website = URL(string: "https://bookser.airl.kz/")!
     let webView: WKWebView
     private let resource: URL?
     @Published private(set) var loading = true

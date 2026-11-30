@@ -166,7 +166,7 @@ function replyBubble(reply, latest) {
     if (reply.parentAction) actions.append(button(ui().enterParent, () => parentPanel.open(reply.parentAction)));
     for (const act of reply.buttons ?? []) actions.append(button(act.title, () => send({ kind: "button", value: act.id })));
     if (reply.openBookser) {
-      const link = make("a", "", c.open + " ↗"); link.href = "https://readai-4f87b.web.app/"; link.target = "_blank"; link.rel = "noopener noreferrer"; actions.append(link);
+      const link = make("a", "", c.open + " ↗"); link.href = "https://bookser.airl.kz/"; link.target = "_blank"; link.rel = "noopener noreferrer"; actions.append(link);
     }
     if (actions.childElementCount) el.append(actions);
   }
