@@ -8,8 +8,8 @@
   },
   "scripts": {
     "model": "node install-model.js",
-    "gcp-build": "npm run model",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "postinstall": "npm run model"
   },
   "dependencies": {
     "firebase-admin": "14.5.1",
