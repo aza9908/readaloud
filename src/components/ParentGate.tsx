@@ -13,7 +13,7 @@ import {
   isLockedOut, lockoutSecondsLeft, attemptsLeft, type GateState,
 } from "@/lib/parentGate";
 import { getParentPinHash, setParentPinHash, clearParentPinHash } from "@/lib/firestore";
-import { reauthenticateParent } from "@/lib/auth";
+import { hasParentSignIn, reauthenticateParent } from "@/lib/auth";
 
 interface Props {
   uid: string;
@@ -195,7 +195,7 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
           </button>
         </div>
 
-        {stage === "enter" && (
+        {stage === "enter" && hasParentSignIn() && (
           <>
             <button
               className="text-xs text-brand-500 font-bold mt-4"

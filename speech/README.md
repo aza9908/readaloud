@@ -61,3 +61,7 @@ The speech codebase has its own Firebase config. Installing the speech package r
 ```sh
 firebase deploy --project YOUR_PROJECT_ID --config firebase.speech.json --only functions:speech
 ```
+
+Word pronunciation practice uses a separate parent permission for each reader. The service compares phone sequences inferred from a short recording with eSpeak NG pronunciations in Kazakh, Russian or English. A low-confidence or inaudible sample produces no judgement. A session stores practice counts and words to revisit. The audio is discarded. These are practice cues and have not been calibrated against expert ratings of children's speech.
+
+The acoustic model is [Meta XLSR-53 eSpeak](https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft), Apache-2.0, using the [pinned CPU ONNX export](https://huggingface.co/Dayfob/wav2vec2-xlsr-53-espeak-cv-ft-onnx/tree/a1d9b48992586e2d6c5b31e27bd3124d2a90277d). The installer verifies model and vocabulary checksums. Expected phones come from [eSpeak NG](https://github.com/espeak-ng/espeak-ng).

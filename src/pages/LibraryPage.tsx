@@ -19,7 +19,7 @@ import { LibraryDock } from "@/components/LibraryDock";
 import { ReadingWorld } from "@/components/ReadingWorld";
 import { UploadBookDialog } from "@/components/UploadBookDialog";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, ChevronRight, ArrowRight, Library, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Calculator, Swords, Layers } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowRight, Library, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -196,11 +196,10 @@ export default function LibraryPage() {
           <h2 id="bookshelf" tabIndex={-1}>Выбери сказку</h2>
           <LibraryDock onProgress={() => setShowProgress(true)} activities={[
             { label: "Рейтинг", icon: Trophy, open: () => setShowRating(true) },
-            { label: "Матч", icon: Swords, open: () => navigate(`/arena?profile=${profile.id}`) },
-            { label: "Математика", icon: Calculator, open: () => navigate(`/math?profile=${profile.id}`) },
             { label: "Хотелки", icon: Gift, open: () => setShowRewards(true) },
             { label: "Герои", icon: Shirt, open: () => setShowShop(true) },
             { label: "Карточки", icon: Layers, open: () => setShowCards(true) },
+            { label: "Отчёт для родителя", icon: LockKeyhole, open: () => navigate("/dashboard?profile="+encodeURIComponent(profile.id)) },
           ]} />
         </div>
           <div className="shelf-filter" role="group" aria-label="Язык книг">

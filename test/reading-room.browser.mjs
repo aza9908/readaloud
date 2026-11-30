@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPhrase } from "./kazakhPhrase.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
@@ -71,7 +72,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
     pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
   await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", {
-      configurable: true, value: class { start() {} stop() {} abort() {} },
+      configurable: true, value: class { start() { this.onstart?.(); } stop() { this.onend?.(); } abort() { this.onend?.(); } },
     });
   });
   const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
@@ -261,21 +262,10 @@ async function check(screen) {
     }, onlineCover);
     await page.keyboard.press("Escape");
     await guide.waitFor({ state: "hidden" });
-    for (const [activity, label] of [["Математика", "math"], ["Матч", "arena"]]) {
-      await button("Занятия").click();
-      await button(activity).click();
-      await page.getByRole("heading", { name: activity, exact: true }).waitFor();
-      await inspect(label);
-      if (label === "math") {
-        await page.locator(".task-list button").first().click();
-        const task = page.getByRole("dialog", { name: "Задача" });
-        await task.waitFor();
-        await page.keyboard.press("Escape");
-        await task.waitFor({ state: "hidden" });
-      }
-      await button("Назад").click();
-      await shelf.waitFor();
-    }
+    await button("Занятия").click();
+    assert.equal(await button("Математика").count(), 0);
+    assert.equal(await button("Матч").count(), 0);
+    await page.keyboard.press("Escape");
     await button("Включить тёмную тему").click();
     await inspect("library-dark");
     await shelf.scrollIntoViewIfNeeded();
@@ -374,6 +364,7 @@ async function check(screen) {
 try {
   // The reader stops recording when backgrounded. Give each device the foreground
   // throughout its reading session, including when the other browsers close.
+  await checkGuestTransfer({base,db,auth,firestore});
   const failures = [];
   for (const screen of cases) {
     try { await check(screen); }

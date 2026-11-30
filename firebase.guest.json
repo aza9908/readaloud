@@ -1,0 +1,4 @@
+{
+  "functions": [{ "source": "guest", "codebase": "guest", "runtime": "nodejs22", "ignore": ["node_modules", "test", ".*", "*.log"] }],
+  "firestore": { "rules": "firestore.rules" }
+}

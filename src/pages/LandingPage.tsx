@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, AudioLines, Mic, Pause, Play } from "lucide-react";
+import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { BookserWordmark, ReadingWorld } from "@/components/ReadingWorld";
@@ -57,6 +58,7 @@ export default function LandingPage() {
             <button className="world-primary" disabled={busy} onClick={() => void login()}>Войти через Google <ArrowRight size={17} aria-hidden="true" /></button>
             <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>Попробовать без входа</button>
           </div>
+          {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
           {error && <p className="welcome-error" role="alert">{error}</p>}
         </ReadingWorld>
         <p className="welcome-privacy"><Mic size={15} aria-hidden="true" /> Для чтения вслух нужен доступ к микрофону.</p>

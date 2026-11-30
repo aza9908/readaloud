@@ -301,25 +301,31 @@ export async function findOpenSession(
   return sessions.sort((a, b) => b.updatedAt - a.updatedAt)[0];
 }
 
-export async function startSession(
-  uid: string,
-  pid: string,
-  book: Book,
-): Promise<string> {
-  const ref = await addDoc(sessionsCol(uid, pid), {
-    bookId: book.id,
-    bookTitle: book.title,
-    language: book.language,
-    startedAt: Date.now(),
-    updatedAt: Date.now(),
-    currentPage: 0,
-    currentWordIndex: 0,
-    wordsRead: 0,
-    durationMs: 0,
-    wpm: 0,
-    completed: false,
-  } satisfies Omit<ReadingSession, "id">);
-  return ref.id;
+/** Concurrent opens, including a returning guest on the other origin, share one bookmark. */
+export async function openReadingSession(uid: string, pid: string, book: Book): Promise<ReadingSession> {
+  const existing = await findOpenSession(uid,pid,book.id);
+  const sessions = sessionsCol(uid,pid);
+  const pointer = doc(profilesCol(uid),pid,"openBooks",book.id);
+  const freshRef = doc(sessions);
+  return runTransaction(db, async tx => {
+    const linked = (await tx.get(pointer)).get("sessionId");
+    for (const id of new Set([linked, existing?.id])) {
+      if (typeof id !== "string" || !id) continue;
+      const snap = await tx.get(doc(sessions,id));
+      if (snap.exists() && snap.get("bookId") === book.id && !snap.get("completed")) {
+        if (id !== linked) tx.set(pointer,{sessionId:id});
+        return { ...snap.data(), id } as ReadingSession;
+      }
+    }
+    const now=Date.now();
+    const data: Omit<ReadingSession,"id"> = {
+      bookId:book.id, bookTitle:book.title, language:book.language, pageCount:book.pages.length,
+      startedAt:now, updatedAt:now, currentPage:0, currentWordIndex:0, wordsRead:0, durationMs:0,
+      skippedWords:0, positionPct:0, wpm:0, completed:false,
+    };
+    tx.set(freshRef,data); tx.set(pointer,{sessionId:freshRef.id});
+    return {...data,id:freshRef.id};
+  });
 }
 
 /** READ-10: fire-and-forget autosave. Also feeds words/time aggregates
@@ -328,33 +334,25 @@ export async function saveSessionProgress(
   uid: string,
   pid: string,
   sessionId: string,
-  data: {
-    currentPage: number;
-    currentWordIndex: number;
-    wordsRead: number;
-    durationMs: number;
-    wpm: number;
-  },
-  deltas: { words: number; ms: number; coins?: number },
+  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord">,
+  capturedAt = Date.now(),
 ): Promise<void> {
-  const ops: Promise<unknown>[] = [
-    updateDoc(doc(sessionsCol(uid, pid), sessionId), {
-      ...data,
-      updatedAt: Date.now(),
-    }),
-  ];
-  if (deltas.words > 0 || deltas.ms > 0) {
-    // Монеты здесь НЕ начисляются: вся награда выдаётся один раз при
-    // завершении книги (см. completeSession). Иначе перечитывание страниц
-    // обходило бы ограничения на повторы и дневной потолок.
-    ops.push(
-      updateDoc(doc(db, "users", uid, "profiles", pid), {
-        totalWords: increment(deltas.words),
-        totalMs: increment(deltas.ms),
-      }),
-    );
-  }
-  await Promise.all(ops);
+  const session = doc(sessionsCol(uid, pid), sessionId);
+  const profile = doc(profilesCol(uid), pid);
+  await runTransaction(db, async tx => {
+    const previous = await tx.get(session);
+    if (!previous.exists() || previous.get("completed") || (previous.get("checkpointAt") ?? 0) > capturedAt) return;
+    const words = Math.max(0, data.wordsRead - (previous.get("wordsRead") || 0));
+    const ms = Math.max(0, data.durationMs - (previous.get("durationMs") || 0));
+    const day = localDay(new Date(capturedAt));
+    const skipped = Math.max(0, (data.skippedWords || 0) - (previous.get("skippedWords") || 0));
+    tx.update(session, { ...data,
+      ...(previous.get("days") || previous.get("legacyDay") ? {} : {legacyDay:localDay(new Date(previous.get("updatedAt") || capturedAt))}),
+      ...((words || ms || skipped) ? { ["days."+day+".words"]:increment(words), ["days."+day+".ms"]:increment(ms), ["days."+day+".skipped"]:increment(skipped) } : {}),
+      wordsRead: (previous.get("wordsRead") || 0) + words,
+      durationMs: (previous.get("durationMs") || 0) + ms, checkpointAt: capturedAt, updatedAt: capturedAt });
+    if (words || ms) tx.update(profile, { totalWords: increment(words), totalMs: increment(ms) });
+  });
 }
 
 /**
@@ -380,6 +378,7 @@ export async function completeSession(
     wordsRead: number;
     band: AgeBand;
     childAge: number;
+    quiz?: { correct: number; total: number };
   },
 ): Promise<{ coins: number; baseCoins: number; reason: AwardResult["reason"] }> {
   const profRef = doc(db, "users", uid, "profiles", pid);
@@ -388,7 +387,8 @@ export async function completeSession(
 
   try {
     return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(profRef);
+      const [snap, existing] = await Promise.all([tx.get(profRef), tx.get(sessRef)]);
+      if (!existing.exists() || existing.get("completed")) return { coins: 0, baseCoins: 0, reason: "none" as const };
       if (!snap.exists()) return { coins: 0, baseCoins: 0, reason: "none" as const };
       const p = snap.data() as ChildProfile;
 
@@ -406,7 +406,7 @@ export async function completeSession(
         earnedToday,
       });
 
-      tx.update(sessRef, { completed: true, updatedAt: Date.now() });
+      tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}), updatedAt: Date.now() });
       tx.update(profRef, {
         booksCompleted: increment(1),
         coins: increment(result.coins),
@@ -436,6 +436,17 @@ export async function getSessions(
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<ReadingSession, "id">) }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function watchReadingSessions(uid: string, pid: string, onChange: (items: ReadingSession[]) => void, onError: () => void) {
+  return onSnapshot(sessionsCol(uid, pid), snapshot => {
+    const rows = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as ReadingSession));
+    onChange(rows.sort((a, b) => b.updatedAt - a.updatedAt));
+  }, onError);
+}
+
+export function setPronunciationOptIn(uid: string, pid: string, enabled: boolean) {
+  return updateDoc(doc(profilesCol(uid), pid), { pronunciationOptIn: enabled });
 }
 
 // ───────────────────────── Achievements ─────────────────────────

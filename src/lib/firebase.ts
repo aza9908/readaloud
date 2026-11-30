@@ -1,16 +1,42 @@
-import { initializeApp } from "firebase/app";
+import { getApps, initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
-export const app = initializeApp({
+const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
-});
+};
 
+// Named Firebase apps have isolated Auth persistence, so importing a guest never signs out another family.
+const defaultSlot = "[DEFAULT]";
+const validSlot = (name: string) => name === defaultSlot || /^bookser-guest-[a-zA-Z0-9_-]{1,128}$/.test(name);
+export function familySlots(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem("bookser.family.slots") || "[]");
+    return Array.isArray(stored) ? stored.filter((s): s is string => typeof s === "string" && validSlot(s)) : [];
+  } catch { return []; }
+}
+export function selectFamily(slot: string) {
+  if (!validSlot(slot)) throw new Error("Invalid family.");
+  localStorage.setItem("bookser.family.active", slot);
+}
+export function rememberFamily(slot: string) {
+  if (!validSlot(slot)) throw new Error("Invalid family.");
+  localStorage.setItem("bookser.family.slots", JSON.stringify([...new Set([...familySlots(), slot])]));
+}
+export function familyApp(slot: string) {
+  if (!validSlot(slot)) throw new Error("Invalid family.");
+  return getApps().find(a => a.name === slot) ?? initializeApp(config, slot);
+}
+function activeSlot(): string {
+  try { const slot = localStorage.getItem("bookser.family.active"); if (slot && validSlot(slot)) return slot; } catch { /* Private browsing. */ }
+  return defaultSlot;
+}
+export const app = familyApp(activeSlot());
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();

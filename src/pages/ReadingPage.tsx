@@ -5,18 +5,19 @@ import { useLocation, useRoute, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import {
   completeSession,
-  findOpenSession,
   getBook,
   getProfile,
   saveSessionProgress,
-  startSession,
+  openReadingSession,
 } from "@/lib/firestore";
 import { checkAndAwardBadges } from "@/lib/achievements";
 import { SPEECH_LANG_TAGS, type Book, type ChildProfile } from "@/lib/types";
 import { useSpeechReader, type ProgressSnapshot } from "@/hooks/useSpeechReader";
 import { useFamilyReaders } from "@/components/FamilyReaders";
-import { useKazakhPhrase } from "@/hooks/useKazakhPhrase";
-import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
+import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
+import { PronunciationSheet } from "@/components/PronunciationSheet";
+import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
+import { transferLink } from "@/lib/appAddress";
 import { recordingFormat } from "@/lib/recordSegment";
 import { useSttEscalation } from "@/hooks/useSttEscalation";
 import { KaraokeText } from "@/components/KaraokeText";
@@ -100,6 +101,12 @@ function fmtClock(ms: number): string {
 const STT_FALLBACK_ENABLED = !KAZAKH_SPEECH_ENABLED && import.meta.env.VITE_STT_FALLBACK === "1";
 
 export default function ReadingPage() {
+  const [, params] = useRoute("/read/:bookId");
+  const search = useSearch();
+  return <ReadingSessionPage key={(params?.bookId || "")+"?"+search} />;
+}
+
+function ReadingSessionPage() {
   const { user } = useAuth();
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
@@ -111,6 +118,12 @@ export default function ReadingPage() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [bookId, profileId]);
 
+  const [loadError, setLoadError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [savingExit, setSavingExit] = useState(false);
+  const readyToSave = useRef(false);
+  const priorSkipped = useRef(0);
+  const priorStruggles = useRef<string[]>([]);
   const [book, setBook] = useState<Book | null>(null);
   const [profile, setProfile] = useState<ChildProfile | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -160,7 +173,7 @@ export default function ReadingPage() {
     wordsRead: 0,
     elapsedMs: 0,
     wpm: 0,
-    struggledWords: [],
+    struggledWords: [], skippedWords: 0,
   });
   const profileBeforeRef = useRef<ChildProfile | null>(null);
   const retellMarksRef = useRef<Set<number>>(new Set());
@@ -169,41 +182,47 @@ export default function ReadingPage() {
 
   // ── Load book, profile, and any open session ──
   useEffect(() => {
-    if (!user || !bookId || !profileId) return;
+    if (!user) return;
+    if (!bookId || !profileId) { setLoadError("В ссылке не указан читатель или книга."); return; }
+    readyToSave.current = false;
+    setLoadError("");
     let cancelled = false;
     void (async () => {
-      const [b, p, open] = await Promise.all([
+      const [b, p] = await Promise.all([
         getBook(bookId),
         getProfile(user.uid, profileId),
-        findOpenSession(user.uid, profileId, bookId),
       ]);
+      if (cancelled) return;
+      if (!b || !p) { setLoadError("Эта книга или профиль не найдены в открытой семье."); return; }
+      const open = await openReadingSession(user.uid,profileId,b);
       if (cancelled) return;
       setBook(b);
       setProfile(p);
       if (p) { baseCoinsRef.current = p.coins ?? 0; setCoins(p.coins ?? 0); }
       if (b) retellMarksRef.current = retellCheckpoints(b.pages.length);
       profileBeforeRef.current = p;
-      if (open) {
+      {
         setSessionId(open.id);
         savedWordsRef.current = open.wordsRead;
         savedMsRef.current = open.durationMs;
-        if (open.wordsRead > 0) {
+        baseWordsRef.current = open.wordsRead || 0;
+        baseMsRef.current = open.durationMs || 0;
+        priorSkipped.current = open.skippedWords || 0;
+        priorStruggles.current = open.struggledWords || [];
+        if (open.wordsRead > 0 || open.currentPage > 0 || open.currentWordIndex > 0 || open.durationMs > 0) {
           setResumePrompt({
-            page: open.currentPage,
+            page: Math.min(Math.max(0, open.currentPage || 0), b.pages.length - 1),
             wordIndex: open.currentWordIndex,
             wordsRead: open.wordsRead,
             durationMs: open.durationMs,
           });
-        }
-      } else if (b && p) {
-        const id = await startSession(user.uid, profileId, b);
-        if (!cancelled) setSessionId(id);
+        } else readyToSave.current = true;
       }
-    })();
+    })().catch(() => { if (!cancelled) setLoadError("Не удалось открыть книгу. Проверьте соединение и убедитесь, что выбран её читатель."); });
     return () => {
       cancelled = true;
     };
-  }, [user, bookId, profileId]);
+  }, [user, bookId, profileId, retry]);
 
   // ── Derive words + paragraph sizes for the current page ──
   const pageOffsets = useMemo(() => pageWordOffsets(book?.pages ?? []), [book]);
@@ -232,37 +251,30 @@ export default function ReadingPage() {
   pageIndexRef.current = pageIndex;
 
   const persist = useCallback(
-    (s: ProgressSnapshot, force = false) => {
-      if (!user || !sessionId) return;
+    async (s: ProgressSnapshot, force = false): Promise<boolean> => {
+      if (!readyToSave.current || !user || !sessionId || !book) return true;
       const now = Date.now();
-      if (!force && now - lastAutosaveRef.current < AUTOSAVE_MS) return;
+      if (!force && now - lastAutosaveRef.current < AUTOSAVE_MS) return true;
       lastAutosaveRef.current = now;
-
-      const totalWords = baseWordsRef.current + s.wordsRead;
-      const totalMs = baseMsRef.current + s.elapsedMs;
-      const deltaWords = Math.max(0, totalWords - savedWordsRef.current);
-      const deltaMs = Math.max(0, totalMs - savedMsRef.current);
-      savedWordsRef.current = Math.max(totalWords, savedWordsRef.current);
-      savedMsRef.current = Math.max(totalMs, savedMsRef.current);
-
-      // Fire-and-forget; on failure allow an earlier retry (PRD §9).
-      void saveSessionProgress(
-        user.uid,
-        profileId,
-        sessionId,
-        {
-          currentPage: pageIndexRef.current,
-          currentWordIndex: s.currentIndex,
-          wordsRead: savedWordsRef.current,
-          durationMs: savedMsRef.current,
-          wpm: s.wpm,
-        },
-        { words: deltaWords, ms: deltaMs },
-      ).catch(() => {
+      const wordsRead = baseWordsRef.current + s.wordsRead;
+      const durationMs = baseMsRef.current + s.elapsedMs;
+      try {
+        await saveSessionProgress(user.uid, profileId, sessionId, {
+          currentPage: pageIndexRef.current, currentWordIndex: s.currentIndex,
+          wordsRead, durationMs, wpm: durationMs > 3000 ? Math.round(wordsRead * 60000 / durationMs) : 0,
+          skippedWords: priorSkipped.current + s.skippedWords,
+          nextWord: (book.pages[pageIndexRef.current]?.trim().split(/\s+/u)[s.currentIndex] || "").slice(0,80),
+          struggledWords: [...new Set([...priorStruggles.current, ...s.struggledWords])].slice(-30),
+          positionPct: positionPercent(pageOffsets, pageIndexRef.current, s.currentIndex), pageCount: book.pages.length,
+        }, now);
+        savedWordsRef.current = Math.max(savedWordsRef.current, wordsRead);
+        savedMsRef.current = Math.max(savedMsRef.current, durationMs);
+        return true;
+      } catch {
         lastAutosaveRef.current = 0;
-      });
-    },
-    [user, sessionId, profileId],
+        return false;
+      }
+    }, [user, sessionId, profileId, book, pageOffsets],
   );
 
   const handleProgress = useCallback(
@@ -272,7 +284,7 @@ export default function ReadingPage() {
       // хотя награда давно начисляется постранично, — ребёнок видел одно
       // число, а получал другое. Теперь счётчик двигают только реальные
       // начисления (awardPage и completeSession).
-      persist(s);
+      void persist(s);
     },
     [persist],
   );
@@ -297,7 +309,9 @@ export default function ReadingPage() {
     setFinished(true);
     void (async () => {
       if (!user || !sessionId || !book || !profile) return;
-      persist(latestSnapRef.current, true); // final flush
+      if (!await persist(latestSnapRef.current, true)) {
+        setFinished(false); setShowQuiz(true); toast({ title: "Связь прервалась. Попробуй сохранить результат ещё раз." }); return;
+      }
       // Награда считается на сервере с учётом повторов, уровня и дневного
       // потолка — здесь только показываем, что реально начислено.
       const award = await completeSession(
@@ -310,7 +324,7 @@ export default function ReadingPage() {
           bookId: book.id,
           wordsRead: savedWordsRef.current,
           band: bandForBook(book),
-          childAge: profile.age,
+          childAge: profile.age, quiz: quizScore,
         },
       );
       setAwardInfo(award);
@@ -353,13 +367,13 @@ export default function ReadingPage() {
   const pagesLenRef = useRef(book?.pages.length ?? 0);
   pagesLenRef.current = book?.pages.length ?? 0;
 
-  const handlePageComplete = useCallback(() => {
+  const handlePageComplete = useCallback((matchedOnPage: number) => {
     const justFinished = pageIndexRef.current; // 0-based index of the page read
     const isLastPage = justFinished + 1 >= pagesLenRef.current;
 
     // Начисляем монеты СРАЗУ за дочитанную страницу — это главное изменение:
     // ребёнок видит награду по ходу чтения, а не только в конце книги.
-    if (user && book && profile && bookId) {
+    if (matchedOnPage > 0 && user && book && profile && bookId) {
       void awardPage(user.uid, profileId, {
         bookId,
         pageIndex: justFinished,
@@ -379,6 +393,7 @@ export default function ReadingPage() {
     }
 
     if (isLastPage) {
+      readerRef.current?.pause();
       finishBookRef.current();
       return;
     }
@@ -393,11 +408,13 @@ export default function ReadingPage() {
 
     setPageIndex((i) => i + 1); // READ-05
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, []);
+  }, [user, book, profile, bookId, profileId]);
 
   const { profiles: family } = useFamilyReaders();
-  const speechOptIn = family?.find(child => child.id === profileId)?.kazakhSpeechOptIn === true;
-  const canReadPhrase = KAZAKH_SPEECH_ENABLED && book?.language === "kk" && speechOptIn && !!recordingFormat();
+  const activeProfile = family?.find(child => child.id === profileId);
+  const canPractice = KAZAKH_SPEECH_ENABLED && activeProfile?.pronunciationOptIn === true && !!recordingFormat();
+  const canReadPhrase = canPractice || (KAZAKH_SPEECH_ENABLED && book?.language === "kk" && activeProfile?.kazakhSpeechOptIn === true && !!recordingFormat());
+  const [practiceIndex, setPracticeIndex] = useState<number | null>(null);
 
   const reader = useSpeechReader({
     words,
@@ -410,8 +427,11 @@ export default function ReadingPage() {
         : undefined,
   });
 
-  const phrase = useKazakhPhrase(canReadPhrase && !reader.isListening && !finished && !resumePrompt && !retellFor && !showQuiz,
-    profileId, [user?.uid, bookId, pageIndex].join("/"), reader.feedExternal, title => toast({ title }));
+  const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz,
+    profileId, [user?.uid, bookId, pageIndex].join("/"), 8,
+    clip => transcribeKazakhPhrase(profileId, clip, book?.language),
+    (text, ms) => { reader.feedExternal(text, ms); if (!text) toast({ title: "Речь не слышна. Попробуй ещё раз." }); },
+    title => toast({ title }));
   const phraseBusy = phrase.stage !== "idle";
 
   // Платная подстраховка для казахского. Полностью опциональна: при выключенном
@@ -458,7 +478,19 @@ export default function ReadingPage() {
     }
   }, [words]);
 
-  if (!book || !profile) {
+  useEffect(() => {
+    const hide = () => { if (document.hidden && readyToSave.current) { readerRef.current.pause(); void persist(latestSnapRef.current, true); } };
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [persist]);
+
+  if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
+    <h1 className="text-2xl font-bold">Не удалось открыть книгу</h1><p role="alert">{loadError}</p>
+    <button className="world-primary" onClick={() => setRetry(n => n + 1)}>Попробовать снова</button>
+    <a className="world-secondary" href="/profiles">Выбрать читателя</a>
+    <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести прежний гостевой профиль</a>
+  </main>;
+  if (!book || !profile || !sessionId) {
     return (
       <div className="min-h-dvh flex items-center justify-center text-slate-400">
         Загрузка…
@@ -470,14 +502,10 @@ export default function ReadingPage() {
 
   const resume = (fromSaved: boolean) => {
     if (!resumePrompt) return;
+    readyToSave.current = true;
     if (fromSaved) {
       baseMsRef.current = resumePrompt.durationMs;
-      // The hook will re-count from the restored word, so subtract it from base
-      // to avoid double counting within the restored page.
-      baseWordsRef.current = Math.max(
-        0,
-        resumePrompt.wordsRead - resumePrompt.wordIndex,
-      );
+      baseWordsRef.current = resumePrompt.wordsRead;
       restoreRef.current = { wordIndex: resumePrompt.wordIndex };
       if (resumePrompt.page !== pageIndex) {
         setPageIndex(resumePrompt.page);
@@ -486,18 +514,22 @@ export default function ReadingPage() {
         restoreRef.current = null;
       }
     } else {
-      baseWordsRef.current = 0;
-      baseMsRef.current = 0;
+      baseWordsRef.current = resumePrompt.wordsRead;
+      baseMsRef.current = resumePrompt.durationMs;
       setPageIndex(0);
       readerRef.current.seek(0);
     }
     setResumePrompt(null);
   };
 
-  const stopAndExit = () => {
+  const stopAndExit = async () => {
+    if (savingExit) return;
+    setSavingExit(true);
     phrase.cancel();
     readerRef.current.pause();
-    persist(latestSnapRef.current, true); // READ-08: flush before leaving
+    if (!await persist(latestSnapRef.current, true)) {
+      setSavingExit(false); toast({ title: "Закладка не сохранилась. Проверь соединение и нажми «Отложить» ещё раз." }); return;
+    }
     navigate(`/library?profile=${profileId}`);
   };
 
@@ -568,35 +600,52 @@ export default function ReadingPage() {
                 <Pause className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Пауза
               </button>
             ) : (reader.isSupported || !canReadPhrase) && (
-              <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || phraseBusy}>
-                <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух"}
+              <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting || phraseBusy}>
+                <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{reader.isStarting ? "Включаем микрофон…" : reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух"}
               </button>
             ))}
 
           {canReadPhrase && !finished && !reader.isListening && (
             <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
-              onClick={() => void phrase.toggle()} disabled={phrase.stage === "requesting" || phrase.stage === "transcribing"}
+              onClick={() => void phrase.toggle()} disabled={reader.isStarting || phrase.stage === "requesting" || phrase.stage === "transcribing"}
               aria-live="polite">
               <Mic className="w-5 h-5 inline mr-2" aria-hidden="true" />
               {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
-                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Прочитать фразу на казахском"}
+                : phrase.stage === "requesting" ? "Включаем микрофон…" : book.language === "kk" ? "Прочитать фразу на казахском" : "Прочитать фразу"}
             </button>
           )}
 
+          {canPractice && !finished && !phraseBusy && !reader.isStarting && (
+            <button className="reader-bookmark" onClick={() => { reader.pause(); setPracticeIndex(reader.getCursor()); }}>
+              <Ear size={17} aria-hidden="true" />Проверить произношение слова
+            </button>
+          )}
+          {(!reader.isSupported || reader.speechError) && !finished && !phraseBusy && (
+            <button className="reader-bookmark" onClick={reader.skipWord}>Следующее слово без проверки</button>
+          )}
           {!finished && !reader.isListening && (
-            <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit}>
+            <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={18} aria-hidden="true" /><span>Отложить</span>
             </button>
           )}
 
+          {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
-              В этом браузере распознавание речи недоступно. Текст можно читать самостоятельно.
+              В этом браузере нет встроенного распознавания. Родитель может включить чтение по записи в кабинете.
             </p>
           )}
         </div>
       </footer>
 
+      {canPractice && practiceIndex !== null && words[practiceIndex] && (
+        <PronunciationSheet key={[profileId,bookId,pageIndex,practiceIndex].join("/")} word={words[practiceIndex]} language={book.language}
+          page={pageIndex} wordIndex={practiceIndex} profileId={profileId} sessionId={sessionId}
+          onClose={() => setPracticeIndex(null)} onMatch={ms => {
+            if (reader.getCursor() === practiceIndex) reader.acceptPractice(ms);
+            setPracticeIndex(null);
+          }} />
+      )}
       {/* READ-09: resume dialog */}
       {resumePrompt && (
         <RoomSheet title="Продолжить чтение?" onClose={stopAndExit} className="small-sheet text-center space-y-4">

@@ -10,9 +10,13 @@ test("old bookmarks keep the book, profile and place for signed-out and returnin
   assert.equal(bookserRedirect(oldLink, false, { isAnonymous: false }), newLink);
 });
 
-test("waits for Firebase to restore the session and keeps existing guest profiles on their origin", () => {
+test("waits for Firebase to restore the session and offers an authenticated guest transfer", () => {
   assert.equal(bookserRedirect(oldLink, true, null), null);
-  assert.equal(bookserRedirect(oldLink, false, { isAnonymous: true }), null);
+  const transfer = new URL(bookserRedirect(oldLink, false, { isAnonymous: true }));
+  assert.equal(transfer.origin + transfer.pathname, "https://bookser.airl.kz/guest-transfer");
+  assert.equal(transfer.searchParams.get("next"), oldLink.pathname + oldLink.search + oldLink.hash);
+  assert.equal(bookserRedirect(oldLink, false, { isAnonymous: true }, true), null);
+  assert.equal(bookserRedirect(new URL("https://readai-4f87b.web.app/guest-transfer"), false, null), null);
 });
 
 test("ignores the live app, previews and Firebase's own routes", () => {

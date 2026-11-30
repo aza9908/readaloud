@@ -9,14 +9,14 @@ import ProfileSelectPage from "@/pages/ProfileSelectPage";
 import LibraryPage from "@/pages/LibraryPage";
 import ReadingPage from "@/pages/ReadingPage";
 import DashboardPage from "@/pages/DashboardPage";
-import MathPage from "@/pages/MathPage";
-import ArenaPage from "@/pages/ArenaPage";
+import GuestTransferPage, { guestAlreadyMoved, stayOnLegacy } from "@/pages/GuestTransferPage";
+import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import pagePal from "@/assets/avatars/page-pal.webp";
 
 export default function App() {
   const { user, loading } = useAuth();
-  const destination = bookserRedirect(window.location, loading, user);
+  const destination = bookserRedirect(window.location, loading, user, stayOnLegacy(), guestAlreadyMoved(user?.uid));
   useEffect(() => {
     if (destination) window.location.replace(destination);
   }, [destination]);
@@ -30,6 +30,10 @@ export default function App() {
     );
   }
 
+  if (window.location.pathname === transferPath && [bookserOrigin, "https://" + oldBookserHost].includes(window.location.origin)) {
+    return <GuestTransferPage user={user} />;
+  }
+  const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
   return (
     <ToastProvider>
       {user ? (
@@ -38,8 +42,8 @@ export default function App() {
             <Route path="/profiles" component={ProfileSelectPage} />
             <Route path="/library" component={LibraryPage} />
             <Route path="/read/:bookId" component={ReadingPage} />
-            <Route path="/math" component={MathPage} />
-            <Route path="/arena" component={ArenaPage} />
+            <Route path="/math"><Redirect to={shelf} /></Route>
+            <Route path="/arena"><Redirect to={shelf} /></Route>
             <Route path="/dashboard" component={DashboardPage} />
             <Route><Redirect to="/profiles" /></Route>
           </Switch>

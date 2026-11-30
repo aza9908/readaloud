@@ -11,7 +11,11 @@
         "evaluation",
         "firebase.json",
         "README.md",
-        ".*",
+        ".git",
+        ".gitignore",
+        ".env*",
+        ".DS_Store",
+        ".firebase",
         "*.log"
       ]
     }
