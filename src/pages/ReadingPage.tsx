@@ -26,7 +26,7 @@ import { useToast } from "@/components/Toast";
 import { CoinCounter } from "@/components/CoinCounter";
 import { CurrentWord } from "@/components/CurrentWord";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
-import { readingArt, type StoryArt } from "@/lib/storyArt";
+import { pageIllustrations, type PageIllustration } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
 import { ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2 } from "lucide-react";
@@ -58,10 +58,8 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ illustrationSrc, coverSrc, art, language, words, paragraphSizes, registerWordEl, fontSizePx, goldenWords }: {
-  illustrationSrc?: string | null;
-  coverSrc?: string | null;
-  art: StoryArt;
+const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx, goldenWords }: {
+  illustration?: PageIllustration;
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
@@ -75,7 +73,7 @@ const ReadingSurface = memo(function ReadingSurface({ illustrationSrc, coverSrc,
         <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl}
           fontSizePx={fontSizePx} goldenWords={goldenWords} />
       </div>
-      <StoryScene src={illustrationSrc} coverSrc={coverSrc} art={art} />
+      {illustration && <StoryScene key={illustration.art.id} picture={illustration} />}
     </main>
   );
 });
@@ -209,6 +207,7 @@ export default function ReadingPage() {
 
   // ── Derive words + paragraph sizes for the current page ──
   const pageOffsets = useMemo(() => pageWordOffsets(book?.pages ?? []), [book]);
+  const illustrations = useMemo(() => book ? pageIllustrations(book) : [], [book]);
   const pageContent = book?.pages[pageIndex] ?? "";
   const { words, paragraphSizes } = useMemo(() => {
     const paras = pageContent.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -536,9 +535,7 @@ export default function ReadingPage() {
       </header>
 
       <ReadingSurface
-        illustrationSrc={book.pageImages?.[pageIndex]}
-        coverSrc={pageIndex === 0 ? book.coverUrl : undefined}
-        art={readingArt(book, pageIndex)}
+        illustration={illustrations[pageIndex]}
         language={book.language}
         words={words}
         paragraphSizes={paragraphSizes}

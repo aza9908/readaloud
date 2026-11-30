@@ -60,6 +60,41 @@ async function seedHistory(profileId) {
   });
   batch.update(profile.ref, { booksCompleted: 1, totalWords: 30, totalMs: 60000, coins: 25, "byLanguage.ru": { books: 1, ms: 60000 } });
   await batch.commit();
+  return ownerId;
+}
+
+async function checkPagePictures(page, profileId, ownerId, inspect) {
+  const bookId = profileId + "-page-pictures";
+  await db.doc("books/" + bookId).set({ ownerId, isCustom: true, language: "ru", title: "Полевые заметки",
+    coverEmoji: "📖", coverUrl: null, band: "6-7", totalWords: 5,
+    pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."],
+    pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true, value: class { start() {} stop() {} abort() {} },
+    });
+  });
+  const url = base + "/read/" + bookId + "?profile=" + profileId;
+  await page.goto(url);
+  await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
+  await page.getByRole("button", { name: "Читать вслух", exact: true }).click();
+  const turns = [];
+  for (const number of [2, 3]) {
+    await page.getByRole("button", { name: "Пропустить", exact: true }).click();
+    await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
+    const art = page.locator('.reader-illustration[data-kind="table"]');
+    await art.locator(".table-hero").waitFor();
+    await art.locator("img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode())));
+    turns.push(await art.getAttribute("data-art"));
+  }
+  assert.notEqual(turns[0], turns[1]);
+  await inspect("imported-page-art");
+  await page.getByRole("button", { name: "Пауза", exact: true }).click();
+  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.waitForURL("**/library?profile=*");
+  await page.goto(url);
+  await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.locator(`.reader-illustration[data-art="${turns[1]}"] .table-hero`).evaluate(img => img.decode());
 }
 
 await mkdir(output, { recursive: true });
@@ -148,7 +183,7 @@ async function check(screen) {
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
     const profileId = new URL(page.url()).searchParams.get("profile");
-    await seedHistory(profileId);
+    const ownerId = await seedHistory(profileId);
     await button("Читатели").click();
     const sibling = page.getByRole("button", { name: /Дана.*7 лет/ });
     await sibling.waitFor();
@@ -311,6 +346,7 @@ async function check(screen) {
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
     if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
+    await checkPagePictures(page, profileId, ownerId, inspect);
     assert.deepEqual(errors, []);
     console.log(screen.label + " passed the reading flow");
   } catch (error) {

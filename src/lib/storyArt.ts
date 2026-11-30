@@ -22,7 +22,7 @@ function scene(id: string, alt: string, language: Language = "ru"): StoryArt {
   return { id, alt, language, kind: "scene", cover: pictures[`../assets/stories/${id}-360.webp`], page: pictures[`../assets/stories/${id}-840.webp`] };
 }
 
-const bruno = [
+export const bruno = [
   scene("bruno-library", "Bruno visits the forest library.", "en"),
   scene("bruno-oak", "Bruno reads beneath the old oak tree.", "en"),
   scene("bruno-discovery", "Bruno finds an old star atlas behind a shelf.", "en"),
@@ -87,7 +87,7 @@ const subjectCovers: [RegExp, StoryArt][] = [
   [/худож|краски|paint|сурет/i, studio],
 ];
 
-function titleKey(language: Language, title: string) {
+export function titleKey(language: Language, title: string) {
   return language + ":" + title.trim().toLowerCase().replace(/[’‘]/g, "'");
 }
 const starterMotifs = new Map(starters.map(book => [titleKey(book.language as Language, book.title), book.coverEmoji]));
@@ -106,25 +106,12 @@ export function jacketArt(book: JacketBook): StoryArt {
   return motif && Object.prototype.hasOwnProperty.call(motifs, motif) ? motifs[motif] : desk;
 }
 
-const brunoPassages = [/visit the forest library/i, /under the big oak/i, /hidden behind a tall shelf/i,
-  /each star had a name/i, /that night, bruno/i, /shared the star book/i];
-
 const landscapes: [RegExp, StoryArt][] = [
   [/лесн(?:ой|ую) троп|через лес|through the (?:woods|forest)|forest path|орман іші/i, woodland],
   [/под водой|кораллов|кораллы|coral reef|under the sea|теңіз түбі/i, underwater],
   [/по степи|широкая степь|across the steppe|open steppe|кең дала/i, steppe],
 ];
 
-export function readingArt(book: Book, page: number): StoryArt {
-  const passage = book.pages[page] ?? "";
-  if (titles[titleKey(book.language, book.title)] === bruno[0]) {
-    const matched = brunoPassages.findIndex(cue => cue.test(passage));
-    const position = Math.round(page * (bruno.length - 1) / Math.max(1, book.pages.length - 1));
-    return bruno[matched >= 0 ? matched : position] ?? bruno[0];
-  }
-  if (page > 0 && page < book.pages.length - 1) {
-    const setting = landscapes.find(([cue]) => cue.test(passage));
-    if (setting) return setting[1];
-  }
-  return jacketArt(book);
+export function passageArt(text: string): StoryArt | undefined {
+  return landscapes.find(([cue]) => cue.test(text))?.[1] ?? subjectCovers.find(([cue]) => cue.test(text))?.[1];
 }
