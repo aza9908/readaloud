@@ -269,8 +269,11 @@
 .reader-controls { width: min(calc(100% - 1.25rem), 42.5rem); margin-inline: auto; bottom: max(.65rem, env(safe-area-inset-bottom)); padding: .65rem; border: 1px solid var(--edge); border-radius: 1.6rem; background: var(--glass); box-shadow: 0 12px 32px -12px rgb(10 27 35 / .30), inset 0 1px var(--rim); }
 .reader-controls .btn-primary { background: var(--stage-button); color: var(--stage-button-ink); }
 .reader-controls button { min-height: 44px; }
-.reader-paused { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem; }
-.reader-paused .reader-compatibility { grid-column: 1 / -1; }
+.reader-paused { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.reader-paused > * { min-width: 0; }
+.reader-paused > .btn-primary, .reader-paused > .btn-ghost, .reader-paused > .reader-compatibility,
+.reader-paused > .reader-bookmark:only-of-type, .reader-paused > .reader-bookmark:nth-child(2):last-child { grid-column: 1 / -1; }
+.reader-paused button { min-height: 44px; line-height: 1.25; white-space: normal; }
 .reader-manual-step { grid-column: 1 / -1; justify-self: center; font-size: .83rem; color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
 .reader-bookmark { display: inline-flex; align-items: center; justify-content: center; gap: .38rem; padding: .5rem .85rem;
   border: 1px solid var(--edge); border-radius: 1rem; background: var(--surface); color: var(--accent-ink); font-size: .88rem; font-weight: 650; }
@@ -370,9 +373,10 @@
   .reader-illustration { aspect-ratio: 1.95; margin-top: .7rem; }
   .reader-illustration[data-kind="scene"] { aspect-ratio: 3 / 2; }
   .reader-controls { padding: .44rem; }
-  .reader-bookmark { flex-direction: column; padding: .35rem .65rem; gap: .1rem; font-size: .72rem; }
+  .reader-bookmark { padding: .45rem .65rem; gap: .35rem; font-size: .84rem; }
 }
-@media (max-width: 24rem) {
+@media (max-width: 25rem) {
+  .reader-paused { grid-template-columns: minmax(0, 1fr); }
   .reader-paused .btn-primary { font-size: .95rem; }
 }
 @media (prefers-reduced-motion: reduce) {
