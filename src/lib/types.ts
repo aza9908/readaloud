@@ -28,7 +28,8 @@ export interface Book {
   language: Language;
   /** Paragraphs inside a page separated by \n\n */
   pages: string[];
-  /** Optional illustration per page (same length as `pages`); null = none. */
+  origin?: "generated" | "wikisource";
+  /** Originals supplied for specific pages. Older discovery editions stored unverified search results here. */
   pageImages?: (string | null)[];
   totalWords: number;
   estimatedMinutes: number;

@@ -1,69 +1,57 @@
-import starters from "./starterBooks.json";
-import { jacketArt, passageArt, titleKey, type StoryArt } from "./storyArt";
-import { storySequences } from "./storySequences";
-import { readingTables, type ReadingTable } from "./readingTable";
+import { illustrationsForEdition } from "./editorialEditions";
+import { assignedImage } from "./pageOriginals";
+import { subjectPicture } from "./passageSubjects";
+import { passageWords } from "./passageText";
+import type { StoryArt } from "./storyArt";
 import type { Book, Language } from "./types";
 
+export interface PageInitial {
+  kind: "initial";
+  id: string;
+  language: Language;
+  letter: string;
+  excerpt: string;
+  pageNumber: number;
+  seed: number;
+}
 export interface PageIllustration {
   originals: string[];
-  art: StoryArt | ReadingTable;
+  art: StoryArt | PageInitial;
+  initial: PageInitial;
 }
 
-const words = (text: string) => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).join(" ");
-const editions = new Map(starters.map(story => [
-  titleKey(story.language as Language, story.title),
-  story.text.trim().split(/\n\s*\n/).map(words),
-]));
+function pageInitial(passage: string, index: number, language: Language): PageInitial {
+  const trimmed = passage.trim().replace(/\s+/g, " ");
+  const tokens = trimmed.match(/\S+/gu) ?? [];
+  const opening = Array.from(tokens.slice(0, 10).join(" ")).slice(0, 100).join("");
+  const excerpt = opening + (opening.length < trimmed.length ? "…" : "");
+  const letter = trimmed.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? "❦";
+  let seed = index + 1;
+  for (const ch of excerpt) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) >>> 0;
+  return { kind: "initial", id: "initial-" + (index + 1) + "-" + seed.toString(36),
+    language, pageNumber: index + 1, seed, letter, excerpt };
+}
 
-function originalPictures(book: Book) {
-  const claimed = new Set<string>();
-  const pages = book.pages.map((_, index) => {
-    const src = book.pageImages?.[index]?.trim();
-    if (!src || claimed.has(src)) return [];
-    claimed.add(src);
-    return [src];
+type IllustratedBook = Pick<Book, "pages" | "language" | "title"> &
+  Partial<Pick<Book, "origin" | "coverEmoji" | "pageImages">>;
+const cache = new WeakMap<IllustratedBook, PageIllustration[]>();
+
+export function pageIllustrations(book: IllustratedBook): PageIllustration[] {
+  const existing = cache.get(book);
+  if (existing) return existing;
+  const text = book.pages.map(passageWords);
+  const scenes = illustrationsForEdition(text, book.language, book.title);
+  const seenArt = new Set(scenes.flatMap(scene => scene ? [scene.id] : []));
+  const seenUrls = new Set<string>();
+  const pictures = book.pages.map((passage, index) => {
+    const initial = pageInitial(passage, index, book.language);
+    const art = scenes[index] ?? subjectPicture(text[index], book.language, seenArt) ?? initial;
+    seenArt.add(art.id);
+    const url = assignedImage(book, book.pageImages?.[index]);
+    const originals = url && !seenUrls.has(url) ? [url] : [];
+    if (url) seenUrls.add(url);
+    return { originals, art, initial };
   });
-  // An illustration assigned to a later page belongs there, even if the importer
-  // copied its URL into the cover field.
-  const cover = book.coverUrl?.trim();
-  if (pages.length && cover && !claimed.has(cover)) pages[0].push(cover);
-  return pages;
-}
-
-function storyMoment(page: string, paragraphs: string[], finalPage: boolean) {
-  const text = words(page);
-  if (!text) return -1;
-  const opening = text.split(" ").slice(0, 7).join(" ");
-  const matches = paragraphs.flatMap((paragraph, index) =>
-    text.includes(paragraph.split(" ").slice(0, 7).join(" ")) || paragraph.includes(opening) ? [index] : []);
-  return (finalPage ? matches[matches.length - 1] : matches[0]) ?? -1;
-}
-
-export function pageIllustrations(book: Book): PageIllustration[] {
-  const originals = originalPictures(book);
-  const jacket = jacketArt(book);
-  const key = titleKey(book.language, book.title);
-  const sequence = storySequences[key];
-  const paragraphs = editions.get(key) ?? [];
-  const moments = sequence ? book.pages.map((text, i) => storyMoment(text, paragraphs, i === book.pages.length - 1)) : [];
-  const reserved = new Set(moments.filter(index => index >= 0));
-  const seen = new Set<string>();
-  const table = readingTables(book.id || key, book.title, book.language);
-
-  return book.pages.map((passage, index) => {
-    let art: StoryArt | undefined;
-    if (sequence) {
-      // Older editions can combine several paragraphs or split one scene over two pages.
-      const position = Math.round(index * (sequence.length - 1) / Math.max(book.pages.length - 1, 1));
-      const moment = moments[index];
-      if (moment >= 0) art = sequence[moment];
-      else if (!reserved.has(position)) art = sequence[position];
-    }
-    if (!art || seen.has(art.id)) art = passageArt(passage) ?? (index === 0 ? jacket : undefined);
-    if (art && !seen.has(art.id)) {
-      seen.add(art.id);
-      return { originals: originals[index], art };
-    }
-    return { originals: originals[index], art: table(passage) };
-  });
+  cache.set(book, pictures);
+  return pictures;
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { berryStory } from "./fixtures/berry-story.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPhrase } from "./kazakhPhrase.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
@@ -89,9 +90,10 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   for (const number of [2, 3]) {
     await page.getByRole("button", { name: "Пропустить", exact: true }).click();
     await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
-    const art = page.locator('.reader-illustration[data-kind="table"]');
-    await art.locator(".table-hero").waitFor();
-    await art.locator("img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode())));
+    const art = page.locator('.reader-illustration[data-kind="initial"]');
+    const quote = art.locator(".initial-quote");
+    await quote.waitFor();
+    assert.equal(await quote.innerText(), number === 2 ? "Тихо." : "Вечер.");
     turns.push(await art.getAttribute("data-art"));
   }
   assert.notEqual(turns[0], turns[1]);
@@ -102,7 +104,42 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await russian.click();
   await chooseBook.click();
   await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
-  await page.locator(`.reader-illustration[data-art="${turns[1]}"] .table-hero`).evaluate(img => img.decode());
+  await page.locator(`.reader-illustration[data-art="${turns[1]}"] .initial-quote`).filter({ hasText: "Вечер." }).waitFor();
+}
+
+async function checkAgeEditions(page, ownerId, profileId, inspect) {
+  const profiles = db.collection("users").doc(ownerId).collection("profiles");
+  const familyReader = (await profiles.doc(profileId).get()).data();
+  const bookId = profileId + "-berries";
+  const book = { ownerId, title: "Лесная поляна", isCustom: true, language: "ru", origin: "generated", band: "6-7",
+    pages: berryStory, totalWords: wordCount(berryStory), coverEmoji: "✨", pageImages: berryStory.map(() => "/unrelated-fossil.jpg") };
+  const batch = db.batch();
+  batch.set(db.doc("books/" + bookId), book);
+  const cases = [[4, "4-5"], [7, "6-7"], [9, "8-9"], [12, "10-12"]];
+  for (const [age, band] of cases) {
+    const child = profiles.doc("reader-" + band);
+    batch.set(child, { ...familyReader, age });
+    batch.set(child.collection("sessions").doc("bookmark"), { bookId, bookTitle: book.title, language: "ru",
+      startedAt: Date.now() - 40000, updatedAt: Date.now(), durationMs: 40000, currentPage: 3, currentWordIndex: 0,
+      wordsRead: wordCount(berryStory.slice(0, 3)), wpm: 35, completed: false });
+  }
+  await batch.commit();
+  let wrongRequests = 0;
+  await page.route("**/unrelated-fossil.jpg", route => { wrongRequests++; return route.abort(); });
+  const sources = [];
+  for (const [, band] of cases) {
+    await page.goto(base + "/read/" + bookId + "?profile=reader-" + band);
+    await page.addStyleTag({ content: ".firebase-emulator-warning { display: none !important; }" });
+    await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
+    const figure = page.locator(`.reader-illustration[data-art="plate-berries-4"][data-age-band="${band}"]`);
+    const img = figure.getByRole("img", { name: /барсук/ });
+    sources.push(await img.evaluate(async el => { await el.decode(); return el.currentSrc; }));
+    assert.match(await page.locator(".reading-canvas").innerText(), /Мимо шёл старый барсук/);
+    await figure.scrollIntoViewIfNeeded();
+    await inspect("badger-" + band);
+  }
+  assert.equal(new Set(sources).size, 4);
+  assert.equal(wrongRequests, 0);
 }
 
 await mkdir(output, { recursive: true });
@@ -359,6 +396,7 @@ async function check(screen) {
     await inspect("report-dark");
     if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
     await checkPagePictures(page, profileId, ownerId, inspect);
+    if (screen.label === "iphone") await checkAgeEditions(page, ownerId, profileId, inspect);
     assert.deepEqual(errors, []);
     console.log(screen.label + " passed the reading flow");
   } catch (error) {

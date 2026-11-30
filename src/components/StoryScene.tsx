@@ -1,26 +1,53 @@
-import { memo, useState } from "react";
-import type { PageIllustration } from "@/lib/pageIllustrations";
+import { memo, useContext, useState, type CSSProperties } from "react";
+import { IllustrationAge } from "./IllustrationAge";
+import { agePicture } from "@/lib/ageIllustrations";
+import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
+import type { AgeBand } from "@/lib/readingLevel";
+
+const ornaments = import.meta.glob<string>("../assets/page-ornaments/*.webp", { eager: true, import: "default" });
+const labels = { ru: "Буквица", kk: "Бас әріп", en: "Illustrated initial" };
+const detailLabel = { ru: "Деталь из текста", kk: "Мәтіндегі бейне", en: "From this passage" };
+const excerptLength: Record<AgeBand, number> = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
+
+function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
+  const words = art.excerpt.split(" ");
+  const count = excerptLength[band];
+  const quote = words.length > count ? words.slice(0, count).join(" ").replace(/[….,;:!?]+$/, "") + "…" : art.excerpt;
+  return <div className="passage-initial" lang={art.language} role="img" aria-label={labels[art.language] + " " + art.letter + ". " + quote}
+    data-palette={art.seed % 5} style={{ "--seal-x": (55 + art.seed % 31) + "%", "--tilt": (art.seed % 57 - 28) + "deg" } as CSSProperties}>
+    <img className="initial-ornament" alt="" aria-hidden="true" width={230} height={230}
+      src={ornaments["../assets/page-ornaments/" + band + "--" + art.seed % 6 + ".webp"]} />
+    <span className="initial-letter" aria-hidden="true">{art.letter}</span>
+    <span className="initial-quote" aria-hidden="true">{quote}</span>
+    <span className="initial-folio" aria-hidden="true">{art.pageNumber}</span>
+  </div>;
+}
 
 export const StoryScene = memo(function StoryScene({ picture }: { picture: PageIllustration }) {
+  const band = useContext(IllustrationAge);
   const [failed, setFailed] = useState<string[]>([]);
-  const { art, originals } = picture;
-  const original = originals.find(url => !failed.includes(url));
+  const original = picture.originals.find(url => !failed.includes(url));
+  const art = picture.art;
+  const preferred = art.kind === "initial" ? undefined : agePicture(art, band);
+  const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
+  const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
+  const isScene = !original && src && art.kind !== "initial";
   return (
-    <figure className="story-bookplate reader-illustration" data-kind={original ? "photo" : art.kind} data-art={original ? "original" : art.id}>
+    <figure className="story-bookplate reader-illustration" data-age-band={band}
+      data-kind={original ? "photo" : isScene ? art.kind : "initial"}
+      data-art={original ? "original" : isScene ? art.id : picture.initial.id}
+      data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
       {original ? (
         <img width={840} height={560} alt="" decoding="async" referrerPolicy="no-referrer"
-          src={original} onError={() => setFailed(previous => [...previous, original])} />
-      ) : art.kind === "table" ? (
-        <div className="reading-table" role="img" aria-label={art.alt} lang={art.language} data-reversed={art.reversed}>
-          <img className="table-backdrop" src={art.backdrop} alt="" />
-          {art.accent && <img className="table-accent" src={art.accent.src} alt="" style={{ left: art.accent.left + "%" }} />}
-          <img className="table-detail" src={art.detail} alt="" />
-          <img className="table-hero" src={art.hero} alt="" />
-        </div>
-      ) : (
-        <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={art.page}
-          srcSet={art.kind === "scene" && art.page !== art.cover ? `${art.cover} 360w, ${art.page} 840w` : undefined}
-          sizes="(min-width: 58rem) 400px, (min-width: 45rem) 680px, 100vw" />
+          src={original} onError={() => onError(original)} />
+      ) : isScene ? (
+        <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={src}
+          onError={() => onError(src)}
+          srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
+          sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
+      ) : <Initial art={picture.initial} band={band} />}
+      {isScene && art.id.startsWith("motif-") && (
+        <figcaption lang={art.language}>{detailLabel[art.language]} · {art.alt}</figcaption>
       )}
     </figure>
   );

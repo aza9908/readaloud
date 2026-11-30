@@ -1,3 +1,5 @@
+import { readerIllustrationBand } from "@/lib/ageIllustrations";
+import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import starterBooks from "@/lib/starterBooks.json";
@@ -171,6 +173,7 @@ export default function LibraryPage() {
   };
 
   return (
+    <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
     <main className="world-shell library-shell">
       <header className="world-bar library-bar">
         <button className="bar-link" onClick={() => navigate("/profiles")}><ChevronLeft size={17} aria-hidden="true" />Читатели</button>
@@ -523,5 +526,6 @@ export default function LibraryPage() {
         </RoomSheet>
       )}
     </main>
+    </IllustrationAgeProvider>
   );
 }

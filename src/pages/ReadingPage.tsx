@@ -1,3 +1,5 @@
+import { readerIllustrationBand } from "@/lib/ageIllustrations";
+import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookJacket } from "@/components/BookJacket";
 import { BookserIcon } from "@/components/BookserIcon";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -524,6 +526,7 @@ function ReadingSessionPage() {
   };
 
   return (
+    <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
     <div className="reader-shell min-h-dvh flex flex-col">
       {/* Header — updates ≤1×/sec, cheap */}
       <header className="reader-toolbar sticky z-20 px-4 pt-3 pb-2.5">
@@ -812,6 +815,7 @@ function ReadingSessionPage() {
         </>
       )}
     </div>
+    </IllustrationAgeProvider>
   );
 }
 
