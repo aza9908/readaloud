@@ -340,6 +340,18 @@
 .reader-illustration[data-kind="model"] img, .reader-illustration[data-kind="photo"] img { object-fit: contain; }
 .reader-illustration[data-kind="photo"] { background: var(--surface); }
 .reader-illustration[data-kind="model"] img { padding: 3%; }
+.reading-table { position: relative; width: 100%; height: 100%; isolation: isolate; }
+.reading-table img { position: absolute; }
+.reading-table .table-backdrop { inset: 0; object-position: center 68%; }
+.reading-table .table-hero, .reading-table .table-detail {
+  height: 63%; width: 43%; bottom: 10%; left: 9%;
+  object-fit: contain; object-position: center bottom;
+  filter: drop-shadow(2px 5px 3px rgb(43 25 10 / 30%));
+}
+.reading-table .table-detail { height: 44%; width: 27%; bottom: 17%; left: 61%; }
+.reading-table .table-accent { height: 30%; width: 17%; bottom: 21%; object-fit: contain; object-position: bottom; }
+.reading-table[data-reversed="true"] .table-hero { left: 47%; }
+.reading-table[data-reversed="true"] .table-detail { left: 12%; }
 @media (min-width: 58rem) {
   .reader-page:has(> figure) {
     flex: 0 1 auto; width: min(100%, 75rem); grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
@@ -355,7 +367,7 @@
   .reader-page { padding-top: .8rem; }
   .reader-page .reading-canvas { padding: 1.05rem 1.3rem; }
   .reader-illustration { aspect-ratio: 1.95; margin-top: .7rem; }
-  .reader-illustration[data-kind="scene"] img { object-position: 50% 59%; }
+  .reader-illustration[data-kind="scene"] { aspect-ratio: 3 / 2; }
   .reader-controls { padding: .44rem; }
   .reader-bookmark { flex-direction: column; padding: .35rem .65rem; gap: .1rem; font-size: .72rem; }
 }

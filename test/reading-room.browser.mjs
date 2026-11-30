@@ -60,6 +60,47 @@ async function seedHistory(profileId) {
   });
   batch.update(profile.ref, { booksCompleted: 1, totalWords: 30, totalMs: 60000, coins: 25, "byLanguage.ru": { books: 1, ms: 60000 } });
   await batch.commit();
+  return ownerId;
+}
+
+async function checkPagePictures(page, profileId, ownerId, inspect) {
+  const bookId = profileId + "-page-pictures";
+  await db.doc("books/" + bookId).set({ ownerId, isCustom: true, language: "ru", title: "Полевые заметки",
+    coverEmoji: "📖", coverUrl: null, band: "6-7", totalWords: 5,
+    pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."],
+    pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
+  await page.evaluate(() => {
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true, value: class { start() {} stop() {} abort() {} },
+    });
+  });
+  const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
+  await page.getByRole("button", { name: backToProfiles, exact: true }).click();
+  await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
+  const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
+  await russian.click();
+  await chooseBook.click();
+  await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
+  await page.getByRole("button", { name: "Читать вслух", exact: true }).click();
+  const turns = [];
+  for (const number of [2, 3]) {
+    await page.getByRole("button", { name: "Пропустить", exact: true }).click();
+    await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
+    const art = page.locator('.reader-illustration[data-kind="table"]');
+    await art.locator(".table-hero").waitFor();
+    await art.locator("img").evaluateAll(imgs => Promise.all(imgs.map(img => img.decode())));
+    turns.push(await art.getAttribute("data-art"));
+  }
+  assert.notEqual(turns[0], turns[1]);
+  await inspect("imported-page-art");
+  await page.getByRole("button", { name: "Пауза", exact: true }).click();
+  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.waitForURL("**/library?profile=*");
+  await russian.click();
+  await chooseBook.click();
+  await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.locator(`.reader-illustration[data-art="${turns[1]}"] .table-hero`).evaluate(img => img.decode());
 }
 
 await mkdir(output, { recursive: true });
@@ -148,7 +189,7 @@ async function check(screen) {
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
     const profileId = new URL(page.url()).searchParams.get("profile");
-    await seedHistory(profileId);
+    const ownerId = await seedHistory(profileId);
     await button("Читатели").click();
     const sibling = page.getByRole("button", { name: /Дана.*7 лет/ });
     await sibling.waitFor();
@@ -212,7 +253,12 @@ async function check(screen) {
     await guide.locator("button .book-jacket img").first().evaluate(img => img.decode());
     await guide.getByRole("button", { name: "Поискать в интернете" }).click();
     await guide.getByText("Карта путешественника", { exact: true }).waitFor();
-    await guide.locator('[data-art="teremok"] img').evaluate(img => img.decode());
+    const onlineCover = '[role="dialog"] [data-art="teremok"] img';
+    await page.locator(onlineCover).scrollIntoViewIfNeeded();
+    await page.waitForFunction(selector => {
+      const img = document.querySelector(selector);
+      return img?.complete && img.naturalWidth > 0;
+    }, onlineCover);
     await page.keyboard.press("Escape");
     await guide.waitFor({ state: "hidden" });
     for (const [activity, label] of [["Математика", "math"], ["Матч", "arena"]]) {
@@ -282,6 +328,8 @@ async function check(screen) {
     if (screen.label === "iphone" || screen.label === "compact") {
       await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
       const bounds = await scene.boundingBox();
+      const nativeRatio = await scene.evaluate(img => img.naturalWidth / img.naturalHeight);
+      assert.ok(Math.abs(bounds.width / bounds.height - nativeRatio) < 0.02, "Mobile displays the whole story illustration without cropping");
       const dock = await page.locator(".reader-controls").boundingBox();
       assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
       await inspect("bruno-illustration");
@@ -311,6 +359,7 @@ async function check(screen) {
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
     if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
+    await checkPagePictures(page, profileId, ownerId, inspect);
     assert.deepEqual(errors, []);
     console.log(screen.label + " passed the reading flow");
   } catch (error) {
@@ -323,12 +372,13 @@ async function check(screen) {
 }
 
 try {
-  const outcomes = await Promise.allSettled(cases.map(check));
-  const failures = outcomes.flatMap((result, i) => {
-    if (result.status === "fulfilled") return [];
-    console.error(result.reason);
-    return [cases[i].label];
-  });
+  // The reader stops recording when backgrounded. Give each device the foreground
+  // throughout its reading session, including when the other browsers close.
+  const failures = [];
+  for (const screen of cases) {
+    try { await check(screen); }
+    catch (error) { console.error(error); failures.push(screen.label); }
+  }
   assert.deepEqual(failures, []);
 } finally {
   server.httpServer.closeAllConnections();
