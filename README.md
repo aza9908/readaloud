@@ -248,6 +248,6 @@ redirect-вход через `getRedirectResult` (раньше это был р�
 
 ### Размещение Bookser
 
-Домен Bookser — [bookser.airl.kz](https://bookser.airl.kz/). На VPS AIRL nginx обслуживает сборку из `/var/www/readaloud`. Для подключения домена укажите A-запись `bookser` со значением `89.35.124.238` и выпустите сертификат Let's Encrypt. Копия приложения также доступна на Firebase Hosting. [Конфигурация nginx](deploy/bookser.airl.kz.conf) · [Firebase Hosting](https://readai-4f87b.web.app/)
+Bookser открывается по адресу [bookser.airl.kz](https://bookser.airl.kz/). DNS указывает на VPS AIRL `89.35.124.238`, где nginx обслуживает сборку из `/var/www/readaloud`. Certbot продлевает сертификат Let's Encrypt. Старые ссылки с Firebase Hosting ведут на тот же экран на новом домене. Действующая гостевая сессия остаётся на старом адресе, чтобы семья сохранила доступ к своим читателям. [Конфигурация nginx](deploy/bookser.airl.kz.conf)
 
 Для чтения по фразам родитель открывает дашборд, выбирает ребёнка и включает **Чтение по фразам на казахском**. В казахской книге появится кнопка **Прочитать фразу на казахском**.
