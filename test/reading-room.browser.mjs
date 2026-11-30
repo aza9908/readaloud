@@ -58,6 +58,7 @@ async function seedHistory(profileId) {
   batch.set(profile.ref.collection("sessions").doc("completed"), {
     bookId: "boat", bookTitle: "Бумажный кораблик", language: "ru", startedAt: now - 60000,
     updatedAt: now, durationMs: 60000, currentPage: 0, currentWordIndex: 30, wordsRead: 30, wpm: 30, completed: true,
+    quiz: {correct: 2, total: 3},
   });
   batch.update(profile.ref, { booksCompleted: 1, totalWords: 30, totalMs: 60000, coins: 25, "byLanguage.ru": { books: 1, ms: 60000 } });
   await batch.commit();
@@ -340,6 +341,14 @@ async function check(screen) {
     await page.getByRole("heading", { name: "Повторите код" }).waitFor();
     for (const digit of "2580") await button(digit).click();
     await page.getByText("Книг прочитано", { exact: true }).waitFor();
+    const detail = page.getByRole("region", { name: "Подробный отчёт о чтении" });
+    await detail.getByRole("button", {name:"7 дней"}).click();
+    await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).waitFor();
+    await button("Дана").click();
+    await detail.getByText("За этот период нет сохранённых ответов на вопросы по книгам.", {exact:true}).waitFor();
+    assert.equal(await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).count(), 0);
+    await button("Ару").click();
+    await detail.getByText("Правильных ответов: 2 из 3.", {exact:true}).waitFor();
     await page.locator('img.companion-portrait[alt="Сова"]').waitFor();
     const metrics = page.locator(".report-overview .reading-metric");
     assert.deepEqual(await metrics.locator("img").evaluateAll(imgs => imgs.map(img => img.dataset.object)), ["book", "watch", "pace", "coins"]);
