@@ -12,15 +12,19 @@ export async function checkKazakhPhrase(page, base, profileId) {
   await page.waitForFunction(() => !document.querySelector('[aria-describedby="phonetic-detail"]').disabled);
 
   // Exercise reader state with an isolated microphone fixture. The callable test decodes real recordings in both formats.
-  await page.evaluate(() => {
+  const installMicrophone = () => {
     Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
     Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
     const track = { readyState: "ended", stop() { this.readyState = "ended"; } };
     window.__phraseTrack = track;
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: async () => {
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => {
+      if (window.__refuseTestMic) {
+        window.__refuseTestMic = false;
+        throw new DOMException("Test permission denied", "NotAllowedError");
+      }
       track.readyState = "live";
       return { getTracks: () => [track] };
-    } });
+    } } });
     class FixtureRecorder {
       static isTypeSupported(type) { return type === "audio/mp4"; }
       state = "inactive";
@@ -32,7 +36,9 @@ export async function checkKazakhPhrase(page, base, profileId) {
       }
     }
     Object.defineProperty(window, "MediaRecorder", { configurable: true, value: FixtureRecorder });
-  });
+  };
+  await page.addInitScript(installMicrophone);
+  await page.evaluate(installMicrophone);
   let sent = 0;
   let release;
   let secondSent;
@@ -68,11 +74,16 @@ export async function checkKazakhPhrase(page, base, profileId) {
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
   await page.getByRole("button", { name: /Қазақша/ }).first().click();
   await page.locator('[data-book-id="hare"] .shelf-choice').click();
+  await page.evaluate(installMicrophone);
   const start = page.getByRole("button", { name: "Прочитать фразу на казахском" });
   const stop = page.getByRole("button", { name: "Закончить фразу" });
   const meter = page.getByRole("progressbar", { name: "Прочитано" });
   await page.getByRole("button", {name:"Проверить произношение слова"}).click();
   const practice = page.getByRole("dialog", {name:"Произношение"});
+  await page.evaluate(() => { window.__refuseTestMic = true; });
+  await practice.getByRole("button", {name:"Произнести слово"}).click();
+  await practice.getByText("Разреши доступ к микрофону, чтобы записать фразу.", {exact:true}).waitFor();
+  assert.equal(attempts.size, 0);
   for (const response of ["Попробуй ещё раз. Обрати внимание на звук /q/.", "Звуки похожи на образец."]) {
     await practice.getByRole("button", {name:"Произнести слово"}).click();
     await practice.getByRole("button", {name:"Закончить запись"}).click();
