@@ -36,6 +36,12 @@ interface Capture {
 
 function aborted() { return new DOMException("Reading stopped", "AbortError"); }
 
+// vosk-browser 0.0.8's public terminate() deletes a Kaldi model inside its worker.
+// During download that model does not exist yet, so cancel the worker itself.
+function loadingWorker(model: Model): Worker {
+  return (model as unknown as { worker: Worker }).worker;
+}
+
 // The upstream convenience promise only handles successful worker messages.
 async function loadModel(language: Language, signal: AbortSignal): Promise<Model> {
   const { Model } = await import("vosk-browser");
@@ -43,13 +49,15 @@ async function loadModel(language: Language, signal: AbortSignal): Promise<Model
   const spec = models[language];
   const url = new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".tar.gz", location.origin);
   const model = new Model(url.href, -1);
+  const worker = loadingWorker(model);
   return new Promise((resolve, reject) => {
     function finish(error?: Error) {
       clearTimeout(timeout);
       signal.removeEventListener("abort", cancel);
       model.removeEventListener("load", loaded);
       model.removeEventListener("error", failed);
-      if (error) { model.terminate(); reject(error); } else resolve(model);
+      worker.removeEventListener("error", failed);
+      if (error) { worker.terminate(); reject(error); } else resolve(model);
     }
     const cancel = () => finish(aborted());
     const failed = () => finish(new Error("Не удалось загрузить язык. Проверь соединение и запусти чтение на устройстве ещё раз."));
@@ -58,6 +66,7 @@ async function loadModel(language: Language, signal: AbortSignal): Promise<Model
     signal.addEventListener("abort", cancel, { once: true });
     model.addEventListener("load", loaded);
     model.addEventListener("error", failed);
+    worker.addEventListener("error", failed);
   });
 }
 

@@ -13,7 +13,25 @@ const app = initializeApp({ projectId: "demo-bookser" });
 const db = getFirestore(app);
 const accounts = getAuth(app);
 const base = "http://127.0.0.1:4173";
-const server = await preview({ logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: true } });
+const downloads = [];
+let holdNext;
+const server = await preview({
+  logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: true },
+  plugins: [{
+    name: "observe-model-downloads",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith("/assets/speech/")) return next();
+        downloads.push(req.url);
+        if (holdNext) {
+          const hold = holdNext;
+          holdNext = undefined;
+          hold(() => { if (!res.destroyed) next(); });
+        } else next();
+      });
+    },
+  }],
+});
 
 const samples = [
   { lang: "ru", pack: "ru", text: "Книга лежит рядом.", file: "kniga", before: 0 },
@@ -92,6 +110,7 @@ async function check(engine) {
   page.on("pageerror", err => console.error(engine, "page error", err.message));
   page.setDefaultTimeout(45000);
   try {
+    const firstDownload = downloads.length;
     const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
     await page.goto(base);
     await button("Попробовать без входа").click();
@@ -107,16 +126,29 @@ async function check(engine) {
         coverUrl: null, coverEmoji: "📖", band: "8-9", pages: [text], totalWords: 3, createdAt: Date.now() });
       await page.goto(base + "/read/" + id + "?profile=" + profile.id);
       await button("Читать вслух").waitFor();
+      if (lang === "ru") {
+        const downloading = new Promise(resolve => { holdNext = resolve; });
+        await button("Читать вслух").click();
+        const resumeResponse = await Promise.race([
+          downloading,
+          new Promise((_, reject) => { const t = setTimeout(() => reject(Error("Model request did not arrive")), 45000); t.unref(); }),
+        ]);
+        try {
+          await button("Отмена").click();
+          await button("Читать на устройстве").waitFor();
+          assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Cancelling never opens the mic");
+        } finally { resumeResponse(); }
+      }
       if (lang === "kk") {
         await page.evaluate(() => { window.micTest.nativeError = "not-allowed"; });
         await button("Читать вслух").click();
         await page.locator(".reader-controls [role=alert]").filter({ hasText: /микрофон/ }).waitFor();
         assert.equal(await page.evaluate(() => window.micTest.calls), 0);
-        assert.equal(network.some(url => url.includes("small-kz-")), false);
+        assert.equal(downloads.slice(firstDownload).some(url => url.includes("small-kz-")), false);
         await page.evaluate(() => { window.micTest.nativeError = "network"; });
       }
       if (before) await page.evaluate(() => { window.micTest.prefix = "My"; });
-      await button("Читать вслух").click();
+      await button(lang === "ru" ? "Читать на устройстве" : "Читать вслух").click();
       await waitForListening(page);
       const word = page.locator(".word-current");
       await page.waitForTimeout(1100);
@@ -127,9 +159,12 @@ async function check(engine) {
       await button("Пауза").click();
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")), true);
       const attempts = await page.evaluate(() => window.micTest.attempts);
+      const packsBeforeRestart = downloads.length;
+      assert.ok(downloads.slice(firstDownload).some(url => url.includes("small-" + pack + "-")));
       await button("Читать на устройстве").click();
       await waitForListening(page);
       assert.equal(await page.evaluate(() => window.micTest.attempts), attempts);
+      assert.equal(downloads.length, packsBeforeRestart);
       await button("Пауза").click();
       await button("Остановиться и продолжить позже").click();
       await page.waitForURL("**/library?profile=*");
