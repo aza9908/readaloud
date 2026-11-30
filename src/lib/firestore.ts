@@ -93,6 +93,10 @@ export async function createProfile(
   return ref.id;
 }
 
+export async function setKazakhSpeechOptIn(uid: string, profileId: string, enabled: boolean) {
+  await updateDoc(doc(profilesCol(uid), profileId), { kazakhSpeechOptIn: enabled });
+}
+
 export async function getProfile(
   uid: string,
   profileId: string,

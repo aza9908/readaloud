@@ -61,11 +61,9 @@ export interface SpeechReaderApi {
   skipWord: () => void;
   seek: (index: number) => void;
   /**
-   * Подать текст, распознанный внешним (платным) движком, в тот же
-   * выравниватель. Используется подстраховкой для казахского: когда браузер
-   * не справился, текст приходит отсюда и двигает курсор так же, как речь.
+   * Align a standalone recording. Optional duration counts microphone time for manual phrases.
    */
-  feedExternal: (text: string) => void;
+  feedExternal: (text: string, recordedMs?: number) => void;
   registerWordEl: (index: number, el: HTMLElement | null) => void;
 }
 
@@ -288,6 +286,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     [words.length, paintWord, syncStateNow, notifyCursor],
   );
 
+  function rememberStruggles(indices: number[]) {
+    for (const index of indices) {
+      const word = alignerRef.current.wordAt(index).toLocaleLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
+      if (word.length >= 4 && !struggledRef.current.includes(word) && struggledRef.current.length < 30) {
+        struggledRef.current.push(word);
+      }
+    }
+  }
+
   // ── Speech events ──
   const handleResults = useCallback(
     (event: SpeechResultEventLike) => {
@@ -302,14 +309,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
       const before = alignerRef.current.cursor;
       const { advanced, struggled, missed } = alignerRef.current.feed(finalText, interimText);
-      if (struggled.length) {
-        for (const idx of struggled) {
-          const w = alignerRef.current.wordAt(idx).toLocaleLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
-          if (w && w.length >= 4 && !struggledRef.current.includes(w) && struggledRef.current.length < 30) {
-            struggledRef.current.push(w);
-          }
-        }
-      }
+      rememberStruggles(struggled);
       if (advanced > 0) {
         applyAdvance(before, advanced);
         stallCountRef.current = 0; // курсор пошёл — сбрасываем счётчик застревания
@@ -461,21 +461,18 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     [paintWord, syncStateNow, notifyCursor],
   );
 
-  /**
-   * Прогоняет внешне распознанный текст через тот же выравниватель, что и
-   * обычную речь. Реализация намеренно совпадает с обработкой микрофона:
-   * платный результат не «особенный», он просто ещё один источник слов.
-   */
   const feedExternal = useCallback(
-    (text: string) => {
-      if (!text.trim()) return;
+    (text: string, recordedMs = 0) => {
+      if (recordedMs > 0) accumulatedMsRef.current += recordedMs;
       const before = alignerRef.current.cursor;
-      const { advanced } = alignerRef.current.feed(text, "");
+      const { advanced, struggled } = alignerRef.current.feedSegment(text);
+      rememberStruggles(struggled);
       if (advanced > 0) {
         applyAdvance(before, advanced);
         stallCountRef.current = 0;
-        syncStateNow();
+        clearMiss();
       }
+      syncStateNow();
     },
     [applyAdvance, syncStateNow],
   );

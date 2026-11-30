@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkKazakhPhrase } from "./kazakhPhrase.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -77,7 +78,7 @@ async function check(screen) {
   const browser = await screen.browser.launch();
   const context = await browser.newContext({ ...screen.options, locale: "ru-RU", colorScheme: "light", reducedMotion: "reduce" });
   await context.addInitScript(({ firestore, auth }) => {
-    window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
+    window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
   }, { firestore, auth });
   const page = await context.newPage();
   // Local Firestore may return a WebKit long poll at the end of its 30-second window.
@@ -305,6 +306,7 @@ async function check(screen) {
     await page.locator(".achievement-badge").first().waitFor();
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
+    if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
     assert.deepEqual(errors, []);
     console.log(screen.label + " passed the reading flow");
   } catch (error) {

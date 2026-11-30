@@ -20,9 +20,21 @@ console.log("\n── feedExternal двигает курсор как обычн
   const a = new ReadingAligner();
   a.setPage(page);
   // Симулируем feedExternal: тот же feed, что и для речи.
-  const { advanced } = a.feed("ертеде бір кемпір мен шал болыпты", "");
+  const { advanced } = a.feedSegment("ертеде бір кемпір мен шал болыпты");
   eq("платный текст дочитывает страницу", a.cursor, page.length);
   eq("продвижение засчитано", advanced > 0, true);
+}
+
+{
+  const a = new ReadingAligner();
+  a.setPage("Бүгін біз кітап оқып жаңа ертегі үйрендік".split(" "));
+  a.feed("Бүгін", "");
+  a.feedSegment("біз кітап");
+  a.feedSegment("оқып жаңа");
+  a.feed("Бүгін ертегі", "");
+  eq("independent phrases and browser finals each count once", a.cursor, 6);
+  a.feedSegment("");
+  eq("silence awards no words", a.cursor, 6);
 }
 
 console.log("\n── контракт прокси совпадает с подтверждённым API ──");
