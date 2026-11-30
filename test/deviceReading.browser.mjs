@@ -129,6 +129,8 @@ async function check(engine) {
     const firstDownload = downloads.length;
     const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
     await page.goto(base);
+    // The emulator injects a fixed footer over phone controls.
+    await page.addStyleTag({ content: ".firebase-emulator-warning { pointer-events: none !important; }" });
     await button("Попробовать без входа").click();
     await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
     const uid = (await accounts.listUsers()).users.find(user => !previous.has(user.uid))?.uid;
