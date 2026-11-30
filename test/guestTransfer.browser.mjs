@@ -9,14 +9,18 @@ export async function checkGuestTransfer({ base, db, auth, firestore }) {
   const origin = "https://bookser.airl.kz", source = "https://readai-4f87b.web.app";
   const fixture = await build({ stdin: { contents: `
     import {initializeApp} from "firebase/app";
-    import {getAuth, signInAnonymously} from "firebase/auth";
+    import {connectAuthEmulator, getAuth, signInAnonymously} from "firebase/auth";
     const auth=getAuth(initializeApp({projectId:"demo-bookser",authDomain:"localhost",apiKey:"demo-key",appId:"1:123456789:web:001122334455"}));
+    if (!auth.emulatorConfig) connectAuthEmulator(auth,"http://"+window.__FIREBASE_DEFAULTS__.emulatorHosts.auth,{disableWarnings:true});
     (async()=>{await auth.authStateReady(); const user=auth.currentUser || (await signInAnonymously(auth)).user;
-      document.body.textContent=user.uid;document.body.dataset.ready="yes";})().catch(()=>document.body.dataset.ready="error");
+      document.body.dataset.uid=user.uid;document.body.dataset.ready="yes";})().catch(e=>{
+        document.body.textContent=e.code || e.name; document.body.dataset.ready="error";
+      });
   `, resolveDir: process.cwd() }, bundle: true, write:false, logLevel:"silent" });
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
+    for (const site of [source,origin]) await context.grantPermissions(["local-network-access"],{origin:site});
     await context.addInitScript(({auth,firestore}) => { window.__FIREBASE_DEFAULTS__ = {emulatorHosts:{auth,firestore,functions:"127.0.0.1:5001"}}; },{auth,firestore});
     for (const originUnderTest of [source,origin]) await context.route(originUnderTest+"/**",async route=>{
       const path=new URL(route.request().url()).pathname;
@@ -26,10 +30,14 @@ export async function checkGuestTransfer({ base, db, auth, firestore }) {
       return route.fulfill({status:result.status,contentType:result.headers.get("content-type"),body:Buffer.from(await result.arrayBuffer())});
     });
     const page=await context.newPage();
+    page.on("pageerror",error=>console.warn("Guest fixture page error:",error.message.slice(0,240)));
+    page.on("requestfailed",request=>console.warn("Guest fixture request failed:",new URL(request.url()).origin,request.failure()?.errorText));
     async function makeFamily(site,label) {
       await page.goto(site+"/qa-identify");
-      await page.waitForSelector("body[data-ready=yes]",{state:"attached",timeout:25000});
-      const uid=await page.locator("body").innerText();
+      await page.locator("body[data-ready]").waitFor({state:"attached",timeout:30000});
+      assert.equal(await page.locator("body").getAttribute("data-ready"),"yes",await page.locator("body").innerText());
+      const uid=await page.locator("body").getAttribute("data-uid");
+      assert.ok(uid);
       await db.doc("users/"+uid+"/profiles/reader").set({name:label,age:8,defaultLanguage:"ru",avatar:"🦊",createdAt:1,totalMs:30000,totalWords:6,booksCompleted:0});
       return uid;
     }
