@@ -21,7 +21,10 @@ test("skipped positions are separate from words actually matched", () => {
 });
 test("migrated guest bookmarks go directly to the same book; only local reading routes can be restored", () => {
   const url=new URL("https://readai-4f87b.web.app/read/book?profile=child#pg");
-  assert.equal(bookserRedirect(url,false,{isAnonymous:true},false,true),"https://bookser.airl.kz/read/book?profile=child#pg");
+  const redirect = new URL(bookserRedirect(url,false,{isAnonymous:true,uid:"guest-1"},false,true));
+  assert.equal(redirect.origin + redirect.pathname,"https://bookser.airl.kz/guest-transfer");
+  assert.equal(redirect.searchParams.get("next"),"/read/book?profile=child#pg");
+  assert.equal(redirect.hash,"#family=guest-1");
   for (const path of ["//example.org","/guest-transfer","/math","/\\example.org"]) assert.equal(readingReturnPath(path),"/profiles");
 });
 test("day totals survive an old session resumed later and exclude inconclusive sound attempts from assessed results",()=>{

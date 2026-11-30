@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getAuth, signInWithCustomToken, type User } from "firebase/auth";
 import { getFunctions, httpsCallable } from "firebase/functions";
-import { app, familyApp, rememberFamily, selectFamily } from "@/lib/firebase";
+import { app, familyApp, familySlots, rememberFamily, selectFamily } from "@/lib/firebase";
 import { bookserOrigin, oldBookserHost, transferPath, readingReturnPath } from "@/lib/appAddress";
 import { BookserWordmark } from "@/components/ReadingWorld";
 
@@ -40,6 +40,20 @@ export default function GuestTransferPage({ user }: { user: User | null }) {
     if (legacy || started.current || window.location.origin !== bookserOrigin) return;
     started.current = true;
     void (async () => {
+      const family = flags.get("family");
+      if (family) {
+        history.replaceState(null, "", transferPath + "?next=" + encodeURIComponent(next));
+        // A bookmark can select only a family already authenticated in this browser.
+        for (const slot of new Set([app.name, ...familySlots()])) {
+          const savedAuth = getAuth(familyApp(slot));
+          await savedAuth.authStateReady();
+          if (savedAuth.currentUser?.uid === family) {
+            selectFamily(slot);
+            window.location.replace(bookserOrigin + next);
+            return;
+          }
+        }
+      }
       if (flags.has("ticket")) {
         const ticket = flags.get("ticket")!;
         history.replaceState(null, "", transferPath);
@@ -92,7 +106,7 @@ export default function GuestTransferPage({ user }: { user: User | null }) {
         : legacy ? "В этом браузере нет прежней гостевой сессии. Откройте перенос на устройстве и в браузере, где ребёнок читал раньше." : ""}</p>
       {error && <p role="alert">{error}</p>}
       {!busy && legacy && oldGuest && <button className="world-primary" onClick={approve}>Перенести и продолжить</button>}
-      {!busy && !legacy && <a className="world-primary" href={transferPath}>Повторить перенос</a>}
+      {!busy && !legacy && <a className="world-primary" href={transferPath + "?next=" + encodeURIComponent(next)}>Повторить перенос</a>}
       {!busy && <button className="world-secondary" onClick={leave}>{legacy && oldGuest ? "Продолжить здесь" : "Вернуться в Bookser"}</button>}
     </div>
   </main>;

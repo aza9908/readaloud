@@ -15,10 +15,14 @@ export function transferLink(path: string) {
 }
 export function bookserRedirect(
   location: Pick<Location, "hostname" | "pathname" | "search" | "hash">,
-  loading: boolean, user: { isAnonymous: boolean } | null, stayHere = false, migrated = false,
+  loading: boolean, user: { isAnonymous: boolean; uid?: string } | null, stayHere = false, migrated = false,
 ): string | null {
   if (location.hostname !== oldBookserHost || loading || location.pathname === transferPath || location.pathname.startsWith("/__/")) return null;
-  if (user?.isAnonymous && !migrated) return stayHere ? null : transferLink(location.pathname + location.search + location.hash);
+  if (user?.isAnonymous) {
+    if (!migrated && stayHere) return null;
+    const bridge = transferLink(location.pathname + location.search + location.hash);
+    return migrated && user.uid ? bridge + "#family=" + encodeURIComponent(user.uid) : bridge;
+  }
   const destination = new URL(bookserOrigin);
   destination.pathname = location.pathname;
   destination.search = location.search;

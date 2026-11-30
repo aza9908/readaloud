@@ -63,12 +63,10 @@ interface Props {
   text: string;
   language: Language;
   age: number;
-  onClose: () => void;
-  /** Сообщает результат наружу — награда за книгу зависит от ответов. */
-  onFinished?: (score: { correct: number; total: number }) => void;
+  onFinished: (score?: { correct: number; total: number }) => void;
 }
 
-export function QuizDialog({ open, title, text, language, age, onClose, onFinished }: Props) {
+export function QuizDialog({ open, title, text, language, age, onFinished }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const [questions, setQuestions] = useState<QuizQuestion[] | null>(null);
   const [index, setIndex] = useState(0);
@@ -120,10 +118,7 @@ export function QuizDialog({ open, title, text, language, age, onClose, onFinish
             <p className="text-ink-soft dark:text-ink-faint">{c.none}</p>
             <button
               className="btn-primary w-full"
-              onClick={() => {
-                onFinished?.({ correct: score, total: questions.length });
-                onClose();
-              }}
+              onClick={() => onFinished()}
             >{c.close}</button>
           </div>
         ) : done ? (
@@ -138,10 +133,7 @@ export function QuizDialog({ open, title, text, language, age, onClose, onFinish
             </p>
             <button
               className="btn-primary w-full"
-              onClick={() => {
-                onFinished?.({ correct: score, total: questions.length });
-                onClose();
-              }}
+              onClick={() => onFinished({ correct: score, total })}
             >{c.close}</button>
           </div>
         ) : q ? (

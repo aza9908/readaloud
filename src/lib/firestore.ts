@@ -385,47 +385,40 @@ export async function completeSession(
   const sessRef = doc(sessionsCol(uid, pid), sessionId);
   const today = localDay();
 
-  try {
-    return await runTransaction(db, async (tx) => {
-      const [snap, existing] = await Promise.all([tx.get(profRef), tx.get(sessRef)]);
-      if (!existing.exists() || existing.get("completed")) return { coins: 0, baseCoins: 0, reason: "none" as const };
-      if (!snap.exists()) return { coins: 0, baseCoins: 0, reason: "none" as const };
-      const p = snap.data() as ChildProfile;
+  return runTransaction(db, async (tx) => {
+    const [snap, existing] = await Promise.all([tx.get(profRef), tx.get(sessRef)]);
+    if (!existing.exists() || !snap.exists()) throw new Error("Reading session unavailable.");
+    if (existing.get("completed")) return { coins: 0, baseCoins: 0, reason: "none" as const };
+    const p = snap.data() as ChildProfile;
 
-      const completions = p.bookCompletions ?? {};
-      const previousCompletions = completions[award.bookId] ?? 0;
-      // Счётчик за сегодня сбрасывается, если наступил новый день.
-      const earnedToday = p.coinsTodayDay === today ? (p.coinsToday ?? 0) : 0;
+    const completions = p.bookCompletions ?? {};
+    const previousCompletions = completions[award.bookId] ?? 0;
+    // Счётчик за сегодня сбрасывается, если наступил новый день.
+    const earnedToday = p.coinsTodayDay === today ? (p.coinsToday ?? 0) : 0;
 
-      const fit = fitFor(award.childAge, award.band);
-      const result = awardForCompletion({
-        wordsRead: award.wordsRead,
-        band: award.band,
-        fit,
-        previousCompletions,
-        earnedToday,
-      });
-
-      tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}), updatedAt: Date.now() });
-      tx.update(profRef, {
-        booksCompleted: increment(1),
-        coins: increment(result.coins),
-        coinsToday: earnedToday + result.coins,
-        coinsTodayDay: today,
-        [`bookCompletions.${award.bookId}`]: previousCompletions + 1,
-        lastBookFit: fit,
-        [`byLanguage.${language}.books`]: increment(1),
-        [`byLanguage.${language}.ms`]: increment(finalMs),
-      });
-
-      return result;
+    const fit = fitFor(award.childAge, award.band);
+    const result = awardForCompletion({
+      wordsRead: award.wordsRead,
+      band: award.band,
+      fit,
+      previousCompletions,
+      earnedToday,
     });
-  } catch {
-    // Награду не начислили — сессию всё равно отмечаем дочитанной,
-    // чтобы прогресс ребёнка не потерялся из-за сетевого сбоя.
-    await updateDoc(sessRef, { completed: true, updatedAt: Date.now() }).catch(() => {});
-    return { coins: 0, baseCoins: 0, reason: "none" };
-  }
+
+    tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}), updatedAt: Date.now() });
+    tx.update(profRef, {
+      booksCompleted: increment(1),
+      coins: increment(result.coins),
+      coinsToday: earnedToday + result.coins,
+      coinsTodayDay: today,
+      [`bookCompletions.${award.bookId}`]: previousCompletions + 1,
+      lastBookFit: fit,
+      [`byLanguage.${language}.books`]: increment(1),
+      [`byLanguage.${language}.ms`]: increment(finalMs),
+    });
+
+    return result;
+  });
 }
 
 export async function getSessions(

@@ -33,7 +33,7 @@ import { BackButton, RoomSheet } from "@/components/RoomControls";
 import { ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2 } from "lucide-react";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
-import { AWARD_EXPLANATION, goldenWordIndexes, COMPREHENSION_BONUS, type PageAwardResult } from "@/lib/coins";
+import { AWARD_EXPLANATION, goldenWordIndexes, type PageAwardResult } from "@/lib/coins";
 import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
@@ -142,6 +142,8 @@ function ReadingSessionPage() {
     durationMs: number;
   } | null>(null);
   const [finished, setFinished] = useState(false);
+  const [completionSave, setCompletionSave] = useState<"idle" | "saving" | "error">("idle");
+  const committingCompletion = useRef(false);
   const [retellFor, setRetellFor] = useState<{ from: number; to: number } | null>(null);
   const [showQuiz, setShowQuiz] = useState(false);
   /** Результат вопросов — влияет на бонус и показывается в итоге. */
@@ -304,29 +306,26 @@ function ReadingSessionPage() {
 
   /** Вызывается после вопросов: считаем награду и показываем празднование. */
   const finalizeBook = useCallback((quizScore?: { correct: number; total: number }) => {
+    if (committingCompletion.current || !user || !sessionId || !book || !profile) return;
+    committingCompletion.current = true;
     setShowQuiz(false);
     setQuizResult(quizScore ?? null);
-    setFinished(true);
+    setCompletionSave("saving");
     void (async () => {
-      if (!user || !sessionId || !book || !profile) return;
-      if (!await persist(latestSnapRef.current, true)) {
-        setFinished(false); setShowQuiz(true); toast({ title: "Связь прервалась. Попробуй сохранить результат ещё раз." }); return;
-      }
-      // Награда считается на сервере с учётом повторов, уровня и дневного
-      // потолка — здесь только показываем, что реально начислено.
-      const award = await completeSession(
-        user.uid,
-        profileId,
-        sessionId,
-        book.language,
-        savedMsRef.current,
-        {
-          bookId: book.id,
-          wordsRead: savedWordsRef.current,
-          band: bandForBook(book),
+      let award;
+      try {
+        if (!await persist(latestSnapRef.current, true)) throw new Error("Checkpoint unavailable");
+        award = await completeSession(user.uid, profileId, sessionId, book.language, savedMsRef.current, {
+          bookId: book.id, wordsRead: savedWordsRef.current, band: bandForBook(book),
           childAge: profile.age, quiz: quizScore,
-        },
-      );
+        });
+      } catch {
+        committingCompletion.current = false;
+        setCompletionSave("error");
+        return;
+      }
+      setCompletionSave("idle");
+      setFinished(true);
       setAwardInfo(award);
       const before = profileBeforeRef.current ?? profile;
       setCoins((c) => c + award.coins);
@@ -357,7 +356,7 @@ function ReadingSessionPage() {
           800 + i * 1200,
         ),
       );
-    })();
+    })().catch(() => toast({ title: "Книга и ответы сохранены. Не удалось обновить дополнительные награды." }));
   }, [user, sessionId, book, profile, profileId, persist, toast]);
 
   const finishBookRef = useRef(finishBook);
@@ -696,15 +695,16 @@ function ReadingSessionPage() {
           text={book.pages.join("\n\n")}
           language={book.language}
           age={profile?.age ?? 8}
-          onFinished={(score) => finalizeBook(score)}
-          onClose={() => {
-            // Ребёнок закрыл вопросы, не ответив — награду всё равно считаем,
-            // но без бонуса за понимание. Чтение состоялось, и оставлять его
-            // совсем без итога нельзя.
-            if (!finished) finalizeBook();
-          }}
+          onFinished={finalizeBook}
         />
       )}
+
+      {completionSave !== "idle" && <RoomSheet title="Результат чтения" className="small-sheet space-y-4">
+        {completionSave === "saving" ? <p role="status">Сохраняем книгу и ответы…</p> : <>
+          <p role="alert">Не удалось сохранить результат. Проверь соединение. Ответы можно отправить ещё раз.</p>
+          <button className="world-primary" onClick={() => finalizeBook(quizResult ?? undefined)}>Повторить сохранение</button>
+        </>}
+      </RoomSheet>}
 
       {/* GAME-01: completion */}
       {/* Награда за дочитанную страницу. Показываем сразу и с разбивкой:
@@ -767,11 +767,6 @@ function ReadingSessionPage() {
                       ? `Все ответы верные — ${quizResult.correct} из ${quizResult.total}!`
                       : `Вопросы: ${quizResult.correct} из ${quizResult.total}`}
                   </p>
-                  {quizResult.correct === quizResult.total && quizResult.total > 0 && (
-                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5">
-                      +{COMPREHENSION_BONUS} монет за понимание
-                    </p>
-                  )}
                 </div>
               )}
 

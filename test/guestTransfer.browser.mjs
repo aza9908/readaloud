@@ -50,6 +50,10 @@ export async function checkGuestTransfer({ base, db, auth, firestore }) {
     await page.getByRole("button",{name:/Семья до переноса.*8 лет/}).waitFor();
     await page.getByRole("button",{name:"Семья на этом устройстве"}).click();
     await page.getByRole("button",{name:/Семья на новом сайте.*8 лет/}).waitFor();
-    console.log("Guest transfer kept the private book, exact word, and both local families.");
+    await page.goto(source+path);
+    await resume.getByRole("button",{name:"Продолжить",exact:true}).click({timeout:30000});
+    assert.equal(page.url(),origin+path);
+    assert.match(await page.locator(".word-current").first().innerText(),/семь/i);
+    console.log("Guest transfer and repeated bookmarks kept the private book, exact word, and both local families.");
   } finally { await browser.close(); }
 }

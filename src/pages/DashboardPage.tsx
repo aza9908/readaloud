@@ -176,20 +176,20 @@ export default function DashboardPage() {
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />
 
-          <div className="card p-4">
+          {history?.owner === owner && !history.error && <div className="card p-4">
             <p className="font-display font-bold text-ink dark:text-white mb-3"><Languages className="section-symbol" /> По языкам</p>
             <div className="grid grid-cols-3 gap-2 text-center">
               {LANGUAGES.map((l) => (
                 <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
                   <p className="language-caption"><LanguageMark language={l.value} />{l.label}</p>
                   <p className="text-lg font-display font-extrabold text-ink dark:text-white">
-                    {profile.byLanguage?.[l.value]?.books ?? 0}
+                    {profile.byLanguage?.[l.value]?.books ?? 0} <span className="text-xs font-normal">дочитано</span>
                   </p>
-                  <p className="text-xs text-ink-faint">{fmtDuration(profile.byLanguage?.[l.value]?.ms ?? 0)}</p>
+                  <p className="text-xs text-ink-faint">{fmtDuration(sessions.filter(s => s.language === l.value).reduce((ms, s) => ms + (s.durationMs || 0), 0))}</p>
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div>
             <p className="font-display font-bold text-ink dark:text-white mb-2"><Medal className="section-symbol" /> Достижения</p>
