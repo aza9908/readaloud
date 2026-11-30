@@ -53,6 +53,7 @@ export interface ChildProfile {
   name: string;
   age: number;
   avatar: string; // emoji
+  kazakhSpeechOptIn?: boolean;
   defaultLanguage: Language;
   createdAt: number;
   // ── Aggregates (incrementally updated on session save/complete) ──

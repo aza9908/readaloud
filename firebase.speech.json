@@ -1,0 +1,27 @@
+{
+  "functions": [
+    {
+      "source": "speech",
+      "codebase": "speech",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        "models",
+        "test",
+        "evaluation",
+        "firebase.json",
+        "README.md",
+        ".*",
+        "*.log"
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "emulators": {
+    "ui": {
+      "enabled": false
+    }
+  }
+}

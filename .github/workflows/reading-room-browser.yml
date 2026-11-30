@@ -8,6 +8,7 @@ on:
       - "index.html"
       - "package*.json"
       - "test/reading-room.browser.mjs"
+      - "test/kazakhPhrase.browser.mjs"
       - ".github/workflows/reading-room-browser.yml"
   workflow_dispatch:
 
@@ -18,6 +19,8 @@ jobs:
   reading-room:
     runs-on: macos-15
     timeout-minutes: 22
+    env:
+      VITE_KAZAKH_ASR: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

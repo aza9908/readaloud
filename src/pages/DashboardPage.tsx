@@ -6,11 +6,12 @@ import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
 import { useAuth } from "@/hooks/useAuth";
-import { getAchievements, getSessions } from "@/lib/firestore";
+import { getAchievements, getSessions, setKazakhSpeechOptIn } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES,
   type Achievement,
+  type ChildProfile,
   type Language,
   type ReadingSession,
 } from "@/lib/types";
@@ -20,6 +21,40 @@ import { WeeklyReport } from "@/components/WeeklyReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
 import { isUnlockFresh } from "@/lib/parentGate";
+
+import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
+
+function KazakhSpeechPreference({ uid, profile }: { uid: string; profile: ChildProfile }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const [pendingValue, setPendingValue] = useState<boolean | null>(null);
+  const savedValue = profile.kazakhSpeechOptIn === true;
+  useEffect(() => {
+    if (pendingValue === savedValue) setPendingValue(null);
+  }, [pendingValue, savedValue]);
+  const save = async (checked: boolean) => {
+    setSaving(true);
+    setError(false);
+    setPendingValue(checked);
+    try { await setKazakhSpeechOptIn(uid, profile.id, checked); }
+    catch { setPendingValue(null); setError(true); }
+    finally { setSaving(false); }
+  };
+  return (
+    <section className="card space-y-2 p-5">
+      <label className="flex items-center justify-between gap-4">
+        <span className="font-display font-bold">Чтение по фразам на казахском</span>
+        <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" aria-describedby="kk-speech-detail"
+          checked={pendingValue ?? savedValue} disabled={saving} onChange={event => void save(event.target.checked)} />
+      </label>
+      <p id="kk-speech-detail" className="text-sm text-ink-soft">
+        {profile.name} сможет записать до 8 секунд чтения за раз. Сервер Bookser в Бельгии распознаёт фразу.
+        Запись и расшифровка не сохраняются. Эту настройку можно выключить в любой момент.
+      </p>
+      {error && <p role="alert">Не удалось сохранить настройку. Попробуйте ещё раз.</p>}
+    </section>
+  );
+}
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -118,6 +153,7 @@ export default function DashboardPage() {
           </section>
 
           <WeeklyReport profile={profile} sessions={sessions} />
+          {KAZAKH_SPEECH_ENABLED && <KazakhSpeechPreference key={profile.id} uid={user.uid} profile={profile} />}
 
           <ParentRewardsManager uid={user.uid} />
 

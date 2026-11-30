@@ -14,6 +14,10 @@ import {
 import { checkAndAwardBadges } from "@/lib/achievements";
 import { SPEECH_LANG_TAGS, type Book, type ChildProfile } from "@/lib/types";
 import { useSpeechReader, type ProgressSnapshot } from "@/hooks/useSpeechReader";
+import { useFamilyReaders } from "@/components/FamilyReaders";
+import { useKazakhPhrase } from "@/hooks/useKazakhPhrase";
+import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
+import { recordingFormat } from "@/lib/recordSegment";
 import { useSttEscalation } from "@/hooks/useSttEscalation";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
@@ -95,7 +99,7 @@ function fmtClock(ms: number): string {
  * с VITE_STT_FALLBACK=1, когда всё готово. Так код можно влить и задеплоить,
  * не активируя платный путь, пока не подтверждена биллинговая модель.
  */
-const STT_FALLBACK_ENABLED = import.meta.env.VITE_STT_FALLBACK === "1";
+const STT_FALLBACK_ENABLED = !KAZAKH_SPEECH_ENABLED && import.meta.env.VITE_STT_FALLBACK === "1";
 
 export default function ReadingPage() {
   const { user } = useAuth();
@@ -392,6 +396,10 @@ export default function ReadingPage() {
     window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, []);
 
+  const { profiles: family } = useFamilyReaders();
+  const speechOptIn = family?.find(child => child.id === profileId)?.kazakhSpeechOptIn === true;
+  const canReadPhrase = KAZAKH_SPEECH_ENABLED && book?.language === "kk" && speechOptIn && !!recordingFormat();
+
   const reader = useSpeechReader({
     words,
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
@@ -402,6 +410,10 @@ export default function ReadingPage() {
         ? { profileId, onStall: () => void sttStallRef.current?.() }
         : undefined,
   });
+
+  const phrase = useKazakhPhrase(canReadPhrase && !reader.isListening && !finished && !resumePrompt && !retellFor && !showQuiz,
+    profileId, [user?.uid, bookId, pageIndex].join("/"), reader.feedExternal, title => toast({ title }));
+  const phraseBusy = phrase.stage !== "idle";
 
   // Платная подстраховка для казахского. Полностью опциональна: при выключенном
   // флаге ничего не создаётся и движок работает как прежде.
@@ -484,6 +496,7 @@ export default function ReadingPage() {
   };
 
   const stopAndExit = () => {
+    phrase.cancel();
     readerRef.current.pause();
     persist(latestSnapRef.current, true); // READ-08: flush before leaving
     navigate(`/library?profile=${profileId}`);
@@ -557,11 +570,21 @@ export default function ReadingPage() {
               <button className="btn-ghost w-full !py-3.5 font-display font-bold" onClick={reader.pause}>
                 <Pause className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Пауза
               </button>
-            ) : (
-              <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported}>
+            ) : (reader.isSupported || !canReadPhrase) && (
+              <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || phraseBusy}>
                 <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух"}
               </button>
             ))}
+
+          {canReadPhrase && !finished && !reader.isListening && (
+            <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
+              onClick={() => void phrase.toggle()} disabled={phrase.stage === "requesting" || phrase.stage === "transcribing"}
+              aria-live="polite">
+              <Mic className="w-5 h-5 inline mr-2" aria-hidden="true" />
+              {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
+                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Прочитать фразу на казахском"}
+            </button>
+          )}
 
           {!finished && !reader.isListening && (
             <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit}>
@@ -569,7 +592,7 @@ export default function ReadingPage() {
             </button>
           )}
 
-          {!reader.isSupported && (
+          {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
               В этом браузере распознавание речи недоступно. Текст можно читать самостоятельно.
             </p>

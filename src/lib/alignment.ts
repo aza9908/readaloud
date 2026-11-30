@@ -302,6 +302,16 @@ export class ReadingAligner {
     if (this.consumed > stream.length) this.consumed = stream.length;
 
     const fresh = stream.slice(this.consumed);
+    this.consumed = stream.length;
+    return this.alignTokens(fresh);
+  }
+
+  /** A standalone clip has its own transcript and does not revise the browser's results. */
+  feedSegment(text: string): FeedResult {
+    return this.alignTokens(tokenize(text));
+  }
+
+  private alignTokens(fresh: string[]): FeedResult {
     if (fresh.length === 0) return { index: this.index, advanced: 0, struggled: [], missed: false };
 
     const before = this.index;
@@ -313,27 +323,6 @@ export class ReadingAligner {
       this.consumeToken(spoken);
     }
 
-    // Everything in `fresh` was just fed to consumeToken() above — mark all
-    // of it consumed, interim included.
-    //
-    // This used to stop at `committed.length`, leaving the interim tail
-    // "re-checkable" on every future event. In practice the interim tail
-    // mostly just GROWS (the recogniser appends words, rarely rewrites old
-    // ones), so that replayed the same already-matched interim tokens on
-    // every tick — 5-15×/sec — against a cursor that had since moved on.
-    // Tokens more than one word behind the cursor don't hit the
-    // repeat-just-read guard above, so they counted as misses; three of
-    // those in a row armed recovery, and recovery matches by word text, not
-    // position — so a stale token could pair with any coincidental repeat of
-    // that word later on the page (a name, "мама", "и") and yank the cursor
-    // there. That only shows up on pages with repeated words, which is why
-    // it looked book-dependent rather than like a systematic bug.
-    //
-    // Advancing to `stream.length` here means next call's `stream.slice()`
-    // naturally starts at the first token this call hadn't seen yet — pure
-    // growth costs nothing extra, and a revised/shrunk interim is caught by
-    // the `consumed > stream.length` clamp above.
-    this.consumed = stream.length;
 
     return {
       index: this.index,
