@@ -1,0 +1,5 @@
+{
+  "ru": { "model": "vosk-model-small-ru-0.22", "sha256": "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4", "megabytes": 45 },
+  "kk": { "model": "vosk-model-small-kz-0.42", "sha256": "b6d6bfe6195c866805bd18b1f56723e4d2ba4866e81df1481006d0c5704fda4f", "megabytes": 58 },
+  "en": { "model": "vosk-model-small-en-us-0.15", "sha256": "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498", "megabytes": 40 }
+}

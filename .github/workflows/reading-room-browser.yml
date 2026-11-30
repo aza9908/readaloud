@@ -8,6 +8,9 @@ on:
       - "index.html"
       - "package*.json"
       - "test/reading-room.browser.mjs"
+      - "test/deviceReading.browser.mjs"
+      - "test/fixtures/device-speech/**"
+      - "scripts/prepare-device-speech.mjs"
       - "test/kazakhPhrase.browser.mjs"
       - "test/guestTransfer.browser.mjs"
       - "guest/**"
@@ -33,6 +36,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: public/assets/speech
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs') }}
       - run: npm ci
       - run: npm ci --prefix guest
       - name: Build for the local emulator project
@@ -54,3 +61,35 @@ jobs:
           path: test-results/reading-room/
           retention-days: 5
           if-no-files-found: ignore
+
+  device-speech:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: public/assets/speech
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs') }}
+      - run: npm ci
+      - name: Build the app and its verified speech models
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+          VITE_KAZAKH_ASR: "1"
+      - run: npx playwright-core install --with-deps chromium webkit
+      - name: Recover from an unavailable native speech service with real audio
+        run: |
+          jq '{firestore, emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, ui: {enabled: false}}}' firebase.json > firebase.browser.json
+          npx --yes firebase-tools@15.37.0 emulators:exec --config firebase.browser.json --project demo-bookser --only auth,firestore 'node test/deviceReading.browser.mjs'

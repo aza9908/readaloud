@@ -19,6 +19,7 @@ import { PronunciationSheet } from "@/components/PronunciationSheet";
 import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
 import { transferLink } from "@/lib/appAddress";
 import { recordingFormat } from "@/lib/recordSegment";
+import { languageDownloadMB } from "@/lib/deviceSpeech";
 import { useSttEscalation } from "@/hooks/useSttEscalation";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
@@ -478,9 +479,17 @@ function ReadingSessionPage() {
   }, [words]);
 
   useEffect(() => {
-    const hide = () => { if (document.hidden && readyToSave.current) { readerRef.current.pause(); void persist(latestSnapRef.current, true); } };
+    const suspend = () => {
+      readerRef.current.pause();
+      if (readyToSave.current) void persist(latestSnapRef.current, true);
+    };
+    const hide = () => { if (document.hidden) suspend(); };
     document.addEventListener("visibilitychange", hide);
-    return () => document.removeEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", suspend);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", suspend);
+    };
   }, [persist]);
 
   if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
@@ -498,6 +507,9 @@ function ReadingSessionPage() {
   }
 
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
+  let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух";
+  if (reader.engine === "device") startLabel = "Читать на устройстве";
+  if (reader.isStarting) startLabel = reader.deviceStage === "model" ? "Готовим язык…" : "Включаем микрофон…";
 
   const resume = (fromSaved: boolean) => {
     if (!resumePrompt) return;
@@ -583,7 +595,7 @@ function ReadingSessionPage() {
               <div className="min-w-0 flex items-center gap-3">
                 <span className="w-11 h-11 rounded-2xl bg-brand-500/10 grid place-items-center shrink-0"><Ear className="w-5 h-5 text-brand-500" strokeWidth={2.2} /></span>
                 <div className="min-w-0">
-                  <p className="eyebrow">Прочитай вслух</p>
+                  <p className="eyebrow">{reader.engine === "device" ? "Слушаю на устройстве" : "Прочитай вслух"}</p>
                   <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
                 </div>
               </div>
@@ -600,11 +612,15 @@ function ReadingSessionPage() {
               </button>
             ) : (reader.isSupported || !canReadPhrase) && (
               <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting || phraseBusy}>
-                <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{reader.isStarting ? "Включаем микрофон…" : reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух"}
+                <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{startLabel}
               </button>
             ))}
 
-          {canReadPhrase && !finished && !reader.isListening && (
+          {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
+          {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
+            При первом запуске загрузится язык книги, около {languageDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
+          </p>}
+          {canReadPhrase && !finished && !reader.isListening && !reader.isStarting && (
             <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
               onClick={() => void phrase.toggle()} disabled={reader.isStarting || phrase.stage === "requesting" || phrase.stage === "transcribing"}
               aria-live="polite">
@@ -619,10 +635,7 @@ function ReadingSessionPage() {
               <Ear size={17} aria-hidden="true" />Проверить произношение слова
             </button>
           )}
-          {(!reader.isSupported || reader.speechError) && !finished && !phraseBusy && (
-            <button className="reader-bookmark" onClick={reader.skipWord}>Следующее слово без проверки</button>
-          )}
-          {!finished && !reader.isListening && (
+          {!finished && !reader.isStarting && !reader.isListening && (
             <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={18} aria-hidden="true" /><span>Отложить</span>
             </button>
@@ -631,8 +644,11 @@ function ReadingSessionPage() {
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
-              В этом браузере нет встроенного распознавания. Родитель может включить чтение по записи в кабинете.
+              Это окно не даёт Bookser доступ к чтению с микрофоном. Открой книгу в Safari или Chrome с разрешённым микрофоном.
             </p>
+          )}
+          {(!reader.isSupported || reader.speechError) && !finished && !phraseBusy && !reader.isStarting && !reader.isListening && (
+            <button className="reader-manual-step" onClick={reader.skipWord}>Следующее слово без проверки</button>
           )}
         </div>
       </footer>

@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { chromium, webkit, devices } from "playwright-core";
+import { preview } from "vite";
+
+const firestore = process.env.FIRESTORE_EMULATOR_HOST;
+const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+for (const host of [firestore, auth]) assert.match(host ?? "", /^127\.0\.0\.1:\d+$/);
+const app = initializeApp({ projectId: "demo-bookser" });
+const db = getFirestore(app);
+const accounts = getAuth(app);
+const base = "http://127.0.0.1:4173";
+const server = await preview({ logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: true } });
+
+const samples = [
+  { lang: "ru", pack: "ru", text: "Книга лежит рядом.", file: "kniga", before: 0 },
+  { lang: "en", pack: "en-us", text: "My book opens.", file: "book", before: 1 },
+  { lang: "kk", pack: "kz", text: "Қазақстан үлкен мемлекет.", file: "kazakhstan", before: 0 },
+];
+
+// Only the broken platform service and the microphone input are substituted. The worker,
+// model files, decoded PCM, Web Audio graph, aligner, controls and persistence are real.
+function installTestAudio({ firestore, auth }) {
+  window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
+  window.micTest = { attempts: 0, tracks: [], calls: 0, nativeError: "network" };
+  const state = window.micTest;
+  Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
+    start() {
+      state.attempts++;
+      if (state.prefix) {
+        this.onstart?.();
+        this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.prefix }, isFinal: true }] });
+      }
+      setTimeout(() => this.onerror?.({ error: state.nativeError }), 100);
+    }
+    stop() {
+      this.onend?.();
+      setTimeout(() => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "лежит opens үлкен" }, isFinal: true }] }), 50);
+    }
+  }});
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
+    async getUserMedia() {
+      state.calls++;
+      const context = new AudioContext();
+      await context.resume();
+      const output = context.createMediaStreamDestination();
+      const tracks = output.stream.getAudioTracks();
+      state.tracks.push(...tracks);
+      state.speak = encoded => {
+        const bytes = Uint8Array.from(atob(encoded), x => x.charCodeAt(0));
+        const samples = new DataView(bytes.buffer);
+        const buffer = context.createBuffer(1, bytes.length / 2, 16000);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = samples.getInt16(i * 2, true) / 32768;
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(output);
+        source.start(context.currentTime + 0.15);
+      };
+      // Keep silent frames flowing before and after the pronunciation.
+      const silence = context.createConstantSource();
+      silence.offset.value = 0;
+      silence.connect(output);
+      silence.start();
+      return output.stream;
+    },
+  }});
+}
+
+async function waitForListening(page) {
+  await page.waitForFunction(() => document.querySelector(".reader-controls .eyebrow")?.textContent === "Слушаю на устройстве"
+    || Boolean(document.querySelector(".reader-controls [role=alert]")), { }, { timeout: 150000 });
+  const alert = page.locator(".reader-controls [role=alert]");
+  if (await alert.count()) {
+    assert.match(await alert.innerText(), /Язык готов/);
+    await page.getByRole("button", { name: "Читать на устройстве", exact: true }).click();
+  }
+  await page.getByText("Слушаю на устройстве", { exact: true }).waitFor();
+}
+
+async function check(engine) {
+  const browser = await (engine === "webkit" ? webkit : chromium).launch();
+  const context = await browser.newContext(engine === "webkit" ? devices["iPhone 13"] : {});
+  await context.addInitScript(installTestAudio, { firestore, auth });
+  const page = await context.newPage();
+  const button = name => page.getByRole("button", { name, exact: true });
+  const network = [];
+  context.on("request", req => network.push(req.url()));
+  page.on("pageerror", err => console.error(engine, "page error", err.message));
+  page.setDefaultTimeout(45000);
+  try {
+    const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
+    await page.goto(base);
+    await button("Попробовать без входа").click();
+    await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
+    const uid = (await accounts.listUsers()).users.find(user => !previous.has(user.uid))?.uid;
+    assert.ok(uid);
+    const profile = db.collection("users").doc(uid).collection("profiles").doc("reader-" + engine);
+    await profile.set({ name: "Тест чтения", age: 8, avatar: "🦊", defaultLanguage: "ru",
+      totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: Date.now() });
+    for (const { lang, pack, text, file, before } of samples) {
+      const id = "device-" + engine + "-" + lang;
+      await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
+        coverUrl: null, coverEmoji: "📖", band: "8-9", pages: [text], totalWords: 3, createdAt: Date.now() });
+      await page.goto(base + "/read/" + id + "?profile=" + profile.id);
+      await button("Читать вслух").waitFor();
+      if (lang === "kk") {
+        await page.evaluate(() => { window.micTest.nativeError = "not-allowed"; });
+        await button("Читать вслух").click();
+        await page.locator(".reader-controls [role=alert]").filter({ hasText: /микрофон/ }).waitFor();
+        assert.equal(await page.evaluate(() => window.micTest.calls), 0);
+        assert.equal(network.some(url => url.includes("small-kz-")), false);
+        await page.evaluate(() => { window.micTest.nativeError = "network"; });
+      }
+      if (before) await page.evaluate(() => { window.micTest.prefix = "My"; });
+      await button("Читать вслух").click();
+      await waitForListening(page);
+      const word = page.locator(".word-current");
+      await page.waitForTimeout(1100);
+      assert.equal(await word.getAttribute("data-word-index"), String(before), "Silence and late native results preserve the cursor");
+      const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
+      await page.evaluate(encoded => window.micTest.speak(encoded), pcm.toString("base64"));
+      await page.locator('.word-current[data-word-index="' + (before + 1) + '"]').waitFor({ timeout: 18000 });
+      await button("Пауза").click();
+      assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")), true);
+      const attempts = await page.evaluate(() => window.micTest.attempts);
+      await button("Читать на устройстве").click();
+      await waitForListening(page);
+      assert.equal(await page.evaluate(() => window.micTest.attempts), attempts);
+      await button("Пауза").click();
+      await button("Остановиться и продолжить позже").click();
+      await page.waitForURL("**/library?profile=*");
+      const records = await profile.collection("sessions").where("bookId", "==", id).get();
+      assert.equal(records.size, 1);
+      const saved = records.docs[0].data();
+      assert.equal(saved.wordsRead, before + 1);
+      assert.equal(saved.skippedWords ?? 0, 0);
+      assert.equal(saved.currentWordIndex, before + 1);
+      assert.ok(saved.durationMs > 0);
+      console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
+    }
+    assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds/.test(url)), false);
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  for (const engine of process.argv.slice(2).length ? process.argv.slice(2) : ["chromium", "webkit"]) await check(engine);
+} finally {
+  await new Promise(resolve => server.httpServer.close(resolve));
+}

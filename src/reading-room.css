@@ -271,6 +271,7 @@
 .reader-controls button { min-height: 44px; }
 .reader-paused { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem; }
 .reader-paused .reader-compatibility { grid-column: 1 / -1; }
+.reader-manual-step { grid-column: 1 / -1; justify-self: center; font-size: .83rem; color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
 .reader-bookmark { display: inline-flex; align-items: center; justify-content: center; gap: .38rem; padding: .5rem .85rem;
   border: 1px solid var(--edge); border-radius: 1rem; background: var(--surface); color: var(--accent-ink); font-size: .88rem; font-weight: 650; }
 .reader-bookmark:hover { background: var(--pressed); }
