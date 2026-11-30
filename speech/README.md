@@ -31,7 +31,6 @@ From the repository root, use Node 22, FFmpeg and Java 21 for the Firebase emula
 
 ```sh
 npm ci --prefix speech
-npm --prefix speech run model
 npm --prefix speech test
 
 python3 speech/evaluation/fleurs.py prepare /tmp/bookser-fleurs
@@ -57,7 +56,7 @@ python3 speech/evaluation/fleurs.py score "$data" "$data/v2.json" "$data/v1.json
 
 ### Deploy the speech function separately
 
-The speech codebase has its own Firebase config. Cloud Build installs the pinned runtime and runs `gcp-build` to verify and bake the weights into the deployed image. The runtime uses FFmpeg from the Google stack. The app switch defaults to off. To enable it for families, publish a frontend build with `VITE_KAZAKH_ASR=1` after the callable is available. [Cloud Functions system packages](https://docs.cloud.google.com/functions/docs/reference/system-packages) · [Node.js build steps](https://docs.cloud.google.com/run/docs/runtimes/nodejs-dependencies)
+The speech codebase has its own Firebase config. Installing the speech package runs an npm `postinstall` hook that verifies and bakes the weights into the deployed image. The Firebase CLI disables the separate build-script phase. The runtime uses FFmpeg from the Google stack. The app switch defaults to off. To enable it for families, publish a frontend build with `VITE_KAZAKH_ASR=1` after the callable is available. [Cloud Functions system packages](https://docs.cloud.google.com/functions/docs/reference/system-packages) · [Node.js build steps](https://docs.cloud.google.com/run/docs/runtimes/nodejs-dependencies)
 
 ```sh
 firebase deploy --project YOUR_PROJECT_ID --config firebase.speech.json --only functions:speech
