@@ -26,16 +26,8 @@ export interface SpeechReaderOptions {
   lang: string;
   onPageComplete: (matchedOnPage: number) => void;
   onProgress?: (state: ProgressSnapshot) => void;
-  /**
-   * Платное распознавание казахского как подстраховка. Полностью опционально:
-   * без него движок работает ровно как раньше. Передаётся только для книг на
-   * казахском и только когда функция включена (флаг + тариф Blaze).
-   */
-  sttFallback?: {
-    profileId: string;
-    /** Вызывается движком, когда чтение застряло на казахском тексте. */
-    onStall: (recentWords: string[]) => void;
-  };
+  /** Try the local language model if native speech repeatedly cannot align the page. */
+  recoverOnStall?: boolean;
 }
 
 export interface ProgressSnapshot {
@@ -102,12 +94,7 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
     | null;
 }
 
-/**
- * После скольких тактов речи без движения курсора считаем, что чтение
- * застряло, и уведомляем внешнюю политику эскалации. Число намеренно
- * заметное: платный путь — крайняя мера, сначала пусть отработает
- * бесплатное восстановление выравнивателя.
- */
+// Give the aligner several independent utterances before switching engines.
 const STALL_NUDGE_AT = 5;
 
 export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
@@ -136,8 +123,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   /** Слово, помеченное как ошибочно прочитанное, и таймер снятия метки. */
   const missIndexRef = useRef<number | null>(null);
   const missTimerRef = useRef<number | null>(null);
-  const sttFallbackRef = useRef(opts.sttFallback);
-  sttFallbackRef.current = opts.sttFallback;
+  const stalledNativeRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const accumulatedMsRef = useRef(0);
   const listeningRef = useRef(false);
@@ -333,23 +319,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         // Прочитано не то: подсвечиваем текущее слово красным. Ребёнок должен
         // понимать, ПОЧЕМУ курсор стоит, иначе он читает дальше в пустоту.
         if (missed) markMiss(alignerRef.current.cursor);
-        // Речь была, но курсор не сдвинулся — возможное застревание.
-        // Копим счётчик; политика решит, звать ли платный движок.
-        stallCountRef.current += 1;
-        const fb = sttFallbackRef.current;
-        if (fb && stallCountRef.current >= STALL_NUDGE_AT) {
+        if (opts.recoverOnStall && ++stallCountRef.current >= STALL_NUDGE_AT) {
           stallCountRef.current = 0;
-          // Отдаём последние слова вокруг курсора — контекст для распознавания.
-          const cur = alignerRef.current.cursor;
-          const recent: string[] = [];
-          for (let i = cur; i < Math.min(cur + 3, words.length); i++) {
-            recent.push(alignerRef.current.wordAt(i));
-          }
-          fb.onStall(recent);
+          stalledNativeRef.current?.();
         }
       }
     },
-    [applyAdvance, words],
+    [applyAdvance, opts.recoverOnStall],
   );
   const transcriptRef = useRef(handleTranscript);
   transcriptRef.current = handleTranscript;
@@ -480,6 +456,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         recover("Служба распознавания браузера недоступна.");
       };
     }
+    stalledNativeRef.current = () => {
+      if (device && !usingDevice && wantListeningRef.current) recover("Не удалось распознать слова на странице.");
+    };
     beginRef.current = () => {
       if (wantListeningRef.current) return;
       wantListeningRef.current = true; retries = 0; setSpeechError(null);
@@ -495,7 +474,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         try { rec.stop(); } catch { /* Already stopped. */ }
       }
       device?.dispose();
-      endRef.current = beginRef.current = null;
+      stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
   }, [lang, supportsDevice]);
 

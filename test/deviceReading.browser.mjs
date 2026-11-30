@@ -124,7 +124,7 @@ async function check(engine) {
   context.on("request", req => network.push(req.url()));
   page.on("console", msg => { if (msg.type() === "error") console.error(engine, msg.text().slice(0, 450)); });
   page.on("pageerror", err => console.error(engine, "page error", err.message));
-  page.setDefaultTimeout(45000);
+  page.setDefaultTimeout(65000);
   try {
     const firstDownload = downloads.length;
     const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
@@ -136,12 +136,21 @@ async function check(engine) {
     const profile = db.collection("users").doc(uid).collection("profiles").doc("reader-" + engine);
     await profile.set({ name: "Тест чтения", age: 8, avatar: "🦊", defaultLanguage: "ru",
       totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: Date.now() });
-    for (const { lang, pack, text, file, before } of samples) {
+    for (const { lang, text } of samples) {
       const id = "device-" + engine + "-" + lang;
       await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
         coverUrl: null, coverEmoji: "📖", band: "8-9", pages: [text], totalWords: 3, createdAt: Date.now() });
-      await page.goto(base + "/read/" + id + "?profile=" + profile.id);
+    }
+    await page.getByRole("button", { name: /Тест чтения/ }).click();
+    const languageGroups = page.getByRole("group", { name: "Язык книг" });
+    const names = { ru: /Русский/, kk: /Қазақша/, en: /English/ };
+    for (const { lang, pack, file, before } of samples) {
+      const id = "device-" + engine + "-" + lang;
+      await page.evaluate(() => { window.micTest.prefix = ""; window.micTest.calls = 0; });
+      await languageGroups.getByRole("button", { name: names[lang] }).click();
+      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
       await button("Читать вслух").waitFor();
+      assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Opening a book never starts a second microphone");
       if (lang === "ru") {
         const downloading = new Promise(resolve => { holdNext = resolve; });
         await button("Читать вслух").click();
@@ -193,7 +202,10 @@ async function check(engine) {
       assert.ok(saved.durationMs > 0);
       console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
     }
-    assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds/.test(url)), false);
+    assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
+  } catch (error) {
+    console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));
+    throw error;
   } finally {
     await browser.close();
   }

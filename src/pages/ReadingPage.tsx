@@ -20,7 +20,6 @@ import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeec
 import { transferLink } from "@/lib/appAddress";
 import { recordingFormat } from "@/lib/recordSegment";
 import { languageDownloadMB } from "@/lib/deviceSpeech";
-import { useSttEscalation } from "@/hooks/useSttEscalation";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -93,13 +92,8 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/**
- * Платное распознавание казахского как подстраховка. Выключено по умолчанию:
- * требует тарифа Blaze и ключа Freedom в секретах функций. Включается сборкой
- * с VITE_STT_FALLBACK=1, когда всё готово. Так код можно влить и задеплоить,
- * не активируя платный путь, пока не подтверждена биллинговая модель.
- */
-const STT_FALLBACK_ENABLED = !KAZAKH_SPEECH_ENABLED && import.meta.env.VITE_STT_FALLBACK === "1";
+// Preserve the legacy Kazakh recovery switch without opening a parallel microphone.
+const RECOVER_KAZAKH_STALL = import.meta.env.VITE_STT_FALLBACK === "1";
 
 export default function ReadingPage() {
   const [, params] = useRoute("/read/:bookId");
@@ -421,10 +415,7 @@ function ReadingSessionPage() {
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     onPageComplete: handlePageComplete,
     onProgress: handleProgress,
-    sttFallback:
-      STT_FALLBACK_ENABLED && book?.language === "kk"
-        ? { profileId, onStall: () => void sttStallRef.current?.() }
-        : undefined,
+    recoverOnStall: RECOVER_KAZAKH_STALL && book?.language === "kk",
   });
 
   const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz,
@@ -433,18 +424,6 @@ function ReadingSessionPage() {
     (text, ms) => { reader.feedExternal(text, ms); if (!text) toast({ title: "Речь не слышна. Попробуй ещё раз." }); },
     title => toast({ title }));
   const phraseBusy = phrase.stage !== "idle";
-
-  // Платная подстраховка для казахского. Полностью опциональна: при выключенном
-  // флаге ничего не создаётся и движок работает как прежде.
-  const { handleStall } = useSttEscalation({
-    enabled: STT_FALLBACK_ENABLED && book?.language === "kk",
-    language: book?.language ?? "ru",
-    profileId,
-    bookId: bookId ?? "",
-    onTranscript: (text) => reader.feedExternal(text),
-  });
-  const sttStallRef = useRef<(() => void) | null>(null);
-  sttStallRef.current = handleStall;
 
   // Поделиться результатом: Web Share API на телефоне, иначе копирование.
   const shareResult = useCallback(async () => {
