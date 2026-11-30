@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { Route, Switch, Redirect } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { bookserRedirect } from "@/lib/appAddress";
 import { ToastProvider } from "@/components/Toast";
 import { FamilyReaders } from "@/components/FamilyReaders";
 import LandingPage from "@/pages/LandingPage";
@@ -14,8 +16,12 @@ import pagePal from "@/assets/avatars/page-pal.webp";
 
 export default function App() {
   const { user, loading } = useAuth();
+  const destination = bookserRedirect(window.location, loading, user);
+  useEffect(() => {
+    if (destination) window.location.replace(destination);
+  }, [destination]);
 
-  if (loading) {
+  if (loading || destination) {
     return (
       <div className="bookser-loading" role="status">
         <img src={pagePal} width={68} height={68} alt="" />

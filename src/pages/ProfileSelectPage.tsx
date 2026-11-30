@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, ChevronRight, Coins, Library, LockKeyhole, LogOut, Plus, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -61,6 +62,12 @@ export default function ProfileSelectPage() {
       </header>
 
       <main>
+        {user.isAnonymous && window.location.hostname === oldBookserHost && (
+          <aside className="card mb-4 px-4 py-3 text-sm">
+            Новый адрес Bookser — <a className="font-semibold underline" href={bookserOrigin}>bookser.airl.kz</a>.
+            {" "}Ваши гостевые профили и история чтения останутся доступны по старому адресу.
+          </aside>
+        )}
         <ReadingWorld scene="observatory" labelledBy="profiles-title">
           <p className="world-kicker"><Library size={16} aria-hidden="true" />Семейная библиотека</p>
           <h1 id="profiles-title">Кто читает <br /><em>сегодня?</em></h1>
