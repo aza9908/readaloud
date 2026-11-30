@@ -343,6 +343,15 @@
 .reader-illustration img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .reader-illustration[data-kind="model"] img, .reader-illustration[data-kind="photo"] img { object-fit: contain; }
 .reader-illustration[data-kind="photo"] { background: var(--surface); }
+.original-mount { box-sizing: border-box; width: 100%; height: 100%; padding: .65rem;
+  background-color: #efeadf; background-position: center; background-size: 5rem; }
+.original-mount img { background: var(--surface); }
+[data-age-band="4-5"] .original-mount { padding: .65rem; background-size: 6.2rem; }
+[data-age-band="4-5"] .original-mount img { border-radius: .9rem; }
+[data-age-band="6-7"] .original-mount { padding: .75rem 1.1rem; background-size: 4.2rem; }
+[data-age-band="8-9"] .original-mount img { box-shadow: 0 .12rem .4rem #18282050; }
+[data-age-band="10-12"] .original-mount { padding: .5rem .9rem; background-size: 3.3rem; }
+[data-age-band="10-12"] .original-mount img { outline: 1px solid #76674c; }
 .reader-illustration[data-kind="model"] img { padding: 3%; }
 .reader-illustration[data-square="true"] { aspect-ratio: 1; width: min(100%, 34rem); margin-inline: auto; }
 .reader-illustration[data-kind="initial"] { aspect-ratio: 2.5; min-height: 8rem; max-height: 15rem; }

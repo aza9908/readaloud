@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { access, readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { berryStory } from "./fixtures/berry-story.mjs";
 
@@ -15,12 +16,22 @@ try {
   const bands = [4, "7", 8, 12].map(readerIllustrationBand);
   assert.deepEqual(bands, ["4-5", "6-7", "8-9", "10-12"]);
   assert.equal(readerIllustrationBand(null), "8-9");
+  const checked = new Map();
+  async function imageDigest(url) {
+    if (!checked.has(url)) {
+      const bytes = await readFile(local(url));
+      assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
+      checked.set(url, createHash("sha256").update(bytes).digest("hex"));
+    }
+    return checked.get(url);
+  }
   async function checkArt(art) {
     assert.equal(art.kind, "scene");
     assert.ok(art.alt);
     const urls = bands.map(band => agePicture(art, band));
     assert.equal(new Set(urls).size, 4, "Four distinct images for " + art.id);
-    await Promise.all(urls.map(url => access(local(url))));
+    const hashes = await Promise.all(urls.map(imageDigest));
+    assert.equal(new Set(hashes).size, 4, "Each age has its own artwork for " + art.id);
   }
   let scenes = 0;
   for (const story of await load("/src/lib/starterBooks.json")) {

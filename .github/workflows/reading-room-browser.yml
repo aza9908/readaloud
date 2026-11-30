@@ -8,6 +8,8 @@ on:
       - "index.html"
       - "package*.json"
       - "test/reading-room.browser.mjs"
+      - "test/ageIllustrations.browser.mjs"
+      - "test/fixtures/berry-story.mjs"
       - "test/deviceReading.browser.mjs"
       - "test/fixtures/device-speech/**"
       - "scripts/prepare-device-speech.mjs"
@@ -16,13 +18,18 @@ on:
       - "guest/**"
       - ".github/workflows/reading-room-browser.yml"
   workflow_dispatch:
+    inputs:
+      native_macos:
+        description: Run the reading-room browsers on macOS
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   reading-room:
-    runs-on: macos-15
+    runs-on: ${{ inputs.native_macos && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 22
     env:
       VITE_KAZAKH_ASR: "1"
@@ -49,7 +56,7 @@ jobs:
           VITE_FIREBASE_AUTH_DOMAIN: localhost
           VITE_FIREBASE_PROJECT_ID: demo-bookser
           VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
-      - run: npx playwright-core install webkit chromium
+      - run: npx playwright-core install --with-deps webkit chromium
       - name: Check the reading flow in browsers
         run: |
           jq '{firestore, functions: [{source:"guest",codebase:"guest",runtime:"nodejs22"}], emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, functions: {host:"127.0.0.1",port:5001}, ui: {enabled: false}}}' firebase.json > firebase.browser.json

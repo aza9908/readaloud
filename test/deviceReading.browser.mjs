@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -205,6 +206,7 @@ async function check(engine) {
       console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
     }
     assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
+    await checkAgeEditions({ page, db, base, ownerId: uid, profileId: profile.id });
   } catch (error) {
     console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));
     throw error;

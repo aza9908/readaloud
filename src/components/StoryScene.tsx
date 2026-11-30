@@ -4,10 +4,15 @@ import { agePicture } from "@/lib/ageIllustrations";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
 
-const ornaments = import.meta.glob<string>("../assets/page-ornaments/*.webp", { eager: true, import: "default" });
+const ornaments = import.meta.glob<string>("../assets/page-ornaments/*.webp", { eager: true, query: "?no-inline", import: "default" });
 const labels = { ru: "Буквица", kk: "Бас әріп", en: "Illustrated initial" };
+const originalLabel = { ru: "Иллюстрация к странице", kk: "Бет суреті", en: "Illustration for page" };
 const detailLabel = { ru: "Деталь из текста", kk: "Мәтіндегі бейне", en: "From this passage" };
 const excerptLength: Record<AgeBand, number> = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
+
+function ornamentFor(art: PageInitial, band: AgeBand) {
+  return ornaments["../assets/page-ornaments/" + band + "--" + art.seed % 6 + ".webp"];
+}
 
 function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
   const words = art.excerpt.split(" ");
@@ -16,7 +21,7 @@ function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
   return <div className="passage-initial" lang={art.language} role="img" aria-label={labels[art.language] + " " + art.letter + ". " + quote}
     data-palette={art.seed % 5} style={{ "--seal-x": (55 + art.seed % 31) + "%", "--tilt": (art.seed % 57 - 28) + "deg" } as CSSProperties}>
     <img className="initial-ornament" alt="" aria-hidden="true" width={230} height={230}
-      src={ornaments["../assets/page-ornaments/" + band + "--" + art.seed % 6 + ".webp"]} />
+      src={ornamentFor(art, band)} />
     <span className="initial-letter" aria-hidden="true">{art.letter}</span>
     <span className="initial-quote" aria-hidden="true">{quote}</span>
     <span className="initial-folio" aria-hidden="true">{art.pageNumber}</span>
@@ -38,8 +43,11 @@ export const StoryScene = memo(function StoryScene({ picture }: { picture: PageI
       data-art={original ? "original" : isScene ? art.id : picture.initial.id}
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
       {original ? (
-        <img width={840} height={560} alt="" decoding="async" referrerPolicy="no-referrer"
-          src={original} onError={() => onError(original)} />
+        <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
+          <img width={840} height={560} lang={picture.initial.language} decoding="async" referrerPolicy="no-referrer"
+            alt={originalLabel[picture.initial.language] + " " + picture.initial.pageNumber}
+            src={original} onError={() => onError(original)} />
+        </div>
       ) : isScene ? (
         <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={src}
           onError={() => onError(src)}
