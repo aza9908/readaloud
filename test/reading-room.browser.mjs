@@ -323,6 +323,8 @@ async function check(screen) {
     if (screen.label === "iphone" || screen.label === "compact") {
       await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
       const bounds = await scene.boundingBox();
+      const nativeRatio = await scene.evaluate(img => img.naturalWidth / img.naturalHeight);
+      assert.ok(Math.abs(bounds.width / bounds.height - nativeRatio) < 0.02, "Mobile displays the whole story illustration without cropping");
       const dock = await page.locator(".reader-controls").boundingBox();
       assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
       await inspect("bruno-illustration");

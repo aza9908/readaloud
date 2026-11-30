@@ -367,7 +367,7 @@
   .reader-page { padding-top: .8rem; }
   .reader-page .reading-canvas { padding: 1.05rem 1.3rem; }
   .reader-illustration { aspect-ratio: 1.95; margin-top: .7rem; }
-  .reader-illustration[data-kind="scene"] img { object-position: 50% 59%; }
+  .reader-illustration[data-kind="scene"] { aspect-ratio: 3 / 2; }
   .reader-controls { padding: .44rem; }
   .reader-bookmark { flex-direction: column; padding: .35rem .65rem; gap: .1rem; font-size: .72rem; }
 }
