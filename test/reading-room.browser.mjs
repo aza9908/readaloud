@@ -372,12 +372,13 @@ async function check(screen) {
 }
 
 try {
-  const outcomes = await Promise.allSettled(cases.map(check));
-  const failures = outcomes.flatMap((result, i) => {
-    if (result.status === "fulfilled") return [];
-    console.error(result.reason);
-    return [cases[i].label];
-  });
+  // The reader stops recording when backgrounded. Give each device the foreground
+  // throughout its reading session, including when the other browsers close.
+  const failures = [];
+  for (const screen of cases) {
+    try { await check(screen); }
+    catch (error) { console.error(error); failures.push(screen.label); }
+  }
   assert.deepEqual(failures, []);
 } finally {
   server.httpServer.closeAllConnections();
