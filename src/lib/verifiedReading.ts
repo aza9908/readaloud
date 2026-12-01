@@ -4,9 +4,14 @@
 const optionalDots = new Set(("ёж ежа ёжик ёжика ёжику ёжики ёлка ёлку ёлки ёлке ёлкой " +
   "утёнок утёнка утёнку утёнком поросёнок поросёнка мёд мёда плывёт даёт пьёт " +
   "живёт идёт идём идёшь ждёт ещё её жёлтый жёлтая жёлтые звёзды пенёк").split(" "));
+// Some Kazakh recognizers join a name or split a compound without changing its sounds.
+const kazakhWordBreaks = new Map([
+  ["ертөстік", ["ер", "төстік"]],
+  ["ержеткенде", ["ер", "жеткенде"]],
+]);
 const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
   .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [])
-  .map(part => optionalDots.has(part) ? part.replace(/ё/gu, "е") : part);
+  .flatMap(part => kazakhWordBreaks.get(part) ?? [optionalDots.has(part) ? part.replace(/ё/gu, "е") : part]);
 
 export const UNKNOWN_WORD = "[unk]";
 export const MIN_WORD_CONFIDENCE = 0.82;

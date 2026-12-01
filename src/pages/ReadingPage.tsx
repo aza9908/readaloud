@@ -22,7 +22,7 @@ import { PronunciationSheet } from "@/components/PronunciationSheet";
 import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
 import { transferLink } from "@/lib/appAddress";
 import { recordingFormat } from "@/lib/recordSegment";
-import { readingDownloadMB } from "@/lib/deviceSpeech";
+import { languageDownloadMB } from "@/lib/deviceSpeech";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -608,8 +608,11 @@ function ReadingSessionPage() {
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
-            При первом запуске загрузится язык книги, около {readingDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
+            При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
+          {book.language === "kk" && reader.useCompact && reader.deviceDownloadMB > languageDownloadMB("kk") && (
+            <button className="reader-bookmark" onClick={reader.useCompact}>Лёгкая модель ({languageDownloadMB("kk")} МБ)</button>
+          )}
           {canReadPhrase && !finished && !reader.isListening && !reader.isStarting && (
             <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
               onClick={() => void phrase.toggle()} disabled={reader.isStarting || phrase.stage === "requesting" || phrase.stage === "transcribing"}

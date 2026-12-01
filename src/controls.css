@@ -125,8 +125,15 @@ button[aria-label="Удалить"], button[aria-label="Выдать"], button[a
 .weekly-metric { display: grid; align-content: center; text-align: center; color: var(--accent-ink); min-width: 0; min-height: 5rem; padding: .57rem .3rem; border-radius: .95rem; background: var(--accent-panel); border: 1px solid var(--edge); }
 .weekly-metric[data-tone="green"] { background: var(--pressed); }
 .weekly-metric[data-tone="amber"] { color: var(--foil); background: var(--ivory); border-color: var(--line-warm); }
-.history-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .5rem; }
-.history-heading button { min-width: 44px; }
+.report-history > summary { display: flex; align-items: center; gap: .65rem; cursor: pointer; min-height: 54px; padding: .65rem clamp(.9rem, 2vw, 1.3rem); border-radius: inherit; color: var(--ink); font-size: 1.08rem; font-weight: 670; list-style: none; }
+.report-history > summary::-webkit-details-marker { display: none; }
+.report-history > summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.report-history > summary svg { flex: none; color: var(--accent-ink); }
+.history-chevron { margin-inline-start: auto; }
+.report-history[open] .history-chevron { transform: rotate(180deg); }
+.report-history-body { padding: 0 clamp(.6rem, 1.5vw, 1rem) clamp(.6rem, 1.5vw, 1rem); }
+.history-heading { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0 .7rem; }
+.history-heading button { min-width: 44px; padding: .4rem .6rem; border-radius: .65rem; background: var(--canvas); color: var(--muted); font-size: .87rem; font-weight: 640; }
 .reward-form-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .reward-form-actions > div { min-width: 7.8rem; }
 .content-sheet { --sheet-pad: 1.35rem; width: min(calc(100% - 2rem), 34rem); }
@@ -171,7 +178,6 @@ button[aria-label="Удалить"], button[aria-label="Выдать"], button[a
   .reading-metric .bookser-icon { width: 45px; height: 45px; }
   .content-sheet .reading-metric dd { font-size: 1.35rem; }
   .content-sheet .reading-metric[data-metric="watch"] dd { font-size: .98rem; }
-  .history-heading { align-items: flex-start; }
 }
 @media (max-width: 23rem) {
   .progress-sheet .reading-metric { display: flex; align-items: flex-start; }

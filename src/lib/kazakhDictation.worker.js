@@ -1,7 +1,9 @@
 // Classic worker: sherpa's browser distribution exposes these two globals via importScripts.
 /* global OfflineRecognizer */
 import { openSpeechModel } from "./onnxSpeechRuntime.js";
-let recognizer, attempt;
+import { CtcReading, ReadingPace } from "./kazakhReadingPace.js";
+let recognizer, attempt, reading, pace;
+let audioAt = 0, segmentStart = 0, skippedSamples = 0, nextProbe = 0;
 let rate = 16000;
 let noise = 0.00012, recentPower = [], floorTick = 0, leadLength = 0;
 let frames = [], lead = [], length = 0, voiced = 0, quiet = 0, previewed = false;
@@ -18,7 +20,7 @@ async function load(base) {
   for (const name of names) module.FS.unlink("/" + name);
 }
 
-function decode(final) {
+function decode() {
   if (voiced < rate * 0.095) return;
   const pcm = new Float32Array(length);
   let offset = 0;
@@ -37,17 +39,44 @@ function decode(final) {
   try {
     stream.acceptWaveform(16000, signal);
     recognizer.decode(stream);
-    postMessage({type: "text", id:attempt, text: recognizer.getResult(stream).text.trim(), final});
+    return recognizer.getResult(stream);
   } finally { stream.free(); }
 }
 
-function resetSegment() {
-  frames = []; lead = []; length = voiced = quiet = leadLength = 0; previewed = false;
+function publish(final) {
+  const started = performance.now();
+  const result = decode();
+  if (!result) return;
+  if (!reading) {
+    postMessage({type:"text",id:attempt,text:result.text.trim(),final});
+    return;
+  }
+  const end = (skippedSamples + length) / rate;
+  const update = reading.read(result, skippedSamples / rate, end, segmentStart, final);
+  if (update.text !== undefined) postMessage({type:"text",id:attempt,text:update.text,final});
+  if (update.cut !== undefined) {
+    let drop = 0;
+    while (drop < frames.length && skippedSamples + frames[drop].length <= update.cut * rate) {
+      const count = frames[drop++].length;
+      length -= count; skippedSamples += count;
+    }
+    frames = frames.slice(drop);
+    voiced = Math.min(voiced,length);
+  }
+  // Keep real-time input responsive even when a phone processes the model slowly.
+  nextProbe = end + Math.max(pace.probeInterval, (performance.now() - started) / 1000 * 2.0);
 }
 
-function endSegment() { decode(true); resetSegment(); }
+function resetSegment() {
+  frames = []; lead = []; length = voiced = quiet = leadLength = skippedSamples = 0; previewed = false;
+  nextProbe = 1.12;
+  if (reading) reading = new CtcReading(pace);
+}
+
+function endSegment() { publish(true); resetSegment(); }
 
 function addFrame(frame) {
+  audioAt += frame.length / rate;
   let energy = 0, mean = 0;
   for (const value of frame) { mean += value; energy += value * value; }
   const rms = Math.sqrt(Math.max(0, energy / frame.length - (mean / frame.length) ** 2));
@@ -66,11 +95,15 @@ function addFrame(frame) {
   if (!frames.length) {
     frames = lead; lead = [];
     length = leadLength; leadLength = 0;
+    segmentStart = audioAt - (length + frame.length) / rate;
   }
   frames.push(frame); length += frame.length;
   if (speech) { voiced += frame.length; quiet = 0; } else quiet += frame.length;
-  if (quiet >= rate * 0.7 || length >= rate * 22 || (length >= rate * 14 && quiet > rate * 0.18)) endSegment();
-  else if (!previewed && voiced > rate * 2.1) { previewed = true; decode(false); }
+  const pause = reading ? pace.waitForPause : 0.7;
+  if (quiet >= rate * pause || length >= rate * 22) endSegment();
+  else if (reading && (skippedSamples + length) / rate >= nextProbe && voiced > rate * 0.35) publish(false);
+  else if (!reading && length >= rate * 14 && quiet > rate * 0.18) endSegment();
+  else if (!reading && !previewed && voiced > rate * 2.1) { previewed = true; publish(false); }
 }
 
 self.onmessage = async ({ data }) => {
@@ -79,6 +112,8 @@ self.onmessage = async ({ data }) => {
       await load(data.base);
       postMessage({type: "ready"});
     } else if (data.type === "start") {
+      if (!data.reading || !pace) { pace = new ReadingPace(); audioAt = 0; }
+      reading = data.reading ? new CtcReading(pace) : undefined;
       resetSegment(); attempt = data.id; rate = data.rate; noise = 0.00012; recentPower = []; floorTick = 0;
     } else if (data.id !== attempt) return;
     else if (data.type === "cancel") { resetSegment(); attempt = undefined; }

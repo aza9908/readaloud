@@ -1,7 +1,7 @@
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { History, Languages, Medal } from "lucide-react";
+import { ChevronDown, History, Languages, Medal } from "lucide-react";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
@@ -210,56 +210,47 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div>
-            <div className="history-heading">
-              <p className="font-display font-bold text-ink dark:text-white"><History className="section-symbol" /> История чтения</p>
-              <div className="flex gap-1 shrink-0">
-                <button
-                  aria-pressed={langFilter === "all"} onClick={() => setLangFilter("all")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    langFilter === "all"
-                      ? "bg-brand-500 text-white"
-                      : "bg-white dark:bg-[var(--surface)] text-ink-faint shadow-sm"
-                  }`}
-                >
-                  Все
-                </button>
-                {LANGUAGES.map((l) => (
+          <details className="card report-history">
+            <summary>
+              <History size={19} aria-hidden="true" />
+              <span>История чтения</span>
+              <ChevronDown className="history-chevron" size={18} aria-hidden="true" />
+            </summary>
+            <div className="report-history-body">
+              <div className="history-heading" role="group" aria-label="Язык занятий">
+                {[{value:"all",label:"Все"} as const, ...LANGUAGES].map(({value,label}) => (
                   <button
-                    key={l.value}
-                    aria-label={l.label} aria-pressed={langFilter === l.value} onClick={() => setLangFilter(l.value)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                      langFilter === l.value
-                        ? "bg-brand-500 text-white"
-                        : "bg-white dark:bg-[var(--surface)] text-ink-faint shadow-sm"
-                    }`}
+                    key={value}
+                    aria-label={label}
+                    aria-pressed={langFilter === value}
+                    onClick={() => setLangFilter(value)}
                   >
-                    <LanguageMark language={l.value} />
+                    {value === "all" ? label : <LanguageMark language={value} />}
                   </button>
                 ))}
               </div>
-            </div>
-            {shownSessions.length === 0 ? (
-              <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет занятий чтением</div>
-            ) : (
-              <div className="space-y-2">
-                {shownSessions.map((s) => (
-                  <div key={s.id} className="card report-session">
-                    <div className="min-w-0">
-                      <p className="report-book-title">
-                        <LanguageMark language={s.language} announce /> {s.bookTitle}
-                      </p>
-                      <p className="report-session-meta">
-                        {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
-                      </p>
-                      <SessionDetail session={s} />
+              {shownSessions.length === 0 ? (
+                <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет занятий чтением</div>
+              ) : (
+                <div className="space-y-2">
+                  {shownSessions.map((s) => (
+                    <div key={s.id} className="card report-session">
+                      <div className="min-w-0">
+                        <p className="report-book-title">
+                          <LanguageMark language={s.language} announce /> {s.bookTitle}
+                        </p>
+                        <p className="report-session-meta">
+                          {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
+                        </p>
+                        <SessionDetail session={s} />
+                      </div>
+                      <span role="img" aria-label={s.completed ? "Прочитано" : "В процессе"}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
                     </div>
-                    <span role="img" aria-label={s.completed ? "Прочитано" : "В процессе"}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
         </div>
       )}
     </main>

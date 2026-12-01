@@ -37,7 +37,7 @@ const server = await preview({
 const samples = [
   { lang: "ru", pack: "/ru-zipformer-", text: "Книга лежит рядом.", file: "kniga", before: 0 },
   { lang: "en", pack: "en-us", text: "My book opens.", file: "book", before: 1 },
-  { lang: "kk", pack: "kz", text: "Қазақстан үлкен мемлекет.", file: "kazakhstan", before: 0 },
+  { lang: "kk", pack: "/model.int8.onnx", text: "Қазақстан үлкен мемлекет.", file: "kazakhstan", before: 0 },
 ];
 
 const conversations = {
@@ -143,6 +143,10 @@ function installTestAudio({ firestore, auth }) {
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
     async getUserMedia() {
       state.calls++;
+      if (state.refuseMic) {
+        state.refuseMic = false;
+        throw new DOMException("Microphone refused for the fixture", "NotAllowedError");
+      }
       const context = virtualContext;
       await context.resume();
       const output = context.createMediaStreamDestination();
@@ -225,7 +229,7 @@ async function check(engine) {
       await page.evaluate(() => { window.micTest.prefix = ""; window.micTest.calls = 0; });
       await languageGroups.getByRole("button", { name: names[lang] }).click();
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
-      if (lang !== "ru") await button("Читать вслух").waitFor();
+      if (lang === "en") await button("Читать вслух").waitFor();
       assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Opening a book never starts a second microphone");
       if (lang === "ru") {
         const downloading = new Promise(resolve => { holdNext = resolve; });
@@ -241,15 +245,14 @@ async function check(engine) {
         } finally { resumeResponse(); }
       }
       if (lang === "kk") {
-        await page.evaluate(() => { window.micTest.nativeError = "not-allowed"; });
-        await button("Читать вслух").click();
+        await page.evaluate(() => { window.micTest.refuseMic = true; });
+        await button("Читать на устройстве").click();
         await page.locator(".reader-controls [role=alert]").filter({ hasText: /микрофон/ }).waitFor();
-        assert.equal(await page.evaluate(() => window.micTest.calls), 0);
-        assert.equal(downloads.slice(firstDownload).some(url => url.includes("small-kz-")), false);
-        await page.evaluate(() => { window.micTest.nativeError = "network"; });
+        assert.equal(await page.evaluate(() => window.micTest.calls),1);
+        assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")),true);
       }
       if (before) await page.evaluate(() => { window.micTest.prefix = "My"; });
-      await button(lang === "ru" ? "Читать на устройстве" : "Читать вслух").click();
+      await button(lang === "en" ? "Читать вслух" : "Читать на устройстве").click();
       await waitForListening(page);
       const word = page.locator(".word-current");
       await page.waitForTimeout(1100);
@@ -261,7 +264,7 @@ async function check(engine) {
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")), true);
       const attempts = await page.evaluate(() => window.micTest.attempts);
       const packsBeforeRestart = downloads.length;
-      assert.ok(downloads.slice(firstDownload).some(url => url.includes(lang === "ru" ? pack : "small-" + pack + "-")));
+      assert.ok(downloads.slice(firstDownload).some(url => url.includes(lang !== "en" ? pack : "small-" + pack + "-")));
       await button("Читать на устройстве").click();
       await waitForListening(page);
       assert.equal(await page.evaluate(() => window.micTest.attempts), attempts);
@@ -318,6 +321,33 @@ async function check(engine) {
     assert.deepEqual([resumed.currentPage,resumed.currentWordIndex,resumed.wordsRead,resumed.skippedWords || 0],[1,accepted,accepted+1,0]);
     await page.evaluate(() => { window.micTest.traceRussian = false; });
     console.log(engine,"Russian page two holds on omitted «на», then advances on",accepted,"heard words");
+
+    const kazakhBook = "kazakh-pace-" + engine;
+    const place = profile.collection("sessions").doc("kazakh-pace");
+    const intro = "Ер Төстік ержеткенде ";
+    const repeated = "ағаларын іздеуге шығады. ";
+    const passage = intro + repeated.repeat(3) + "Ол үйіне келді.";
+    await place.set({bookId:kazakhBook, bookTitle:kazakhBook, language:"kk", pageCount:2,
+      startedAt:Date.now(), updatedAt:Date.now(), currentPage:0, currentWordIndex:3,
+      wordsRead:3, durationMs:5000, completed:false});
+    await openStory(kazakhBook,"kk",[passage,"Күн шықты."]);
+    await page.getByRole("dialog",{name:"Продолжить чтение?"}).getByRole("button",{name:"Продолжить",exact:true}).click();
+    await button("Читать на устройстве").click();
+    await waitForListening(page);
+    await play(page,"kazakh-wrong-ending");
+    await page.locator(".reader-live-hint").filter({hasText:/Повтори «ағаларын»/iu}).waitFor({timeout:12000});
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"3");
+    for (const [i, pace] of ["slow","normal","fast"].entries()) {
+      await play(page, "kazakh-target-" + pace);
+      await page.locator('.word-current[data-word-index="' + (6+3*i) + '"]').waitFor({timeout:18000});
+      assert.equal(await page.locator(".reading-canvas [aria-current=true]").count(),1);
+    }
+    await button("Пауза").click();
+    await button("Остановиться и продолжить позже").click();
+    await page.waitForURL("**/library?profile=*");
+    const paceBookmark = (await place.get()).data();
+    assert.deepEqual([paceBookmark.currentWordIndex,paceBookmark.wordsRead,paceBookmark.skippedWords || 0],[12,12,0]);
+    console.log(engine,"Kazakh case ending and a reader changing speed within the page verified");
 
     for (const { lang } of samples) {
       const { buttons: copy, passage, following, first, last } = conversations[lang];
@@ -380,8 +410,7 @@ async function check(engine) {
       await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
-      if (lang === "kk") assert.equal(downloads.slice(modelRequests).filter(url => url.endsWith("/model.int8.onnx")).length, 1, "Accurate Kazakh dictation downloads its weights once");
-      else assert.equal(downloads.length, modelRequests, "Retelling reuses the active language pack");
+      assert.equal(downloads.length, modelRequests, "Retelling reuses the active language pack");
       await button("Остановиться и продолжить позже").click();
       await page.waitForURL("**/library?profile=*");
       const saved = (await profile.collection("sessions").where("bookId", "==", id).get()).docs[0].data();
