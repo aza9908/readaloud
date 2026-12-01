@@ -54,6 +54,8 @@ export interface SpeechReaderApi {
   deviceStage: "model" | "microphone" | null;
   speechError: string | null;
   listeningHint: string | null;
+  deviceDownloadMB: number;
+  useCompact: (() => void) | null;
   acceptPractice: (elapsedMs: number) => void;
   /** Live cursor — subscribe for instant updates, never throttled. */
   subscribeCursor: (fn: (index: number) => void) => () => void;
@@ -114,6 +116,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const device = useMemo(() => supportsDevice ? new DeviceSpeech(speechLanguage(lang)) : null, [supportsDevice, lang]);
   const isSupported = !!getSpeechRecognitionCtor() || supportsDevice;
   const [engine, setEngine] = useState<"browser" | "device">("browser");
+  const [deviceDownloadMB, setDeviceDownloadMB] = useState(0);
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
 
   const alignerRef = useRef<VerifiedReadingCursor>(new VerifiedReadingCursor());
@@ -124,6 +127,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const struggledRef = useRef<string[]>([]);
   /** Подряд идущие такты речи без движения курсора — сигнал застревания. */
   const stallCountRef = useRef(0);
+  const compactRef = useRef<(() => void) | null>(null);
   const stalledNativeRef = useRef<(() => void) | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const accumulatedMsRef = useRef(0);
@@ -318,12 +322,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }
       if (mismatch) {
         const target = cursor.wordAt(cursor.cursor).replace(/[^\p{L}\p{M}\p{N}]+$/gu, "");
-        setListeningHint(mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. Повтори «" + target + "»."
-          : "Слышу «" + mismatch + "». Повтори «" + target + "».");
+        const retry = "Повтори «" + target + "»" + (speechLanguage(lang) === "kk" ? " вместе со следующими словами." : ".");
+        setListeningHint((mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. " : "Слышу «" + mismatch + "». ") + retry);
         if (++stallCountRef.current >= 2) { stallCountRef.current = 0; stalledNativeRef.current?.(); }
       }
     },
-    [applyAdvance],
+    [applyAdvance, lang],
   );
   const transcriptRef = useRef(handleTranscript);
   transcriptRef.current = handleTranscript;
@@ -344,9 +348,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (Ctor) {
       try { rec = new Ctor(); } catch { /* Some web views expose an unusable constructor. */ }
     }
-    let preferred = supportsDevice && (!rec || language === "ru");
+    let preferred = supportsDevice && (!rec || language !== "en");
     try { preferred ||= supportsDevice && sessionStorage.getItem(storageKey) === "1"; } catch { /* Private tab. */ }
     let usingDevice = preferred;
+    let compact = false;
     let active = true;
     let timer: number | undefined;
     let retries = 0;
@@ -399,6 +404,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       };
       void device.start({
         stage: setDeviceStage,
+        size: setDeviceDownloadMB,
         voice: () => { heard = true; },
         listening: () => {
           ready();
@@ -410,7 +416,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         transcript: (text, final) => deliver(text, final, false),
         reading: (text, final) => deliver(text, final, true),
         failed: fail,
-      });
+      }, compact);
     }
     function recover(message: string) {
       if (!device) { fail(message); return; }
@@ -487,6 +493,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     stalledNativeRef.current = () => {
       if (device && !usingDevice && wantListeningRef.current) recover("Не удалось распознать слова на странице.");
     };
+    compactRef.current = () => {
+      if (!usingDevice || !wantListeningRef.current || compact) return;
+      compact = true;
+      startDevice();
+    };
     beginRef.current = () => {
       if (wantListeningRef.current) return;
       wantListeningRef.current = true; retries = 0; stallCountRef.current = 0; setSpeechError(null);
@@ -504,7 +515,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         try { rec.stop(); } catch { /* Already stopped. */ }
       }
       device?.dispose();
-      stalledNativeRef.current = endRef.current = beginRef.current = null;
+      compactRef.current = stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
   }, [lang, supportsDevice, device, followCursor]);
 
@@ -569,7 +580,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     wpm,
     elapsedMs,
     isListening,
-    isSupported, isStarting, engine, deviceStage, speechError, listeningHint, acceptPractice,
+    isSupported, isStarting, engine, deviceStage, deviceDownloadMB, speechError, listeningHint, acceptPractice,
+    useCompact: deviceStage === "model" && compactRef.current ? () => compactRef.current?.() : null,
     subscribeCursor,
     getCursor,
     useDevice: device && engine === "browser" ? () => stalledNativeRef.current?.() : null,

@@ -20,3 +20,5 @@ The fluent-reading excerpts are from the same FLEURS test release and license. T
 The quiet Kazakh retelling 15127767364509310591.wav keeps the original level and room tone to exercise low-volume capture.
 
 The Russian short-word regression uses two excerpts of FLEURS test utterance 10024935581249406669.wav under the same license. One includes “на заводе были обнаружены” and the other begins after the first “на”.
+
+The four `kazakh-target-*` and `kazakh-wrong-ending` recordings use the [Piper Iseke voice](https://huggingface.co/rhasspy/piper-voices/tree/a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7/kk/kk_KZ/iseke/x_low), trained on [ISSAI Kazakh TTS](https://github.com/IS2AI/Kazakh_TTS) (CC BY 4.0). They contain generated audio for “ағаларын іздеуге шығады” and “ағаларының іздеуге шығады”. FFmpeg's atempo filter preserves pitch in the variants at 0.72× and 1.38×.

@@ -127,3 +127,39 @@ test("a cumulative stream adds words once and clears buffered speech at a new pa
   assert.equal(cursor.confirm("кит кот").matched,0);
   assert.equal(cursor.confirm("кит в лесу").matched,3);
 });
+
+test("Kazakh ASR word breaks preserve full words and case endings", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Ер Төстік ержеткенде ағаларын іздеуге шығады.".split(" "));
+  assert.equal(c.confirm("ертөстік ер жеткенде ағаларының іздеуге шығады").matched,3);
+  assert.equal(c.wordAt(c.cursor),"ағаларын");
+  assert.equal(c.confirm("аға ларын").matched,0);
+  assert.equal(c.confirm("ағаларын іздеуге шығады").matched,3);
+});
+
+test("Kazakh reading adapts the pause and refresh timing to new acoustic word intervals", async () => {
+  const { ReadingPace, CtcReading } = await import("../src/lib/kazakhReadingPace.js");
+  const pace = new ReadingPace();
+  const words = (interval) => Array.from({length:6}, (_,i)=>({text:"сөз",start:interval*i}));
+  const baseline = pace.waitForPause;
+  pace.observe(words(.24),0);
+  const fast = {pause: pace.waitForPause, probe: pace.probeInterval};
+  assert.ok(fast.pause < baseline);
+  pace.observe(words(1.18),5);
+  assert.ok(pace.waitForPause > 1.2);
+  assert.ok(pace.probeInterval > fast.probe);
+  const slow = pace.waitForPause;
+  pace.observe(words(.22),12);
+  pace.observe(words(.22),16);
+  assert.ok(pace.waitForPause < slow);
+  assert.ok(pace.probeInterval < 1.5);
+  const rapid = pace.waitForPause;
+  pace.observe([{text:"ағаларын",start:.15,end:1.18}],20,true);
+  assert.ok(pace.waitForPause > rapid);
+
+  const reading = new CtcReading(new ReadingPace());
+  const result = (text) => ({text, tokens:[...text], timestamps:[...text].map((_,i)=>i*.04)});
+  assert.equal(reading.read(result("ағаларын ізд"),0,1.2,0,false).text,undefined);
+  assert.equal(reading.read(result("ағаларын іздеуге шы"),0,2.3,0,false).text,"ағаларын");
+  assert.equal(reading.read(result("ағаларын іздеуге шығады"),0,3.2,0,true).text,"ағаларын іздеуге шығады");
+});

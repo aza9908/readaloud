@@ -19,7 +19,7 @@ export function speechLanguage(tag: string): Language {
 }
 
 export { dictationDownloadMB };
-export const readingDownloadMB = (lang: string) => speechLanguage(lang) === "ru" ? russianDownloadMB : languageDownloadMB(lang);
+
 export const languageDownloadMB = (lang: string) => models[speechLanguage(lang)].megabytes;
 
 interface Callbacks {
@@ -133,8 +133,7 @@ export class DeviceSpeech {
     void context.resume().catch(() => {});
     let failure: "permission" | "microphone" | "model" | "activation" = "model";
     try {
-      const neuralLanguage = this.language === "ru" && !compact ? "ru"
-        : this.language === "kk" && !reading && !compact ? "kk" : null;
+      const neuralLanguage = !compact && this.language !== "en" ? this.language : null;
       if (neuralLanguage) {
         events.size?.(neuralLanguage === "ru" ? russianDownloadMB : dictationDownloadMB);
         this.model?.terminate(); this.model = undefined;
