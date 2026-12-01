@@ -1,6 +1,7 @@
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
+import { resumeWord } from "@/lib/readingEdition";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import starterBooks from "@/lib/starterBooks.json";
 import { BookJacket, JacketPreview } from "@/components/BookJacket";
@@ -302,7 +303,7 @@ export default function LibraryPage() {
                 : visible
               )?.map(({ book, band, fit, block }, i) => {
               const prog = progressByBook.get(book.id);
-              const pct = prog?.open ? positionPercent(pageWordOffsets(book.pages), prog.open.currentPage, prog.open.currentWordIndex) : 0;
+              const pct = prog?.open ? positionPercent(pageWordOffsets(book.pages), prog.open.currentPage, resumeWord(book, prog.open)) : 0;
               const openBook = () => {
                 if (block) {
                   toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[block].ru });
@@ -353,7 +354,7 @@ export default function LibraryPage() {
                       </div>
                       <p className="text-xs text-ink-faint mt-0.5">
                         {book.totalWords} слов · {book.pages.length} стр.
-                        {book.isCustom && " · своя"}
+                        {book.readingCategory === "reference" ? " · справочный текст" : book.isCustom && " · своя"}
                       </p>
                       {block && (
                         <p className="text-[11px] text-ink-faint mt-1 leading-snug">

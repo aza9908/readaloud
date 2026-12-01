@@ -1,5 +1,7 @@
 import starters from "./starterBooks.json";
 import additional from "./editorialEditions.json";
+import oldStarters from "./starterArtEditions.json";
+import { storyPlans, planNames, tellPlan } from "./storyGen";
 import { storySequences } from "./storySequences";
 import { titleKey, type StoryArt } from "./storyArt";
 import { editionKey, passageWords, wordLength } from "./passageText";
@@ -29,8 +31,34 @@ for (const edition of additional as StoredEdition[]) {
   }));
 }
 
+for (const { key, title, language, counts } of oldStarters) {
+  const sequence = storySequences[titleKey(language as Language, title)];
+  byContent.set(language + ":" + key, counts.map((count, i) => ({ count, art: sequence[i] })));
+}
+
+const indexedPlans = new Set<Language>();
+function indexPlanArt(language: Language) {
+  if (indexedPlans.has(language)) return;
+  for (const plan of storyPlans) {
+    if (!images["../assets/passage-plates/plate-" + plan.id + "-1.webp"]) continue;
+    for (const name of planNames(plan, language)) {
+      const scenes = tellPlan(plan, language, name).slice(1);
+      const moments = scenes.map((scene, i): Moment => {
+        const id = "plate-" + plan.id + "-" + (i + 1);
+        const page = images["../assets/passage-plates/" + id + ".webp"];
+        const alt = scene.match(/^.*?[.!?](?:[»”]|$|\s)/u)?.[0].trim() ?? scene;
+        return { count: wordLength(passageWords(scene)), art: { id, page, cover: page, language, kind: "scene", alt } };
+      });
+      byContent.set(language + ":" + editionKey(passageWords(scenes.join(" "))), moments);
+    }
+  }
+  indexedPlans.add(language);
+}
+
 export function illustrationsForEdition(pages: string[], language: Language, title: string): (StoryArt | undefined)[] {
-  const edition = byContent.get(language + ":" + editionKey(pages.filter(Boolean).join(" ")));
+  const key = language + ":" + editionKey(pages.filter(Boolean).join(" "));
+  if (!byContent.has(key)) indexPlanArt(language);
+  const edition = byContent.get(key);
   const excerpts = catalogue.get(titleKey(language, title));
   const used = new Set<string>();
   let pageStart = 0, moment = 0, momentStart = 0;

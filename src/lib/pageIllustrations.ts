@@ -33,14 +33,17 @@ function pageInitial(passage: string, index: number, language: Language): PageIn
 }
 
 type IllustratedBook = Pick<Book, "pages" | "language" | "title"> &
-  Partial<Pick<Book, "origin" | "coverEmoji" | "pageImages">>;
+  Partial<Pick<Book, "origin" | "coverEmoji" | "pageImages" | "sourcePages" | "sourceTitle">>;
 const cache = new WeakMap<IllustratedBook, PageIllustration[]>();
 
 export function pageIllustrations(book: IllustratedBook): PageIllustration[] {
   const existing = cache.get(book);
   if (existing) return existing;
   const text = book.pages.map(passageWords);
-  const scenes = illustrationsForEdition(text, book.language, book.title);
+  const edited = illustrationsForEdition(text, book.language, book.title);
+  const original = book.sourcePages?.length === text.length
+    ? illustrationsForEdition(book.sourcePages.map(passageWords), book.language, book.sourceTitle ?? book.title) : [];
+  const scenes = edited.map((art, index) => art ?? original[index]);
   const seenArt = new Set(scenes.flatMap(scene => scene ? [scene.id] : []));
   const seenUrls = new Set<string>();
   const pictures = book.pages.map((passage, index) => {

@@ -22,7 +22,7 @@ interface Callbacks {
   stage: (stage: "model" | "microphone") => void;
   listening: () => void;
   transcript: (text: string, final: boolean) => void;
-  failed: (message: string) => void;
+  failed: (message: string, reason?: "permission" | "microphone" | "model") => void;
 }
 
 interface Capture {
@@ -32,6 +32,9 @@ interface Capture {
   source?: MediaStreamAudioSourceNode;
   microphone?: AudioWorkletNode | ScriptProcessorNode;
   recognizer?: KaldiRecognizer;
+  pending: number;
+  flushed?: () => void;
+  drained?: () => void;
 }
 
 function aborted() { return new DOMException("Reading stopped", "AbortError"); }
@@ -90,11 +93,12 @@ export class DeviceSpeech {
     if (!Context) { events.failed("В этом браузере недоступен микрофон для чтения на устройстве."); return; }
     let context: AudioContext;
     try { context = new Context(); } catch { events.failed("Не удалось открыть звук. Попробуй снова."); return; }
-    const run: Capture = { context, controller: new AbortController() };
+    const run: Capture = { context, controller: new AbortController(), pending: 0 };
     this.capture = run;
     const current = () => this.capture === run && !run.controller.signal.aborted;
     // Safari requires this call during a tap, before downloading the language.
     const resumed = context.resume().catch(() => {});
+    let failure: "permission" | "microphone" | "model" = "model";
     try {
       if (!this.model) {
         events.stage("model");
@@ -103,6 +107,7 @@ export class DeviceSpeech {
         this.model = model;
       }
       if (!current()) return;
+      failure = "microphone";
       events.stage("microphone");
       if (context.state !== "running") {
         let timer: number | undefined;
@@ -113,16 +118,22 @@ export class DeviceSpeech {
       }
       let stream: MediaStream;
       try { stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1}, video: false}); }
-      catch (error) { throw new Error(micMessage(error)); }
+      catch (error) {
+        if (["NotAllowedError", "SecurityError"].includes((error as Error)?.name)) failure = "permission";
+        throw new Error(micMessage(error));
+      }
       if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
       run.stream = stream;
       const recognizer = new this.model.KaldiRecognizer(context.sampleRate);
       run.recognizer = recognizer;
+      const delivered = () => { if (--run.pending === 0) run.drained?.(); };
       recognizer.on("partialresult", message => {
         if (current() && message.event === "partialresult" && message.result.partial) events.transcript(message.result.partial, false);
+        delivered();
       });
       recognizer.on("result", message => {
         if (current() && message.event === "result") events.transcript(message.result.text, true);
+        delivered();
       });
       recognizer.on("error", () => { if (current()) events.failed("Чтение на устройстве прервалось. Запусти его ещё раз."); });
       stream.getAudioTracks().forEach(track => {
@@ -135,28 +146,55 @@ export class DeviceSpeech {
         if (!current()) return;
         const node = new AudioWorkletNode(context, "bookser-reading-input", { channelCount: 1, channelCountMode: "explicit" });
         run.microphone = node;
-        node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-          if (current()) recognizer.acceptWaveformFloat(data, context.sampleRate);
+        node.port.onmessage = ({ data }: MessageEvent<Float32Array | "finished">) => {
+          if (data === "finished") { run.flushed?.(); return; }
+          if (current()) { run.pending++; recognizer.acceptWaveformFloat(data, context.sampleRate); }
         };
         node.onprocessorerror = () => { if (current()) events.failed("Микрофон остановился. Нажми, чтобы продолжить чтение."); };
       } else {
         const node = context.createScriptProcessor(4096, 1, 1);
         run.microphone = node;
-        node.onaudioprocess = event => { if (current()) recognizer.acceptWaveform(event.inputBuffer); };
+        node.onaudioprocess = event => { if (current()) { run.pending++; recognizer.acceptWaveform(event.inputBuffer); } };
       }
       // Both processors emit silence. Connecting the output keeps iOS rendering input without playing the child's voice.
       source.connect(run.microphone);
       run.microphone.connect(context.destination);
       events.listening();
     } catch (error) {
-      if (current()) events.failed(error instanceof Error ? error.message : "Не удалось запустить чтение на устройстве.");
+      if (current()) events.failed(error instanceof Error ? error.message : "Не удалось запустить чтение на устройстве.", failure);
     }
+  }
+
+  /** Release the microphone immediately, then collect the words already in the audio and recognition queues. */
+  async finish() {
+    const run = this.capture;
+    if (!run?.recognizer) { this.stop(); return; }
+    run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    run.source?.disconnect();
+    const node = run.microphone;
+    if (node && "port" in node) {
+      await new Promise<void>(resolve => {
+        const timeout = window.setTimeout(resolve, 250);
+        run.flushed = () => { clearTimeout(timeout); resolve(); };
+        node.port.postMessage("finish");
+      });
+    } else if (node) node.onaudioprocess = null;
+    if (this.capture !== run) return;
+    await new Promise<void>(resolve => {
+      const timeout = window.setTimeout(resolve, 2500);
+      run.drained = () => { clearTimeout(timeout); resolve(); };
+      run.pending++;
+      run.recognizer!.retrieveFinalResult();
+    });
+    if (this.capture === run) this.stop();
   }
 
   stop() {
     const run = this.capture;
     this.capture = undefined;
     if (!run) return;
+    run.flushed?.();
+    run.drained?.();
     run.controller.abort();
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
     run.source?.disconnect();

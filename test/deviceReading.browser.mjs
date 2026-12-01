@@ -204,6 +204,56 @@ async function check(engine) {
       assert.ok(saved.durationMs > 0);
       console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
     }
+    for (const sample of samples) {
+      const { lang, file } = sample;
+      const copy = {
+        ru: ["Перескажи своими словами", "Рассказать", "Готово", "Рассказать ещё раз", "Пропустить", /книг/iu],
+        kk: ["Өз сөзіңмен айтып бер", "Айту", "Дайын", "Қайта айту", "Өткізу", /қазақстан/iu],
+        en: ["Retell it in your own words", "Start telling", "Done", "Tell it again", "Skip", /book/iu],
+      }[lang];
+      const id = "retell-" + engine + "-" + lang;
+      const pages = { ru: ["Утро.", "Вышло солнце.", "Настал вечер."],
+        kk: ["Таң.", "Күн шықты.", "Кеш болды."], en: ["Morning.", "The sun rose.", "Evening came."] }[lang];
+      await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
+        coverEmoji: "📖", band: "8-9", pages, totalWords: 6, createdAt: Date.now() });
+      await languageGroups.getByRole("button", { name: names[lang] }).click();
+      // The shelf is fetched on entering the library, so reopen it after the fixture is saved.
+      await button("Читатели").click();
+      await page.getByRole("button", { name: /Тест чтения/ }).click();
+      await languageGroups.getByRole("button", { name: names[lang] }).click();
+      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      await button("Читать на устройстве").click();
+      await waitForListening(page);
+      await button("Пропустить").click();
+      const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
+      await dialog.waitFor();
+      assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
+      const modelRequests = downloads.length;
+      const tell = name => dialog.getByRole("button", { name, exact: true });
+      await tell(copy[1]).click();
+      await tell(copy[2]).waitFor();
+      await page.waitForTimeout(900);
+      assert.equal((await dialog.locator("[data-retell-transcript]").innerText()).match(copy[5]), null);
+      const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
+      await page.evaluate(bytes => window.micTest.speak(bytes), pcm.toString("base64"));
+      await dialog.locator("[data-retell-transcript]").filter({ hasText: copy[5] }).waitFor({ timeout: 16000 });
+      await tell(copy[2]).click();
+      await tell(copy[3]).waitFor();
+      assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
+      await tell(copy[3]).click();
+      await tell(copy[1]).click();
+      await tell(copy[2]).click();
+      await dialog.getByRole("alert").waitFor();
+      await tell(copy[1]).click();
+      await tell(copy[2]).waitFor();
+      await tell(copy[4]).click();
+      await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
+      assert.equal(downloads.length, modelRequests, "Retelling uses the current book's existing model");
+      await button("Остановиться и продолжить позже").click();
+      await page.waitForURL("**/library?profile=*");
+      console.log(engine, lang, "free retelling recognized recorded speech, finished, handled silence, released the microphone and advanced one page");
+    }
     assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
   } catch (error) {
     console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));

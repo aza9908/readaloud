@@ -1,3 +1,4 @@
+import { withReadingEdition } from "./readingEdition";
 /**
  * firestore.ts — data layer. Replaces the old Express API entirely.
  *
@@ -115,7 +116,7 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
     getDocs(query(col, where("ownerId", "==", null), where("language", "==", language))),
     getDocs(query(col, where("ownerId", "==", uid), where("language", "==", language))),
   ]);
-  const toBook = (d: (typeof systemSnap.docs)[number]): Book => ({
+  const toBook = (d: (typeof systemSnap.docs)[number]): Book => withReadingEdition({
     id: d.id,
     ...(d.data() as Omit<Book, "id">),
   });
@@ -126,7 +127,7 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
 
 export async function getBook(bookId: string): Promise<Book | null> {
   const snap = await getDoc(doc(db, "books", bookId));
-  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
+  return snap.exists() ? withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
 }
 
 // ───────────────── Custom books (upload feature) ─────────────────
@@ -334,7 +335,7 @@ export async function saveSessionProgress(
   uid: string,
   pid: string,
   sessionId: string,
-  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord">,
+  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision">,
   capturedAt = Date.now(),
 ): Promise<void> {
   const session = doc(sessionsCol(uid, pid), sessionId);

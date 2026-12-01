@@ -55,6 +55,18 @@ try {
     assert.equal(new Set(pictures.map(p => p.art.id)).size, pages.length);
     for (const picture of pictures) await checkArt(picture.art);
   }
+  const { generateStoryOffline } = await vite.ssrLoadModule("/src/lib/storyGen.ts");
+  for (const language of ["ru", "kk", "en"]) {
+    const generated = generateStoryOffline({ prompt: "rocket" }, language, 11, 7);
+    const pictures = pageIllustrations({ ...generated, language });
+    assert.deepEqual(pictures.map(p => p.art.id), generated.pages.map((_, i) => "plate-badgerrocket-" + (i + 1)));
+    for (const p of pictures) {
+      assert.equal(p.art.language, language);
+      await checkArt(p.art);
+    }
+    const short = generateStoryOffline({ prompt: "rocket" }, language, 5, 7);
+    assert.equal(pageIllustrations({ ...short, language }).at(-1).art.id, "plate-badgerrocket-6");
+  }
   for (const edition of await load("/src/lib/editorialEditions.json")) {
     for (const [id, words, alt] of edition.moments) {
       const page = (id.startsWith("plate-") ? "/src/assets/passage-plates/" : "/src/assets/reading-pages/") + id + ".webp";

@@ -68,9 +68,11 @@ async function seedHistory(profileId) {
 
 async function checkPagePictures(page, profileId, ownerId, inspect) {
   const bookId = profileId + "-page-pictures";
-  await db.doc("books/" + bookId).set({ ownerId, isCustom: true, language: "ru", title: "Полевые заметки",
+  await db.doc("books/" + bookId).set({ ownerId, isCustom: true, language: "ru", title: "Черновик заметок",
     coverEmoji: "📖", coverUrl: null, band: "6-7", totalWords: 5,
-    pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."],
+    pages: ["Утро.", "Пока тихо.", "Вечер.", "Светло.", "Поздно."],
+    readingEdition: { source: "1b-zduz9p-zwapvv", title: "Полевые заметки",
+      pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."] },
     pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
   await page.evaluate(() => {
     Object.defineProperty(window, "SpeechRecognition", {
@@ -83,7 +85,9 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
   const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
   await russian.click();
+  await chooseBook.getByText("Полевые заметки", {exact: true}).waitFor();
   await chooseBook.click();
+  await page.getByRole("heading", {name: "Полевые заметки", exact: true}).waitFor();
   await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
   await page.getByRole("button", { name: "Читать вслух", exact: true }).click();
   const turns = [];

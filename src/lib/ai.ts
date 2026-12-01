@@ -154,10 +154,10 @@ export async function generateQuiz(args: {
 
 const RETELL_COPY = {
   ru: {
-    great: "Отличный пересказ! Ты запомнил almost всё главное.",
+    great: "Отличный пересказ! Ты хорошо помнишь, что произошло.",
     good: "Хороший пересказ! Ты передал главное.",
     ok: "Хорошее начало! Ты вспомнил часть истории.",
-    tipMore: "Попробуй рассказать чуть подробнее — что было дальше?",
+    tipMore: "А что было дальше? Попробуй добавить одну деталь.",
     tipGood: "Так держать!",
     missedLabel: "Ещё можно было упомянуть",
   },
@@ -165,7 +165,7 @@ const RETELL_COPY = {
     great: "Тамаша мазмұндау! Барлық негізгі нәрсені есте сақтадың.",
     good: "Жақсы мазмұндау! Негізгісін жеткіздің.",
     ok: "Жақсы бастама! Әңгіменің бір бөлігін есте сақтадың.",
-    tipMore: "Сәл толығырақ айтып көрші — одан кейін не болды?",
+    tipMore: "Содан кейін не болды? Тағы бір оқиғаны айтып көрші.",
     tipGood: "Осылай жалғастыр!",
     missedLabel: "Мынаны да айтуға болар еді",
   },
@@ -173,7 +173,7 @@ const RETELL_COPY = {
     great: "Excellent retelling! You remembered almost everything.",
     good: "Good retelling! You got the main idea.",
     ok: "Nice start! You remembered part of the story.",
-    tipMore: "Try telling a bit more — what happened next?",
+    tipMore: "What happened next? Try adding one detail.",
     tipGood: "Keep it up!",
     missedLabel: "You could also mention",
   },
@@ -315,8 +315,10 @@ export async function recommendBook(args: {
   lengthPref?: "short" | "medium" | "long";
   challenge?: "easy" | "normal" | "hard";
 }): Promise<{ picks: BookPick[]; offline: boolean }> {
+  const stories = args.books.filter(book => book.readingCategory !== "reference");
+  if (!stories.length) return { picks: [], offline: true };
   const payload = {
-    books: args.books.map((b) => ({
+    books: stories.map((b) => ({
       id: b.id,
       title: b.title,
       language: b.language,
@@ -335,12 +337,12 @@ export async function recommendBook(args: {
   const res = await call<typeof payload, { picks: BookPick[] }>("recommendBook", payload);
   if (res?.picks?.length) {
     // Keep only ids that actually exist in the library.
-    const valid = new Set(args.books.map((b) => b.id));
+    const valid = new Set(stories.map((b) => b.id));
     const picks = res.picks.filter((p) => valid.has(p.id));
     if (picks.length) return { picks, offline: false };
   }
   return {
-    picks: localRecommend(args.books, {
+    picks: localRecommend(stories, {
       age: args.age,
       language: args.language,
       preferences: args.preferences,
@@ -357,6 +359,7 @@ export async function recommendBook(args: {
 import {
   budgetForAge,
   cleanWikiText,
+  editedStoryResult,
   trimToBudget,
   type PreparedBook,
 } from "./bookSources";
@@ -384,7 +387,7 @@ export async function adaptStory(args: {
     age: args.age,
   });
 
-  if (res?.pages?.length) {
+  if (editedStoryResult(res)) {
     return {
       title: res.title,
       pages: res.pages,
@@ -399,8 +402,10 @@ export async function adaptStory(args: {
   const cleaned = cleanWikiText(args.text);
   const trimmed = trimToBudget(cleaned, budgetForAge(args.age));
   const pages = paginateText(trimmed);
+  const excerpt = trimmed.split(/\s+/u).length < cleaned.split(/\s+/u).length;
+  const label = { ru: "отрывок", kk: "үзінді", en: "excerpt" }[args.language];
   return {
-    title: args.title,
+    title: excerpt ? `${args.title} (${label})` : args.title,
     pages,
     totalWords: trimmed.split(/\s+/).filter(Boolean).length,
     sourceUrl: args.sourceUrl,
@@ -423,7 +428,7 @@ export async function generateStory(args: {
     args,
   );
 
-  if (res?.pages?.length) {
+  if (editedStoryResult(res)) {
     return {
       title: res.title,
       pages: res.pages,

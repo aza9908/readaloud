@@ -17,7 +17,7 @@
  *   and re-renders only itself, immediately.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { ReadingAligner, wordsPerMinute } from "@/lib/alignment";
 
@@ -41,6 +41,7 @@ export interface ProgressSnapshot {
 }
 
 export interface SpeechReaderApi {
+  device: DeviceSpeech | null;
   currentIndex: number;
   wordsRead: number;
   wpm: number;
@@ -108,6 +109,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [isStarting, setIsStarting] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
   const supportsDevice = deviceSpeechAvailable();
+  const device = useMemo(() => supportsDevice ? new DeviceSpeech(speechLanguage(lang)) : null, [supportsDevice, lang]);
   const isSupported = !!getSpeechRecognitionCtor() || supportsDevice;
   const [engine, setEngine] = useState<"browser" | "device">("browser");
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
@@ -348,7 +350,6 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     let preferred = !rec && supportsDevice;
     try { preferred ||= supportsDevice && sessionStorage.getItem(storageKey) === "1"; } catch { /* Private tab. */ }
-    const device = supportsDevice ? new DeviceSpeech(language) : null;
     let usingDevice = preferred;
     let active = true;
     let timer: number | undefined;
@@ -476,7 +477,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       device?.dispose();
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, supportsDevice]);
+  }, [lang, supportsDevice, device]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pause = useCallback(() => {
@@ -570,6 +571,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, []);
 
   return {
+    device,
     currentIndex,
     wordsRead,
     wpm,

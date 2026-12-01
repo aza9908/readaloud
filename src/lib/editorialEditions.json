@@ -278,5 +278,38 @@
       ["plate-turnip-mouse",21,"Маленькая мышка взялась за кошку и помогает тянуть."],
       ["turnip-6",14,"Вся семья вытащила репку."]
     ]
+  },
+  {
+    "key": "j1-r91uv7-prrwu1", "language": "ru",
+    "moments": [
+      ["turnip-1",17,"Дед тянет большую репку."],
+      ["turnip-2",17,"Бабушка помогает деду."],
+      ["turnip-3",17,"Внучка помогает бабушке."],
+      ["turnip-4",16,"Жучка присоединяется к внучке."],
+      ["turnip-5",19,"Кошка тянет за Жучку."],
+      ["plate-turnip-mouse",13,"Маленькая мышка взялась за кошку и помогает тянуть."],
+      ["turnip-6",18,"Вся семья вытащила репку."]
+    ]
+  },
+  {
+    "key": "jq-1i2piif-2yje81", "language": "kk",
+    "moments": [
+      ["plate-bravehare-1",20,"Ақжол жапырақ пен өз көлеңкесінен шошып тұр."],
+      ["plate-bravehare-2",19,"Жаңбырда тиін ағаштан құлап, көмекке шақырады."],
+      ["plate-bravehare-3",19,"Қоян қорықса да жаңбыр астымен досына жүгіреді."],
+      ["plate-bravehare-4",20,"Ақжол тиінді арқасына салып, жылы үйіне апарады."],
+      ["plate-bravehare-5",25,"Келесі күні аңдар батыл қоянның қасына жиналады."]
+    ]
+  },
+  {
+    "key": "jw-qce5wa-yipo0c", "language": "en",
+    "moments": [
+      ["plate-cloud-1",24,"Puff floats over green hills and a winding river."],
+      ["plate-cloud-2",25,"From above, Puff sees the dry flowers in a garden."],
+      ["plate-cloud-3",21,"The tiny cloud tries to help the garden alone."],
+      ["plate-cloud-4",22,"Large and small clouds gather and turn grey."],
+      ["plate-cloud-5",20,"Rain falls and the thirsty flowers stand upright."],
+      ["plate-cloud-6",28,"The garden is green again and Puff is happy."]
+    ]
   }
 ]
