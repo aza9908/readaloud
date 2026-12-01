@@ -29,8 +29,10 @@ permissions:
 
 jobs:
   native-build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,6 +43,7 @@ jobs:
       - run: npm run whatsapp:export -- apple/Resources/reading-room.html
       - name: Compile the SwiftUI targets for iPhone, iPad, and Mac
         run: |
+          xcodebuild -version
           SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
           test "${SDK_VERSION%%.*}" -ge 26
           for platform in iOS macOS; do
