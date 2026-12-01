@@ -17,7 +17,7 @@ interface NativeSpeech {
   abort?(): void;
 }
 type Stage = "idle" | "model" | "microphone" | "listening" | "finishing";
-type Problem = "tail" | "quiet" | "permission" | "model" | "microphone" | "service";
+type Problem = "tail" | "quiet" | "permission" | "model" | "microphone" | "activation" | "service";
 interface Attempt {
   engine: SpeechEngine; native?: NativeSpeech; timer?: number;
   finishing: boolean; ended?: () => void;
@@ -65,7 +65,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
     return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", pause); cancel(); };
   }, [cancel, pause]);
 
-  function start(choice: SpeechEngine = preferred) {
+  function start(choice: SpeechEngine = engine) {
     if (run.current) cancel();
     const attempt: Attempt = {engine: choice === "browser" && Native ? "browser" : device ? "device" : "browser", finishing: false};
     run.current = attempt;
@@ -84,15 +84,18 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
       } else words.current.interim = value.trim();
       setText(join(words.current.final, words.current.interim));
     };
-    const listening = () => {
-      if (!current() || attempt.finishing) return;
-      setStage("listening"); setWaiting(false);
+    const watchForWords = () => {
       clearTimeout(attempt.timer);
       attempt.timer = window.setTimeout(() => {
         if (!current() || attempt.finishing) return;
         if (attempt.engine === "browser" && device) startDevice();
         else setWaiting(true);
       }, 6500);
+    };
+    const listening = () => {
+      if (!current() || attempt.finishing) return;
+      setStage("listening"); setWaiting(false);
+      watchForWords();
     };
     function startDevice() {
       if (!current() || attempt.finishing) return;
@@ -124,7 +127,9 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
         const live = () => current() && attempt.native === rec;
         rec.lang = lang; rec.continuous = true; rec.interimResults = true;
         rec.onstart = () => { if (live()) listening(); };
-        rec.onspeechstart = () => { if (live()) setHeardInput(true); };
+        rec.onspeechstart = () => {
+          if (live() && !attempt.finishing) { setHeardInput(true); watchForWords(); }
+        };
         rec.onresult = event => {
           if (!live()) return;
           const {utterances, interim} = results.read(event);

@@ -55,7 +55,7 @@ const conversations = {
   },
   en: {
     passage: "But there are a lot of things about birds that still look like a dinosaur.",
-    following: ["The sun rose.", "Evening came."], minRead: 7,
+    following: ["The sun rose.", "Evening came."], minRead: 9,
     first: /internet/iu, last: /communication$/iu,
     buttons: ["Retell it in your own words", "Start telling", "Done", "Tell it again", "Skip"],
   },
@@ -70,11 +70,25 @@ async function play(page, file) {
 // model files, decoded PCM, Web Audio graph, aligner, controls and persistence are real.
 function installTestAudio({ firestore, auth }) {
   window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
-  window.micTest = { attempts: 0, tracks: [], calls: 0, nativeError: "network" };
+  window.micTest = { attempts: 0, tracks: [], calls: 0, processors: 0, nativeError: "network" };
   const state = window.micTest;
+  const createProcessor = AudioContext.prototype.createScriptProcessor;
+  AudioContext.prototype.createScriptProcessor = function (...args) {
+    state.processors++;
+    return createProcessor.apply(this, args);
+  };
   let virtualContext;
   window.addEventListener("click", () => {
-    virtualContext ??= new AudioContext();
+    if (!virtualContext) {
+      virtualContext = new AudioContext();
+      if (virtualContext.audioWorklet) {
+        const proto = Object.getPrototypeOf(virtualContext.audioWorklet);
+        const addModule = proto.addModule;
+        proto.addModule = function (...args) {
+          return state.breakWorklet ? Promise.reject(new Error("Worklet unavailable")) : addModule.apply(this, args);
+        };
+      }
+    }
     void virtualContext.resume();
   }, { capture: true });
   const PlatformWorker = window.Worker;
@@ -319,6 +333,7 @@ async function check(engine) {
     }
     assert.equal(await nativeEvent(0, [["это тихо открылась", false]]), "2");
     assert.equal(await nativeEvent(0, [["тихо открылась дверь", true]]), "3");
+    await page.locator(".reader-controls .eyebrow + p").filter({hasText: /^перед$/u}).waitFor();
     await nativeEvent(1, [["тихо открылась дверь", true], ["перед нами был сад", true]]);
     const dlg = page.getByRole("dialog", {name: conversations.ru.buttons[0]});
     const tell = name => dlg.getByRole("button", {name, exact: true});
@@ -334,8 +349,9 @@ async function check(engine) {
     assert.equal(await dlg.locator('p[lang="ru"]').innerText(), "дверь открылась и дети вошли там рос зелёный сад");
     assert.equal(await page.evaluate(() => window.micTest.calls), microphones);
     assert.equal(downloads.length, modelRequests);
-    // Some native services open successfully and never produce words. Recovery must require no manual switch.
+    // A silent native service combined with an unavailable audio worklet still has to capture the whole answer.
     await tell("Рассказать ещё раз").click();
+    const processors = await page.evaluate(() => { window.micTest.breakWorklet = true; return window.micTest.processors; });
     await tell("Рассказать").click();
     await page.waitForFunction(n => window.micTest.calls > n, microphones, {timeout: 40000});
     await tell("Распознать через браузер").waitFor();
@@ -344,6 +360,7 @@ async function check(engine) {
     await tell("Готово").click();
     await tell("Читать дальше").waitFor();
     assert.match(await dlg.locator('p[lang="ru"]').innerText(), conversations.ru.last);
+    assert.ok(await page.evaluate(n => window.micTest.processors > n, processors));
     await tell("Читать дальше").click();
     await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
     console.log(engine, "native word corrections repaint immediately, two-part retelling survives a pause and a silent service recovers");

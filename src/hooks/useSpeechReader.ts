@@ -95,6 +95,7 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
 // A stalled browser service can acknowledge start() and then deliver no text at all.
 const NATIVE_FIRST_WORD_MS = 6500;
 const NATIVE_SPEECH_MS = 4000;
+const NATIVE_IDLE_MS = 15000;
 
 export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const { words, lang, onPageComplete, onProgress } = opts;
@@ -445,12 +446,17 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       native.onresult = event => {
         if (usingDevice || !wantListeningRef.current || !listeningRef.current) return;
         const { utterances, interim } = results.read(event);
-        if (utterances.some(Boolean) || interim) { clearTimeout(watchdog); retries = 0; }
+        const before = alignerRef.current.cursor;
+        if (utterances.some(Boolean) || interim) retries = 0;
         for (const text of utterances) {
           if (text) transcriptRef.current(text, "");
           alignerRef.current.beginRecognition();
         }
         if (interim) transcriptRef.current("", interim);
+        if (device && !usingDevice && alignerRef.current.cursor > before) {
+          clearTimeout(watchdog);
+          watchdog = window.setTimeout(() => recover("Служба браузера перестала передавать слова."), NATIVE_IDLE_MS);
+        }
       };
       native.onend = () => {
         if (usingDevice) return;

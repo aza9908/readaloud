@@ -23,7 +23,7 @@ interface Callbacks {
   listening: () => void;
   voice?: () => void;
   transcript: (text: string, final: boolean) => void;
-  failed: (message: string, reason?: "permission" | "microphone" | "model") => void;
+  failed: (message: string, reason?: "permission" | "microphone" | "model" | "activation") => void;
 }
 
 interface Capture {
@@ -112,7 +112,7 @@ export class DeviceSpeech {
     const current = () => this.capture === run && !run.controller.signal.aborted;
     // Safari requires this call during a tap, before downloading the language.
     void context.resume().catch(() => {});
-    let failure: "permission" | "microphone" | "model" = "model";
+    let failure: "permission" | "microphone" | "model" | "activation" = "model";
     try {
       if (!this.model) {
         events.stage("model");
@@ -137,7 +137,10 @@ export class DeviceSpeech {
         await Promise.race([context.resume().catch(() => {}), new Promise<void>(resolve => { timer = window.setTimeout(resolve, 1800); })]);
         clearTimeout(timer);
         if (!current()) return;
-        if ((context.state as AudioContextState) !== "running") throw new Error("Язык готов. Нажми кнопку микрофона ещё раз.");
+        if ((context.state as AudioContextState) !== "running") {
+          failure = "activation";
+          throw new Error("Язык готов. Нажми кнопку микрофона ещё раз.");
+        }
       }
       const model = this.model;
       function createDecoder(grammar?: string) {

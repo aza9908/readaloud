@@ -262,6 +262,10 @@ console.log("\n── real-time corrections and rejoining a spoken sentence ─�
   const corrected = a.feed("тихо открылась дверь", "");
   eq("deleting a leading filler keeps the newly pronounced last word", [corrected.index, corrected.matched], [3, 1]);
   eq("repeated final does not credit the phrase twice", a.feed("тихо открылась дверь", "").matched, 0);
+  const english = new ReadingAligner();
+  english.setPage("birds that still look like a dinosaur".split(" "));
+  english.feed("", "birds that", true);
+  eq("a corrected word does not swallow newly appended words", english.feed("", "birds a still look like", true).index, 5);
   const b = new ReadingAligner();
   b.setPage("У высокой ели встал мальчик. Весной проснулся старый барсук.".split(/\s+/));
   b.feed("", "другие слова весной");

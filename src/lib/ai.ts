@@ -34,13 +34,14 @@ export interface QuizQuestion {
   why?: string;
 }
 
-export interface RetellResult {
+interface RetellFeedback {
   score: number;
   praise: string;
   missed: string[];
   tip: string;
-  offline?: boolean;
 }
+
+export type RetellResult = { offline: true } | (RetellFeedback & { offline: false });
 
 export interface BookPick {
   id: string;
@@ -70,16 +71,6 @@ function sentences(text: string): string[] {
   return (text.match(/[^.!?…]+[.!?…]+/g) ?? [text])
     .map((s) => s.trim())
     .filter((s) => s.split(/\s+/).length >= 4);
-}
-
-/** Content words that appear most often — the "key facts" of a passage. */
-function keywords(text: string, n = 8): string[] {
-  const freq = new Map<string, number>();
-  for (const t of tokens(text)) freq.set(t, (freq.get(t) ?? 0) + 1);
-  return [...freq.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([w]) => w);
 }
 
 // ───────────────────── Quiz (after book) ─────────────────────
@@ -152,62 +143,15 @@ export async function generateQuiz(args: {
 
 // ─────────────────── Retelling (пересказ) ───────────────────
 
-const RETELL_COPY = {
-  ru: {
-    great: "Отличный пересказ! Ты хорошо помнишь, что произошло.",
-    good: "Хороший пересказ! Ты передал главное.",
-    ok: "Хорошее начало! Ты вспомнил часть истории.",
-    tipMore: "А что было дальше? Попробуй добавить одну деталь.",
-    tipGood: "Так держать!",
-    missedLabel: "Ещё можно было упомянуть",
-  },
-  kk: {
-    great: "Тамаша мазмұндау! Барлық негізгі нәрсені есте сақтадың.",
-    good: "Жақсы мазмұндау! Негізгісін жеткіздің.",
-    ok: "Жақсы бастама! Әңгіменің бір бөлігін есте сақтадың.",
-    tipMore: "Содан кейін не болды? Тағы бір оқиғаны айтып көрші.",
-    tipGood: "Осылай жалғастыр!",
-    missedLabel: "Мынаны да айтуға болар еді",
-  },
-  en: {
-    great: "Excellent retelling! You remembered almost everything.",
-    good: "Good retelling! You got the main idea.",
-    ok: "Nice start! You remembered part of the story.",
-    tipMore: "What happened next? Try adding one detail.",
-    tipGood: "Keep it up!",
-    missedLabel: "You could also mention",
-  },
-} as const;
-
-/** Offline retell scoring: keyword overlap between chunk and retelling. */
-function localRetell(chunkText: string, retelling: string, language: Language): RetellResult {
-  const c = RETELL_COPY[language] ?? RETELL_COPY.ru;
-  const keys = keywords(chunkText, 10);
-  const said = new Set(tokens(retelling));
-  const hit = keys.filter((k) => said.has(k));
-  const missed = keys.filter((k) => !said.has(k)).slice(0, 3);
-  const ratio = keys.length ? hit.length / keys.length : 0;
-  const lengthBonus = Math.min(0.25, tokens(retelling).length / 60);
-  const score = Math.round(Math.min(100, (ratio * 0.8 + lengthBonus) * 100));
-
-  return {
-    score,
-    praise: score >= 75 ? c.great : score >= 45 ? c.good : c.ok,
-    missed,
-    tip: score >= 60 ? c.tipGood : c.tipMore,
-    offline: true,
-  };
-}
-
 export async function evaluateRetell(args: {
   chunkText: string;
   retelling: string;
   language: Language;
   age: number;
 }): Promise<RetellResult> {
-  const res = await call<typeof args, RetellResult>("evaluateRetell", args, 3500);
+  const res = await call<typeof args, RetellFeedback>("evaluateRetell", args, 3500);
   if (res && typeof res.score === "number") return { ...res, offline: false };
-  return localRetell(args.chunkText, args.retelling, args.language);
+  return { offline: true };
 }
 
 // ─────────────────── Book recommendation ───────────────────

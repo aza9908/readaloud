@@ -216,19 +216,21 @@ function previousPositions(old: HeardWord[], next: string[], prefix: number): (H
     return map;
   }
   const cost = Array.from({length: rows + 1}, () => new Uint16Array(cols + 1));
-  for (let i = 0; i <= rows; i++) cost[i][0] = i;
-  for (let j = 0; j <= cols; j++) cost[0][j] = j;
-  for (let i = 1; i <= rows; i++) for (let j = 1; j <= cols; j++) {
-    const same = old[prefix + i - 1].token === next[prefix + j - 1];
-    cost[i][j] = Math.min(cost[i - 1][j] + 1, cost[i][j - 1] + 1, cost[i - 1][j - 1] + (same ? 0 : 2));
+  for (let i = 0; i <= rows; i++) cost[i][cols] = rows - i;
+  for (let j = 0; j <= cols; j++) cost[rows][j] = cols - j;
+  for (let i = rows - 1; i >= 0; i--) for (let j = cols - 1; j >= 0; j--) {
+    const same = old[prefix + i].token === next[prefix + j];
+    cost[i][j] = Math.min(cost[i + 1][j] + 1, cost[i][j + 1] + 1, cost[i + 1][j + 1] + (same ? 0 : 2));
   }
-  let i = rows, j = cols;
-  while (i && j) {
-    const prior = old[prefix + i - 1];
-    if (prior.token === next[prefix + j - 1] || cost[i][j] === cost[i - 1][j - 1] + 2) {
-      map[prefix + --j] = old[prefix + --i];
-    } else if (cost[i][j] === cost[i - 1][j] + 1) i--;
-    else j--;
+  // If the recognizer replaces its last word and appends several more, the replacement
+  // belongs to the first new position. Do not transfer its credit to the end of the phrase.
+  let i = 0, j = 0;
+  while (i < rows && j < cols) {
+    const prior = old[prefix + i];
+    if (prior.token === next[prefix + j] || cost[i][j] === cost[i + 1][j + 1] + 2) {
+      map[prefix + j++] = old[prefix + i++];
+    } else if (cost[i][j] === cost[i + 1][j] + 1) i++;
+    else j++;
   }
   return map;
 }

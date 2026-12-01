@@ -16,6 +16,7 @@ const COPY = {
   ru: {
     model: "Загрузка языка",
     microphoneStage: "Включаю микрофон…",
+    activation: "Микрофону нужно ещё одно нажатие. Нажми кнопку записи, чтобы начать.",
     finishing: "Завершаю распознавание…",
     cancel: "Отмена",
     submit: "Проверить пересказ",
@@ -50,6 +51,7 @@ const COPY = {
   kk: {
     model: "Тіл үлгісі жүктеліп жатыр",
     microphoneStage: "Микрофон қосылып жатыр…",
+    activation: "Микрофонды қосу үшін жазу түймесін тағы бір рет бас.",
     finishing: "Соңғы сөздер танылып жатыр…",
     cancel: "Болдырмау",
     submit: "Жауапты тексеру",
@@ -84,6 +86,7 @@ const COPY = {
   en: {
     model: "Downloading language",
     microphoneStage: "Opening the microphone…",
+    activation: "Tap the recording button once more to turn on the microphone.",
     finishing: "Finishing the last words…",
     cancel: "Cancel",
     submit: "Check my retelling",
@@ -163,7 +166,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, o
     : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
   const scoreColor =
-    !result ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
+    !result || result.offline ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
 
   return (
     <RoomSheet title={c.title} className="guide-sheet space-y-4">
@@ -215,7 +218,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, o
         ) : (
           <>
             <div className="text-center">
-              <div className="text-5xl mb-2"><BookserIcon value={result.score >= 75 ? "star" : result.score >= 45 ? "👏" : "💪"} size={62} /></div>
+              <div className="text-5xl mb-2"><BookserIcon value={result.offline ? "✅" : result.score >= 75 ? "star" : result.score >= 45 ? "👏" : "💪"} size={62} /></div>
               <p className={`font-display font-extrabold ${result.offline ? "text-2xl" : "text-4xl " + scoreColor}`}>{result.offline ? c.accepted : result.score}</p>
               {!result.offline && <p className="text-ink-soft dark:text-ink-faint mt-2 leading-relaxed">{result.praise}</p>}
               <p className="mt-3 text-sm font-bold">{c.yourWords}</p>
@@ -229,7 +232,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, o
               </div>
             )}
 
-            {result.tip && (
+            {!result.offline && result.tip && (
               <p className="text-sm text-ink-soft dark:text-ink-faint text-center"><BookserIcon value="💡" size={16} line /> {result.tip}</p>
             )}
 
