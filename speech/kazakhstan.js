@@ -4,7 +4,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
-const { recognize } = require("./model");
+const { recognize, recognizeReading } = require("./model");
 const { checkSounds } = require("./phones");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app"]);
@@ -66,7 +66,7 @@ function usageLedger(file) {
   };
 }
 
-function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds }) {
+function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading }) {
   const charge = usageLedger(usageFile);
   const families = new Set();
   const waiting = [];
@@ -75,7 +75,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
 
     const sounds = req.url === "/api/speech/pronunciation";
-    if (!sounds && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
+    const reading = req.url === "/api/speech/reading";
+    if (!sounds && !reading && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
     const origin = req.headers.origin;
     res.setHeader("Vary", "Origin");
     if (origin) {
@@ -114,14 +115,16 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       slot = true;
       if (res.destroyed) return;
 
-      const samples = await decodeAudio(audio, sounds ? 5.5 : 9);
+      const samples = await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
       if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
-        return send(res, 200, { transcript: "" });
+        return send(res, 200, reading ? { text: "", tokens: [], timestamps: [] } : { transcript: "" });
       }
       const refund = charge(uid, Math.ceil(samples.length / SAMPLE_RATE));
       let answer;
       try {
-        answer = sounds ? await pronounce(samples, data.word, data.language) : { transcript: await transcribe(samples) };
+        if (reading) answer = await readAloud(samples);
+        else if (sounds) answer = await pronounce(samples, data.word, data.language);
+        else answer = { transcript: await transcribe(samples) };
       } catch (error) {
         refund();
         throw error;

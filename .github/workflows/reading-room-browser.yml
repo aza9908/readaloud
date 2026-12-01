@@ -20,6 +20,7 @@ on:
       - "test/kazakhPhrase.browser.mjs"
       - "test/guestTransfer.browser.mjs"
       - "guest/**"
+      - "apple/**"
       - ".github/workflows/reading-room-browser.yml"
   workflow_dispatch:
 
@@ -27,6 +28,27 @@ permissions:
   contents: read
 
 jobs:
+  native-build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run whatsapp:export -- apple/Resources/reading-room.html
+      - name: Compile the SwiftUI targets for iPhone, iPad, and Mac
+        run: |
+          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${SDK_VERSION%%.*}" -ge 26
+          for platform in iOS macOS; do
+            xcodebuild -project apple/Bookser.xcodeproj -scheme Bookser -configuration Release \
+              -destination "generic/platform=$platform" -derivedDataPath "$RUNNER_TEMP/bookser-$platform" \
+              CODE_SIGNING_ALLOWED=NO -quiet build
+          done
+
   reading-room:
     runs-on: macos-15-intel
     timeout-minutes: 22

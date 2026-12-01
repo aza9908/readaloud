@@ -322,7 +322,7 @@ async function check(engine) {
     const approvedBook = "kazakh-recorded-" + engine;
     const parentSetup = button("Подключить чтение вслух");
     await openStory(manualBook, "kk", kazakhPages.slice(0,2));
-    await button("Читать фразу").waitFor();
+    await button("Читать вслух").waitFor();
     const callsBeforeRecording = await page.evaluate(() => window.micTest.calls);
     assert.equal(await parentSetup.count(), 0);
     await button("Дальше без проверки").click();
@@ -333,13 +333,36 @@ async function check(engine) {
     assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords,savedManual.currentPage],[0,3,1]);
     assert.equal(await page.evaluate(() => window.micTest.calls), callsBeforeRecording);
 
+    const readingWindows = [];
     const clips = [];
-    const transcripts = ["ағаларының іздеуге шығады", "ағаларын іздеуге шығады",
-      "Құстар туралы айтты", "Суды бір минут қайнату қажет"];
+    const transcripts = ["Құстар туралы айтты", "Суды бір минут қайнату қажет"];
+    const speechHeaders = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
+      "Access-Control-Allow-Methods":"POST, OPTIONS"};
+    let liveTranscript = "ағаларының іздеуге шығады";
+    let delayReading;
+    await context.route("https://bookser.airl.kz/api/speech/reading", async route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
+      const data = route.request().postDataJSON();
+      assert.match(route.request().headers().authorization, /^Bearer \S+$/);
+      assert.equal(data.profileId, undefined);
+      assert.equal(data.language,"kk");
+      assert.equal(data.mimeType,"audio/wav");
+      const audio = Buffer.from(data.audioBase64,"base64");
+      assert.equal(audio.toString("ascii",0,4),"RIFF");
+      assert.equal(audio.readUInt32LE(24),16000);
+      assert.ok(audio.subarray(44).some(byte=>byte!==0));
+      const seconds = (audio.length - 44) / 32000;
+      assert.ok(seconds <= 7.2);
+      const words = liveTranscript.split(" ").slice(0, seconds > 1.6 ? 3 : seconds > 1.1 ? 2 : 1);
+      const text = words.join(" ");
+      const tokens = words.flatMap((word, i) => i ? [" ", word] : [word]);
+      const timestamps = tokens.map((_, i) => 0.15 + 0.28 * i);
+      readingWindows.push(seconds);
+      if (delayReading) await delayReading;
+      return route.fulfill({json:{text,tokens,timestamps},headers:speechHeaders}).catch(() => {});
+    });
     await context.route("https://bookser.airl.kz/api/speech/transcribe", async route => {
-      const headers = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
-        "Access-Control-Allow-Methods":"POST, OPTIONS"};
-      if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
+      if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
       const data = route.request().postDataJSON();
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       assert.equal(data.profileId, undefined);
@@ -356,35 +379,42 @@ async function check(engine) {
       const transcript = transcripts[clips.length];
       assert.ok(transcript);
       clips.push(data.mimeType);
-      return route.fulfill({json:{transcript},headers});
+      return route.fulfill({json:{transcript},headers:speechHeaders});
     });
 
-    await openStory(approvedBook,"kk",kazakhPages);
-    assert.equal(clips.length,0);
-    const startClip = button("Читать фразу");
-    const finishClip = button("Закончить фразу");
-    await startClip.waitFor();
+    await openStory(approvedBook,"kk",[kazakhPages[0] + " " + kazakhPages[0], ...kazakhPages.slice(1)]);
+    const startReading = button("Читать вслух");
+    await startReading.waitFor();
+    assert.equal(await button("Читать фразу").count(),0);
     if (engine === "webkit") {
-      await page.evaluate(() => Object.defineProperty(window,"MediaRecorder",{configurable:true,value:undefined}));
+      await page.evaluate(() => {
+        Object.defineProperty(window,"MediaRecorder",{configurable:true,value:undefined});
+        window.micTest.breakWorklet = true;
+      });
     }
     await page.evaluate(() => { window.micTest.refuseMic = true; });
-    await startClip.click();
-    await page.locator(".phrase-controls [role=alert]").filter({hasText:/доступ к микрофону/u}).waitFor();
-    assert.equal(clips.length,0);
-    await startClip.click();
-    await finishClip.waitFor();
+    await startReading.click();
+    await page.locator(".reader-controls [role=alert]").filter({hasText:/доступ к микрофону/u}).waitFor();
+    assert.equal(readingWindows.length,0);
+    const beforeStart = await page.evaluate(() => window.micTest.calls);
+    await startReading.click();
+    await button("Пауза").waitFor();
     await play(page,"kazakh-wrong-ending");
-    await finishClip.click();
-    await page.locator(".phrase-feedback").filter({hasText:/Повтори «Ағаларын»/iu}).waitFor();
+    await page.locator(".reader-live-hint").filter({hasText:/Повтори «Ағаларын»/iu}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
-    assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")),true);
-    await startClip.click();
-    await finishClip.waitFor();
+    assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
+    liveTranscript = "ағаларын іздеуге шығады";
     await play(page,"kazakh-target-normal");
-    await finishClip.click();
+    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
+    assert.equal(await page.locator(".word-read").count(),3);
+    assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
+    await play(page,"kazakh-target-normal",0,.7);
 
     const kazakhRetell = page.getByRole("dialog",{name:"Өз сөзіңмен айтып бер"});
     await kazakhRetell.waitFor();
+    assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")),true);
+    assert.ok(readingWindows.length >= 4);
+    if (engine === "webkit") await page.evaluate(() => { window.micTest.breakWorklet = false; });
     const retellAction = name => kazakhRetell.getByRole("button",{name,exact:true});
     await retellAction("Айту").click();
     await retellAction("Дайын").waitFor();
@@ -404,11 +434,27 @@ async function check(engine) {
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedKazakh = (await profile.collection("sessions").where("bookId","==",approvedBook).get()).docs[0].data();
-    assert.deepEqual([savedKazakh.wordsRead,savedKazakh.skippedWords || 0,savedKazakh.currentPage],[3,0,1]);
-    assert.equal(clips.length,4);
+    assert.deepEqual([savedKazakh.wordsRead,savedKazakh.skippedWords || 0,savedKazakh.currentPage],[6,0,1]);
+    assert.equal(clips.length,2);
     assert.equal(await page.evaluate(() => window.micTest.dictationWorkers),0);
     assert.equal(downloads.some(url=>url.endsWith("/model.int8.onnx") || url.includes("small-kz")),false);
-    console.log(engine,"Kazakh reading and two-part retelling through Kazakhstan, with microphone release:",clips.join(", "));
+    console.log(engine,"Kazakh karaoke used one mic capture, held on the wrong ending, and released the mic for retelling.");
+
+    await openStory("kazakh-pause-" + engine,"kk",kazakhPages);
+    let releaseReading;
+    delayReading = new Promise(resolve => { releaseReading = resolve; });
+    await startReading.click();
+    await button("Пауза").waitFor();
+    const pendingReading = page.waitForRequest(request => request.url().endsWith("/api/speech/reading") && request.method() === "POST");
+    await play(page,"kazakh-target-normal");
+    await pendingReading;
+    await button("Пауза").click();
+    assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"ended");
+    releaseReading();
+    delayReading = undefined;
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    await button("Остановиться и продолжить позже").click();
+    await page.waitForURL("**/library?profile=*");
 
     for (const { lang } of samples) {
       const { buttons: copy, passage, following, first, last } = conversations[lang];

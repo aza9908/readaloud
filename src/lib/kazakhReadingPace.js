@@ -55,7 +55,12 @@ function timedWords({tokens, timestamps}, offset) {
 
 /** Keep confirmed words fixed while measuring the new speech in each window. */
 export class CtcReading {
-  constructor(pace) { this.pace = pace; }
+  constructor(pace, { leftContext = 0.47, rightContext = 0.27, minWindow = 2.6 } = {}) {
+    this.pace = pace;
+    this.leftContext = leftContext;
+    this.rightContext = rightContext;
+    this.minWindow = minWindow;
+  }
   previous = [];
   closed = [];
 
@@ -107,7 +112,7 @@ export class CtcReading {
     while (stable < words.length - 1) {
       const word = words[stable], next = words[stable + 1];
       const repeated = sameWord(this.previous[stable], word);
-      const rightContext = next.start >= word.end - 0.04 && next.end - word.end >= Math.max(0.27, guard);
+      const rightContext = next.start >= word.end - 0.04 && next.end - word.end >= Math.max(this.rightContext, guard);
       if (word.end > end - guard || (!repeated && !rightContext)) break;
       stable++;
     }
@@ -116,8 +121,8 @@ export class CtcReading {
 
     const verified = words.slice(0,stable);
     const text = verified.map(word => word.text).join(" ");
-    const boundary = verified.at(-1).start - 0.47;
-    const cut = end - offset >= 2.6 && boundary > offset + 0.55 ? boundary : undefined;
+    const boundary = verified.at(-1).start - this.leftContext;
+    const cut = end - offset >= this.minWindow && boundary > offset + 0.55 ? boundary : undefined;
     return {text, verified, cut};
   }
 }

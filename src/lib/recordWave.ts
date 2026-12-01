@@ -55,8 +55,12 @@ export async function recordWave(context: AudioContext, stream: MediaStream, sec
     catch { finish(); }
   });
   if (length < context.sampleRate / 4) return null;
-  // A short mono WAV is accepted by the server regardless of the browser's codecs.
-  const durationSec = length / context.sampleRate;
+  return encodeWave(buffer.subarray(0, length), context.sampleRate);
+}
+
+// A mono WAV works across the browsers' different recording codec support.
+export function encodeWave(buffer: Float32Array, sampleRate: number): RecordedSegment {
+  const durationSec = buffer.length / sampleRate;
   const lengthAtRate = Math.floor(durationSec * RATE);
   const bytes = new Uint8Array(44 + lengthAtRate * 2);
   const wav = new DataView(bytes.buffer);
@@ -73,10 +77,10 @@ export async function recordWave(context: AudioContext, stream: MediaStream, sec
   wav.setUint16(34, 16, true);
   wav.setUint32(36, 0x64617461); // data
   wav.setUint32(40, lengthAtRate * 2, true);
-  const ratio = context.sampleRate / RATE;
+  const ratio = sampleRate / RATE;
   for (let i = 0; i < lengthAtRate; i++) {
     const first = Math.floor(i * ratio);
-    const end = Math.min(length, Math.max(first + 1, Math.floor((i + 1) * ratio)));
+    const end = Math.min(buffer.length, Math.max(first + 1, Math.floor((i + 1) * ratio)));
     let sum = 0;
     for (let j = first; j < end; j++) sum += buffer[j];
     const sample = Math.max(-1, Math.min(1, sum / (end - first)));

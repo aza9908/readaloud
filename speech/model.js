@@ -26,12 +26,16 @@ function openRecognizer(directory = modelDir) {
 }
 
 let recognizer;
-async function recognize(samples) {
+async function recognizeReading(samples) {
   recognizer ??= openRecognizer();
   const stream = recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
-  const result = await recognizer.decodeAsync(stream);
-  return result.text.trim();
+  const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
+  return { text: text.trim(), tokens, timestamps };
 }
 
-module.exports = { baseUrl, files, modelDir, openRecognizer, recognize };
+async function recognize(samples) {
+  return (await recognizeReading(samples)).text;
+}
+
+module.exports = { baseUrl, files, modelDir, openRecognizer, recognize, recognizeReading };
