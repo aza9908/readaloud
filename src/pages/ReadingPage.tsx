@@ -499,6 +499,11 @@ function ReadingSessionPage() {
   let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух";
   if (reader.engine === "device") startLabel = "Читать на устройстве";
   if (reader.isStarting) startLabel = reader.deviceStage === "model" ? "Готовим язык…" : "Включаем микрофон…";
+  const phraseLabel = phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
+    : phrase.stage === "requesting" ? "Включаем микрофон…" : "Читать фразу";
+  const practiceLabel = "Проверить произношение слова";
+  const openPractice = () => setPracticeIndex(reader.getCursor());
+  const canOpenPractice = canReadPhrase && !phraseBusy;
 
   const resume = (fromSaved: boolean) => {
     if (!resumePrompt) return;
@@ -589,24 +594,23 @@ function ReadingSessionPage() {
               onClick={() => { setPhraseError(""); void phrase.toggle(); }} aria-live="polite">
               {phrase.stage === "recording" ? <Square size={19} aria-hidden="true" /> : phraseBusy
                 ? <LoaderCircle size={20} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Mic size={21} aria-hidden="true" />}
-              {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
-                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Читать фразу"}
+              {phraseLabel}
             </button>
           </>}
           {!canRecord && <p className="phrase-feedback">Для записи открой Bookser в Safari или Chrome.</p>}
           {!phraseBusy && (phraseError || reader.listeningHint) && <p className="phrase-feedback" role={phraseError ? "alert" : "status"}>{phraseError || reader.listeningHint}</p>}
-          <div className="phrase-actions">
+          <div className="phrase-actions" data-practice={canOpenPractice}>
+            {canOpenPractice && <button type="button" className="reader-bookmark" aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
+              <Ear size={18} aria-hidden="true" />
+            </button>}
             {phraseBusy ? <button type="button" className="reader-bookmark" onClick={phrase.cancel}>Отмена</button>
               : <button type="button" className="reader-bookmark" onClick={reader.skipPage}><ChevronRight size={17} aria-hidden="true" />Дальше без проверки</button>}
             <button type="button" className="reader-bookmark" aria-label="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={17} aria-hidden="true" />Отложить
             </button>
           </div>
-          {!phraseBusy && canReadPhrase && <div className="phrase-tools">
-            {reader.listeningHint && <button className="reader-tool" type="button" onClick={reader.skipWord}>Пропустить слово</button>}
-            <button className="reader-tool" type="button" onClick={() => setPracticeIndex(reader.getCursor())}>
-              <Ear size={15} aria-hidden="true" />Проверить произношение слова
-            </button>
+          {canOpenPractice && reader.listeningHint && <div className="phrase-tools">
+            <button className="reader-tool" type="button" onClick={reader.skipWord}>Пропустить слово</button>
           </div>}
         </div> : (
         <div className={reader.isListening ? "reader-live" : finished ? "" : "reader-paused"}>
@@ -628,8 +632,8 @@ function ReadingSessionPage() {
                 </button>
               </div>
             </div>
-          ) : !finished && (reader.isSupported || !canReadPhrase) && (
-            <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting || phraseBusy}>
+          ) : !phraseBusy && (reader.isSupported || !canReadPhrase) && (
+            <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting}>
               <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{startLabel}
             </button>
           )}
@@ -639,26 +643,27 @@ function ReadingSessionPage() {
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
-          {canReadPhrase && !finished && !reader.isListening && !reader.isStarting && (
-            <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
-              onClick={() => void phrase.toggle()} disabled={reader.isStarting || phrase.stage === "requesting" || phrase.stage === "transcribing"}
+          {canReadPhrase && !reader.isListening && !reader.isStarting && (!reader.isSupported || phraseBusy) && (
+            <button className="btn-primary w-full !py-4" onClick={() => void phrase.toggle()}
+              disabled={phrase.stage === "requesting" || phrase.stage === "transcribing"}
               aria-live="polite">
               <Mic className="w-5 h-5 inline mr-2" aria-hidden="true" />
-              {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
-                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Прочитать фразу"}
+              {phraseLabel}
             </button>
           )}
 
-          {canReadPhrase && !finished && !phraseBusy && !reader.isStarting && (
-            <button className="reader-bookmark" onClick={() => { reader.pause(); setPracticeIndex(reader.getCursor()); }}>
-              <Ear size={17} aria-hidden="true" />Проверить произношение слова
-            </button>
-          )}
-          {!finished && !reader.isStarting && !reader.isListening && (
+          {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
+            {canOpenPractice && reader.isSupported && <button className="reader-bookmark" aria-label="Читать фразу" onClick={() => { setPhraseError(""); void phrase.toggle(); }}>
+              <Mic size={17} aria-hidden="true" />Фраза
+            </button>}
+            {canOpenPractice && <button className="reader-bookmark" aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
+              <Ear size={17} aria-hidden="true" />Звуки
+            </button>}
+            {phraseBusy && <button type="button" className="reader-bookmark" onClick={phrase.cancel}>Отмена</button>}
             <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
-              <Bookmark size={18} aria-hidden="true" /><span>Отложить</span>
+              <Bookmark size={18} aria-hidden="true" />Отложить
             </button>
-          )}
+          </div>}
 
           {reader.isListening && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
