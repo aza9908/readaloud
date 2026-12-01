@@ -269,6 +269,22 @@
 .reader-controls { width: min(calc(100% - 1.25rem), 42.5rem); margin-inline: auto; bottom: max(.65rem, env(safe-area-inset-bottom)); padding: .65rem; border: 1px solid var(--edge); border-radius: 1.6rem; background: var(--glass); box-shadow: 0 12px 32px -12px rgb(10 27 35 / .30), inset 0 1px var(--rim); }
 .reader-controls .btn-primary { background: var(--stage-button); color: var(--stage-button-ink); }
 .reader-controls button { min-height: 44px; }
+.reader-live { display: grid; gap: .35rem; }
+.reader-live-row, .reader-live-prompt, .reader-live-actions { display: flex; align-items: center; }
+.reader-live-row { justify-content: space-between; gap: .55rem; }
+.reader-live-prompt { min-width: 0; flex: 1; gap: .6rem; padding-inline-start: .55rem; }
+.reader-live-dot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--stage-accent); box-shadow: 0 0 0 4px var(--accent-panel); }
+.reader-live-prompt .eyebrow { color: var(--muted); font-size: .75rem; letter-spacing: .005em; }
+.reader-live-word { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 670 clamp(1.15rem,2.6vw,1.55rem)/1.2 var(--page-type); color: var(--ink); }
+.reader-live-actions { flex: none; gap: .35rem; }
+.reader-live-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .4rem .66rem; font-size: .85rem; }
+.reader-live-actions .reader-pause { width: 44px; border: 1px solid var(--edge); border-radius: .85rem; color: var(--accent-ink); background: var(--accent-panel); }
+.reader-live-hint { margin: 0 .55rem; color: var(--muted); font-size: .84rem; line-height: 1.35; }
+@media (max-width: 23rem) {
+  .reader-skip svg { display: none; }
+  .reader-live-prompt { padding-inline-start: .3rem; }
+  .reader-live-dot { display: none; }
+}
 .reader-paused { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
 .reader-paused > * { min-width: 0; }
 .reader-paused > .btn-primary, .reader-paused > .btn-ghost, .reader-paused > .reader-compatibility,

@@ -22,10 +22,10 @@ export function CurrentWord({
   useEffect(() => subscribeCursor(setIndex), [subscribeCursor]);
 
   const raw = words[Math.min(index, Math.max(words.length - 1, 0))] ?? "";
-  const clean = raw.toLowerCase().replace(/[^\p{L}\p{N}-]+$/gu, "");
+  const clean = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
 
   return (
-    <p className="font-display font-extrabold text-3xl text-brand-500 truncate leading-tight">
+    <p className="reader-live-word">
       {clean}
     </p>
   );

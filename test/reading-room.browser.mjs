@@ -75,6 +75,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
       pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."] },
     pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
   await page.evaluate(() => {
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     Object.defineProperty(window, "SpeechRecognition", {
       configurable: true, value: class { start() { this.onstart?.(); } stop() { this.onend?.(); } abort() { this.onend?.(); } },
     });

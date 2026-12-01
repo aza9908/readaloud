@@ -19,6 +19,7 @@ export class VerifiedReadingCursor {
   private pending = false;
   private discardPending = false;
   private misses = 0;
+  private phrase?: { start: number; matched: number };
 
   get cursor() { return this.index; }
   get isPageComplete() { return this.index >= this.words.length; }
@@ -43,7 +44,7 @@ export class VerifiedReadingCursor {
   }
 
   dropPendingSpeech() { if (this.pending) this.discardPending = true; }
-  beginRecognition() { this.pending = false; this.discardPending = false; }
+  beginRecognition() { this.pending = false; this.discardPending = false; this.phrase = undefined; }
 
   private wordWidth(index: number, heard: string[], offset: number) {
     const parts = this.parts[index];
@@ -54,24 +55,24 @@ export class VerifiedReadingCursor {
 
   // Children often repeat the start of a line after a correction. Consume only a suffix
   // they have already read. The first unconfirmed word must still be spoken.
-  private repeatedPrefix(heard: string[]) {
-    if (this.wordWidth(this.index, heard, 0)) return 0;
-    for (let from = Math.max(this.verifiedSince, this.index - 8); from < this.index; from++) {
+  private repeatedPrefix(heard: string[], at: number) {
+    if (this.wordWidth(at, heard, 0)) return 0;
+    for (let from = Math.max(this.verifiedSince, at - 8); from < at; from++) {
       let i = this.nextWord(from), offset = 0;
-      while (i < this.index) {
+      while (i < at) {
         const width = this.wordWidth(i, heard, offset);
         if (!width) break;
         offset += width;
         i = this.nextWord(i+1);
       }
-      if (i === this.index && offset) return offset;
+      if (i === at && offset) return offset;
     }
     return 0;
   }
 
-  private compare(text: string) {
+  private compare(text: string, at = this.index) {
     const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
-    let next = this.index, matched = 0, offset = this.repeatedPrefix(heard);
+    let next = at, matched = 0, offset = this.repeatedPrefix(heard, at);
     while (offset < heard.length && next < this.parts.length) {
       const width = this.wordWidth(next, heard, offset);
       if (!width) break;
@@ -88,13 +89,22 @@ export class VerifiedReadingCursor {
     return this.discardPending ? this.index : this.compare(text).next;
   }
 
-  confirm(text: string) {
+  /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
+  confirm(text: string, final = true) {
     const before = this.index;
-    const result = this.discardPending ? {next: before, matched: 0, mismatch: ""} : this.compare(text);
-    this.beginRecognition();
-    this.index = result.next;
-    if (result.matched) this.misses = 0;
-    const struggled = result.mismatch && result.mismatch !== UNKNOWN_WORD && ++this.misses === 2 ? [this.index] : [];
-    return {...result, advanced: this.index - before, struggled};
+    const phrase = this.phrase ?? {start: before, matched: 0};
+    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: ""} : this.compare(text, phrase.start);
+    const advanced = Math.max(0, result.next - before);
+    const matched = advanced ? result.matched - phrase.matched : 0;
+    this.index += advanced;
+    if (matched) this.misses = 0;
+    const mismatch = final && result.next >= this.index ? result.mismatch : "";
+    const struggled = mismatch && mismatch !== UNKNOWN_WORD && ++this.misses === 2 ? [this.index] : [];
+    if (final) this.beginRecognition();
+    else {
+      this.pending ||= !!text.trim();
+      this.phrase = {start: phrase.start, matched: phrase.matched + matched};
+    }
+    return {advanced, matched, mismatch, struggled};
   }
 }
