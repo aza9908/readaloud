@@ -24,11 +24,15 @@ exports.checkReadingSounds = onCall({
   const book = await db.collection("books").doc(saved.get("bookId")).get();
   if (!book.exists || (book.get("ownerId") != null && book.get("ownerId") !== auth.uid)) throw new HttpsError("permission-denied","Open a family book.");
   const language = book.get("language");
-  const raw = book.get("pages")?.[data.page]?.trim().split(/\s+/u)[data.wordIndex];
+  const { reviewedEdition } = await import("./edition-text.mjs");
+  const original = book.get("pages");
+  const pages = reviewedEdition(original, book.get("readingEdition"))?.pages ?? original;
+  const raw = pages?.[data.page]?.trim().split(/\s+/u)[data.wordIndex];
   const word = raw?.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,"");
   if (!["en","ru","kk"].includes(language) || !word || !/^[\p{L}\p{M}'’-]{1,64}$/u.test(word)) {
     throw new HttpsError("failed-precondition", "Choose a word with letters.");
   }
+  if (data.expectedWord !== undefined && data.expectedWord !== word) throw new HttpsError("failed-precondition", "Reopen the updated page.");
   const month = new Date().toISOString().slice(0,7);
   const budget = db.doc("bookserSpeechUsage/" + auth.uid + "/months/" + month);
   const attempt = budget.collection("soundChecks").doc(data.attemptId);
@@ -39,12 +43,12 @@ exports.checkReadingSounds = onCall({
     const [existing, usage, child] = await tx.getAll(attempt, budget, profile);
     checkPermission(child);
     if (existing.exists) {
-      if (existing.get("session") !== session.path || !existing.get("result")) throw new HttpsError("aborted","Try again shortly.");
+      if (existing.get("session") !== session.path || existing.get("page") !== data.page || existing.get("index") !== data.wordIndex || existing.get("word") !== word || !existing.get("result")) throw new HttpsError("aborted","Try again shortly.");
       return existing.get("result");
     }
     if ((usage.get("usedSec") || 0) + seconds > 3600) throw new HttpsError("resource-exhausted","The family's monthly speech time is used up.");
     tx.set(budget,{usedSec:FieldValue.increment(seconds)},{merge:true});
-    tx.create(attempt,{session:session.path, expiresAt:Timestamp.fromMillis(Date.now()+86400000)});
+    tx.create(attempt,{session:session.path, page:data.page, index:data.wordIndex, word, expiresAt:Timestamp.fromMillis(Date.now()+86400000)});
     return null;
   });
   if (previous) return previous;

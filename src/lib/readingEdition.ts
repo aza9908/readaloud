@@ -1,3 +1,4 @@
+import { reviewedEdition } from "../../speech/edition-text.mjs";
 import type { Book, ReadingSession } from "./types";
 import { editionKey, passageWords } from "./passageText";
 
@@ -13,10 +14,8 @@ export function readingTextKey(pages: string[]): string {
 
 /** A reviewed copy keeps the original in its owner's book. Edits apply only to the exact source pages. */
 export function withReadingEdition(book: Book & { readingEdition?: ReadingEdition }): Book {
-  const edition = book.readingEdition;
-  if (!edition || !Array.isArray(edition.pages) || edition.pages.length !== book.pages.length ||
-      !edition.pages.every(p => typeof p === "string" && p.trim()) || typeof edition.title !== "string" ||
-      !edition.title.trim() || edition.source !== readingTextKey(book.pages)) return book;
+  const edition = reviewedEdition(book.pages, book.readingEdition);
+  if (!edition) return book;
   const totalWords = edition.pages.reduce((n, p) => n + (p.match(/\S+/gu)?.length ?? 0), 0);
   return { ...book, sourcePages: book.pages, sourceTitle: book.title, title: edition.title, pages: edition.pages,
     readingRevision: readingTextKey(edition.pages), totalWords, estimatedMinutes: Math.max(1, Math.round(totalWords / 60)) };

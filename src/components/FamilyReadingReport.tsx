@@ -2,39 +2,58 @@ import { useState } from "react";
 import { dayBefore, readingReport } from "@/lib/readingReport";
 import type { ReadingSession } from "@/lib/types";
 
+const periods = [{value:7,label:"7 дней"}, {value:30,label:"30 дней"}, {value:0,label:"Всё время"}];
+const number = new Intl.NumberFormat("ru-RU");
+
+function duration(ms: number) {
+  const total = Math.round(ms / 1000);
+  if (!total) return ms ? "< 1 сек" : "0 мин";
+  const minutes = Math.floor(total / 60), seconds = total % 60;
+  return [minutes && minutes + " мин", seconds && seconds + " сек"].filter(Boolean).join(" ");
+}
+
 export function FamilyReadingReport({sessions}: {sessions: ReadingSession[]}) {
   const [period, setPeriod] = useState(30);
   const stats = readingReport(sessions, period ? dayBefore(new Date(),period-1) : "");
   const assessed = stats.matched + stats.practice;
   const metrics = [
-    ["Слов прочитано", stats.words], ["Пропущено слов", stats.skipped], ["Дней с занятиями", stats.activeDays.size],
-    ["Время чтения", stats.ms >= 60000 ? Math.floor(stats.ms/60000)+" мин "+Math.floor(stats.ms%60000/1000)+" сек" : stats.ms ? Math.max(1,Math.round(stats.ms/1000))+" сек" : "—"],
-    ["Средняя скорость", stats.pace === null ? "—" : stats.pace+" сл/мин"], ["Дочитано книг",stats.books],
-  ] as const;
-  return <section className="card p-5 space-y-4" aria-label="Подробный отчёт о чтении">
-    <h2 className="font-display text-lg font-bold">Чтение за период</h2>
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Период отчёта">
-      {[[7,"7 дней"],[30,"30 дней"],[0,"Всё время"]].map(([value,label]) =>
-        <button className="bar-link" aria-pressed={period === value} key={value} onClick={() => setPeriod(Number(value))}>{label}</button>)}
+    ["Слов прочитано", number.format(stats.words)], ["Пропущено слов", number.format(stats.skipped)], ["Дней с занятиями", number.format(stats.activeDays.size)],
+    ["Время чтения", duration(stats.ms)], ["Средняя скорость", stats.pace === null ? "—" : stats.pace + " сл/мин"], ["Дочитано книг", number.format(stats.books)],
+  ];
+  return <section className="card family-reading-report" aria-label="Подробный отчёт о чтении">
+    <div className="report-section-heading">
+      <h2>Чтение за период</h2>
+      <div className="report-period" role="group" aria-label="Период отчёта">
+        {periods.map(({value,label}) => <button aria-pressed={period === value} key={value} onClick={() => setPeriod(value)}>{label}</button>)}
+      </div>
     </div>
-    <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">{metrics.map(([label,value])=>
-      <div key={label} className="rounded-xl bg-black/[.04] p-3 dark:bg-white/[.06]"><dt className="text-xs">{label}</dt><dd className="font-display font-bold">{value}</dd></div>)}</dl>
-    <div><h3 className="font-bold">Проверка произношения</h3>
-      <p>{assessed ? "Совпали с образцом: "+stats.matched+" из "+assessed+" оценённых попыток. Для повторения: "+stats.practice+"." : "За этот период пока нет оценённых попыток."}</p>
-      {stats.unclear > 0 && <p>Не удалось уверенно оценить: {stats.unclear}.</p>}</div>
-    <div><h3 className="font-bold">Понимание прочитанного</h3><p>{stats.questions ? "Правильных ответов: "+stats.correct+" из "+stats.questions+"." : "За этот период нет сохранённых ответов на вопросы по книгам."}</p></div>
-    {stats.legacy && <p className="text-xs text-ink-soft">Время и слова из прежних занятий без дневной разбивки показаны по дате сохранения. Проверка звуков и подсчёт пропусков появились позднее.</p>}
+    <dl className="report-figures">{metrics.map(([label,value]) =>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <div className="report-notes">
+      <section><h3>Проверка произношения</h3>
+        <p>{assessed ? <>Совпадений с образцом — <strong className="report-ratio">{stats.matched} из {assessed}</strong>.</> : "За этот период пока нет оценённых попыток."}</p>
+        {stats.practice > 0 && <p>Попыток для повторения — {stats.practice}.</p>}
+        {stats.unclear > 0 && <p>Записей без уверенной оценки — {stats.unclear}.</p>}
+      </section>
+      <section><h3>Понимание прочитанного</h3>
+        <p>{stats.questions ? <>Верных ответов — <strong className="report-ratio">{stats.correct} из {stats.questions}</strong>.</> : "За этот период нет сохранённых ответов на вопросы по книгам."}</p>
+      </section>
+    </div>
+    {stats.legacy && <p className="report-footnote">Прежние занятия без дневной разбивки учтены по дате сохранения. Данные о звуках и пропусках доступны для новых занятий.</p>}
   </section>;
 }
 
 export function SessionDetail({session:s}: {session: ReadingSession}) {
   const sound = s.pronunciation;
-  return <div className="text-xs text-ink-soft space-y-1 mt-2">
-    <p>{s.completed ? "Дочитано" : "Закладка"} · Страница {s.currentPage+1}{s.pageCount ? " из "+s.pageCount : ""}{!s.completed && (s.nextWord ? " · Следующее слово «"+s.nextWord+"»" : " · Позиция "+(s.currentWordIndex+1))}{s.positionPct !== undefined ? " · "+s.positionPct+"%" : ""}</p>
-    {s.skippedWords !== undefined && <p>Пропущено слов: {s.skippedWords}</p>}
-    {!!s.struggledWords?.length && <p>Слова для повторения: {s.struggledWords.join(", ")}</p>}
-    <p>{sound ? "Произношение: совпало "+sound.matched+", повторить "+sound.practice+", без оценки "+sound.unclear+"." : "Произношение в этом занятии не проверялось."}</p>
-    {!!sound?.practiceWords?.length && <p>Практика звуков: {sound.practiceWords.join(", ")}</p>}
-    {s.quiz && <p>Вопросы по книге: {s.quiz.correct} из {s.quiz.total}.</p>}
-  </div>;
+  const page = (s.currentPage+1) + (s.pageCount ? " из " + s.pageCount : "");
+  const rows = [
+    [s.completed ? "Дочитано" : "Закладка", "Страница " + page + (s.positionPct !== undefined ? " · " + s.positionPct + "%" : "")],
+    !s.completed && ["Место в тексте", s.nextWord ? "Следующее слово «" + s.nextWord + "»" : "Позиция " + (s.currentWordIndex+1)],
+    s.skippedWords !== undefined && ["Пропущено слов", s.skippedWords],
+    !!s.struggledWords?.length && ["Слова для повторения", s.struggledWords.join(", ")],
+    ["Произношение", sound ? "Совпало " + sound.matched + ", для повторения " + sound.practice + ", без оценки " + sound.unclear : "В этом занятии звуки не проверялись."],
+    !!sound?.practiceWords?.length && ["Практика звуков", sound.practiceWords.join(", ")],
+    s.quiz && ["Вопросы по книге", s.quiz.correct + " из " + s.quiz.total],
+  ];
+  return <dl className="report-session-details">{rows.map(row => Array.isArray(row) && <div key={row[0]}><dt>{row[0]}</dt><dd>{row[1]}</dd></div>)}</dl>;
 }

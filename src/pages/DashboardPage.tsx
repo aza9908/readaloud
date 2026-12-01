@@ -244,12 +244,12 @@ export default function DashboardPage() {
             ) : (
               <div className="space-y-2">
                 {shownSessions.map((s) => (
-                  <div key={s.id} className="card p-3 flex items-center justify-between gap-3">
+                  <div key={s.id} className="card report-session">
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-ink dark:text-white truncate">
+                      <p className="report-book-title">
                         <LanguageMark language={s.language} announce /> {s.bookTitle}
                       </p>
-                      <p className="text-xs text-ink-faint">
+                      <p className="report-session-meta">
                         {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
                       </p>
                       <SessionDetail session={s} />

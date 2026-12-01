@@ -28,7 +28,7 @@ export function PronunciationSheet({word,language,page,wordIndex,profileId,sessi
     const attemptId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,"0")).join("");
     const today = new Date();
     const day = [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
-    return (await check({day,profileId,sessionId,page,wordIndex,attemptId,audioBase64:segment.base64,mimeType:segment.mimeType})).data;
+    return (await check({expectedWord:word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,""),day,profileId,sessionId,page,wordIndex,attemptId,audioBase64:segment.base64,mimeType:segment.mimeType})).data;
   }, (value,ms) => { setAnswer(value); setDuration(ms); },setNotice);
   const idle = capture.stage === "idle";
   return <RoomSheet title="Произношение" onClose={onClose} className="small-sheet space-y-4">

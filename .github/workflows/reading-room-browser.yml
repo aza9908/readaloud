@@ -13,6 +13,8 @@ on:
       - "test/deviceReading.browser.mjs"
       - "test/fixtures/device-speech/**"
       - "scripts/prepare-device-speech.mjs"
+      - "scripts/prepare-kazakh-dictation.mjs"
+      - "speech/edition-text.mjs"
       - "test/kazakhPhrase.browser.mjs"
       - "test/guestTransfer.browser.mjs"
       - "guest/**"
@@ -41,7 +43,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: public/assets/speech
-          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs') }}
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs', 'scripts/prepare-kazakh-dictation.mjs', 'src/lib/kazakhDictationModel.json') }}
       - run: npm ci
       - run: npm ci --prefix guest
       - name: Build for the local emulator project
@@ -80,7 +82,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: public/assets/speech
-          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs') }}
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs', 'scripts/prepare-kazakh-dictation.mjs', 'src/lib/kazakhDictationModel.json') }}
       - run: npm ci
       - name: Build the app and its verified speech models
         run: npm run build

@@ -119,6 +119,8 @@ h1, h2, h3, .font-display, .font-sans {
   transition: color 200ms ease, background-color 90ms ease;
 }
 .word-pending { color: inherit; }
+.word-up-next { outline: 2px solid var(--accent-ink); border-radius: .25em; outline-offset: .05em; }
+.word-heard { text-decoration: underline dotted; text-underline-offset: .24em; }
 .word-current {
   color: #fff;
   background-color: var(--accent);
