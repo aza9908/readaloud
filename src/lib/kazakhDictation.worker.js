@@ -35,6 +35,15 @@ function decode(final, whole = false) {
     offset += part.length;
     if (offset === paddedLength) break;
   }
+  if (reading) {
+    let peak = 0;
+    for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+    // Normalize after activity detection so it still sees raw microphone levels.
+    if (peak > Math.max(0.004, noise * 12) && peak < 0.15) {
+      const gain = Math.min(5, 0.32 / peak);
+      for (let i = 0; i < pcm.length; i++) pcm[i] *= gain;
+    }
+  }
   const stream = recognizer.createStream();
   try {
     // Let Sherpa resample the microphone with its band-limited filter.
