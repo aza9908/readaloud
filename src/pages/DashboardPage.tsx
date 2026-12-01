@@ -23,7 +23,7 @@ import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
 import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
 
-import { KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
+import { KAZAKH_RECORDING_INFO, KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
 
 function SpeechPreference({ uid, profile, sounds = false }: { uid: string; profile: ChildProfile; sounds?: boolean }) {
   const [saving, setSaving] = useState(false);
@@ -50,9 +50,8 @@ function SpeechPreference({ uid, profile, sounds = false }: { uid: string; profi
           checked={pendingValue ?? savedValue} disabled={saving} onChange={event => void save(event.target.checked)} />
       </label>
       <p id={descriptionId} className="text-sm text-ink-soft">
-        {sounds ? "Для русского, казахского и английского. Сервер Bookser в Бельгии распознаёт до 8 секунд чтения или сравнивает звуки одного слова в записи до 4 секунд. В отчёт попадут число попыток и слова для повторения."
-          : profile.name+" сможет записать до 8 секунд чтения за раз. Сервер Bookser в Бельгии распознаёт фразу."}
-        Запись и расшифровка не сохраняются. Эту настройку можно выключить в любой момент.
+        {sounds ? "Для русского, казахского и английского. Сервер Bookser в Бельгии распознаёт до 8 секунд чтения или сравнивает звуки одного слова в записи до 4 секунд. В отчёт попадут число попыток и слова для повторения. Запись и расшифровка не сохраняются."
+          : KAZAKH_RECORDING_INFO}{" "}Эту настройку можно выключить в любой момент.
       </p>
       {error && <p role="alert">Не удалось сохранить настройку. Попробуйте ещё раз.</p>}
     </section>

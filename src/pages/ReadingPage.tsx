@@ -17,12 +17,11 @@ import { checkAndAwardBadges } from "@/lib/achievements";
 import { SPEECH_LANG_TAGS, type Book, type ChildProfile } from "@/lib/types";
 import { useSpeechReader, type ProgressSnapshot } from "@/hooks/useSpeechReader";
 import { useFamilyReaders } from "@/components/FamilyReaders";
-import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
+import { phraseRecordingAvailable, useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { PronunciationSheet } from "@/components/PronunciationSheet";
-import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
+import { KazakhSpeechSetup } from "@/components/KazakhSpeechSetup";
+import { KAZAKH_RECORDING_SECONDS, KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
 import { transferLink } from "@/lib/appAddress";
-import { recordingFormat } from "@/lib/recordSegment";
-import { languageDownloadMB } from "@/lib/deviceSpeech";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -33,7 +32,7 @@ import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations, type PageIllustration } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2 } from "lucide-react";
+import { ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Square, LoaderCircle } from "lucide-react";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { AWARD_EXPLANATION, goldenWordIndexes, type PageAwardResult } from "@/lib/coins";
@@ -407,8 +406,12 @@ function ReadingSessionPage() {
 
   const { profiles: family } = useFamilyReaders();
   const activeProfile = family?.find(child => child.id === profileId);
-  const canPractice = KAZAKH_SPEECH_ENABLED && activeProfile?.pronunciationOptIn === true && !!recordingFormat();
-  const canReadPhrase = canPractice || (KAZAKH_SPEECH_ENABLED && book?.language === "kk" && activeProfile?.kazakhSpeechOptIn === true && !!recordingFormat());
+  const kazakh = book?.language === "kk";
+  const canRecord = phraseRecordingAvailable();
+  const canPractice = KAZAKH_SPEECH_ENABLED && activeProfile?.pronunciationOptIn === true && canRecord;
+  const canReadPhrase = canPractice || (KAZAKH_SPEECH_ENABLED && kazakh && activeProfile?.kazakhSpeechOptIn === true && canRecord);
+  const [showVoiceSetup, setShowVoiceSetup] = useState(false);
+  const [phraseError, setPhraseError] = useState("");
   const [practiceIndex, setPracticeIndex] = useState<number | null>(null);
 
   const reader = useSpeechReader({
@@ -418,11 +421,13 @@ function ReadingSessionPage() {
     onProgress: handleProgress,
   });
 
-  const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz,
-    profileId, [user?.uid, bookId, pageIndex].join("/"), 8,
+  const phrasePage = [user?.uid, profileId, bookId, pageIndex].join("/");
+  useEffect(() => { setPhraseError(""); setShowVoiceSetup(false); }, [phrasePage]);
+  const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz && !showVoiceSetup,
+    profileId, phrasePage, KAZAKH_RECORDING_SECONDS,
     clip => transcribeKazakhPhrase(profileId, clip, book?.language),
-    (text, ms) => { reader.feedExternal(text, ms); if (!text) toast({ title: "Речь не слышна. Попробуй ещё раз." }); },
-    title => toast({ title }));
+    (text, ms) => { if (text) reader.feedExternal(text, ms); else setPhraseError("Слова не разобрались. Попробуй ещё раз."); },
+    setPhraseError);
   const phraseBusy = phrase.stage !== "idle";
 
   // Поделиться результатом: Web Share API на телефоне, иначе копирование.
@@ -542,7 +547,7 @@ function ReadingSessionPage() {
         <div className="reader-topline">
           <BackButton onClick={stopAndExit} />
           <div className="reader-book">
-            <h1>{book.title}</h1>
+            <h1 lang={book.language}>{book.title}</h1>
             <p>{book.readingCategory === "reference" && "Справочный текст · "}Страница {pageIndex + 1} из {book.pages.length}</p>
           </div>
           <div className="type-controls" role="group" aria-label="Размер текста">
@@ -558,7 +563,7 @@ function ReadingSessionPage() {
         </div>
         <div className="reader-meter">
           <div className="reader-meter-stats">
-            <span className="meter-caption"><strong>{progressPct}%</strong> прочитано</span>
+            <span className="meter-caption"><strong>{progressPct}%</strong><span className="meter-qualifier"> прочитано</span></span>
             <span>{fmtClock(baseMsRef.current + reader.elapsedMs)} · {reader.wpm} сл/мин</span>
             <CoinCounter coins={coins} />
           </div>
@@ -579,7 +584,40 @@ function ReadingSessionPage() {
       />
 
       {/* Controls */}
-      <footer className="reader-controls fixed bottom-0 inset-x-0 z-20">
+      {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением">
+        {kazakh ? <div className="phrase-controls" data-stage={phrase.stage}>
+          {canReadPhrase && <>
+            <div className="phrase-current">
+              <span>{phrase.stage === "recording" ? "Запись идёт · до 8 сек." : "Начни с выделенного слова"}</span>
+              <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
+            </div>
+            <button className="btn-primary phrase-primary" type="button" disabled={phrase.stage === "requesting" || phrase.stage === "transcribing"}
+              onClick={() => { setPhraseError(""); void phrase.toggle(); }} aria-live="polite">
+              {phrase.stage === "recording" ? <Square size={19} aria-hidden="true" /> : phraseBusy
+                ? <LoaderCircle size={20} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Mic size={21} aria-hidden="true" />}
+              {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
+                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Читать фразу"}
+            </button>
+          </>}
+          {!canReadPhrase && KAZAKH_SPEECH_ENABLED && canRecord && activeProfile && <button className="btn-primary phrase-primary" type="button" onClick={() => setShowVoiceSetup(true)}>
+            <Mic size={21} aria-hidden="true" /> Подключить чтение вслух
+          </button>}
+          {!canRecord && <p className="phrase-feedback">Для записи открой Bookser в Safari или Chrome.</p>}
+          {!phraseBusy && (phraseError || reader.listeningHint) && <p className="phrase-feedback" role={phraseError ? "alert" : "status"}>{phraseError || reader.listeningHint}</p>}
+          <div className="phrase-actions">
+            {phraseBusy ? <button type="button" className="reader-bookmark" onClick={phrase.cancel}>Отмена</button>
+              : <button type="button" className="reader-bookmark" onClick={reader.skipPage}><ChevronRight size={17} aria-hidden="true" />Дальше без проверки</button>}
+            <button type="button" className="reader-bookmark" aria-label="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
+              <Bookmark size={17} aria-hidden="true" />Отложить
+            </button>
+          </div>
+          {!phraseBusy && canReadPhrase && (reader.listeningHint || canPractice) && <div className="phrase-tools">
+            {reader.listeningHint && <button className="reader-tool" type="button" onClick={reader.skipWord}>Пропустить слово</button>}
+            {canPractice && <button className="reader-tool" type="button" onClick={() => setPracticeIndex(reader.getCursor())}>
+              <Ear size={15} aria-hidden="true" />Проверить произношение слова
+            </button>}
+          </div>}
+        </div> : (
         <div className={reader.isListening ? "reader-live" : finished ? "" : "reader-paused"}>
           {reader.isListening ? (
             <div className="reader-live-row">
@@ -610,16 +648,13 @@ function ReadingSessionPage() {
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
-          {book.language === "kk" && reader.useCompact && reader.deviceDownloadMB > languageDownloadMB("kk") && (
-            <button className="reader-bookmark" onClick={reader.useCompact}>Лёгкая модель ({languageDownloadMB("kk")} МБ)</button>
-          )}
           {canReadPhrase && !finished && !reader.isListening && !reader.isStarting && (
             <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
               onClick={() => void phrase.toggle()} disabled={reader.isStarting || phrase.stage === "requesting" || phrase.stage === "transcribing"}
               aria-live="polite">
               <Mic className="w-5 h-5 inline mr-2" aria-hidden="true" />
               {phrase.stage === "recording" ? "Закончить фразу" : phrase.stage === "transcribing" ? "Распознаём фразу…"
-                : phrase.stage === "requesting" ? "Включаем микрофон…" : book.language === "kk" ? "Прочитать фразу на казахском" : "Прочитать фразу"}
+                : phrase.stage === "requesting" ? "Включаем микрофон…" : "Прочитать фразу"}
             </button>
           )}
 
@@ -636,6 +671,7 @@ function ReadingSessionPage() {
 
           {reader.isListening && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
+          {phraseError && <p role="alert" className="reader-compatibility">{phraseError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
               Это окно не даёт Bookser доступ к чтению с микрофоном. Открой книгу в Safari или Chrome с разрешённым микрофоном.
@@ -644,8 +680,10 @@ function ReadingSessionPage() {
           {(!reader.isSupported || reader.speechError) && !finished && !phraseBusy && !reader.isStarting && !reader.isListening && (
             <button className="reader-manual-step" onClick={reader.skipWord}>Следующее слово без проверки</button>
           )}
-        </div>
-      </footer>
+        </div>)}
+      </footer>}
+
+      {showVoiceSetup && user && activeProfile && <KazakhSpeechSetup uid={user.uid} profileId={profileId} onClose={() => setShowVoiceSetup(false)} />}
 
       {canPractice && practiceIndex !== null && words[practiceIndex] && (
         <PronunciationSheet key={[profileId,bookId,pageIndex,practiceIndex].join("/")} word={words[practiceIndex]} language={book.language}
@@ -691,6 +729,7 @@ function ReadingSessionPage() {
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language}
           age={profile?.age ?? 8}
+          kazakhVoiceProfile={kazakh && canReadPhrase ? profileId : undefined}
           onContinue={() => {
             setRetellFor(null);
             setPageIndex((i) => Math.min(i + 1, book.pages.length - 1));

@@ -393,7 +393,7 @@ async function check(screen) {
     await page.locator(".achievement-badge").first().waitFor();
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
-    if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
+    if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId, inspect);
     await checkPagePictures(page, profileId, ownerId, inspect);
     if (screen.label === "iphone" || screen.label === "compact") await checkAgeEditions({ page, db, ownerId, profileId, inspect });
     assert.deepEqual(errors, []);
