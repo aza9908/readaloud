@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+    }
+    match /books/{bookId} {
+      allow read: if request.auth != null && (resource.data.ownerId == null || resource.data.ownerId == request.auth.uid);
+    }
+    match /leaderboard/{row} {
+      allow read: if request.auth != null;
+    }
+    match /matches/{match} {
+      allow read: if request.auth != null;
+    }
+    match /matchQueue/{row} {
+      allow read: if request.auth != null;
+    }
+  }
+}

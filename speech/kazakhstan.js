@@ -94,8 +94,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     let slot = false;
     try {
       const token = /^Bearer (\S{1,4096})$/.exec(req.headers.authorization || "")?.[1];
-      if (!token) throw problem(401, "unauthenticated");
-      uid = await verifyToken(token);
+      if (!token && !req.headers.cookie) throw problem(401, "unauthenticated");
+      uid = await verifyToken(token, req.headers.cookie);
       if (families.has(uid) || families.size >= maxConcurrent + maxWaiting) throw problem(429, "busy");
       families.add(uid);
       booked = true;
@@ -149,7 +149,13 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
 
 async function main() {
   const auth = getAuth(initializeApp({ projectId: process.env.BOOKSER_FIREBASE_PROJECT || "readai-4f87b" }));
-  const verifyToken = async token => {
+  const verifyToken = async (token, cookie) => {
+    if (!token) {
+      const response = await fetch("http://127.0.0.1:8798/internal/speech-session", { headers: { cookie }, signal: AbortSignal.timeout(2500) });
+      if (response.status === 401) throw problem(401, "unauthenticated");
+      if (!response.ok) throw problem(503, "unavailable");
+      return (await response.json()).uid;
+    }
     try { return (await auth.verifyIdToken(token)).uid; }
     catch (error) {
       if (["auth/argument-error", "auth/invalid-id-token", "auth/id-token-expired"].includes(error.code)) {

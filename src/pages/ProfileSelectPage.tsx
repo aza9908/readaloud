@@ -4,8 +4,10 @@ import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, ChevronRight, Coins, Library, LockKeyhole, LogOut, Plus, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { chooseLocalFamily } from "@/hooks/useLocalAuth";
 import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
 import { app, familySlots, selectFamily } from "@/lib/firebase";
+import { LOCAL_DATA } from "@/lib/localData";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -21,7 +23,9 @@ function bookCount(count: number) {
 }
 
 export default function ProfileSelectPage() {
-  const { user, logout } = useAuth();
+  const authView = useAuth();
+  const { user, logout, login, busy } = authView;
+  const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();
   const [creating, setCreating] = useState(false);
@@ -66,13 +70,19 @@ export default function ProfileSelectPage() {
         {(window.location.origin === bookserOrigin || (user.isAnonymous && window.location.hostname === oldBookserHost)) && (
           <div className="flex flex-wrap gap-2 mb-3">
             <a className="bar-link underline" href={transferLink("/profiles")}>Перенести гостевую библиотеку</a>
-            {familySlots().filter(slot => slot !== app.name).map((slot, i) => (
+            {LOCAL_DATA && user.isAnonymous && <button className="bar-link" disabled={busy} onClick={() => void login()}>Войти через Google</button>}
+            {LOCAL_DATA ? localFamilies.filter(family => family.uid !== user.uid).map((family, i) => (
+              <button className="bar-link" key={family.uid} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError("Не удалось открыть библиотеку."))}>
+                {family.isAnonymous ? "Гостевая семья " + (i + 1) : "Семья Google"}
+              </button>
+            )) : familySlots().filter(slot => slot !== app.name).map((slot, i) => (
               <button className="bar-link" key={slot} onClick={() => { selectFamily(slot); window.location.assign("/profiles"); }}>
                 {slot === "[DEFAULT]" ? "Семья на этом устройстве" : "Перенесённая семья " + (i + 1)}
               </button>
             ))}
           </div>
         )}
+        {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
         <ReadingWorld scene="observatory" labelledBy="profiles-title">
           <p className="world-kicker"><Library size={16} aria-hidden="true" />Семейная библиотека</p>
           <h1 id="profiles-title">Кто читает <br /><em>сегодня?</em></h1>

@@ -32,8 +32,8 @@ import {
   setDoc,
   updateDoc,
   where,
-} from "firebase/firestore";
-import { db } from "./firebase";
+} from "./bookserStore";
+import { db } from "./bookserStore";
 import { awardForCompletion, awardForPage, type AwardResult, type PageAwardResult } from "./coins";
 import {
   queueKey, decideJoin, teamForNextPlayer,

@@ -6,6 +6,7 @@
 
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "./firebase";
+import { LOCAL_DATA } from "./localData";
 import type { Book, Language } from "./types";
 
 const functions = getFunctions(app, "europe-west1");
@@ -14,7 +15,7 @@ const functions = getFunctions(app, "europe-west1");
 let functionsUnavailable = false;
 
 async function call<TReq, TRes>(name: string, data: TReq, timeout?: number): Promise<TRes | null> {
-  if (functionsUnavailable) return null;
+  if (LOCAL_DATA || functionsUnavailable) return null;
   try {
     const fn = httpsCallable<TReq, TRes>(functions, name, timeout ? {timeout} : undefined);
     const res = await fn(data);

@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, webkit, devices } from "playwright-core";
+import { preview } from "vite";
+import { createApp } from "../server/app.mjs";
+import { createStore, openDatabase, RequestError } from "../server/store.mjs";
+
+const engine = process.argv[2] ?? "chromium";
+const base = "http://127.0.0.1:4173";
+const uid = "migrated-fixture";
+const profile = `users/${uid}/profiles/saved-reader`;
+const story = "bookser-vps-fixture";
+const title = "Тестовая история";
+const session = `${profile}/sessions/saved-session`;
+const dir = await mkdtemp(join(tmpdir(), "bookser-vps-browser-"));
+const file = join(dir, "records.sqlite");
+const db = openDatabase(file);
+const now = Date.now() - 10000;
+const pages = ["Балалар аулада ұзақ ойнады. Күн көрінді.", "Балалар үйге қайтты. Олар шай ішті."];
+const book = { title, language: "kk", ownerId: uid, isCustom: true, pages, band: "6-7", ageMin: 6, ageMax: 7,
+  totalWords: 12, estimatedMinutes: 1, level: "custom", coverEmoji: "📚", coverUrl: null, createdAt: now };
+createStore(db).commit(uid, [], [
+  { kind: "set", path: `users/${uid}`, data: { parentPinHash: createHash("sha256").update(`bookser:${uid}:2580`).digest("hex") } },
+  { kind: "set", path: profile, data: { name: "Тестовый читатель", age: 7, defaultLanguage: "kk", avatar: "🦊", coins: 0,
+    totalWords: 2, totalMs: 75000, booksCompleted: 0, createdAt: now } },
+  { kind: "set", path: `books/${story}`, data: book },
+  { kind: "set", path: `${profile}/openBooks/${story}`, data: { sessionId: "saved-session" } },
+  { kind: "set", path: session, data: { bookId: story, bookTitle: title, language: "kk", currentPage: 0, currentWordIndex: 2,
+    wordsRead: 2, durationMs: 75000, wpm: 16, completed: false, updatedAt: now, startedAt: now, pageCount: 2, positionPct: 17 } },
+]);
+db.close();
+const app = createApp({ file, origin: base, verifyIdentity: async (token, googleOnly) => {
+  if (token === "fixture-google" && googleOnly) return { uid: "returning-google", isAnonymous: false };
+  if (token === "fixture-guest" && !googleOnly) return { uid, isAnonymous: true };
+  throw new RequestError(401, "unauthenticated");
+} });
+app.listen(0, "127.0.0.1");
+await once(app, "listening");
+const vite = await preview({ preview: { port: 4173, strictPort: true, host: "127.0.0.1",
+  proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
+const browser = await (engine === "webkit" ? webkit : chromium).launch();
+try {
+  const context = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, reducedMotion: "reduce", locale: "ru-RU" });
+  const post = (route, data) => context.request.post(base + "/api/bookser/" + route, { headers: { Origin: base }, data });
+  assert.equal((await post("auth/exchange", { token: "fixture-guest" })).status(), 200);
+  const page = await context.newPage();
+  const unexpected = [];
+  page.on("pageerror", error => unexpected.push(error.message));
+  page.on("request", request => {
+    if (/firestore\.googleapis\.com|cloudfunctions\.net/.test(request.url())) unexpected.push("Unexpected remote data request");
+  });
+  const link = `/read/${story}?profile=saved-reader`;
+  await page.goto(base + link);
+  const resume = page.getByRole("dialog", { name: "Продолжить чтение?" });
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "2");
+  await page.getByRole("button", { name: "Дальше без проверки", exact: true }).click();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.waitForURL("**/library?profile=saved-reader");
+  await page.goto(base + link);
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await page.goto(base + "/dashboard");
+  await page.getByRole("heading", { name: "Родительский код" }).waitFor();
+  for (const digit of "2580") await page.getByRole("button", { name: digit, exact: true }).click();
+  await page.getByText("История чтения", { exact: true }).click();
+  await page.getByText(title, { exact: true }).waitFor();
+  const history = await post("store", { kind: "read", path: session });
+  const { data } = await history.json();
+  assert.equal(data.currentPage, 1);
+  assert.equal(data.wordsRead, 2, "Skipped words do not become reading credit");
+  assert.equal(data.durationMs, 75000);
+  assert.deepEqual(unexpected, []);
+  // A local Google session retains the separately authenticated guest family on this browser.
+  const google = await post("auth/exchange", { token: "fixture-google", google: true });
+  assert.equal((await google.json()).user.uid, "returning-google");
+  assert.equal((await post("store", { kind: "read", path: session })).status(), 403);
+  assert.equal((await post("auth/select", { uid })).status(), 200);
+  assert.equal((await post("store", { kind: "read", path: session })).status(), 200);
+  await context.close();
+  console.log(engine, "VPS session, migrated bookmark, new save, protected report and family switching passed");
+} finally {
+  await browser.close();
+  vite.httpServer.closeAllConnections();
+  app.closeAllConnections();
+  await Promise.all([new Promise(resolve => vite.httpServer.close(resolve)), new Promise(resolve => app.close(resolve))]);
+  await rm(dir, { recursive: true, force: true });
+}

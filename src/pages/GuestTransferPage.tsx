@@ -19,7 +19,7 @@ export function guestAlreadyMoved(uid: string | undefined) {
   try { return Boolean(uid && localStorage.getItem("bookser.guest.moved") === uid); } catch { return false; }
 }
 
-export default function GuestTransferPage({ user }: { user: User | null }) {
+export default function GuestTransferPage({ user }: { user: Pick<User, "uid" | "isAnonymous"> | null }) {
   const legacy = window.location.origin === legacyOrigin;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(!legacy);
