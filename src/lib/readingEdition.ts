@@ -23,13 +23,21 @@ export function withReadingEdition(book: Book & { readingEdition?: ReadingEditio
 }
 
 /** Prefer a surviving word and its neighbours on the original page. Reworded passages resume near the same position. */
-export function resumeWord(book: Book, session: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "readingRevision">): number {
+export function resumeWord(book: Book, session: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "readingRevision" | "nextWord">): number {
   const raw = book.sourcePages?.[session.currentPage];
   const edited = book.pages[session.currentPage];
   const index = Math.max(0, session.currentWordIndex || 0);
   if (!raw || !edited || raw === edited || session.readingRevision === book.readingRevision || !index) return index;
   const original = raw.trim().split(/\s+/u).map(passageWords);
   const revised = edited.trim().split(/\s+/u).map(passageWords);
+  if (session.readingRevision) {
+    // A newer edit may no longer share positions with either the last reading copy or its original.
+    const next = passageWords(session.nextWord ?? "");
+    if (session.nextWord === "") return revised.length;
+    const nearest = revised.reduce((found, word, i) => word === next &&
+      (found < 0 || Math.abs(i - index) < Math.abs(found - index)) ? i : found, -1);
+    return nearest >= 0 ? nearest : Math.min(index, revised.length - 1);
+  }
   if (index >= original.length) return revised.length;
   const estimate = Math.min(revised.length - 1, Math.round(index * revised.length / original.length));
   for (let ahead = 0; ahead <= 3 && index + ahead < original.length; ahead++) {

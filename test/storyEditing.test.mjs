@@ -49,6 +49,8 @@ test("revisions require the exact original words and paginate without moving the
   assert.equal(resumeWord(book,{currentPage:1,currentWordIndex:2}), 3);
   assert.equal(resumeWord(book,{currentPage:1,currentWordIndex:7}), 8);
   assert.equal(resumeWord(book,{currentPage:1,currentWordIndex:2, readingRevision:book.readingRevision}), 2);
+  assert.equal(resumeWord(book,{currentPage:1,currentWordIndex:3,readingRevision:"previous",nextWord:"landed,"}),4);
+  assert.equal(resumeWord(book,{currentPage:1,currentWordIndex:7,readingRevision:"previous",nextWord:""}),8);
   assert.deepEqual(raw.pages,book.sourcePages);
   const mismatch = {...raw,pages:["Another tale.",raw.pages[1]],readingEdition:edition};
   assert.equal(withReadingEdition(mismatch), mismatch);
