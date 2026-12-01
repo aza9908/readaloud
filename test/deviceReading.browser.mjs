@@ -91,14 +91,21 @@ function installTestAudio({ firestore, auth }) {
     }
     void virtualContext.resume();
   }, { capture: true });
+  state.dictationWorkers = 0;
   const PlatformWorker = window.Worker;
   window.Worker = class extends PlatformWorker {
     constructor(url, options) {
       super(url, options);
+      this.dictation = String(url).includes("kazakhDictation.worker-");
+      if (this.dictation) state.dictationWorkers++;
       this.addEventListener("message", ({ data }) => {
         if (data?.event === "error") console.error("Speech worker:", data.error);
       });
       this.addEventListener("error", event => console.error("Speech worker:", event.message));
+    }
+    terminate() {
+      if (this.dictation) { state.dictationWorkers--; this.dictation = false; }
+      super.terminate();
     }
   };
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
@@ -344,6 +351,23 @@ async function check(engine) {
       assert.equal(saved.wordsRead + (saved.skippedWords || 0), passage.split(/\s+/u).length);
       console.log(engine, lang, "continuous reading", saved.wordsRead, "confirmed,", saved.skippedWords || 0,
         "skipped; retelling preserved through the final word:", answer);
+      if (lang === "kk") {
+        assert.equal(await page.evaluate(() => window.micTest.dictationWorkers),0, "Closing the book releases the acoustic model");
+        const weightCount = () => downloads.filter(url => url.endsWith("/model.int8.onnx")).length;
+        const before = weightCount();
+        await openStory("cached-dictation-" + engine, lang, ["Қазақстан.", ...following]);
+        await button("Читать на устройстве").click();
+        await waitForListening(page);
+        await play(page, "kazakhstan");
+        await dialog.waitFor();
+        await tell(copy[1]).click();
+        await tell(copy[2]).waitFor();
+        assert.equal(weightCount(),before,"The next book restores the model from on-device storage");
+        await tell(copy[4]).click();
+        await page.getByText("Страница 2 из 3", {exact:true}).waitFor();
+        await button("Остановиться и продолжить позже").click();
+        await page.waitForURL("**/library?profile=*");
+      }
     }
     await page.evaluate(() => {
       sessionStorage.removeItem("bookser.read-on-device.ru");

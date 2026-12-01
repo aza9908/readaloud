@@ -92,6 +92,7 @@ function micMessage(error: unknown) {
 /** One model per open book. Pausing immediately releases every microphone track. */
 export class DeviceSpeech {
   private model?: Model;
+  private dictation?: KazakhDictation;
   private capture?: Capture;
   private prepared?: AudioContext;
 
@@ -131,17 +132,20 @@ export class DeviceSpeech {
     try {
       if (this.language === "kk" && !passage && !compact) {
         events.size?.(dictationDownloadMB);
-        events.stage("model");
         this.model?.terminate(); this.model = undefined;
         try {
-          run.dictation = new KazakhDictation(events.transcript, () => {
-            if (current()) events.failed("Қайта айтып көр.", "model");
-          });
-          if (!await run.dictation.load()) throw new Error("Model unavailable");
+          if (this.dictation && !this.dictation.ready) { this.dictation.dispose(); this.dictation = undefined; }
+          run.dictation = this.dictation ??= new KazakhDictation();
+          if (!run.dictation.ready) {
+            events.stage("model");
+            if (!await run.dictation.load()) throw new Error("Model unavailable");
+          }
         } catch {
-          run.dictation?.dispose(); run.dictation = undefined;
           if (!current()) return;
+          this.dictation?.dispose(); this.dictation = run.dictation = undefined;
         }
+      } else {
+        this.dictation?.dispose(); this.dictation = undefined;
       }
       if (!run.dictation && !this.model) {
         events.size?.(languageDownloadMB(this.language));
@@ -199,7 +203,9 @@ export class DeviceSpeech {
           if (live()) events.failed("Чтение на устройстве прервалось. Запусти его ещё раз.");
         });
       }
-      if (run.dictation) run.dictation.start(context.sampleRate);
+      if (run.dictation) run.dictation.start(context.sampleRate, events.transcript, () => {
+        if (current()) events.failed("Қайта айтып көр.", "model");
+      });
       else createDecoder();
       // Discard queued audio and results from the preceding page. The decoder never receives the book text.
       if (passage) run.replacePassage = createDecoder;
@@ -314,7 +320,8 @@ export class DeviceSpeech {
     if (run.microphone && "onaudioprocess" in run.microphone) run.microphone.onaudioprocess = null;
     run.microphone?.disconnect();
     run.recognizer?.remove();
-    run.dictation?.dispose();
+    if (run.dictation?.ready) run.dictation.stop();
+    else if (run.dictation) { run.dictation.dispose(); this.dictation = undefined; }
     void run.context.close().catch(() => {});
   }
 
@@ -322,5 +329,6 @@ export class DeviceSpeech {
     this.stop();
     this.model?.terminate();
     this.model = undefined;
+    this.dictation?.dispose(); this.dictation = undefined;
   }
 }
