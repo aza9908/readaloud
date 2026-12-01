@@ -265,7 +265,7 @@ export default function LibraryPage() {
                     для {profile.name}.
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 min-[26rem]:flex-row">
                   <button className="btn-ghost flex-1" onClick={() => setBandFilter("all")}>
                     Показать все
                   </button>

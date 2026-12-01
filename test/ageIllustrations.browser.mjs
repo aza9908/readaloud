@@ -29,7 +29,11 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     await page.getByRole("button", { name: "Читатели", exact: true }).click();
     await page.locator(".profile-grid").getByText("Пилот " + age, { exact: true }).click();
     await page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ }).click();
-    await page.getByRole("group", { name: "Возраст читателя" }).getByRole("button", { name: "Все", exact: true }).click();
+    const allAges = page.getByRole("group", { name: "Возраст читателя" }).getByRole("button", { name: "Все", exact: true });
+    // Bring the filter above the fixed bottom bar, as on a phone after scrolling down from the shelf header.
+    await allAges.evaluate(button => button.scrollIntoView({ block: "center", inline: "nearest" }));
+    if (age === 4) await inspect?.("youngest-shelf");
+    await allAges.click();
     await page.locator(`[data-book-id="${bookId}"] .shelf-choice`).click();
     await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
     const figure = page.locator(`.reader-illustration[data-art="plate-berries-4"][data-age-band="${band}"]`);
