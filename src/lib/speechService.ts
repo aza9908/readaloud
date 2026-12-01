@@ -7,8 +7,9 @@ import type { RecordedSegment } from "./recordSegment";
 export const SPEECH_SERVICE_ENABLED = import.meta.env.VITE_KAZAKH_ASR === "1";
 export const PHRASE_SECONDS = 8;
 export type PronunciationResult = { status: "matched" | "practice" | "unclear"; focus: string };
+export interface TimedTranscript { text: string; tokens: string[]; timestamps: number[] }
 
-async function requestSpeech<T>(route: "transcribe" | "pronunciation", language: Language,
+async function requestSpeech<T>(route: "transcribe" | "pronunciation" | "reading", language: Language,
   { base64, mimeType }: RecordedSegment, signal: AbortSignal, word?: string): Promise<T> {
   const token = LOCAL_DATA ? undefined : await auth.currentUser?.getIdToken();
   if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
@@ -23,6 +24,15 @@ async function requestSpeech<T>(route: "transcribe" | "pronunciation", language:
     throw Object.assign(new Error("Speech service failed."), { code });
   }
   return data as T;
+}
+
+export async function transcribeReading(language: Language, segment: RecordedSegment, signal: AbortSignal) {
+  const result = await requestSpeech<TimedTranscript>("reading", language, segment, signal);
+  if (typeof result?.text !== "string" || !Array.isArray(result.tokens) ||
+      !Array.isArray(result.timestamps) || result.tokens.length !== result.timestamps.length) {
+    throw new Error("Invalid reading response");
+  }
+  return result;
 }
 
 export async function transcribePhrase(language: Language, segment: RecordedSegment, signal: AbortSignal) {

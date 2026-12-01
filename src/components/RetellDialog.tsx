@@ -127,7 +127,7 @@ const COPY = {
 
 interface Props {
   device: DeviceSpeech | null;
-  engine: SpeechEngine;
+  engine: SpeechEngine | "server";
   open: boolean;
   chunkText: string;
   language: Language;
@@ -139,8 +139,8 @@ interface Props {
 export function RetellDialog({ open, device, engine, chunkText, language, age, voiceProfile, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const kazakh = language === "kk";
-  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine);
-  const serverVoice = kazakh || (!!voiceProfile && (!speech.supported || speech.problem === "model" || speech.problem === "service"));
+  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
+  const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
   const [result, setResult] = useState<RetellResult | null>(null);
   const [checking, setChecking] = useState(false);
 

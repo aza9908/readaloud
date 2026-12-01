@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
-import { checkKazakhPhrase } from "./kazakhPhrase.browser.mjs";
+import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -400,7 +400,7 @@ async function check(screen) {
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
     if (process.env.VITE_KAZAKH_ASR === "1") {
-      await checkKazakhPhrase(page, base, inspect);
+      await checkKazakhPronunciation(page, base, inspect);
       const attempts = await db.collection(`users/${ownerId}/profiles/${profileId}/sessions`).where("bookId", "==", "hare").get();
       assert.deepEqual(attempts.docs[0].get("pronunciation"), { matched: 1, practice: 1, unclear: 0, practiceWords: ["Қоян"] });
     }

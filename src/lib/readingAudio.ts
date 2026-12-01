@@ -1,0 +1,153 @@
+import { CtcReading, ReadingPace } from "./kazakhReadingPace.js";
+import type { TimedTranscript } from "./speechService";
+import { UNKNOWN_WORD } from "./verifiedReading";
+
+const MAX_WINDOW_SECONDS = 7.2;
+const MAX_PENDING_SECONDS = 14;
+
+interface Utterance {
+  start: number;
+  frames: Float32Array[];
+  length: number;
+  offset: number;
+  voiced: number;
+  quiet: number;
+  closed: boolean;
+  forced: boolean;
+  nextProbe: number;
+  cut?: number;
+  reading: CtcReading;
+}
+
+interface Snapshot {
+  utterance: Utterance;
+  samples: Float32Array;
+  end: number;
+  final: boolean;
+}
+
+/** Collect audio continuously and hand the decoder overlapping, ordered snapshots. */
+export class ReadingAudio {
+  private readonly pace = new ReadingPace();
+  private readonly frameSize: number;
+  private frame: Float32Array;
+  private filled = 0;
+  private clock = 0;
+  private roomNoise = 0.00012;
+  private levels: number[] = [];
+  private levelTick = 0;
+  private lead: Float32Array[] = [];
+  private pending: Utterance[] = [];
+  private current?: Utterance;
+
+  constructor(private rate: number) {
+    this.frameSize = Math.round(rate * 0.02);
+    this.frame = new Float32Array(this.frameSize);
+  }
+
+  reset() {
+    this.filled = 0;
+    this.lead = [];
+    this.pending = [];
+    this.current = undefined;
+  }
+
+  push(samples: Float32Array) {
+    for (let offset = 0; offset < samples.length;) {
+      const count = Math.min(this.frameSize - this.filled, samples.length - offset);
+      this.frame.set(samples.subarray(offset, offset + count), this.filled);
+      offset += count;
+      this.filled += count;
+      if (this.filled < this.frameSize) continue;
+      this.append(this.frame);
+      this.filled = 0;
+      this.frame = new Float32Array(this.frameSize);
+    }
+    const first = this.pending[0];
+    return !first || this.clock - first.start - first.offset <= this.rate * MAX_PENDING_SECONDS;
+  }
+
+  private append(frame: Float32Array) {
+    let energy = 0;
+    let mean = 0;
+    for (const sample of frame) { energy += sample * sample; mean += sample; }
+    const rms = Math.sqrt(Math.max(0, energy / frame.length - (mean / frame.length) ** 2));
+    this.levels.push(rms);
+    if (this.levels.length > 150) this.levels.shift();
+    if (++this.levelTick % 12 === 0) {
+      const levels = [...this.levels].sort((a, b) => a - b);
+      this.roomNoise = levels[Math.floor(levels.length * 0.1)];
+    }
+    const speech = rms > Math.max(0.00018, Math.min(0.012, this.roomNoise * 2.5));
+    this.clock += frame.length;
+    if (!this.current) {
+      if (!speech) {
+        this.lead.push(frame);
+        if (this.lead.length > 12) this.lead.shift();
+        return;
+      }
+      const leadLength = this.lead.length * this.frameSize;
+      this.current = {
+        start: this.clock - frame.length - leadLength, frames: this.lead,
+        offset: 0, length: leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
+        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25),
+        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8 }),
+      };
+      this.pending.push(this.current);
+      this.lead = [];
+    }
+    const item = this.current;
+    item.frames.push(frame);
+    item.length += frame.length;
+    if (speech) { item.voiced += frame.length; item.quiet = 0; }
+    else item.quiet += frame.length;
+    const quietEnd = item.quiet >= this.rate * this.pace.waitForPause;
+    if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
+      this.current = undefined;
+      item.closed = true;
+      item.forced = !quietEnd;
+      if (item.voiced < this.rate * 0.095) this.pending.pop();
+    }
+  }
+
+  snapshot(): Snapshot | undefined {
+    const utterance = this.pending[0];
+    if (!utterance) return;
+    const end = (utterance.offset + utterance.length) / this.rate;
+    if (!utterance.closed && (end < utterance.nextProbe || utterance.quiet >= this.rate * 0.16 ||
+        utterance.voiced < this.rate * 0.38)) return;
+    const samples = new Float32Array(utterance.length);
+    let offset = 0;
+    for (const frame of utterance.frames) {
+      samples.set(frame, offset);
+      offset += frame.length;
+    }
+    return { utterance, samples, end, final: utterance.closed };
+  }
+
+  accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
+    deliver: (text: string, final: boolean) => boolean | void) {
+    const { utterance: item, end, final } = snapshot;
+    if (this.pending[0] !== item) return;
+    const update = item.reading.read(result, item.offset / this.rate, end, item.start / this.rate, final && !item.forced);
+    if (final) {
+      this.pending.shift();
+      let text = update.text;
+      if (update.lostBoundary && item.offset === 0 && !item.forced) text = result.text;
+      if (text === undefined) text = item.reading.closed.map(word => word.text).join(" ");
+      if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
+      deliver(text, true);
+      return;
+    }
+
+    item.nextProbe = end + Math.max(0.72, this.pace.probeInterval * 1.25, seconds * 1.15);
+    if (!update.verified || !update.text || !deliver(update.text, false) || this.pending[0] !== item) return;
+    item.reading.closed = update.verified;
+    if (item.closed || update.cut === undefined) return;
+    const drop = Math.max(0, Math.floor((update.cut * this.rate - item.offset) / this.frameSize));
+    item.frames.splice(0, drop);
+    const removed = drop * this.frameSize;
+    item.length -= removed;
+    item.offset += removed;
+  }
+}

@@ -1,14 +1,14 @@
 # Kazakh read-aloud speech
 
-Bookser uses GigaAM Multilingual v2 with its raw-text RNN-T head for short reading turns and retelling. The quantized model runs on the Bookser VPS in Astana. Weights are installed and verified on the server. [Model card](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) · [Pinned CPU export](https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/tree/d6293841e698179f1a714584d3c6690f230a6fe3)
+Bookser uses the raw-text RNN-T head of GigaAM Multilingual v2 for reading aloud and retelling. The quantized model and its verified weights run on the Bookser VPS in Astana. [Model card](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) · [Pinned CPU export](https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/tree/d6293841e698179f1a714584d3c6690f230a6fe3)
 
 ### Inside the reader
 
-With `VITE_KAZAKH_ASR=1`, the child starts recording by tapping **Читать фразу**. Tapping again ends the recording, or the microphone stops after eight seconds. The same control works in browsers with MediaRecorder or Web Audio. The reading cursor compares final words in order. A mismatched or missing word holds the bookmark, and manual skips count separately.
+With `VITE_KAZAKH_ASR=1`, **Читать вслух** opens one microphone stream. Web Audio sends overlapping samples while the child continues reading. The reader uses acoustic timings to confirm stable words in order and avoid counting the overlap twice. It adapts to the pace of the reader and finalizes an utterance during a natural pause. A mismatched or missing word holds the cursor. Manual skips count separately.
 
-`/api/speech/transcribe` and `/api/speech/pronunciation` verify the signed-in account using Firebase's public signing keys. The service decodes in memory and returns transcripts or pronunciation results to the requesting device. The transcription request contains only the audio, its format and the selected language. The pronunciation request also contains the practice word. The app lets readers review the retelling directly in the dialog. Recordings and transcripts stay out of storage and logs. Firebase still handles sign-in, bookmarks and reading reports.
+The speech service verifies the Bookser session on the VPS or checks a Firebase ID token in the legacy app. `/api/speech/reading` returns text and token timings from audio and language alone. `/api/speech/transcribe` returns the transcript for retelling. `/api/speech/pronunciation` also receives the word being practised. The service processes audio in memory. Recordings and transcripts stay out of storage and logs. The VPS data service stores reading progress and report metrics.
 
-The service accepts WebM/Opus, fragmented MP4/AAC, Ogg and WAV. It enforces a 2 MiB audio upload cap and allows up to nine decoded seconds for a phrase to accommodate recorder timing. Each family has 3,600 seconds of inference per UTC calendar month in a local SQLite ledger. The service limits parallel work and keeps the transcription model warm.
+The service accepts WebM/Opus, fragmented MP4/AAC, Ogg and WAV. It enforces a 2 MiB audio upload cap. Continuous reading sends PCM WAV windows of up to 7.2 seconds. The server allows up to nine decoded seconds for a retelling clip to accommodate recorder timing. Each family has 3,600 decoded seconds per UTC calendar month in a local SQLite ledger, including overlap. The service limits parallel work and keeps the transcription model warm.
 
 ### Why this model
 
