@@ -1,11 +1,17 @@
-import workerUrl from "./kazakhDictation.worker.js?worker&url";
-import spec from "./kazakhDictationModel.json";
+import kazakhWorkerUrl from "./kazakhDictation.worker.js?worker&url";
+import russianWorkerUrl from "./russianReading.worker.js?worker&url";
+import kazakh from "./kazakhDictationModel.json";
+import russian from "./russianReadingModel.json";
 
-export const dictationDownloadMB = spec.megabytes;
+const models = {ru:russian, kk:kazakh};
+const assetBase = (directory: string) => new URL("/assets/speech/" + directory + "/", location.origin).href;
+
+export const dictationDownloadMB = kazakh.megabytes;
+export const russianDownloadMB = russian.megabytes;
 
 /** Keep the model warm for retries in one book. Each capture has its own message sequence. */
-export class KazakhDictation {
-  private worker = new Worker(workerUrl);
+export class NeuralSpeech {
+  private worker: Worker;
   private sequence = 0;
   private text?: (value: string, final: boolean) => void;
   private failure?: () => void;
@@ -14,7 +20,8 @@ export class KazakhDictation {
   private timer?: number;
   ready = false;
 
-  constructor() {
+  constructor(private language: keyof typeof models) {
+    this.worker = new Worker(language === "ru" ? russianWorkerUrl : kazakhWorkerUrl);
     const fail = () => {
       this.ready = false;
       if (this.loaded) this.loaded(false);
@@ -35,14 +42,13 @@ export class KazakhDictation {
     return new Promise<boolean>(resolve => {
       this.loaded = ok => { clearTimeout(this.timer); this.loaded = undefined; this.ready = ok; resolve(ok); };
       this.timer = window.setTimeout(() => this.loaded?.(false), 300000);
-      const base = new URL("/assets/speech/" + spec.directory + "/", location.origin).href;
-      this.worker.postMessage({type: "load", base});
+      this.worker.postMessage({type: "load", base:assetBase(models[this.language].directory), runtime:assetBase(kazakh.directory)});
     });
   }
 
-  start(rate: number, text: (value: string, final: boolean) => void, failure: () => void) {
+  start(rate: number, reading: boolean, text: (value: string, final: boolean) => void, failure: () => void) {
     this.text = text; this.failure = failure;
-    this.worker.postMessage({type: "start", rate, id: ++this.sequence});
+    this.worker.postMessage({type: "start", rate, reading, id: ++this.sequence});
   }
   push(data: Float32Array) {
     const frame = data.slice();

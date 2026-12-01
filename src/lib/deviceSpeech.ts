@@ -1,7 +1,7 @@
 import type { KaldiRecognizer, Model } from "vosk-browser";
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "./verifiedReading";
-import { KazakhDictation, dictationDownloadMB } from "./kazakhDictation";
+import { NeuralSpeech, dictationDownloadMB, russianDownloadMB } from "./neuralSpeech";
 import models from "./deviceSpeechModels.json";
 import type { Language } from "./types";
 
@@ -19,6 +19,7 @@ export function speechLanguage(tag: string): Language {
 }
 
 export { dictationDownloadMB };
+export const readingDownloadMB = (lang: string) => speechLanguage(lang) === "ru" ? russianDownloadMB : languageDownloadMB(lang);
 export const languageDownloadMB = (lang: string) => models[speechLanguage(lang)].megabytes;
 
 interface Callbacks {
@@ -27,6 +28,7 @@ interface Callbacks {
   listening: () => void;
   voice?: () => void;
   transcript: (text: string, final: boolean) => void;
+  reading?: (cumulativeWords: string, final: boolean) => void;
   failed: (message: string, reason?: "permission" | "microphone" | "model" | "activation") => void;
 }
 
@@ -37,13 +39,13 @@ interface Capture {
   source?: MediaStreamAudioSourceNode;
   microphone?: AudioWorkletNode | ScriptProcessorNode;
   recognizer?: KaldiRecognizer;
-  dictation?: KazakhDictation;
+  neural?: NeuralSpeech;
   pending: number;
   flushed?: () => void;
   drained?: () => void;
   lastReply?: number;
   inputTimer?: number;
-  replacePassage?: (words: string[]) => void;
+  resetReading?: () => void;
 }
 
 function aborted() { return new DOMException("Reading stopped", "AbortError"); }
@@ -92,7 +94,7 @@ function micMessage(error: unknown) {
 /** One model per open book. Pausing immediately releases every microphone track. */
 export class DeviceSpeech {
   private model?: Model;
-  private dictation?: KazakhDictation;
+  private neural?: NeuralSpeech;
   private capture?: Capture;
   private prepared?: AudioContext;
 
@@ -108,13 +110,14 @@ export class DeviceSpeech {
     } catch { /* A later, explicit microphone tap can try again. */ }
   }
 
-  setPassage(words: string[]) {
-    if (!this.capture?.replacePassage) return false;
-    this.capture.replacePassage(words);
+  resetReading() {
+    if (!this.capture?.resetReading) return false;
+    this.capture.resetReading();
     return true;
   }
 
-  async start(events: Callbacks, passage?: string[], compact = false) {
+  async start(events: Callbacks, compact = false) {
+    const reading = !!events.reading;
     const prepared = this.prepared;
     this.prepared = undefined;
     this.stop();
@@ -130,24 +133,26 @@ export class DeviceSpeech {
     void context.resume().catch(() => {});
     let failure: "permission" | "microphone" | "model" | "activation" = "model";
     try {
-      if (this.language === "kk" && !passage && !compact) {
-        events.size?.(dictationDownloadMB);
+      const neuralLanguage = this.language === "ru" && !compact ? "ru"
+        : this.language === "kk" && !reading && !compact ? "kk" : null;
+      if (neuralLanguage) {
+        events.size?.(neuralLanguage === "ru" ? russianDownloadMB : dictationDownloadMB);
         this.model?.terminate(); this.model = undefined;
         try {
-          if (this.dictation && !this.dictation.ready) { this.dictation.dispose(); this.dictation = undefined; }
-          run.dictation = this.dictation ??= new KazakhDictation();
-          if (!run.dictation.ready) {
+          if (this.neural && !this.neural.ready) { this.neural.dispose(); this.neural = undefined; }
+          run.neural = this.neural ??= new NeuralSpeech(neuralLanguage);
+          if (!run.neural.ready) {
             events.stage("model");
-            if (!await run.dictation.load()) throw new Error("Model unavailable");
+            if (!await run.neural.load()) throw new Error("Model unavailable");
           }
         } catch {
           if (!current()) return;
-          this.dictation?.dispose(); this.dictation = run.dictation = undefined;
+          this.neural?.dispose(); this.neural = run.neural = undefined;
         }
       } else {
-        this.dictation?.dispose(); this.dictation = undefined;
+        this.neural?.dispose(); this.neural = undefined;
       }
-      if (!run.dictation && !this.model) {
+      if (!run.neural && !this.model) {
         events.size?.(languageDownloadMB(this.language));
         events.stage("model");
         const model = await loadModel(this.language, run.controller.signal);
@@ -180,7 +185,7 @@ export class DeviceSpeech {
       function createDecoder() {
         const previous = run.recognizer;
         const recognizer = new model!.KaldiRecognizer(context.sampleRate);
-        if (passage) recognizer.setWords(true);
+        if (reading) recognizer.setWords(true);
         run.recognizer = recognizer;
         run.pending = 0;
         previous?.remove();
@@ -194,7 +199,7 @@ export class DeviceSpeech {
         recognizer.on("result", message => {
           if (!live() || message.event !== "result") return;
           const result = message.result;
-          const text = !passage || !result.text ? result.text : result.result?.length
+          const text = !reading || !result.text ? result.text : result.result?.length
             ? result.result.map(word => word.conf >= MIN_WORD_CONFIDENCE ? word.word : UNKNOWN_WORD).join(" ") : UNKNOWN_WORD;
           events.transcript(text, true);
           delivered();
@@ -203,12 +208,15 @@ export class DeviceSpeech {
           if (live()) events.failed("Чтение на устройстве прервалось. Запусти его ещё раз.");
         });
       }
-      if (run.dictation) run.dictation.start(context.sampleRate, events.transcript, () => {
-        if (current()) events.failed("Қайта айтып көр.", "model");
-      });
-      else createDecoder();
-      // Discard queued audio and results from the preceding page. The decoder never receives the book text.
-      if (passage) run.replacePassage = createDecoder;
+      const neural = run.neural;
+      function startNeuralStream() {
+        neural?.start(context.sampleRate, reading, events.reading ?? events.transcript, () => {
+          if (current()) events.failed("Распознавание прервалось. Попробуй ещё раз.", "model");
+        });
+      }
+      if (neural) startNeuralStream(); else createDecoder();
+      // The new page or a manual skip starts a new acoustic stream.
+      if (reading) run.resetReading = neural ? startNeuralStream : createDecoder;
       stream.getAudioTracks().forEach(track => {
         track.onended = () => { if (current()) events.failed("Микрофон отключился. Подключи его и продолжи чтение."); };
       });
@@ -223,7 +231,7 @@ export class DeviceSpeech {
           for (let i = 0; i < data.length; i += 8) energy += data[i] * data[i];
           if (energy * 8 > data.length * 0.00004) { lastVoice = Date.now(); events.voice(); }
         }
-        if (run.dictation) { run.dictation.push(data); return; }
+        if (run.neural) { run.neural.push(data); return; }
         run.pending++;
         run.recognizer!.acceptWaveformFloat(data, context.sampleRate);
       };
@@ -265,7 +273,7 @@ export class DeviceSpeech {
   /** Release the microphone immediately, then collect the words already in the audio and recognition queues. */
   async finish(): Promise<boolean> {
     const run = this.capture;
-    if (!run || (!run.recognizer && !run.dictation)) { this.stop(); return false; }
+    if (!run || (!run.recognizer && !run.neural)) { this.stop(); return false; }
     clearTimeout(run.inputTimer);
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
     run.source?.disconnect();
@@ -279,8 +287,8 @@ export class DeviceSpeech {
       });
     } else if (node) node.onaudioprocess = null;
     if (this.capture !== run) return false;
-    if (run.dictation) {
-      const drained = await run.dictation.finish();
+    if (run.neural) {
+      const drained = await run.neural.finish();
       if (this.capture === run) this.stop();
       return flushed && drained;
     }
@@ -320,8 +328,8 @@ export class DeviceSpeech {
     if (run.microphone && "onaudioprocess" in run.microphone) run.microphone.onaudioprocess = null;
     run.microphone?.disconnect();
     run.recognizer?.remove();
-    if (run.dictation?.ready) run.dictation.stop();
-    else if (run.dictation) { run.dictation.dispose(); this.dictation = undefined; }
+    if (run.neural?.ready) run.neural.stop();
+    else if (run.neural) { run.neural.dispose(); this.neural = undefined; }
     void run.context.close().catch(() => {});
   }
 
@@ -329,6 +337,6 @@ export class DeviceSpeech {
     this.stop();
     this.model?.terminate();
     this.model = undefined;
-    this.dictation?.dispose(); this.dictation = undefined;
+    this.neural?.dispose(); this.neural = undefined;
   }
 }

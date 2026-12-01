@@ -18,3 +18,5 @@ The continuous-reading and free-retelling recordings below come from the test sp
 
 The fluent-reading excerpts are from the same FLEURS test release and license. They use 10015465823387918619.wav (Russian), 10928023288567270231.wav (Kazakh) and 1003119935936341070.wav (English). The independent full-sentence recordings above also test that unrelated speech earns zero words.
 The quiet Kazakh retelling 15127767364509310591.wav keeps the original level and room tone to exercise low-volume capture.
+
+The Russian short-word regression uses two excerpts of FLEURS test utterance 10024935581249406669.wav under the same license. One includes “на заводе были обнаружены” and the other begins after the first “на”.

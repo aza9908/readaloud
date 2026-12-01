@@ -22,7 +22,7 @@ import { PronunciationSheet } from "@/components/PronunciationSheet";
 import { KAZAKH_SPEECH_ENABLED, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
 import { transferLink } from "@/lib/appAddress";
 import { recordingFormat } from "@/lib/recordSegment";
-import { languageDownloadMB } from "@/lib/deviceSpeech";
+import { readingDownloadMB } from "@/lib/deviceSpeech";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -580,37 +580,35 @@ function ReadingSessionPage() {
 
       {/* Controls */}
       <footer className="reader-controls fixed bottom-0 inset-x-0 z-20">
-        <div className={reader.isListening || finished ? "max-w-2xl mx-auto space-y-2.5" : "reader-paused"}>
-          {reader.isListening && (
-            <div className="rounded-3xl border-2 border-brand-300/50 bg-white/90 dark:bg-[var(--surface)] backdrop-blur shadow-card p-4 flex items-center justify-between gap-3 animate-fade-up">
-              <div className="min-w-0 flex items-center gap-3">
-                <span className="w-11 h-11 rounded-2xl bg-brand-500/10 grid place-items-center shrink-0"><Ear className="w-5 h-5 text-brand-500" strokeWidth={2.2} /></span>
+        <div className={reader.isListening ? "reader-live" : finished ? "" : "reader-paused"}>
+          {reader.isListening ? (
+            <div className="reader-live-row">
+              <div className="reader-live-prompt">
+                <span className="reader-live-dot" aria-hidden="true" />
                 <div className="min-w-0">
                   <p className="eyebrow">{reader.engine === "device" ? "Слушаю на устройстве" : "Прочитай вслух"}</p>
                   <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
                 </div>
               </div>
-              <button className="btn-ghost shrink-0 !py-2.5 !px-4 text-sm" onClick={reader.skipWord}>
-                Пропустить <SkipForward className="w-4 h-4 inline -mt-0.5 ml-0.5" strokeWidth={2.4} />
-              </button>
+              <div className="reader-live-actions">
+                <button className="btn-ghost reader-skip" onClick={reader.skipWord}>
+                  Пропустить <SkipForward size={16} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+                <button className="reader-pause" aria-label="Пауза" title="Пауза" onClick={reader.pause}>
+                  <Pause size={18} strokeWidth={2.3} aria-hidden="true" />
+                </button>
+              </div>
             </div>
+          ) : !finished && (reader.isSupported || !canReadPhrase) && (
+            <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting || phraseBusy}>
+              <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{startLabel}
+            </button>
           )}
-
-          {!finished &&
-            (reader.isListening ? (
-              <button className="btn-ghost w-full !py-3.5 font-display font-bold" onClick={reader.pause}>
-                <Pause className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Пауза
-              </button>
-            ) : (reader.isSupported || !canReadPhrase) && (
-              <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting || phraseBusy}>
-                <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} />{startLabel}
-              </button>
-            ))}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
-            При первом запуске загрузится язык книги, около {languageDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
+            При первом запуске загрузится язык книги, около {readingDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
           </p>}
           {canReadPhrase && !finished && !reader.isListening && !reader.isStarting && (
             <button className={reader.isSupported ? "btn-ghost w-full !py-3" : "btn-primary w-full !py-4"}
@@ -633,7 +631,7 @@ function ReadingSessionPage() {
             </button>
           )}
 
-          {reader.isListening && reader.listeningHint && <p className="reader-compatibility" role="status">{reader.listeningHint}</p>}
+          {reader.isListening && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">

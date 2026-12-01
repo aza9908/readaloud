@@ -101,3 +101,29 @@ test("restarting a line can repeat confirmed words without granting double credi
   c.setPage(["дом","кот","кит"]);c.confirm("дом");c.seek(2);
   assert.equal(c.confirm("кот кит").matched,0);
 });
+
+test("confirmed words stream in order while a missing preposition blocks later occurrences", () => {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage("Братья присели на корточки и посмотрели на ворота.".split(" "));
+  assert.equal(cursor.confirm("братья присели",false).matched,2);
+  assert.equal(cursor.confirm("братья присели корточки и",false).matched,0);
+  assert.equal(cursor.confirm("братья присели корточки и посмотрели на ворота").matched,0);
+  assert.equal(cursor.cursor,2);
+  assert.equal(cursor.confirm("братья",false).matched,0);
+  assert.equal(cursor.confirm("братья присели на корточки",false).matched,2);
+  assert.equal(cursor.confirm("братья присели на корточки и посмотрели на ворота").matched,4);
+  assert.equal(cursor.isPageComplete,true);
+});
+
+test("a cumulative stream adds words once and clears buffered speech at a new page", () => {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(["кот","кит","кот"]);
+  assert.equal(cursor.confirm("кот",false).matched,1);
+  assert.equal(cursor.confirm("кот кот",false).matched,0);
+  assert.equal(cursor.confirm("кот кот кот").matched,0);
+  assert.equal(cursor.confirm("кит",false).matched,1);
+  assert.equal(cursor.confirm("кит",false).matched,0);
+  cursor.setPage(["кит","в","лесу"]);
+  assert.equal(cursor.confirm("кит кот").matched,0);
+  assert.equal(cursor.confirm("кит в лесу").matched,3);
+});

@@ -1,83 +1,21 @@
 // Classic worker: sherpa's browser distribution exposes these two globals via importScripts.
-/* global SherpaOnnx, OfflineRecognizer */
+/* global OfflineRecognizer */
+import { openSpeechModel } from "./onnxSpeechRuntime.js";
 let recognizer, attempt;
 let rate = 16000;
 let noise = 0.00012, recentPower = [], floorTick = 0, leadLength = 0;
 let frames = [], lead = [], length = 0, voiced = 0, quiet = 0, previewed = false;
 
-const partSize = 4 * 1024 * 1024;
-
-function openWeights(key) {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("bookser-dictation-" + key, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("files");
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = req.onblocked = () => reject(new Error("Cache unavailable"));
-  });
-}
-
-function getPart(db, key) {
-  return new Promise((resolve,reject) => {
-    const req = db.transaction("files").objectStore("files").get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function putPart(db, key, value) {
-  return new Promise((resolve,reject) => {
-    const tx = db.transaction("files","readwrite");
-    tx.objectStore("files").put(value,key);
-    tx.oncomplete = resolve;
-    tx.onerror = tx.onabort = () => reject(tx.error);
-  });
-}
-
-async function modelFile(base, name, db) {
-  if (db) {
-    try {
-      const size = await getPart(db,name);
-      if (Number.isSafeInteger(size) && size > 0) {
-        const bytes = new Uint8Array(size);
-        for (let i = 0; i < size; i += partSize) {
-          const part = await getPart(db,[name,i]);
-          if (part?.byteLength !== Math.min(partSize,size-i)) throw new Error("Incomplete model");
-          bytes.set(part,i);
-        }
-        return bytes;
-      }
-    } catch { /* Storage may have been evicted. Recover from the same-origin file. */ }
-  }
-  const response = await fetch(base + name, {cache:"force-cache"});
-  if (!response.ok) throw new Error("Model download failed");
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (db) {
-    try {
-      // Small records also work in WebKit private sessions. Commit the size only after all parts.
-      for (let i = 0; i < bytes.length; i += partSize) await putPart(db,[name,i],bytes.slice(i,i+partSize));
-      await putPart(db,name,bytes.length);
-    } catch { /* In a full or ephemeral store the open book can still reuse this worker. */ }
-  }
-  return bytes;
-}
-
 async function load(base) {
-  importScripts(base + "sherpa-onnx-wasm-web.js", base + "sherpa-onnx-asr.js");
-  const module = await SherpaOnnx({ locateFile: name => base + name, print() {}, printErr() {} });
-  let db;
-  try { db = await openWeights(new URL(base).pathname.split("/").at(-2)); } catch { /* Optional disk cache. */ }
-  try {
-    for (const name of ["tokens.txt", "model.int8.onnx"]) {
-      module.FS.createDataFile("/", name, await modelFile(base,name,db), true, false, true);
-    }
-  } finally { db?.close(); }
+  const names = ["tokens.txt", "model.int8.onnx"];
+  const module = await openSpeechModel(base, base, names);
   recognizer = new OfflineRecognizer({
     featConfig: {sampleRate: 16000, featureDim: 64},
     modelConfig: {nemoCtc: {model: "/model.int8.onnx"}, tokens: "/tokens.txt", numThreads: 1, provider: "cpu"},
     decodingMethod: "greedy_search",
   }, module);
   if (!recognizer.handle) throw new Error("Recognizer unavailable");
-  for (const name of ["model.int8.onnx", "tokens.txt"]) module.FS.unlink("/" + name);
+  for (const name of names) module.FS.unlink("/" + name);
 }
 
 function decode(final) {

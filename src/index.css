@@ -97,8 +97,7 @@ h1, h2, h3, .font-display, .font-sans {
   .dark .sheet { background-color: #211d2e; @apply border-white/[0.06]; }
 }
 
-/* ── Karaoke highlighting — toggled by direct DOM class changes.
-      Transition on color/background ONLY (compositor-friendly). ── */
+/* The active word switches instantly. Only the text color fades. */
 .reading-canvas {
   background: #fffdf8;
   border: 1px solid rgba(42,37,64,0.05);
@@ -112,15 +111,9 @@ h1, h2, h3, .font-display, .font-sans {
   border-radius: 0.4rem;
   padding: 0.02em 0.18em;
   margin: 0 -0.04em;
-  /* Фон гаснет БЫСТРЕЕ, чем шагает курсор (см. CASCADE_MS = 130 мс).
-     При 240 мс предыдущее слово ещё светилось, когда загоралось следующее,
-     и ребёнок видел два курсора одновременно. Цвет текста может гаснуть
-     плавно — он не создаёт впечатления второго курсора. */
-  transition: color 200ms ease, background-color 90ms ease;
+  transition: color 140ms ease;
 }
 .word-pending { color: inherit; }
-.word-up-next { outline: 2px solid var(--accent-ink); border-radius: .25em; outline-offset: .05em; }
-.word-heard { text-decoration: underline dotted; text-underline-offset: .24em; }
 .word-current {
   color: #fff;
   background-color: var(--accent);
@@ -242,23 +235,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .sheet { animation: none; }
   button:active, .card:active, [role="button"]:active { transform: none; }
-}
-
-/* Слово прочитано неверно. Мягкий сигнал, а не наказание: тёплый красный,
-   короткое покачивание и автоматическое снятие через пару секунд.
-   Постоянный красный читался бы ребёнком как упрёк. */
-.karaoke-word.word-missed {
-  background-color: #FF6B6B;
-  color: #fff;
-  animation: word-nudge 320ms ease;
-}
-@keyframes word-nudge {
-  0%, 100% { transform: translateX(0); }
-  25%      { transform: translateX(-3px); }
-  75%      { transform: translateX(3px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .karaoke-word.word-missed { animation: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════

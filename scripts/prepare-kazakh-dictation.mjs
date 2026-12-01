@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -18,8 +18,8 @@ async function matches(file, wanted) {
   catch (error) { if (error.code === "ENOENT") return false; throw error; }
   return hash.digest("hex") === wanted;
 }
-async function fetchFile(url, name, checksum) {
-  const file = join(out, name);
+async function fetchFile(destination, url, name, checksum) {
+  const file = join(destination, name);
   if (await matches(file, checksum)) return;
   const temporary = file + "." + randomUUID();
   try {
@@ -32,8 +32,8 @@ async function fetchFile(url, name, checksum) {
 }
 
 const base = "https://huggingface.co/i2z1/gigaam-multilingual-ctc-onnx-int8/resolve/" + spec.modelRevision + "/";
-for (const [name, hash] of Object.entries(spec.files)) await fetchFile(base + name, name, hash);
-await fetchFile(base + "LICENSE", "GigaAM-LICENSE", spec.modelLicenseSha256);
+for (const [name, hash] of Object.entries(spec.files)) await fetchFile(out, base + name, name, hash);
+await fetchFile(out, base + "LICENSE", "GigaAM-LICENSE", spec.modelLicenseSha256);
 
 const runtimeReady = await Promise.all(Object.entries(spec.runtime).map(([name, hash]) => matches(join(out,name), hash)));
 if (!runtimeReady.every(Boolean)) {
@@ -62,3 +62,14 @@ if (!runtimeReady.every(Boolean)) {
   await unpack;
   if (found.size !== Object.keys(spec.runtime).length) throw Error("Incomplete Sherpa browser runtime");
 }
+
+const russian = JSON.parse(await readFile(join(root, "src/lib/russianReadingModel.json"), "utf8"));
+const russianOut = join(root, "public/assets/speech", russian.directory);
+const russianRepo = "https://huggingface.co/alphacep/vosk-model-small-streaming-ru";
+await mkdir(russianOut, { recursive: true });
+await Promise.all(Object.entries(russian.files).map(([name, hash]) =>
+  fetchFile(russianOut, russianRepo + "/resolve/" + russian.revision + "/" + name, basename(name), hash)));
+await writeFile(join(russianOut, "NOTICE"),
+  "Vosk small streaming Russian 0.54 (Zipformer2) by Alpha Cephei Inc\n" +
+  "Apache License 2.0. See the license shipped with the Sherpa runtime.\n" +
+  russianRepo + "/tree/" + russian.revision + "\n");

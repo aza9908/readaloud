@@ -113,7 +113,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
           update(value, final);
         },
         failed: (_message, why) => fail(why ?? "microphone"),
-      }, undefined, compact);
+      }, compact);
     }
     let emptyEnds = 0;
     function startNative() {
