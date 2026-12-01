@@ -1,9 +1,17 @@
 # Speech recordings for browser tests
 
-Each file contains one spoken word, converted from the linked recording to mono, 16 kHz, signed 16-bit little-endian PCM. Each conversion is distributed under the license listed for its original.
+These three files each contain one spoken word, converted from the linked recording to mono, 16 kHz, signed 16-bit little-endian PCM. Each conversion is distributed under the license listed for its original.
 
 | Fixture | Recording and author | License |
 | --- | --- | --- |
 | book.s16 | [En-us-book.ogg](https://commons.wikimedia.org/wiki/File:En-us-book.ogg) by Dvortygirl | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) |
 | kniga.s16 | [Ru-книга.ogg](https://commons.wikimedia.org/wiki/File:Ru-книга.ogg) by Сергей Сахно and Vion Nicolas, The Shtooka Project | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) |
 | kazakhstan.s16 | [Kk-kazakhstan.ogg](https://commons.wikimedia.org/wiki/File:Kk-kazakhstan.ogg) by Esetok | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+
+The continuous-reading and free-retelling recordings below come from the test split of [Google FLEURS](https://huggingface.co/datasets/google/fleurs/tree/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They are mono 16 kHz signed PCM with excess room tone trimmed. The reading and retelling clips are different complete human utterances in each language.
+
+| Language | Reading source | Retelling source |
+| --- | --- | --- |
+| ru_ru | 10002861505982796062.wav | 10011799110630615565.wav |
+| kk_kz | 16535373547775542902.wav | 13311668371505084803.wav |
+| en_us | 10471564175308895403.wav | 1042003289011443756.wav |

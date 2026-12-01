@@ -16,6 +16,7 @@ const base = "http://127.0.0.1:4173";
 const downloads = [];
 let holdNext;
 const server = await preview({
+  build: { outDir: process.env.BOOKSER_PREVIEW_DIR || "dist" },
   logLevel: "error", preview: { host: "127.0.0.1", port: 4173, strictPort: true },
   plugins: [{
     name: "observe-model-downloads",
@@ -39,7 +40,33 @@ const samples = [
   { lang: "kk", pack: "kz", text: "Қазақстан үлкен мемлекет.", file: "kazakhstan", before: 0 },
 ];
 
-// Only the broken platform service and the microphone input are substituted. The worker,
+const conversations = {
+  ru: {
+    passage: "Мадагаскар намного больше других и является самобытным континентом в том, что касается дикой природы.",
+    following: ["Вышло солнце.", "Настал вечер."], minRead: 10,
+    first: /(?:местах|рима)/iu, last: /церемони[\p{L}]*$/iu,
+    buttons: ["Перескажи своими словами", "Рассказать", "Готово", "Рассказать ещё раз", "Пропустить"],
+  },
+  kk: {
+    passage: "Осылайша қарындаш шыққан кезде көп адамдарға жақсы дос болды.",
+    following: ["Күн шықты.", "Кеш болды."], minRead: 6,
+    first: /(?:құстар|динозавр)/iu, last: /бар$/iu,
+    buttons: ["Өз сөзіңмен айтып бер", "Айту", "Дайын", "Қайта айту", "Өткізу"],
+  },
+  en: {
+    passage: "But there are a lot of things about birds that still look like a dinosaur.",
+    following: ["The sun rose.", "Evening came."], minRead: 7,
+    first: /internet/iu, last: /communication$/iu,
+    buttons: ["Retell it in your own words", "Start telling", "Done", "Tell it again", "Skip"],
+  },
+};
+
+async function play(page, file) {
+  const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
+  await page.evaluate(bytes => window.micTest.speak(bytes), pcm.toString("base64"));
+}
+
+// Only the platform service and the microphone input are substituted. The worker,
 // model files, decoded PCM, Web Audio graph, aligner, controls and persistence are real.
 function installTestAudio({ firestore, auth }) {
   window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
@@ -63,6 +90,11 @@ function installTestAudio({ firestore, auth }) {
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
     start() {
       state.attempts++;
+      if (state.nativeMode === "manual") {
+        state.native = this;
+        this.onstart?.();
+        return;
+      }
       if (state.prefix) {
         this.onstart?.();
         this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.prefix }, isFinal: true }] });
@@ -70,6 +102,14 @@ function installTestAudio({ firestore, auth }) {
       setTimeout(() => this.onerror?.({ error: state.nativeError }), 100);
     }
     stop() {
+      if (state.nativeMode === "manual") {
+        if (state.lastFinal) {
+          this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.lastFinal }, isFinal: true }] });
+          state.lastFinal = "";
+        }
+        this.onend?.();
+        return;
+      }
       this.onend?.();
       setTimeout(() => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "лежит opens үлкен" }, isFinal: true }] }), 50);
     }
@@ -91,7 +131,10 @@ function installTestAudio({ firestore, auth }) {
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.connect(output);
-        source.start(context.currentTime + 0.15);
+        return new Promise(resolve => {
+          source.onended = () => { source.disconnect(); resolve(); };
+          source.start(context.currentTime + 0.15);
+        });
       };
       // Keep silent frames flowing before and after the pronunciation.
       const silence = context.createConstantSource();
@@ -115,7 +158,9 @@ async function waitForListening(page) {
 }
 
 async function check(engine) {
-  const browser = await (engine === "webkit" ? webkit : chromium).launch();
+  const browser = await (engine === "webkit" ? webkit : chromium).launch(
+    engine === "chromium" ? { executablePath: process.env.BOOKSER_CHROMIUM_PATH } : {},
+  );
   const context = await browser.newContext(engine === "webkit" ? devices["iPhone 13"] : {});
   await context.addInitScript(installTestAudio, { firestore, auth });
   const page = await context.newPage();
@@ -204,41 +249,39 @@ async function check(engine) {
       assert.ok(saved.durationMs > 0);
       console.log(engine, lang, "real pronunciation advanced and saved", saved.wordsRead, "word(s), skipped 0;", pack);
     }
-    for (const sample of samples) {
-      const { lang, file } = sample;
-      const copy = {
-        ru: ["Перескажи своими словами", "Рассказать", "Готово", "Рассказать ещё раз", "Пропустить", /книг/iu],
-        kk: ["Өз сөзіңмен айтып бер", "Айту", "Дайын", "Қайта айту", "Өткізу", /қазақстан/iu],
-        en: ["Retell it in your own words", "Start telling", "Done", "Tell it again", "Skip", /book/iu],
-      }[lang];
-      const id = "retell-" + engine + "-" + lang;
-      const pages = { ru: ["Утро.", "Вышло солнце.", "Настал вечер."],
-        kk: ["Таң.", "Күн шықты.", "Кеш болды."], en: ["Morning.", "The sun rose.", "Evening came."] }[lang];
+    async function openStory(id, lang, pages) {
       await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
-        coverEmoji: "📖", band: "8-9", pages, totalWords: 6, createdAt: Date.now() });
-      await languageGroups.getByRole("button", { name: names[lang] }).click();
+        coverEmoji: "📖", band: "8-9", pages, totalWords: pages.join(" ").split(/\s+/u).length, createdAt: Date.now() });
       // The shelf is fetched on entering the library, so reopen it after the fixture is saved.
       await button("Читатели").click();
       await page.getByRole("button", { name: /Тест чтения/ }).click();
       await languageGroups.getByRole("button", { name: names[lang] }).click();
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+    }
+    for (const { lang } of samples) {
+      const { buttons: copy, passage, following, minRead, first, last } = conversations[lang];
+      const id = "retell-" + engine + "-" + lang;
+      await openStory(id, lang, [passage, ...following]);
       await button("Читать на устройстве").click();
       await waitForListening(page);
-      await button("Пропустить").click();
+      await play(page, "sentence-" + lang);
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
-      await dialog.waitFor();
+      await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       const modelRequests = downloads.length;
       const tell = name => dialog.getByRole("button", { name, exact: true });
       await tell(copy[1]).click();
       await tell(copy[2]).waitFor();
       await page.waitForTimeout(900);
-      assert.equal((await dialog.locator("[data-retell-transcript]").innerText()).match(copy[5]), null);
-      const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
-      await page.evaluate(bytes => window.micTest.speak(bytes), pcm.toString("base64"));
-      await dialog.locator("[data-retell-transcript]").filter({ hasText: copy[5] }).waitFor({ timeout: 16000 });
+      assert.doesNotMatch(await dialog.locator("[data-retell-transcript]").innerText(), first);
+      await Promise.all([play(page, "retell-" + lang),
+        dialog.locator("[data-retell-transcript]").filter({ hasText: first }).waitFor({ timeout: 20000 })]);
       await tell(copy[2]).click();
       await tell(copy[3]).waitFor();
+      const answer = await dialog.locator('p[lang="' + lang + '"]').innerText();
+      assert.match(answer, first);
+      assert.match(answer, last);
+      assert.ok(answer.trim().split(/\s+/u).length >= 6);
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       await tell(copy[3]).click();
       await tell(copy[1]).click();
@@ -248,12 +291,62 @@ async function check(engine) {
       await tell(copy[2]).waitFor();
       await tell(copy[4]).click();
       await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
+      assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       assert.equal(downloads.length, modelRequests, "Retelling uses the current book's existing model");
       await button("Остановиться и продолжить позже").click();
       await page.waitForURL("**/library?profile=*");
-      console.log(engine, lang, "free retelling recognized recorded speech, finished, handled silence, released the microphone and advanced one page");
+      const saved = (await profile.collection("sessions").where("bookId", "==", id).get()).docs[0].data();
+      assert.ok(saved.wordsRead >= minRead);
+      assert.equal(saved.wordsRead + (saved.skippedWords || 0), passage.split(/\s+/u).length);
+      console.log(engine, lang, "continuous reading", saved.wordsRead, "confirmed,", saved.skippedWords || 0,
+        "skipped; retelling preserved through the final word:", answer);
     }
+    await page.evaluate(() => {
+      sessionStorage.removeItem("bookser.read-on-device.ru");
+      window.micTest.nativeMode = "manual";
+    });
+    await openStory("native-" + engine, "ru", ["Тихо открылась дверь. Перед нами был сад.", ...conversations.ru.following]);
+    const modelRequests = downloads.length;
+    const microphones = await page.evaluate(() => window.micTest.calls);
+    await button("Читать вслух").click();
+    await button("Пауза").waitFor();
+    function nativeEvent(resultIndex, entries) {
+      return page.evaluate(({resultIndex, entries}) => {
+        window.micTest.native.onresult({resultIndex, results: entries.map(([transcript, isFinal]) => ({0: {transcript}, isFinal}))});
+        return document.querySelector(".word-current")?.getAttribute("data-word-index");
+      }, {resultIndex, entries});
+    }
+    assert.equal(await nativeEvent(0, [["это тихо открылась", false]]), "2");
+    assert.equal(await nativeEvent(0, [["тихо открылась дверь", true]]), "3");
+    await nativeEvent(1, [["тихо открылась дверь", true], ["перед нами был сад", true]]);
+    const dlg = page.getByRole("dialog", {name: conversations.ru.buttons[0]});
+    const tell = name => dlg.getByRole("button", {name, exact: true});
+    await tell("Рассказать").click();
+    await tell("Готово").waitFor();
+    await nativeEvent(0, [["дверь открылась и дети вошли", true]]);
+    const starts = await page.evaluate(() => { const s = window.micTest.attempts; window.micTest.native.onend(); return s; });
+    await page.waitForFunction(n => window.micTest.attempts > n, starts);
+    await nativeEvent(0, [["там рос", false]]);
+    await page.evaluate(() => { window.micTest.lastFinal = "там рос зелёный сад"; });
+    await tell("Готово").click();
+    await tell("Рассказать ещё раз").waitFor();
+    assert.equal(await dlg.locator('p[lang="ru"]').innerText(), "дверь открылась и дети вошли там рос зелёный сад");
+    assert.equal(await page.evaluate(() => window.micTest.calls), microphones);
+    assert.equal(downloads.length, modelRequests);
+    // Some native services open successfully and never produce words. Recovery must require no manual switch.
+    await tell("Рассказать ещё раз").click();
+    await tell("Рассказать").click();
+    await page.waitForFunction(n => window.micTest.calls > n, microphones, {timeout: 40000});
+    await tell("Распознать через браузер").waitFor();
+    await tell("Готово").waitFor();
+    await play(page, "retell-ru");
+    await tell("Готово").click();
+    await tell("Читать дальше").waitFor();
+    assert.match(await dlg.locator('p[lang="ru"]').innerText(), conversations.ru.last);
+    await tell("Читать дальше").click();
+    await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
+    console.log(engine, "native word corrections repaint immediately, two-part retelling survives a pause and a silent service recovers");
     assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
   } catch (error) {
     console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));

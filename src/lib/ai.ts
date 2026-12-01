@@ -13,14 +13,14 @@ const functions = getFunctions(app, "europe-west1");
 /** True once a call has failed — avoids retrying a non-deployed function. */
 let functionsUnavailable = false;
 
-async function call<TReq, TRes>(name: string, data: TReq): Promise<TRes | null> {
+async function call<TReq, TRes>(name: string, data: TReq, timeout?: number): Promise<TRes | null> {
   if (functionsUnavailable) return null;
   try {
-    const fn = httpsCallable<TReq, TRes>(functions, name);
+    const fn = httpsCallable<TReq, TRes>(functions, name, timeout ? {timeout} : undefined);
     const res = await fn(data);
     return res.data;
   } catch {
-    functionsUnavailable = true; // not deployed / no billing / offline
+    if (!timeout) functionsUnavailable = true; // not deployed / no billing / offline
     return null;
   }
 }
@@ -205,7 +205,7 @@ export async function evaluateRetell(args: {
   language: Language;
   age: number;
 }): Promise<RetellResult> {
-  const res = await call<typeof args, RetellResult>("evaluateRetell", args);
+  const res = await call<typeof args, RetellResult>("evaluateRetell", args, 3500);
   if (res && typeof res.score === "number") return { ...res, offline: false };
   return localRetell(args.chunkText, args.retelling, args.language);
 }

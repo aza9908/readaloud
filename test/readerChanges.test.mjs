@@ -36,3 +36,15 @@ test("day totals survive an old session resumed later and exclude inconclusive s
   assert.deepEqual([recent.matched,recent.practice,recent.unclear],[2,1,4]);
   assert.equal(readingReport(rows).words,50); assert.equal(readingReport(rows).activeDays.size,2);
 });
+
+test("native result lists emit final utterances once and tolerate a renewed list after a pause", async () => {
+  const { SpeechResults } = await import("../src/lib/speechResults.ts");
+  const stream = new SpeechResults();
+  const item = (text, isFinal) => ({0:{transcript:text},isFinal});
+  const read = (resultIndex, ...results) => stream.read({resultIndex,results});
+  assert.deepEqual(read(0,item("the book",false)),{utterances:[],interim:"the book"});
+  assert.deepEqual(read(0,item("the book",true),item("is red",false)),{utterances:["the book"],interim:"is red"});
+  assert.deepEqual(read(1,item("the book",true),item("is red",true)),{utterances:["is red"],interim:""});
+  assert.deepEqual(read(1,item("the book",true),item("is red",true)),{utterances:[],interim:""});
+  assert.deepEqual(read(0,item("and blue",true)),{utterances:["and blue"],interim:""});
+});

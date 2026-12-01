@@ -95,9 +95,6 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// Preserve the legacy Kazakh recovery switch without opening a parallel microphone.
-const RECOVER_KAZAKH_STALL = import.meta.env.VITE_STT_FALLBACK === "1";
-
 export default function ReadingPage() {
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
@@ -419,7 +416,6 @@ function ReadingSessionPage() {
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     onPageComplete: handlePageComplete,
     onProgress: handleProgress,
-    recoverOnStall: RECOVER_KAZAKH_STALL && book?.language === "kk",
   });
 
   const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz,
@@ -600,6 +596,7 @@ function ReadingSessionPage() {
               </button>
             ))}
 
+          {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             При первом запуске загрузится язык книги, около {languageDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
@@ -625,6 +622,7 @@ function ReadingSessionPage() {
             </button>
           )}
 
+          {reader.isListening && reader.listeningHint && <p className="reader-compatibility" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
@@ -677,6 +675,7 @@ function ReadingSessionPage() {
         <RetellDialog
           open
           device={reader.device}
+          engine={reader.engine}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language}
           age={profile?.age ?? 8}
