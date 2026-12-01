@@ -412,7 +412,7 @@ async function check(engine) {
     await button("Пауза").waitFor();
     assert.equal(await nativeEvent(0, [["у двери", true]]), "0", "Page two holds when the first word is omitted");
     assert.equal(await nativeEvent(0, [["мы двери", true]]), "1", "Only the first spoken word counts");
-    await nativeEvent(0, [["у двери", true]]);
+    await nativeEvent(0, [["мы у двери", true]]);
     await page.getByText("Страница 3 из 3", {exact: true}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
     await button("Пауза").click();

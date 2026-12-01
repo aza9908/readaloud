@@ -89,3 +89,15 @@ test("a revised native result list cannot replay its preceding confirmed words",
   assert.deepEqual(stream.read({resultIndex:1,results:[item("мама"),item("сад")]}).utterances,["сад"]);
   assert.deepEqual(stream.read({resultIndex:0,results:[item("мама")]}).utterances,[]);
 });
+
+test("restarting a line can repeat confirmed words without granting double credit or jumping forward", () => {
+  const c = new VerifiedReadingCursor(); c.setPage(["в","лесу","—","под","елью","спал","ёж"]);
+  assert.equal(c.confirm("в лесу елью спал ёж").matched,2);
+  assert.equal(c.confirm("в лесу спал ёж").matched,0);
+  assert.equal(c.preview("в лесу под елью"),5); assert.equal(c.cursor,3);
+  assert.equal(c.confirm("в лесу под елью").matched,2);
+  assert.equal(c.confirm("елью").matched,0);
+  assert.equal(c.confirm("елью спал ёж").matched,2);
+  c.setPage(["дом","кот","кит"]);c.confirm("дом");c.seek(2);
+  assert.equal(c.confirm("кот кит").matched,0);
+});

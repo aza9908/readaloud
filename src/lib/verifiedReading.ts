@@ -15,6 +15,7 @@ export class VerifiedReadingCursor {
   private words: string[] = [];
   private parts: string[][] = [];
   private index = 0;
+  private verifiedSince = 0;
   private pending = false;
   private discardPending = false;
   private misses = 0;
@@ -37,20 +38,44 @@ export class VerifiedReadingCursor {
   seek(index: number) {
     this.dropPendingSpeech();
     this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
+    this.verifiedSince = this.index;
     this.misses = 0;
   }
 
   dropPendingSpeech() { if (this.pending) this.discardPending = true; }
   beginRecognition() { this.pending = false; this.discardPending = false; }
 
+  private wordWidth(index: number, heard: string[], offset: number) {
+    const parts = this.parts[index];
+    if (!parts?.length) return 0;
+    if (parts.join("") === heard[offset]) return 1;
+    return parts.every((part,i) => part === heard[offset+i]) ? parts.length : 0;
+  }
+
+  // Children often repeat the start of a line after a correction. Consume only a suffix
+  // they have already read. The first unconfirmed word must still be spoken.
+  private repeatedPrefix(heard: string[]) {
+    if (this.wordWidth(this.index, heard, 0)) return 0;
+    for (let from = Math.max(this.verifiedSince, this.index - 8); from < this.index; from++) {
+      let i = this.nextWord(from), offset = 0;
+      while (i < this.index) {
+        const width = this.wordWidth(i, heard, offset);
+        if (!width) break;
+        offset += width;
+        i = this.nextWord(i+1);
+      }
+      if (i === this.index && offset) return offset;
+    }
+    return 0;
+  }
+
   private compare(text: string) {
     const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
-    let next = this.index, matched = 0, offset = 0;
+    let next = this.index, matched = 0, offset = this.repeatedPrefix(heard);
     while (offset < heard.length && next < this.parts.length) {
-      const parts = this.parts[next];
-      if (parts.join("") === heard[offset]) offset++;
-      else if (parts.every((part, i) => part === heard[offset+i])) offset += parts.length;
-      else break;
+      const width = this.wordWidth(next, heard, offset);
+      if (!width) break;
+      offset += width;
       matched++;
       next = this.nextWord(next+1);
     }
