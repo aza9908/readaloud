@@ -110,6 +110,11 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
 await mkdir(output, { recursive: true });
 const server = await preview({ logLevel: "error", preview: {
   host: "127.0.0.1", port: 4173, strictPort: true,
+  // Keep the emulator on the page's origin. WebKit otherwise intermittently rejects the local transaction preflight.
+  proxy: {
+    "/google.firestore.v1.Firestore/": "http://" + firestore,
+    "/v1/projects/demo-bookser/databases/": "http://" + firestore,
+  },
   headers: { "Content-Security-Policy": "connect-src 'self' http://127.0.0.1:* http://localhost:* https://ru.wikisource.org; frame-src 'self' http://127.0.0.1:* http://localhost:*" },
 } });
 const cases = [
@@ -124,9 +129,8 @@ async function check(screen) {
   const context = await browser.newContext({ ...screen.options, locale: "ru-RU", colorScheme: "light", reducedMotion: "reduce" });
   await context.addInitScript(({ firestore, auth }) => {
     window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
-  }, { firestore, auth });
+  }, { firestore: new URL(base).host, auth });
   const page = await context.newPage();
-  // Local Firestore may return a WebKit long poll at the end of its 30-second window.
   page.setDefaultTimeout(65000);
   await page.route("https://ru.wikisource.org/**", route => route.fulfill({
     json: { query: { search: [{ title: "Теремок", snippet: "Лесная сказка" }, { title: "Карта путешественника", snippet: "Атлас" }] } },
@@ -139,7 +143,10 @@ async function check(screen) {
   await page.route("**/missing-*-for-test.webp", route => route.fulfill({ status: 404, body: "" }));
   const errors = [];
   const network = [];
-  page.on("request", req => { const url = new URL(req.url()); if (url.port === "8080") network.push([req.method(), url.pathname]); });
+  page.on("request", req => {
+    const { pathname } = new URL(req.url());
+    if (pathname.startsWith("/google.firestore.") || pathname.startsWith("/v1/projects/")) network.push([req.method(), pathname]);
+  });
   page.on("requestfailed", req => network.push([req.method(), new URL(req.url()).pathname, req.failure()?.errorText]));
   page.on("response", res => { if (res.status() >= 400) network.push([res.status(), new URL(res.url()).pathname]); });
   page.on("console", msg => { if (msg.type() === "error" || msg.type() === "warning") network.push(msg.text().split("?")[0].slice(0, 220)); });
