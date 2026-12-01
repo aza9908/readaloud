@@ -3,16 +3,30 @@ import { BookserIcon } from "@/components/BookserIcon";
 /**
  * RetellDialog — «Перескажи своими словами».
  * Appears after the child finishes a chunk of pages. The child speaks a
- * retelling; it's transcribed with the Web Speech API and evaluated.
+ * retelling; the reader's language model transcribes the answer before evaluation.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { evaluateRetell, type RetellResult } from "@/lib/ai";
+import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useSpeechCapture } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 
 const COPY = {
   ru: {
+    model: "Загрузка языка",
+    microphoneStage: "Включаю микрофон…",
+    finishing: "Завершаю распознавание…",
+    cancel: "Отмена",
+    submit: "Проверить пересказ",
+    more: "Дополнить голосом",
+    type: "Написать ответ",
+    browser: "Распознать через браузер",
+    quiet: "Пока не слышно слов. Нажми «Рассказать» и попробуй ещё раз.",
+    permission: "Разреши доступ к микрофону в настройках этого сайта.",
+    modelError: "Не удалось загрузить язык. Проверь соединение и повтори попытку.",
+    microphone: "Проверь, подключён ли микрофон, и попробуй снова.",
+    service: "Служба распознавания браузера недоступна.",
     title: "Перескажи своими словами",
     sub: "Что произошло в этой части? Расскажи вслух.",
     start: "Рассказать",
@@ -21,12 +35,25 @@ const COPY = {
     skip: "Пропустить",
     continue: "Читать дальше",
     again: "Рассказать ещё раз",
-    empty: "Нажми «Рассказать» и говори — я запишу.",
+    empty: "Нажми «Рассказать». Здесь появятся твои слова.",
     missed: "Ещё можно было упомянуть:",
-    checking: "Слушаю внимательно…",
-    unsupported: "Микрофон недоступен в этом браузере — можно пропустить.",
+    checking: "Проверяю пересказ…",
+    unsupported: "Распознавание недоступно. Можно написать пересказ.",
   },
   kk: {
+    model: "Тіл үлгісі жүктеліп жатыр",
+    microphoneStage: "Микрофон қосылып жатыр…",
+    finishing: "Соңғы сөздер танылып жатыр…",
+    cancel: "Болдырмау",
+    submit: "Жауапты тексеру",
+    more: "Тағы айтып беру",
+    type: "Жауапты жазу",
+    browser: "Браузер арқылы тану",
+    quiet: "Әзірге сөз естілмеді. «Айту» түймесін басып, қайта айтып көр.",
+    permission: "Сайт баптауларында микрофонға рұқсат бер.",
+    modelError: "Тіл үлгісі жүктелмеді. Байланысты тексеріп, қайта байқап көр.",
+    microphone: "Микрофонның қосылғанын тексеріп, қайта байқап көр.",
+    service: "Браузердің сөз тану қызметі қолжетімсіз.",
     title: "Өз сөзіңмен айтып бер",
     sub: "Бұл бөлімде не болды? Дауыстап айт.",
     start: "Айту",
@@ -35,12 +62,25 @@ const COPY = {
     skip: "Өткізу",
     continue: "Әрі қарай оқу",
     again: "Қайта айту",
-    empty: "«Айту» түймесін бас та сөйле — мен жазып аламын.",
+    empty: "«Айту» түймесін бас. Айтқан сөздерің осында көрінеді.",
     missed: "Мынаны да айтуға болар еді:",
-    checking: "Мұқият тыңдап тұрмын…",
-    unsupported: "Бұл браузерде микрофон жоқ — өткізуге болады.",
+    checking: "Жауабыңды тексеріп жатырмын…",
+    unsupported: "Бұл браузерде сөзді тану мүмкін емес. Жауабыңды жазуға болады.",
   },
   en: {
+    model: "Downloading language",
+    microphoneStage: "Opening the microphone…",
+    finishing: "Finishing the last words…",
+    cancel: "Cancel",
+    submit: "Check my retelling",
+    more: "Add more by voice",
+    type: "Type my answer",
+    browser: "Use browser recognition",
+    quiet: "No words were heard yet. Press “Start telling” and try again.",
+    permission: "Allow microphone access in the settings for this site.",
+    modelError: "The language could not be downloaded. Check your connection and retry.",
+    microphone: "Check that your microphone is connected and try again.",
+    service: "The browser speech service is unavailable.",
     title: "Retell it in your own words",
     sub: "What happened in this part? Say it out loud.",
     start: "Start telling",
@@ -49,14 +89,15 @@ const COPY = {
     skip: "Skip",
     continue: "Keep reading",
     again: "Tell it again",
-    empty: "Press “Start telling” and speak — I'll write it down.",
+    empty: "Press “Start telling”. Your words will appear here.",
     missed: "You could also mention:",
-    checking: "Listening carefully…",
-    unsupported: "Microphone isn't available in this browser — you can skip.",
+    checking: "Checking your retelling…",
+    unsupported: "Speech recognition is unavailable. You can type your answer.",
   },
 } as const;
 
 interface Props {
+  device: DeviceSpeech | null;
   open: boolean;
   chunkText: string;
   language: Language;
@@ -64,32 +105,39 @@ interface Props {
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, chunkText, language, age, onContinue }: Props) {
+export function RetellDialog({ open, device, chunkText, language, age, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
-  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language]);
+  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device);
   const [result, setResult] = useState<RetellResult | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [written, setWritten] = useState<string | null>(null);
+  const active = useRef(true);
+  const submitting = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   if (!open) return null;
 
   const finish = async () => {
-    speech.stop();
-    const said = speech.transcript.trim();
-    if (!said) return;
-    setChecking(true);
+    if (submitting.current) return;
+    submitting.current = true;
     try {
-      const r = await evaluateRetell({ chunkText, retelling: said, language, age });
-      setResult(r);
+      const said = written === null ? await speech.finish() : written.trim();
+      if (!said || !active.current) return;
+      setChecking(true);
+      const answer = await evaluateRetell({ chunkText, retelling: said, language, age });
+      if (active.current) setResult(answer);
     } finally {
-      setChecking(false);
+      submitting.current = false;
+      if (active.current) setChecking(false);
     }
   };
-
-  const retry = () => {
-    setResult(null);
-    speech.reset();
-  };
-
+  const leave = () => { active.current = false; speech.cancel(); onContinue(); };
+  const retry = () => { setResult(null); setWritten(null); speech.reset(); };
+  const loading = speech.stage === "model" || speech.stage === "microphone";
+  const busy = checking || speech.stage === "finishing";
+  const status = checking ? c.checking : speech.stage === "model" ? c.model + " (" + languageDownloadMB(language) + " MB)…"
+    : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? c.listening
+    : speech.stage === "finishing" ? c.finishing : "";
   const scoreColor =
     !result ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
 
@@ -104,40 +152,34 @@ export function RetellDialog({ open, chunkText, language, age, onContinue }: Pro
             </div>
 
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-4 min-h-[6.5rem] text-ink dark:text-white leading-relaxed">
-              {speech.transcript || speech.interim ? (
-                <p>
-                  {speech.transcript}{" "}
-                  <span className="text-ink-faint">{speech.interim}</span>
-                </p>
-              ) : (
-                <p className="text-ink-faint text-sm">
-                  {speech.isSupported ? c.empty : c.unsupported}
-                </p>
-              )}
+              {written !== null ? (
+                <textarea aria-label={c.type} className="w-full min-h-24 bg-transparent" value={written}
+                  onChange={event => setWritten(event.target.value)} maxLength={3000} />
+              ) : <p data-retell-transcript className={speech.text ? "" : "text-ink-faint text-sm"}>
+                {speech.text || (speech.supported ? c.empty : c.unsupported)}
+              </p>}
             </div>
-
-            {speech.listening && (
-              <div className="flex items-center justify-center gap-2 text-brand-500 font-bold text-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-brand-500 animate-pulse" />
-                {c.listening}
-              </div>
-            )}
-
+            {status && <p role="status" className="text-center text-sm font-bold">{status}</p>}
+            {speech.problem && written === null && <p role="alert" className="text-center text-sm">
+              {speech.problem === "model" ? c.modelError : c[speech.problem]}
+            </p>}
             <div className="space-y-2">
-              {speech.listening ? (
-                <button className="btn-primary w-full" onClick={() => void finish()} disabled={checking}>
-                  {checking ? c.checking : <><BookserIcon value="⏹" size={17} line /> {c.stop}</>}
-                </button>
-              ) : (
-                <button
-                  className="btn-primary w-full"
-                  onClick={speech.transcript ? () => void finish() : speech.start}
-                  disabled={!speech.isSupported || checking}
-                >
-                  {checking ? c.checking : <><BookserIcon value={speech.transcript ? "⏹" : "🎤"} size={17} line /> {speech.transcript ? c.stop : c.start}</>}
-                </button>
-              )}
-              <button className="w-full text-sm font-bold text-ink-faint py-2" onClick={onContinue}>
+              {loading ? <button className="btn-ghost w-full" onClick={() => { speech.cancel(); speech.reset(); }}>{c.cancel}</button>
+                : speech.stage === "listening" || busy || written !== null || speech.text
+                ? <button className="btn-primary w-full" disabled={busy || (written !== null && !written.trim())} onClick={() => void finish()}>
+                    {busy ? status : speech.stage === "listening" ? c.stop : c.submit}
+                  </button>
+                : speech.supported && <button className="btn-primary w-full" onClick={() => speech.start()}>
+                    <BookserIcon value="🎤" size={17} line /> {c.start}
+                  </button>}
+              {speech.stage === "idle" && written === null && !checking && <>
+                {speech.text && <button className="btn-ghost w-full" onClick={() => speech.start()}>{c.more}</button>}
+                {speech.problem === "model" && speech.hasNative &&
+                  <button className="btn-ghost w-full" onClick={() => speech.start(true)}>{c.browser}</button>}
+                {(!speech.supported || speech.problem) &&
+                  <button className="btn-ghost w-full" onClick={() => setWritten(speech.text)}>{c.type}</button>}
+              </>}
+              <button className="w-full text-sm font-bold text-ink-faint py-2" onClick={leave}>
                 {c.skip}
               </button>
             </div>
@@ -162,7 +204,7 @@ export function RetellDialog({ open, chunkText, language, age, onContinue }: Pro
             )}
 
             <div className="space-y-2">
-              <button className="btn-primary w-full" onClick={onContinue}>{c.continue}</button>
+              <button className="btn-primary w-full" onClick={leave}>{c.continue}</button>
               <button className="btn-ghost w-full" onClick={retry}>{c.again}</button>
             </div>
           </>

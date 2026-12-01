@@ -674,6 +674,7 @@ function ReadingSessionPage() {
       {retellFor && book && (
         <RetellDialog
           open
+          device={reader.device}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language}
           age={profile?.age ?? 8}

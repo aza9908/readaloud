@@ -154,10 +154,10 @@ export async function generateQuiz(args: {
 
 const RETELL_COPY = {
   ru: {
-    great: "Отличный пересказ! Ты запомнил almost всё главное.",
+    great: "Отличный пересказ! Ты хорошо помнишь, что произошло.",
     good: "Хороший пересказ! Ты передал главное.",
     ok: "Хорошее начало! Ты вспомнил часть истории.",
-    tipMore: "Попробуй рассказать чуть подробнее — что было дальше?",
+    tipMore: "А что было дальше? Попробуй добавить одну деталь.",
     tipGood: "Так держать!",
     missedLabel: "Ещё можно было упомянуть",
   },
@@ -165,7 +165,7 @@ const RETELL_COPY = {
     great: "Тамаша мазмұндау! Барлық негізгі нәрсені есте сақтадың.",
     good: "Жақсы мазмұндау! Негізгісін жеткіздің.",
     ok: "Жақсы бастама! Әңгіменің бір бөлігін есте сақтадың.",
-    tipMore: "Сәл толығырақ айтып көрші — одан кейін не болды?",
+    tipMore: "Содан кейін не болды? Тағы бір оқиғаны айтып көрші.",
     tipGood: "Осылай жалғастыр!",
     missedLabel: "Мынаны да айтуға болар еді",
   },
@@ -173,7 +173,7 @@ const RETELL_COPY = {
     great: "Excellent retelling! You remembered almost everything.",
     good: "Good retelling! You got the main idea.",
     ok: "Nice start! You remembered part of the story.",
-    tipMore: "Try telling a bit more — what happened next?",
+    tipMore: "What happened next? Try adding one detail.",
     tipGood: "Keep it up!",
     missedLabel: "You could also mention",
   },

@@ -4,6 +4,12 @@ class ReaderMicrophone extends AudioWorkletProcessor {
     super();
     this.chunk = new Float32Array(4096);
     this.used = 0;
+    this.port.onmessage = ({ data }) => {
+      if (data !== "finish") return;
+      if (this.used) this.port.postMessage(this.chunk.slice(0, this.used));
+      this.used = 0;
+      this.port.postMessage("finished");
+    };
   }
 
   process(inputs) {
