@@ -22,11 +22,11 @@ function readAudio(data) {
   return { bytes, format };
 }
 
-function decodeAudio({ bytes, format }) {
+function decodeAudio({ bytes, format }, maxSeconds = MAX_SECONDS) {
   return new Promise((resolve, reject) => {
     const proc = spawn(process.env.BOOKSER_FFMPEG || "ffmpeg", [
       "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-threads", "1",
-      "-f", format, "-i", "pipe:0", "-map", "0:a:0", "-t", String(MAX_SECONDS + 0.1),
+      "-f", format, "-i", "pipe:0", "-map", "0:a:0", "-t", String(maxSeconds + 0.1),
       "-ac", "1", "-ar", String(SAMPLE_RATE), "-f", "s16le", "pipe:1",
     ], { stdio: ["pipe", "pipe", "ignore"] });
     const chunks = [];
@@ -39,7 +39,7 @@ function decodeAudio({ bytes, format }) {
     proc.stdin.on("error", () => {}); // The decoder can close stdin early on invalid input.
     proc.stdout.on("data", (chunk) => {
       size += chunk.length;
-      if (size > MAX_SECONDS * SAMPLE_RATE * 2) {
+      if (size > maxSeconds * SAMPLE_RATE * 2) {
         proc.kill("SIGKILL");
         reject(invalidAudio());
       } else {

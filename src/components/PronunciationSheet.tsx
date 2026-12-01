@@ -1,34 +1,31 @@
 import { useEffect, useState } from "react";
-import { getFunctions, httpsCallable } from "firebase/functions";
 import { Ear, Mic } from "lucide-react";
-import { app } from "@/lib/firebase";
+import { savePronunciationAttempt } from "@/lib/firestore";
+import { checkPronunciation, type PronunciationResult } from "@/lib/speechService";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { CloseButton, RoomSheet } from "./RoomControls";
 
-type Result = { status: "matched" | "practice" | "unclear"; focus: string };
-const check = httpsCallable<Record<string, unknown>, Result>(getFunctions(app,"europe-west1"),"checkReadingSounds",{timeout:65000});
-
-export function PronunciationSheet({word,language,page,wordIndex,profileId,sessionId,onClose,onMatch}: {
-  word: string; language: Language; page: number; wordIndex: number; profileId: string; sessionId: string;
+export function PronunciationSheet({word,language,uid,profileId,sessionId,onClose,onMatch}: {
+  word: string; language: Language; uid: string; profileId: string; sessionId: string;
   onClose: () => void; onMatch: (ms: number) => void;
 }) {
-  const [answer,setAnswer] = useState<Result | null>(null);
+  const [answer,setAnswer] = useState<PronunciationResult | null>(null);
   const [duration,setDuration] = useState(0);
   const [notice,setNotice] = useState("");
   const [voice,setVoice] = useState<SpeechSynthesisVoice>();
   useEffect(() => {
     const synth = window.speechSynthesis;
     if (!synth) return;
-    const choose = () => setVoice(synth.getVoices().find(v => v.lang.split("-")[0] === language));
+    const choose = () => setVoice(synth.getVoices().find(v => v.localService && v.lang.split("-")[0] === language));
     choose(); synth.addEventListener("voiceschanged",choose);
     return () => { synth.removeEventListener("voiceschanged",choose); synth.cancel(); };
   },[language]);
-  const capture = useRecordedPhrase(true,profileId,sessionId+"/"+page+"/"+wordIndex,4, async segment => {
-    const attemptId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,"0")).join("");
-    const today = new Date();
-    const day = [today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
-    return (await check({expectedWord:word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu,""),day,profileId,sessionId,page,wordIndex,attemptId,audioBase64:segment.base64,mimeType:segment.mimeType})).data;
+  const capture = useRecordedPhrase(true, profileId, sessionId + "/" + word, 4, async (segment, signal) => {
+    const target = word.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+    const result = await checkPronunciation(target, language, segment, signal);
+    if (!signal.aborted) await savePronunciationAttempt(uid, profileId, sessionId, target, result.status);
+    return result;
   }, (value,ms) => { setAnswer(value); setDuration(ms); },setNotice);
   const idle = capture.stage === "idle";
   return <RoomSheet title="Произношение" onClose={onClose} className="small-sheet space-y-4">

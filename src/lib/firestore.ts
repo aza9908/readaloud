@@ -94,10 +94,6 @@ export async function createProfile(
   return ref.id;
 }
 
-export async function setKazakhSpeechOptIn(uid: string, profileId: string, enabled: boolean) {
-  await updateDoc(doc(profilesCol(uid), profileId), { kazakhSpeechOptIn: enabled });
-}
-
 export async function getProfile(
   uid: string,
   profileId: string,
@@ -439,8 +435,22 @@ export function watchReadingSessions(uid: string, pid: string, onChange: (items:
   }, onError);
 }
 
-export function setPronunciationOptIn(uid: string, pid: string, enabled: boolean) {
-  return updateDoc(doc(profilesCol(uid), pid), { pronunciationOptIn: enabled });
+export function savePronunciationAttempt(uid: string, profileId: string, sessionId: string, word: string,
+  status: keyof Omit<NonNullable<ReadingSession["pronunciation"]>, "practiceWords">) {
+  const ref = doc(sessionsCol(uid, profileId), sessionId);
+  const day = localDay();
+  return runTransaction(db, async tx => {
+    const session = await tx.get(ref);
+    if (!session.exists() || session.get("completed")) throw new Error("Reading session unavailable.");
+    const metrics: NonNullable<ReadingSession["pronunciation"]> = {
+      matched: 0, practice: 0, unclear: 0, ...session.get("pronunciation"),
+    };
+    metrics[status]++;
+    if (status === "practice") metrics.practiceWords = [...new Set([...(metrics.practiceWords ?? []), word])].slice(-20);
+    const legacyDay = !session.get("days") && !session.get("legacyDay")
+      ? { legacyDay: localDay(new Date(session.get("updatedAt") ?? Date.now())) } : {};
+    tx.update(ref, { pronunciation: metrics, [`days.${day}.${status}`]: increment(1), ...legacyDay });
+  });
 }
 
 // ───────────────────────── Achievements ─────────────────────────

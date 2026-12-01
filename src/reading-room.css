@@ -290,6 +290,9 @@
 .reader-paused > .btn-primary, .reader-paused > .btn-ghost, .reader-paused > .reader-compatibility,
 .reader-paused > .reader-bookmark:only-of-type, .reader-paused > .reader-bookmark:nth-child(2):last-child { grid-column: 1 / -1; }
 .reader-paused button { min-height: 44px; line-height: 1.25; white-space: normal; }
+.reader-paused-actions { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; }
+.reader-paused-actions .reader-bookmark { min-width: 0; padding-inline: .35rem; }
+.reader-paused-actions svg { flex: none; }
 .reader-manual-step { grid-column: 1 / -1; justify-self: center; font-size: .83rem; color: var(--muted); text-decoration: underline; text-underline-offset: .2em; }
 .reader-bookmark { display: inline-flex; align-items: center; justify-content: center; gap: .38rem; padding: .5rem .85rem;
   border: 1px solid var(--edge); border-radius: 1rem; background: var(--surface); color: var(--accent-ink); font-size: .88rem; font-weight: 650; }
@@ -302,14 +305,11 @@
 .phrase-primary { display: flex; align-items: center; justify-content: center; gap: .55rem; min-height: 52px; padding: .65rem .75rem; line-height: 1.18; }
 .phrase-primary svg, .phrase-actions svg { flex: none; }
 .phrase-actions { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: .4rem; }
+.phrase-actions[data-practice="true"] { grid-template-columns: 44px minmax(0,1.35fr) minmax(0,1fr); }
 .phrase-actions button { min-width: 0; padding-inline: .45rem; line-height: 1.2; text-wrap: balance; }
 .phrase-feedback { padding: .15rem .35rem; color: var(--ink); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
 .phrase-tools { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0 .65rem; }
 .reader-tool { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: .3rem .35rem; color: var(--accent-ink); font-size: .82rem; }
-.voice-setup { display: grid; gap: .7rem; }
-.voice-setup-icon { display: grid; place-items: center; width: 3.1rem; aspect-ratio: 1; border-radius: 1rem; background: var(--accent-panel); color: var(--accent-ink); }
-.voice-setup h2 { font: 720 1.4rem/1.12 var(--page-type); color: var(--ink); }
-.voice-setup p { font-size: .92rem; line-height: 1.4; color: var(--ink); }
 @supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
   .library-dock, .reader-controls, .reader-toolbar { -webkit-backdrop-filter: saturate(1.2) blur(14px); backdrop-filter: saturate(1.2) blur(14px); }
 }

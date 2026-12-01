@@ -6,12 +6,11 @@ import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
 import { useAuth } from "@/hooks/useAuth";
-import { getAchievements, watchReadingSessions, setKazakhSpeechOptIn, setPronunciationOptIn } from "@/lib/firestore";
+import { getAchievements, watchReadingSessions } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES,
   type Achievement,
-  type ChildProfile,
   type Language,
   type ReadingSession,
 } from "@/lib/types";
@@ -22,41 +21,6 @@ import { WeeklyReport } from "@/components/WeeklyReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
 import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
-
-import { KAZAKH_RECORDING_INFO, KAZAKH_SPEECH_ENABLED } from "@/lib/kazakhSpeech";
-
-function SpeechPreference({ uid, profile, sounds = false }: { uid: string; profile: ChildProfile; sounds?: boolean }) {
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
-  const [pendingValue, setPendingValue] = useState<boolean | null>(null);
-  const savedValue = sounds ? profile.pronunciationOptIn === true : profile.kazakhSpeechOptIn === true;
-  const descriptionId = sounds ? "phonetic-detail" : "kk-speech-detail";
-  useEffect(() => {
-    if (pendingValue === savedValue) setPendingValue(null);
-  }, [pendingValue, savedValue]);
-  const save = async (checked: boolean) => {
-    setSaving(true);
-    setError(false);
-    setPendingValue(checked);
-    try { await (sounds ? setPronunciationOptIn : setKazakhSpeechOptIn)(uid, profile.id, checked); }
-    catch { setPendingValue(null); setError(true); }
-    finally { setSaving(false); }
-  };
-  return (
-    <section className="card space-y-2 p-5">
-      <label className="flex items-center justify-between gap-4">
-        <span className="font-display font-bold">{sounds ? "Чтение по записи и проверка произношения" : "Чтение по фразам на казахском"}</span>
-        <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-500" aria-describedby={descriptionId}
-          checked={pendingValue ?? savedValue} disabled={saving} onChange={event => void save(event.target.checked)} />
-      </label>
-      <p id={descriptionId} className="text-sm text-ink-soft">
-        {sounds ? "Для русского, казахского и английского. Сервер Bookser в Бельгии распознаёт до 8 секунд чтения или сравнивает звуки одного слова в записи до 4 секунд. В отчёт попадут число попыток и слова для повторения. Запись и расшифровка не сохраняются."
-          : KAZAKH_RECORDING_INFO}{" "}Эту настройку можно выключить в любой момент.
-      </p>
-      {error && <p role="alert">Не удалось сохранить настройку. Попробуйте ещё раз.</p>}
-    </section>
-  );
-}
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -169,8 +133,6 @@ export default function DashboardPage() {
           {history?.owner !== owner ? <p role="status">Загружаем отчёт о чтении…</p>
             : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} /></>}
-          {KAZAKH_SPEECH_ENABLED && <><SpeechPreference key={profile.id+"-kk"} uid={user.uid} profile={profile} /><SpeechPreference key={profile.id+"-sounds"} uid={user.uid} profile={profile} sounds /></>}
-
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />

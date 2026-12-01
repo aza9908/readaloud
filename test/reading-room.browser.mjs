@@ -77,7 +77,13 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await page.evaluate(() => {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
     Object.defineProperty(window, "SpeechRecognition", {
-      configurable: true, value: class { start() { this.onstart?.(); } stop() { this.onend?.(); } abort() { this.onend?.(); } },
+      configurable: true, value: class {
+        get processLocally() { return this.local; }
+        set processLocally(value) { this.local = value; }
+        start() { if (this.local) this.onstart?.(); }
+        stop() { this.onend?.(); }
+        abort() { this.onend?.(); }
+      },
     });
   });
   const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
@@ -120,7 +126,7 @@ const server = await preview({ logLevel: "error", preview: {
     "/google.firestore.v1.Firestore/": "http://" + firestore,
     "/v1/projects/demo-bookser/databases/": "http://" + firestore,
   },
-  headers: { "Content-Security-Policy": "connect-src 'self' http://127.0.0.1:* http://localhost:* https://ru.wikisource.org; frame-src 'self' http://127.0.0.1:* http://localhost:*" },
+  headers: { "Content-Security-Policy": "connect-src 'self' http://127.0.0.1:* http://localhost:* https://ru.wikisource.org https://bookser.airl.kz; frame-src 'self' http://127.0.0.1:* http://localhost:*" },
 } });
 const cases = [
   { label: "iphone", browser: webkit, options: { ...devices["iPhone 13"], deviceScaleFactor: 1 } },
@@ -393,7 +399,11 @@ async function check(screen) {
     await page.locator(".achievement-badge").first().waitFor();
     await button("Включить тёмную тему").click();
     await inspect("report-dark");
-    if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId, inspect);
+    if (process.env.VITE_KAZAKH_ASR === "1") {
+      await checkKazakhPhrase(page, base, inspect);
+      const attempts = await db.collection(`users/${ownerId}/profiles/${profileId}/sessions`).where("bookId", "==", "hare").get();
+      assert.deepEqual(attempts.docs[0].get("pronunciation"), { matched: 1, practice: 1, unclear: 0, practiceWords: ["Қоян"] });
+    }
     await checkPagePictures(page, profileId, ownerId, inspect);
     if (screen.label === "iphone" || screen.label === "compact") await checkAgeEditions({ page, db, ownerId, profileId, inspect });
     assert.deepEqual(errors, []);

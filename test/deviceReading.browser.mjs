@@ -108,7 +108,10 @@ function installTestAudio({ firestore, auth }) {
     }
   };
   Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: class {
+    get processLocally() { return this.local; }
+    set processLocally(value) { this.local = value; }
     start() {
+      if (!this.local) throw new Error("Speech must stay on the device");
       state.attempts++;
       if (state.nativeMode === "manual") {
         state.native = this;
@@ -319,26 +322,27 @@ async function check(engine) {
     const approvedBook = "kazakh-recorded-" + engine;
     const parentSetup = button("Подключить чтение вслух");
     await openStory(manualBook, "kk", kazakhPages.slice(0,2));
-    await parentSetup.waitFor();
-    const callsBeforeConsent = await page.evaluate(() => window.micTest.calls);
-    assert.equal(await button("Читать фразу").count(), 0);
+    await button("Читать фразу").waitFor();
+    const callsBeforeRecording = await page.evaluate(() => window.micTest.calls);
+    assert.equal(await parentSetup.count(), 0);
     await button("Дальше без проверки").click();
     await page.getByText("Страница 2 из 2", {exact:true}).waitFor();
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedManual = (await profile.collection("sessions").where("bookId","==",manualBook).get()).docs[0].data();
     assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords,savedManual.currentPage],[0,3,1]);
-    assert.equal(await page.evaluate(() => window.micTest.calls), callsBeforeConsent);
+    assert.equal(await page.evaluate(() => window.micTest.calls), callsBeforeRecording);
 
     const clips = [];
     const transcripts = ["ағаларының іздеуге шығады", "ағаларын іздеуге шығады",
       "Құстар туралы айтты", "Суды бір минут қайнату қажет"];
-    await context.route("**/transcribeKazakh", async route => {
-      const headers = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type,x-firebase-gmpid",
+    await context.route("https://bookser.airl.kz/api/speech/transcribe", async route => {
+      const headers = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
         "Access-Control-Allow-Methods":"POST, OPTIONS"};
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers});
-      const { data } = route.request().postDataJSON();
-      assert.equal(data.profileId,profile.id);
+      const data = route.request().postDataJSON();
+      assert.match(route.request().headers().authorization, /^Bearer \S+$/);
+      assert.equal(data.profileId, undefined);
       assert.equal(data.language,"kk");
       const audio = Buffer.from(data.audioBase64,"base64");
       assert.ok(audio.length >= 1024, "The real recorder supplies microphone bytes");
@@ -352,18 +356,11 @@ async function check(engine) {
       const transcript = transcripts[clips.length];
       assert.ok(transcript);
       clips.push(data.mimeType);
-      return route.fulfill({json:{result:{ok:true,transcript}},headers});
+      return route.fulfill({json:{transcript},headers});
     });
 
     await openStory(approvedBook,"kk",kazakhPages);
-    await parentSetup.click();
-    await page.getByRole("heading", {name:"Придумайте код"}).waitFor();
-    for (const digit of "2580") await button(digit).click();
-    await page.getByRole("heading", {name:"Повторите код"}).waitFor();
-    for (const digit of "2580") await button(digit).click();
-    await page.getByRole("heading",{name:"Чтение вслух на казахском"}).waitFor();
     assert.equal(clips.length,0);
-    await button("Разрешить запись").click();
     const startClip = button("Читать фразу");
     const finishClip = button("Закончить фразу");
     await startClip.waitFor();
@@ -400,7 +397,7 @@ async function check(engine) {
     await retellAction("Дайын").click();
     const both = "Құстар туралы айтты Суды бір минут қайнату қажет";
     await kazakhRetell.locator("[data-retell-transcript]").filter({hasText:both}).waitFor();
-    await retellAction("Жауапты тексеру").click();
+    await retellAction("Жауапты аяқтау").click();
     await kazakhRetell.locator('p[lang="kk"]').filter({hasText:both}).waitFor();
     await retellAction("Әрі қарай оқу").click();
     await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
@@ -411,7 +408,7 @@ async function check(engine) {
     assert.equal(clips.length,4);
     assert.equal(await page.evaluate(() => window.micTest.dictationWorkers),0);
     assert.equal(downloads.some(url=>url.endsWith("/model.int8.onnx") || url.includes("small-kz")),false);
-    console.log(engine,"Kazakh reading and two-part retelling without model downloads, with consent and microphone release:",clips.join(", "));
+    console.log(engine,"Kazakh reading and two-part retelling through Kazakhstan, with microphone release:",clips.join(", "));
 
     for (const { lang } of samples) {
       const { buttons: copy, passage, following, first, last } = conversations[lang];
