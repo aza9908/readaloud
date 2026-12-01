@@ -52,7 +52,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
     run.current = null;
     if (!old) return;
     detach(old);
-    if (old.engine === "device") device?.stop();
+    device?.stop();
     old.ended?.();
   }, [device]);
 
@@ -161,7 +161,8 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
       }
     }
     setProblem(null); setHeardInput(false); setWaiting(false);
-    if (attempt.engine === "device") startDevice(); else startNative();
+    if (attempt.engine === "device") startDevice();
+    else { device?.prepare(); startNative(); }
   }
 
   async function finish(): Promise<string> {

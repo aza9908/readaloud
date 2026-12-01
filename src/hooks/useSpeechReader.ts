@@ -471,7 +471,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       native.onerror = ({ error }) => {
         if (usingDevice || !wantListeningRef.current || error === "no-speech") return;
         if (error === "not-allowed") { fail("Разреши Bookser использовать микрофон в настройках браузера."); return; }
-        if (error === "audio-capture") { fail("Микрофон недоступен. Проверь подключение и заверши звонок, если он идёт."); return; }
+        if (error === "audio-capture") { recover("Микрофон недоступен. Проверь подключение и заверши звонок, если он идёт."); return; }
         recover("Служба распознавания браузера недоступна.");
       };
     }
@@ -481,7 +481,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     beginRef.current = () => {
       if (wantListeningRef.current) return;
       wantListeningRef.current = true; retries = 0; stallCountRef.current = 0; setSpeechError(null);
-      if (usingDevice) startDevice(); else launchNative();
+      if (usingDevice) startDevice();
+      else { device?.prepare(); launchNative(); }
     };
     endRef.current = stopCapture;
     return () => {

@@ -177,6 +177,7 @@ async function check(engine) {
   );
   const context = await browser.newContext(engine === "webkit" ? devices["iPhone 13"] : {});
   await context.addInitScript(installTestAudio, { firestore, auth });
+  await context.route("https://europe-west1-demo-bookser.cloudfunctions.net/evaluateRetell", route => route.abort());
   const page = await context.newPage();
   const button = name => page.getByRole("button", { name, exact: true });
   const network = [];

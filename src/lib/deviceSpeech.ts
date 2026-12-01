@@ -96,17 +96,31 @@ function pageGrammar(words?: string[]): string | undefined {
 export class DeviceSpeech {
   private model?: Model;
   private capture?: Capture;
+  private prepared?: AudioContext;
 
   constructor(private language: Language) {}
+
+  /** Unlock local audio during the original microphone tap, in case the browser service goes silent later. */
+  prepare() {
+    const Context = audioContextClass();
+    if (!Context || this.prepared || this.capture) return;
+    try {
+      this.prepared = new Context();
+      void this.prepared.resume().catch(() => {});
+    } catch { /* A later, explicit microphone tap can try again. */ }
+  }
 
   setPassage(words: string[]) { this.capture?.replacePassage?.(words); }
 
   async start(events: Callbacks, passage?: string[]) {
+    const prepared = this.prepared;
+    this.prepared = undefined;
     this.stop();
     const Context = audioContextClass();
     if (!Context) { events.failed("В этом браузере недоступен микрофон для чтения на устройстве."); return; }
     let context: AudioContext;
-    try { context = new Context(); } catch { events.failed("Не удалось открыть звук. Попробуй снова."); return; }
+    try { context = prepared && prepared.state !== "closed" ? prepared : new Context(); }
+    catch { events.failed("Не удалось открыть звук. Попробуй снова."); return; }
     const run: Capture = { context, controller: new AbortController(), pending: 0 };
     this.capture = run;
     const current = () => this.capture === run && !run.controller.signal.aborted;
@@ -256,6 +270,10 @@ export class DeviceSpeech {
   }
 
   stop() {
+    if (this.prepared) {
+      void this.prepared.close().catch(() => {});
+      this.prepared = undefined;
+    }
     const run = this.capture;
     this.capture = undefined;
     if (!run) return;
