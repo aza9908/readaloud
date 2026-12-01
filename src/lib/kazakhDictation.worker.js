@@ -100,7 +100,8 @@ function addFrame(frame) {
   if (speech) { voiced += frame.length; quiet = 0; } else quiet += frame.length;
   const pause = reading ? pace.waitForPause : 0.7;
   if (quiet >= rate * pause || length >= rate * 22) endSegment();
-  else if (reading && (skippedSamples + length) / rate >= nextProbe && voiced > rate * 0.35) publish(false);
+  // Preserve the whole phrase for its endpoint when the reader is already pausing.
+  else if (reading && quiet < rate * 0.20 && (skippedSamples + length) / rate >= nextProbe && voiced > rate * 0.35) publish(false);
   else if (!reading && length >= rate * 14 && quiet > rate * 0.18) endSegment();
   else if (!reading && !previewed && voiced > rate * 2.1) { previewed = true; publish(false); }
 }

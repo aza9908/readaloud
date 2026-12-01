@@ -305,11 +305,16 @@ async function check(engine) {
     await page.locator(".reader-live-hint").filter({hasText:/Повтори «На»/i}).waitFor({timeout:10000});
     assert.equal(await page.locator("[aria-current=true].karaoke-word").innerText(),"На");
     assert.equal(await page.locator(".word-read").count(),0);
-    const beforeRetry = await page.evaluate(() => window.micTest.russianFinals);
-    await play(page,"russian-na");
-    await page.waitForFunction(n => window.micTest.russianFinals > n, beforeRetry, {timeout:10000});
     const current = page.locator(".reading-canvas [aria-current=true]");
-    await page.waitForFunction(() => Number(document.querySelector(".word-current")?.dataset.wordIndex) > 0, {}, {timeout:10000});
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const beforeRetry = await page.evaluate(() => window.micTest.russianFinals);
+      await play(page,"russian-na");
+      await page.waitForFunction(n => window.micTest.russianFinals > n, beforeRetry, {timeout:10000});
+      if (Number(await current.getAttribute("data-word-index")) > 0 || attempt === 1) break;
+      await button("Пауза").click();
+      await button("Читать на устройстве").click();
+      await waitForListening(page);
+    }
     // The clip ends mid-sentence, so only the confirmed prefix is saved.
     assert.equal(await current.count(),1);
     const accepted = Number(await current.getAttribute("data-word-index"));

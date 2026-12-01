@@ -80,7 +80,7 @@ export class CtcReading {
 
     this.closed = words.slice(0,stable);
     const text = this.closed.map(word => word.text).join(" ");
-    const cut = this.closed.at(-2)?.start - 0.30;
+    const cut = this.closed.at(-3)?.start - 0.40;
     if (end - offset >= 7.5 && cut > offset + 2) {
       // Keep two time-aligned spoken words at each window boundary. A repeated phrase
       // cannot be taken for the old audio simply because its text matches.
