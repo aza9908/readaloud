@@ -131,7 +131,9 @@ test("a cumulative stream adds words once and clears buffered speech at a new pa
 test("Kazakh ASR word breaks preserve full words and case endings", () => {
   const c = new VerifiedReadingCursor();
   c.setPage("Ер Төстік ержеткенде ағаларын іздеуге шығады.".split(" "));
-  assert.equal(c.confirm("ертөстік ер жеткенде ағаларының іздеуге шығады").matched,3);
+  const wrong = c.confirm("ертөстік ер жеткенде ағаларының іздеуге шығады");
+  assert.equal(wrong.matched,3);
+  assert.equal(wrong.accepted,false);
   assert.equal(c.wordAt(c.cursor),"ағаларын");
   assert.equal(c.confirm("аға ларын").matched,0);
   assert.equal(c.confirm("ағаларын іздеуге шығады").matched,3);
@@ -146,13 +148,14 @@ test("Kazakh reading adapts the pause and refresh timing to new acoustic word in
   const fast = {pause: pace.waitForPause, probe: pace.probeInterval};
   assert.ok(fast.pause < baseline);
   pace.observe(words(1.18),5);
-  assert.ok(pace.waitForPause > 1.2);
+  assert.ok(pace.waitForPause > fast.pause + 0.2);
+  assert.ok(pace.waitForPause < 1);
   assert.ok(pace.probeInterval > fast.probe);
   const slow = pace.waitForPause;
   pace.observe(words(.22),12);
   pace.observe(words(.22),16);
   assert.ok(pace.waitForPause < slow);
-  assert.ok(pace.probeInterval < 1.5);
+  assert.ok(pace.probeInterval < 0.7);
   const rapid = pace.waitForPause;
   pace.observe([{text:"ағаларын",start:.15,end:1.18}],20,true);
   assert.ok(pace.waitForPause > rapid);
@@ -162,4 +165,32 @@ test("Kazakh reading adapts the pause and refresh timing to new acoustic word in
   assert.equal(reading.read(result("ағаларын ізд"),0,1.2,0,false).text,undefined);
   assert.equal(reading.read(result("ағаларын іздеуге шы"),0,2.3,0,false).text,"ағаларын");
   assert.equal(reading.read(result("ағаларын іздеуге шығады"),0,3.2,0,true).text,"ағаларын іздеуге шығады");
+});
+
+test("Kazakh live reading trims credited audio and can revise an unaccepted hypothesis", async () => {
+  const { ReadingPace, CtcReading } = await import("../src/lib/kazakhReadingPace.js");
+  const reading = new CtcReading(new ReadingPace());
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage("бала ағаларын іздеуге шығады бала үйіне келді".split(" "));
+  const result = (text, start = 0) => {
+    const tokens = [...text];
+    let word = start, i = 0;
+    const timestamps = tokens.map(token => {
+      if (token === " ") { word += 0.8; i = 0; return word - 0.05; }
+      return word + 0.035*i++;
+    });
+    return {text, tokens, timestamps};
+  };
+  const wrong = reading.read(result("бала ағаларының іздеуге"),0,3,0,false);
+  assert.equal(cursor.confirm(wrong.text,false).accepted,false);
+  assert.equal(reading.closed.length,0);
+  const corrected = reading.read(result("бала ағаларын іздеуге шығады бала"),0,4,0,false);
+  assert.equal(cursor.confirm(corrected.text,false).accepted,true);
+  assert.ok(corrected.cut > 0);
+  reading.closed = corrected.verified;
+  assert.equal(cursor.cursor,4);
+  // The repeated “бала” is new speech after the credited time, not the earlier word.
+  const completed = reading.read(result("іздеуге шығады бала үйіне келді"),1.6,6,0,true);
+  assert.equal(cursor.confirm(completed.text).matched,3);
+  assert.equal(cursor.isPageComplete,true);
 });

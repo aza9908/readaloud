@@ -99,6 +99,7 @@ export class VerifiedReadingCursor {
     const before = this.index;
     const phrase = this.phrase ?? {start: before, matched: 0};
     const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: ""} : this.compare(text, phrase.start);
+    const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
     const matched = advanced ? result.matched - phrase.matched : 0;
     this.index += advanced;
@@ -110,6 +111,6 @@ export class VerifiedReadingCursor {
       this.pending ||= !!text.trim();
       this.phrase = {start: phrase.start, matched: phrase.matched + matched};
     }
-    return {advanced, matched, mismatch, struggled};
+    return {advanced, matched, mismatch, struggled, accepted};
   }
 }

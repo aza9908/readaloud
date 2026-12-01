@@ -372,7 +372,13 @@ async function check(engine) {
       await play(page, "sentence-" + lang);
       await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
-      await play(page, "fluent-" + lang);
+      const playback = play(page, "fluent-" + lang);
+      if (lang === "kk") {
+        // The clip runs for 7.5 seconds. A reader needs confirmation while
+        // speaking, even when a long phrase arrives without a full pause.
+        await Promise.all([playback, page.waitForFunction(() =>
+          Number(document.querySelector(".word-current")?.dataset.wordIndex) > 0, {}, {timeout:7000})]);
+      } else await playback;
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       if (lang === "en") {
         // Repeat the remaining words if an engine was unsure of a sound. Every word must still be credited by speech.
