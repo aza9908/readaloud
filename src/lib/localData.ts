@@ -7,9 +7,9 @@ export class LocalDataError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
-export async function localRequest<T>(route: string, data?: unknown, signal?: AbortSignal): Promise<T> {
+export async function localRequest<T>(route: string, data?: unknown, signal?: AbortSignal, keepalive = false): Promise<T> {
   const response = await fetch("/api/bookser/" + route, {
-    credentials: "same-origin", cache: "no-store", redirect: "error", signal,
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal, keepalive,
     ...(data !== undefined && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }),
   });
   const result = await response.json().catch(() => null);

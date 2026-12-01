@@ -51,8 +51,10 @@ export default function LibraryPage() {
   const profileId = new URLSearchParams(search).get("profile") ?? "";
 
   const [profile, setProfile] = useState<ChildProfile | null>(null);
+  const [profileUnavailable, setProfileUnavailable] = useState(false);
   const [language, setLanguage] = useState<Language>("ru");
   const [books, setBooks] = useState<Book[] | null>(null);
+  const [booksUnavailable, setBooksUnavailable] = useState(false);
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [showProgress, setShowProgress] = useState(false);
@@ -71,15 +73,24 @@ export default function LibraryPage() {
 
   const reload = useCallback(async () => {
     if (!user) return;
-    const next = await getBooks(user.uid, language);
-    setBooks(next);
-    return next;
+    setBooksUnavailable(false);
+    try {
+      const next = await getBooks(user.uid, language);
+      setBooks(next);
+      return next;
+    } catch {
+      if (!document.hidden) setBooksUnavailable(true);
+    }
   }, [user, language]);
 
   useEffect(() => {
     if (!user || !profileId) return;
+    let active = true;
+    setProfileUnavailable(false);
     void getProfile(user.uid, profileId).then((p) => {
+      if (!active) return;
       setProfile(p);
+      setProfileUnavailable(!p);
       if (p) {
         setLanguage(p.defaultLanguage);
         // Первый раз показываем категорию ребёнка, дальше не мешаем выбору.
@@ -88,14 +99,15 @@ export default function LibraryPage() {
           setBandFilter(bandForAge(p.age));
         }
       }
-    });
+    }).catch(() => { if (active && !document.hidden) setProfileUnavailable(true); });
+    return () => { active = false; };
   }, [user, profileId]);
 
   useEffect(() => { setBooks(null); void reload(); }, [reload]);
 
   // Books can be added from the guide or another tab; refresh on return.
   useEffect(() => {
-    const onFocus = () => { void reload(); };
+    const onFocus = () => { if (!document.hidden) void reload(); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
@@ -106,8 +118,8 @@ export default function LibraryPage() {
 
   useEffect(() => {
     if (!user || !profileId) return;
-    void getSessions(user.uid, profileId).then(setSessions);
-    void getAchievements(user.uid, profileId).then(setAchievements);
+    void getSessions(user.uid, profileId).then(setSessions).catch(() => {});
+    void getAchievements(user.uid, profileId).then(setAchievements).catch(() => {});
   }, [user, profileId, showProgress]);
 
   const progressByBook = useMemo(() => {
@@ -148,6 +160,10 @@ export default function LibraryPage() {
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
+  if (profileUnavailable) return <main className="world-shell">
+    <p role="alert">Не удалось открыть профиль.</p>
+    <button className="bar-link" onClick={() => navigate("/profiles")}>К читателям</button>
+  </main>;
   if (!user || !profile) {
     return <div className="min-h-dvh grid place-items-center text-ink-faint">Загрузка…</div>;
   }
@@ -241,7 +257,10 @@ export default function LibraryPage() {
           </div>
 
           <div className="shelf-books grid gap-4">
-            {books === null && (
+            {booksUnavailable && <div className="card p-5" role="status">
+              Не удалось загрузить книги. <button className="bar-link underline" onClick={() => void reload()}>Повторить</button>
+            </div>}
+            {books === null && !booksUnavailable && (
               Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="card p-4 flex gap-4 animate-pulse">
                   <div className="w-20 h-20 rounded-2xl bg-black/5 dark:bg-white/5" />

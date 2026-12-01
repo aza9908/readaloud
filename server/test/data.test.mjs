@@ -110,3 +110,20 @@ test("overlapping saves preserve newer progress and report counters", async t =>
   const unsafe = JSON.parse('{"kind":"commit","reads":[],"writes":[{"kind":"update","path":"' + session + '","data":{"__proto__.flag":true}}]}');
   assert.equal((await family.post("store", unsafe)).status, 400);
 });
+
+test("a closing tab can save the bookmark and report in one request", async t => {
+  const browser = await fixtureApp(t);
+  const family = browser();
+  await family.post("auth/exchange", { token: "guest-proof" });
+  const capturedAt = Date.now();
+  const reading = { profileId: "saved-profile", sessionId: "saved-session", capturedAt, offset: -300,
+    data: { currentPage: 4, currentWordIndex: 3, wordsRead: 80, durationMs: 201000, skippedWords: 2, wpm: 24 } };
+  assert.equal((await browser().post("checkpoint", reading)).status, 401);
+  assert.equal((await family.post("checkpoint", reading)).status, 200);
+  assert.equal((await family.post("checkpoint", { ...reading, capturedAt: capturedAt - 1, data: { ...reading.data, currentPage: 2 } })).status, 200);
+  assert.equal((await family.post("checkpoint", reading)).status, 200);
+  const saved = (await family.post("store", { kind: "read", path: session })).data.data;
+  assert.deepEqual([saved.currentPage, saved.currentWordIndex, saved.wordsRead, saved.skippedWords], [4, 3, 80, 2]);
+  assert.deepEqual(Object.values(saved.days)[0], { words: 3, ms: 10000, skipped: 2 });
+  assert.equal((await family.post("store", { kind: "read", path: profile })).data.data.totalWords, 80);
+});

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { createStore, openDatabase, RequestError } from "./store.mjs";
 import { createSessions } from "./sessions.mjs";
+import { saveCheckpoint } from "./checkpoint.mjs";
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -67,8 +68,8 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         throw new RequestError(403, "permission-denied");
       }
       const current = sessions.session(req.headers);
-      if (route === "store" && !current) throw unauthorized();
-      const body = await readBody(req, route === "store" ? maxBody : 16384);
+      if ((route === "store" || route === "checkpoint") && !current) throw unauthorized();
+      const body = await readBody(req, route === "store" ? maxBody : 32768);
       let result;
       switch (route) {
         case "auth/guest":
@@ -99,6 +100,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           break;
         }
         case "transfer/redeem": result = sessions.establish(current, sessions.redeem(body.ticket, body.verifier), true, res); break;
+        case "checkpoint": saveCheckpoint(store, current.user.uid, body); result = { ok: true }; break;
         case "store": {
           const uid = current.user.uid;
           if (body.kind === "read") result = store.document(uid, body.path);

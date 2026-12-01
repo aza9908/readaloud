@@ -60,6 +60,19 @@ try {
   await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "2");
   await page.getByRole("button", { name: "Дальше без проверки", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await page.goto(base + "/profiles");
+  // A hard navigation can cancel ordinary requests in WebKit. The pagehide save
+  // sends the checkpoint and the report counters together.
+  let checkpoint;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    checkpoint = (await (await post("store", { kind: "read", path: session })).json()).data;
+    if (checkpoint.currentPage === 1) break;
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
+  assert.equal(checkpoint.currentPage, 1);
+  await page.goto(base + link);
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
   await page.waitForURL("**/library?profile=saved-reader");
   await page.goto(base + link);
