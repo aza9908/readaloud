@@ -6,7 +6,8 @@ const id = value => typeof value === "string" && /^[^/\\\u0000-\u001f\u007f]{1,2
 const count = value => Number.isSafeInteger(value) && value >= 0;
 const inc = amount => ({ __bookserTransform: "increment", amount });
 
-export function saveCheckpoint(store, uid, { profileId, sessionId, data, capturedAt, offset }) {
+export function saveCheckpoint(store, uid, { uid: checkpointOwner, profileId, sessionId, data, capturedAt, offset }) {
+  if (checkpointOwner !== uid) throw new RequestError(403, "permission-denied");
   if (!id(profileId) || !id(sessionId) || !count(capturedAt) || capturedAt > 8.64e15 ||
       !Number.isInteger(offset) || Math.abs(offset) > 840 || !data ||
       !required.every(key => count(data[key])) || optional.some(key => data[key] !== undefined && !count(data[key]))) {

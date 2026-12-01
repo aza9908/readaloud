@@ -116,9 +116,10 @@ test("a closing tab can save the bookmark and report in one request", async t =>
   const family = browser();
   await family.post("auth/exchange", { token: "guest-proof" });
   const capturedAt = Date.now();
-  const reading = { profileId: "saved-profile", sessionId: "saved-session", capturedAt, offset: -300,
+  const reading = { uid: user, profileId: "saved-profile", sessionId: "saved-session", capturedAt, offset: -300,
     data: { currentPage: 4, currentWordIndex: 3, wordsRead: 80, durationMs: 201000, skippedWords: 2, wpm: 24 } };
   assert.equal((await browser().post("checkpoint", reading)).status, 401);
+  assert.equal((await family.post("checkpoint", { ...reading, uid: "different-family" })).status, 403);
   assert.equal((await family.post("checkpoint", reading)).status, 200);
   assert.equal((await family.post("checkpoint", { ...reading, capturedAt: capturedAt - 1, data: { ...reading.data, currentPage: 2 } })).status, 200);
   assert.equal((await family.post("checkpoint", reading)).status, 200);

@@ -337,7 +337,7 @@ export async function saveSessionProgress(
 ): Promise<void> {
   if (LOCAL_DATA) {
     await localRequest("checkpoint", {
-      profileId: pid, sessionId, data, capturedAt, offset: new Date(capturedAt).getTimezoneOffset(),
+      uid, profileId: pid, sessionId, data, capturedAt, offset: new Date(capturedAt).getTimezoneOffset(),
     }, undefined, true);
     return;
   }
