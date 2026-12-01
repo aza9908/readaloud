@@ -59,7 +59,7 @@ export class CtcReading {
   previous = [];
   closed = [];
 
-  continuation(words) {
+  continuation(words, offset) {
     const last = this.closed.at(-1);
     if (!last) return words;
     const before = this.closed.at(-2);
@@ -77,6 +77,15 @@ export class CtcReading {
       boundary = i;
       nearest = score;
     }
+    if (boundary < 0 && offset > 0) {
+      // Very short windows can move the timestamps near their left edge.
+      // Reuse an exact pair heard in the previous overlapping window only if
+      // the second word is still at its earlier time on the same audio.
+      const following = this.previous[this.closed.length];
+      if (following) boundary = words.findIndex((word, i) => i < 2 && word.text === last.text &&
+        Math.abs(word.start - last.start) < 0.75 && sameWord(words[i + 1], following) &&
+        Math.abs(words[i + 1].end - following.end) < 0.36);
+    }
     if (boundary < 0) return null;
     // The same word can occur twice on a page. Only resume after the occurrence
     // at the confirmed timestamp, and never reuse overlapping token audio.
@@ -86,7 +95,7 @@ export class CtcReading {
 
   read(result, offset, end, segmentStart, final) {
     const heard = timedWords(result, offset);
-    const next = this.continuation(heard);
+    const next = this.continuation(heard, offset);
     if (!next) return {lostBoundary:true};
     const words = [...this.closed, ...next];
     this.pace.observe(words, segmentStart, final);

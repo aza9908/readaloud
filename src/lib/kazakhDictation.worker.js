@@ -46,7 +46,8 @@ function decode(final, whole = false) {
 
 function publish(final) {
   const started = performance.now();
-  if (!final && pendingCut !== undefined) {
+  const shortensEndpoint = length > rate * 3.6 && pendingCut - skippedSamples/rate > 1.0;
+  if (pendingCut !== undefined && (!final || shortensEndpoint)) {
     let drop = 0;
     while (drop < frames.length && skippedSamples + frames[drop].length <= pendingCut * rate) {
       const count = frames[drop++].length;
