@@ -153,6 +153,9 @@ test("Kazakh reading adapts the pause and refresh timing to new acoustic word in
   pace.observe(words(.22),16);
   assert.ok(pace.waitForPause < slow);
   assert.ok(pace.probeInterval < 1.5);
+  const rapid = pace.waitForPause;
+  pace.observe([{text:"ағаларын",start:.15,end:1.18}],20,true);
+  assert.ok(pace.waitForPause > rapid);
 
   const reading = new CtcReading(new ReadingPace());
   const result = (text) => ({text, tokens:[...text], timestamps:[...text].map((_,i)=>i*.04)});

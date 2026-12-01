@@ -322,12 +322,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }
       if (mismatch) {
         const target = cursor.wordAt(cursor.cursor).replace(/[^\p{L}\p{M}\p{N}]+$/gu, "");
-        setListeningHint(mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. Повтори «" + target + "»."
-          : "Слышу «" + mismatch + "». Повтори «" + target + "».");
+        const retry = "Повтори «" + target + "»" + (speechLanguage(lang) === "kk" ? " вместе со следующими словами." : ".");
+        setListeningHint((mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. " : "Слышу «" + mismatch + "». ") + retry);
         if (++stallCountRef.current >= 2) { stallCountRef.current = 0; stalledNativeRef.current?.(); }
       }
     },
-    [applyAdvance],
+    [applyAdvance, lang],
   );
   const transcriptRef = useRef(handleTranscript);
   transcriptRef.current = handleTranscript;

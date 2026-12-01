@@ -8,7 +8,7 @@ export class ReadingPace {
   get waitForPause() { return clamp(0.46 + this.secondsPerWord, 0.70, 1.50); }
   get probeInterval() { return clamp(2.5 * this.secondsPerWord, 0.85, 1.85); }
 
-  observe(words, segmentStart) {
+  observe(words, segmentStart, final = false) {
     const intervals = [];
     for (let i = Math.max(1, words.length - 6); i < words.length; i++) {
       const current = words[i], previous = words[i-1];
@@ -18,11 +18,18 @@ export class ReadingPace {
         intervals.push(spacing);
       }
     }
-    if (!intervals.length) return;
-    intervals.sort((a,b) => a-b);
-    const middle = intervals[Math.floor(intervals.length / 2)];
-    this.secondsPerWord = 0.45 * this.secondsPerWord + 0.55 * middle;
-    this.measuredThrough = segmentStart + words.at(-1).start;
+    const last = words.at(-1);
+    if (intervals.length) {
+      intervals.sort((a,b) => a-b);
+      const middle = intervals[Math.floor(intervals.length / 2)];
+      this.secondsPerWord = 0.45 * this.secondsPerWord + 0.55 * middle;
+    } else if (final && words.length === 1 && segmentStart + last.start > this.measuredThrough + 0.10) {
+      // A reader can pause after every word. Even then the duration provides a pace observation.
+      const duration = last.end - last.start;
+      if (duration < 0.23 || duration > 1.65) return;
+      this.secondsPerWord = 0.75 * this.secondsPerWord + 0.25 * (duration + 0.14);
+    } else return;
+    this.measuredThrough = segmentStart + last.start;
   }
 }
 
@@ -60,7 +67,7 @@ export class CtcReading {
       if (matched === -1) return {text:this.closed.map(word => word.text).join(" ")};
       words = [...this.prefix, ...words.slice(matched+1)];
     }
-    this.pace.observe(words, segmentStart);
+    this.pace.observe(words, segmentStart, final);
     if (final) return {text:words.length ? words.map(word => word.text).join(" ") : result.text.trim()};
 
     // The last word can be unfinished, even when the decoder prints a complete-looking spelling.

@@ -20,16 +20,24 @@ async function load(base) {
   for (const name of names) module.FS.unlink("/" + name);
 }
 
-function decode() {
+function decode(final) {
   if (voiced < rate * 0.095) return;
-  const pcm = new Float32Array(length);
+  // Give the CTC model a consistent amount of context after the last sound.
+  // Waiting longer for a slow reader should not alter a short word's transcript.
+  const paddedLength = reading && final ? length - quiet + Math.round(rate * 0.52) : length;
+  const pcm = new Float32Array(paddedLength);
   let offset = 0;
-  for (const frame of frames) { pcm.set(frame, offset); offset += frame.length; }
+  for (const frame of frames) {
+    const part = frame.subarray(0, paddedLength - offset);
+    pcm.set(part, offset);
+    offset += part.length;
+    if (offset === paddedLength) break;
+  }
   const ratio = rate / 16000;
-  const signal = rate === 16000 ? pcm : new Float32Array(Math.floor(length / ratio));
+  const signal = rate === 16000 ? pcm : new Float32Array(Math.floor(pcm.length / ratio));
   if (signal !== pcm) {
     for (let i = 0; i < signal.length; i++) {
-      const start = Math.floor(i * ratio), end = Math.min(length, Math.max(start + 1, Math.floor((i+1) * ratio)));
+      const start = Math.floor(i * ratio), end = Math.min(pcm.length, Math.max(start + 1, Math.floor((i+1) * ratio)));
       let sum = 0;
       for (let j = start; j < end; j++) sum += pcm[j];
       signal[i] = sum / (end - start);
@@ -45,7 +53,7 @@ function decode() {
 
 function publish(final) {
   const started = performance.now();
-  const result = decode();
+  const result = decode(final);
   if (!result) return;
   if (!reading) {
     postMessage({type:"text",id:attempt,text:result.text.trim(),final});
