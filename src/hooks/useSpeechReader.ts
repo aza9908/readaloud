@@ -313,7 +313,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const cursor = alignerRef.current;
       if (!final && !streaming) { cursor.preview(text); return; }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch } = cursor.confirm(text, final);
+      const { advanced, matched, struggled, mismatch, accepted } = cursor.confirm(text, final);
       rememberStruggles(struggled);
       if (advanced) {
         applyAdvance(before, advanced, matched);
@@ -326,6 +326,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         setListeningHint((mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. " : "Слышу «" + mismatch + "». ") + retry);
         if (++stallCountRef.current >= 2) { stallCountRef.current = 0; stalledNativeRef.current?.(); }
       }
+      return accepted;
     },
     [applyAdvance, lang],
   );
@@ -400,7 +401,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const deliver = (text: string, final: boolean, streaming: boolean) => {
         if (!active || !wantListeningRef.current || !listeningRef.current) return;
         if (text.trim()) clearTimeout(watchdog);
-        transcriptRef.current(text, final, streaming);
+        return transcriptRef.current(text, final, streaming);
       };
       void device.start({
         stage: setDeviceStage,

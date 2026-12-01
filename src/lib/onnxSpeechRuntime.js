@@ -1,6 +1,7 @@
 /* global SherpaOnnx */
 
 const partSize = 4 * 1024 * 1024;
+const batchSize = 4 * partSize;
 
 function openWeights(key) {
   return new Promise((resolve, reject) => {
@@ -28,16 +29,33 @@ function putPart(db, key, value) {
   });
 }
 
+function cacheBatch(db, name, bytes, offset) {
+  return new Promise((resolve,reject) => {
+    const tx = db.transaction("files","readwrite");
+    const store = tx.objectStore("files");
+    tx.oncomplete = resolve;
+    tx.onerror = tx.onabort = () => reject(tx.error);
+    for (let i = offset; i < Math.min(offset + batchSize, bytes.length); i += partSize) {
+      store.put(bytes.slice(i,i + partSize),[name,i]);
+    }
+  });
+}
+
 async function modelFile(base, name, db) {
   if (db) {
     try {
       const size = await getPart(db,name);
       if (Number.isSafeInteger(size) && size > 0) {
         const bytes = new Uint8Array(size);
-        for (let i = 0; i < size; i += partSize) {
-          const part = await getPart(db,[name,i]);
-          if (part?.byteLength !== Math.min(partSize,size-i)) throw new Error("Incomplete model");
-          bytes.set(part,i);
+        for (let start = 0; start < size; start += batchSize) {
+          const batch = [];
+          for (let i = start; i < Math.min(start + batchSize,size); i += partSize) batch.push(getPart(db,[name,i]));
+          const parts = await Promise.all(batch);
+          for (const [index, part] of parts.entries()) {
+            const offset = start + index * partSize;
+            if (part?.byteLength !== Math.min(partSize,size - offset)) throw new Error("Incomplete model");
+            bytes.set(part,offset);
+          }
         }
         return bytes;
       }
@@ -49,7 +67,7 @@ async function modelFile(base, name, db) {
   if (db) {
     try {
       // Small records also work in WebKit private sessions. Commit the size only after all parts.
-      for (let i = 0; i < bytes.length; i += partSize) await putPart(db,[name,i],bytes.slice(i,i+partSize));
+      for (let i = 0; i < bytes.length; i += batchSize) await cacheBatch(db,name,bytes,i);
       await putPart(db,name,bytes.length);
     } catch { /* In a full or ephemeral store the open book can still reuse this worker. */ }
   }

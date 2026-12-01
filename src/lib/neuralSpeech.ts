@@ -5,6 +5,7 @@ import russian from "./russianReadingModel.json";
 
 const models = {ru:russian, kk:kazakh};
 const assetBase = (directory: string) => new URL("/assets/speech/" + directory + "/", location.origin).href;
+type Transcript = (value: string, final: boolean) => boolean | void;
 
 export const dictationDownloadMB = kazakh.megabytes;
 export const russianDownloadMB = russian.megabytes;
@@ -13,7 +14,7 @@ export const russianDownloadMB = russian.megabytes;
 export class NeuralSpeech {
   private worker: Worker;
   private sequence = 0;
-  private text?: (value: string, final: boolean) => void;
+  private text?: Transcript;
   private failure?: () => void;
   private complete?: (ok: boolean) => void;
   private loaded?: (ok: boolean) => void;
@@ -32,7 +33,10 @@ export class NeuralSpeech {
       if (data.type === "ready") this.loaded?.(true);
       else if (data.type === "failed" && (this.loaded || data.id === this.sequence)) fail();
       else if (data.id === this.sequence) {
-        if (data.type === "text") this.text?.(data.text, data.final);
+        if (data.type === "text") {
+          const accepted = this.text?.(data.text, data.final);
+          if (data.proposal !== undefined) this.worker.postMessage({type:"verify", id:data.id, proposal:data.proposal, accepted:accepted === true});
+        }
         else if (data.type === "finished") this.complete?.(true);
       }
     };
@@ -46,13 +50,14 @@ export class NeuralSpeech {
     });
   }
 
-  start(rate: number, reading: boolean, text: (value: string, final: boolean) => void, failure: () => void) {
+  start(rate: number, reading: boolean, text: Transcript, failure: () => void) {
     this.text = text; this.failure = failure;
     this.worker.postMessage({type: "start", rate, reading, id: ++this.sequence});
   }
   push(data: Float32Array) {
     const frame = data.slice();
-    this.worker.postMessage({type: "audio", id:this.sequence, frame}, [frame.buffer]);
+    const captureAt = performance.timeOrigin + performance.now();
+    this.worker.postMessage({type: "audio", id:this.sequence, frame, captureAt}, [frame.buffer]);
   }
 
   finish() {

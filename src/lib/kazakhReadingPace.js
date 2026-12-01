@@ -1,12 +1,13 @@
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const sameWord = (a, b) => a?.text === b.text && Math.abs(a.start - b.start) < 0.38;
+const boundaryTolerance = 0.22;
 
 export class ReadingPace {
   secondsPerWord = 0.48;
   measuredThrough = -Infinity;
 
-  get waitForPause() { return clamp(0.46 + this.secondsPerWord, 0.70, 1.50); }
-  get probeInterval() { return clamp(2.5 * this.secondsPerWord, 0.85, 1.85); }
+  get waitForPause() { return clamp(0.23 + this.secondsPerWord * 0.72, 0.43, 0.99); }
+  get probeInterval() { return clamp(0.24 + this.secondsPerWord * 0.72, 0.44, 0.82); }
 
   observe(words, segmentStart, final = false) {
     const intervals = [];
@@ -52,41 +53,62 @@ function timedWords({tokens, timestamps}, offset) {
   return words;
 }
 
-/** A fresh right context must confirm a word before it can move the live cursor. */
+/** Keep confirmed words fixed while measuring the new speech in each window. */
 export class CtcReading {
   constructor(pace) { this.pace = pace; }
   previous = [];
   closed = [];
-  prefix = [];
+
+  continuation(words) {
+    const last = this.closed.at(-1);
+    if (!last) return words;
+    const before = this.closed.at(-2);
+    let boundary = -1;
+    let nearest = boundaryTolerance;
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      const distance = Math.max(Math.abs(word.start - last.start), Math.abs(word.end - last.end));
+      const previousMatches = before && i > 0 && sameWord(words[i - 1], before);
+      // A fresh inference can revise a word in the already credited audio.
+      // Accept that boundary only with both a tighter time match and adjacent evidence.
+      if (word.text !== last.text && (!previousMatches || distance >= 0.12)) continue;
+      const score = distance + (word.text === last.text ? 0 : 0.09);
+      if (score >= nearest || (i > 0 && before && !previousMatches && distance >= 0.12)) continue;
+      boundary = i;
+      nearest = score;
+    }
+    if (boundary < 0) return null;
+    // The same word can occur twice on a page. Only resume after the occurrence
+    // at the confirmed timestamp, and never reuse overlapping token audio.
+    const next = words.slice(boundary + 1);
+    return next[0] && next[0].start < last.end - 0.05 ? null : next;
+  }
 
   read(result, offset, end, segmentStart, final) {
-    let words = timedWords(result, offset);
-    if (this.prefix.length) {
-      const last = this.prefix.at(-1), penultimate = this.prefix.at(-2);
-      const matched = words.findIndex((word,i) => i > 0 && sameWord(word,last) && sameWord(words[i-1],penultimate));
-      if (matched === -1) return {text:this.closed.map(word => word.text).join(" ")};
-      words = [...this.prefix, ...words.slice(matched+1)];
-    }
+    const heard = timedWords(result, offset);
+    const next = this.continuation(heard);
+    if (!next) return {lostBoundary:true};
+    const words = [...this.closed, ...next];
     this.pace.observe(words, segmentStart, final);
     if (final) return {text:words.length ? words.map(word => word.text).join(" ") : result.text.trim()};
 
     // The last word can be unfinished, even when the decoder prints a complete-looking spelling.
-    const guard = clamp(this.pace.secondsPerWord * 0.48, 0.24, 0.42);
-    let stable = 0;
-    while (stable < Math.min(words.length - 1, this.previous.length - 1) &&
-      words[stable].end <= end - guard && sameWord(this.previous[stable], words[stable])) stable++;
+    const guard = clamp(this.pace.secondsPerWord * 0.45, 0.18, 0.34);
+    let stable = this.closed.length;
+    while (stable < words.length - 1) {
+      const word = words[stable], next = words[stable + 1];
+      const repeated = sameWord(this.previous[stable], word);
+      const rightContext = next.start >= word.end - 0.04 && next.end - word.end >= Math.max(0.27, guard);
+      if (word.end > end - guard || (!repeated && !rightContext)) break;
+      stable++;
+    }
     this.previous = words;
     if (stable <= this.closed.length) return {};
 
-    this.closed = words.slice(0,stable);
-    const text = this.closed.map(word => word.text).join(" ");
-    const cut = this.closed.at(-3)?.start - 0.40;
-    if (end - offset >= 7.5 && cut > offset + 2) {
-      // Keep two time-aligned spoken words at each window boundary. A repeated phrase
-      // cannot be taken for the old audio simply because its text matches.
-      this.prefix = this.closed;
-      return {text, cut};
-    }
-    return {text};
+    const verified = words.slice(0,stable);
+    const text = verified.map(word => word.text).join(" ");
+    const boundary = verified.at(-1).start - 0.47;
+    const cut = end - offset >= 2.6 && boundary > offset + 0.55 ? boundary : undefined;
+    return {text, verified, cut};
   }
 }

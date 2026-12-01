@@ -28,7 +28,7 @@ interface Callbacks {
   listening: () => void;
   voice?: () => void;
   transcript: (text: string, final: boolean) => void;
-  reading?: (cumulativeWords: string, final: boolean) => void;
+  reading?: (cumulativeWords: string, final: boolean) => boolean | void;
   failed: (message: string, reason?: "permission" | "microphone" | "model" | "activation") => void;
 }
 
