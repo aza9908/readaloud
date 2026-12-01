@@ -8,6 +8,8 @@ on:
       - "index.html"
       - "package*.json"
       - "test/reading-room.browser.mjs"
+      - "test/ageIllustrations.browser.mjs"
+      - "test/fixtures/berry-story.mjs"
       - "test/deviceReading.browser.mjs"
       - "test/fixtures/device-speech/**"
       - "scripts/prepare-device-speech.mjs"
@@ -22,7 +24,7 @@ permissions:
 
 jobs:
   reading-room:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 22
     env:
       VITE_KAZAKH_ASR: "1"

@@ -7,7 +7,7 @@ import turnipPage from "@/assets/worlds/turnip-garden-720.webp";
 import rocketCover from "@/assets/worlds/rocket-garden-192.webp";
 import rocketPage from "@/assets/worlds/rocket-garden-720.webp";
 
-export type JacketBook = Pick<Book, "language" | "title"> & Partial<Pick<Book, "coverEmoji" | "coverUrl" | "pageImages" | "isCustom">>;
+export type JacketBook = Pick<Book, "language" | "title"> & Partial<Pick<Book, "coverEmoji" | "coverUrl" | "pageImages" | "isCustom" | "origin" | "pages">>;
 export interface StoryArt {
   id: string;
   cover: string;
@@ -104,14 +104,4 @@ export function jacketArt(book: JacketBook): StoryArt {
     if (subject) return subject[1];
   }
   return motif && Object.prototype.hasOwnProperty.call(motifs, motif) ? motifs[motif] : desk;
-}
-
-const landscapes: [RegExp, StoryArt][] = [
-  [/лесн(?:ой|ую) троп|через лес|through the (?:woods|forest)|forest path|орман іші/i, woodland],
-  [/под водой|кораллов|кораллы|coral reef|under the sea|теңіз түбі/i, underwater],
-  [/по степи|широкая степь|across the steppe|open steppe|кең дала/i, steppe],
-];
-
-export function passageArt(text: string): StoryArt | undefined {
-  return landscapes.find(([cue]) => cue.test(text))?.[1] ?? subjectCovers.find(([cue]) => cue.test(text))?.[1];
 }
