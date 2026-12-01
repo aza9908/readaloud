@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function checkKazakhPhrase(page, base, profileId) {
+export async function checkKazakhPhrase(page, base, profileId, inspect) {
   const setting = page.getByRole("checkbox", { name: "Чтение по фразам на казахском" });
   assert.equal(await setting.isChecked(), false);
   await setting.check();
@@ -75,9 +75,16 @@ export async function checkKazakhPhrase(page, base, profileId) {
   await page.getByRole("button", { name: /Қазақша/ }).first().click();
   await page.locator('[data-book-id="hare"] .shelf-choice').click();
   await page.evaluate(installMicrophone);
-  const start = page.getByRole("button", { name: "Прочитать фразу на казахском" });
+  const start = page.getByRole("button", { name: "Читать фразу" });
   const stop = page.getByRole("button", { name: "Закончить фразу" });
   const meter = page.getByRole("progressbar", { name: "Прочитано" });
+  await start.waitFor();
+  if (inspect) {
+    const book = page.locator(".reader-book h1");
+    const width = await book.evaluate(el => el.getBoundingClientRect().width);
+    if (page.viewportSize().width < 500) assert.ok(width >= 180, "The iPhone title has its own row");
+    await inspect("kazakh-reader");
+  }
   await page.getByRole("button", {name:"Проверить произношение слова"}).click();
   const practice = page.getByRole("dialog", {name:"Произношение"});
   await page.evaluate(() => { window.__refuseTestMic = true; });

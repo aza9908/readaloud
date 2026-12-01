@@ -15,28 +15,34 @@ export function recordSegment(stream: MediaStream, maxSeconds: number, stopSigna
     let recorder: MediaRecorder;
     try { recorder = new MediaRecorder(stream, { mimeType }); } catch { resolve(null); return; }
     const startedAt = performance.now();
-    const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
-    const timer = setTimeout(stop, maxSeconds * 1000);
-    const cleanup = () => {
+    let settling: ReturnType<typeof setTimeout> | undefined;
+    const finish = (segment: RecordedSegment | null) => {
       clearTimeout(timer);
+      clearTimeout(settling);
       stopSignal?.removeEventListener("abort", stop);
+      resolve(segment);
     };
+    const stop = () => {
+      if (recorder.state === "inactive") { finish(null); return; }
+      settling = setTimeout(() => finish(null), 1500);
+      try { recorder.stop(); } catch { finish(null); }
+    };
+    const timer = setTimeout(stop, maxSeconds * 1000);
     recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-    recorder.onerror = () => { cleanup(); resolve(null); };
+    recorder.onerror = () => finish(null);
     recorder.onstop = async () => {
-      cleanup();
       const durationSec = Math.min(maxSeconds, (performance.now() - startedAt) / 1000);
       try {
         const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-        if (!bytes.length) { resolve(null); return; }
+        if (!bytes.length) { finish(null); return; }
         let binary = "";
-        for (const byte of bytes) binary += String.fromCharCode(byte);
-        resolve({ base64: btoa(binary), mimeType, durationSec });
-      } catch { resolve(null); }
+        for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        finish({ base64: btoa(binary), mimeType, durationSec });
+      } catch { finish(null); }
     };
     try {
       recorder.start();
       stopSignal?.addEventListener("abort", stop, { once: true });
-    } catch { cleanup(); resolve(null); }
+    } catch { finish(null); }
   });
 }

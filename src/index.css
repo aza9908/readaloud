@@ -332,7 +332,7 @@ html {
 .theme-switch:hover { background: var(--accent-panel); }
 .reader-toolbar { top: env(safe-area-inset-top); background: var(--canvas); border-bottom: 1px solid var(--edge); }
 .reader-toolbar button { min-width: 44px; min-height: 44px; }
-.reader-page { width: min(100%, 45rem); margin-inline: auto; padding: 1.25rem 1rem calc(16rem + env(safe-area-inset-bottom)); }
+.reader-page { width: min(100%, 45rem); margin-inline: auto; padding: 1.25rem 1rem 1rem; }
 .reader-controls {
   padding: .8rem max(1rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
   background: var(--canvas);
