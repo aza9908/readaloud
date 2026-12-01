@@ -43,13 +43,14 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null) {
     old.ended?.();
   }, [device]);
 
+  const pause = useCallback(() => { cancel(); setProblem(null); setStage("idle"); }, [cancel]);
+
   useEffect(() => {
-    const suspend = () => { cancel(); setStage("idle"); };
-    const hide = () => { if (document.hidden) suspend(); };
+    const hide = () => { if (document.hidden) pause(); };
     document.addEventListener("visibilitychange", hide);
-    window.addEventListener("pagehide", suspend);
-    return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", suspend); cancel(); };
-  }, [cancel]);
+    window.addEventListener("pagehide", pause);
+    return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", pause); cancel(); };
+  }, [cancel, pause]);
 
   function start(preferNative = false) {
     if (run.current) return;
@@ -125,5 +126,5 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null) {
   }
 
   function reset() { cancel(); words.current = { final: "", interim: "" }; setText(""); setProblem(null); setStage("idle"); }
-  return { stage, text, problem, start, finish, cancel, reset, hasNative: !!Native, supported: !!device || !!Native };
+  return { stage, text, problem, start, finish, cancel, pause, reset, hasNative: !!Native, supported: !!device || !!Native };
 }

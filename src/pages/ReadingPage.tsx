@@ -1,3 +1,4 @@
+import { resumeWord } from "@/lib/readingEdition";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookJacket } from "@/components/BookJacket";
@@ -211,7 +212,7 @@ function ReadingSessionPage() {
         if (open.wordsRead > 0 || open.currentPage > 0 || open.currentWordIndex > 0 || open.durationMs > 0) {
           setResumePrompt({
             page: Math.min(Math.max(0, open.currentPage || 0), b.pages.length - 1),
-            wordIndex: open.currentWordIndex,
+            wordIndex: resumeWord(b, open),
             wordsRead: open.wordsRead,
             durationMs: open.durationMs,
           });
@@ -262,6 +263,7 @@ function ReadingSessionPage() {
           currentPage: pageIndexRef.current, currentWordIndex: s.currentIndex,
           wordsRead, durationMs, wpm: durationMs > 3000 ? Math.round(wordsRead * 60000 / durationMs) : 0,
           skippedWords: priorSkipped.current + s.skippedWords,
+          ...(book.readingRevision ? { readingRevision: book.readingRevision } : {}),
           nextWord: (book.pages[pageIndexRef.current]?.trim().split(/\s+/u)[s.currentIndex] || "").slice(0,80),
           struggledWords: [...new Set([...priorStruggles.current, ...s.struggledWords])].slice(-30),
           positionPct: positionPercent(pageOffsets, pageIndexRef.current, s.currentIndex), pageCount: book.pages.length,
@@ -534,7 +536,7 @@ function ReadingSessionPage() {
           <BackButton onClick={stopAndExit} />
           <div className="reader-book">
             <h1>{book.title}</h1>
-            <p>Страница {pageIndex + 1} из {book.pages.length}</p>
+            <p>{book.readingCategory === "reference" && "Справочный текст · "}Страница {pageIndex + 1} из {book.pages.length}</p>
           </div>
           <div className="type-controls" role="group" aria-label="Размер текста">
             <button type="button" disabled={fontSizePx <= 16} onClick={() => adjustType(-2)} aria-label="Меньше" title="Уменьшить текст">

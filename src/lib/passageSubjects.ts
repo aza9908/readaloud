@@ -1,3 +1,4 @@
+import caughtGoldfish from "../assets/reading-pages/goldfish-1.webp";
 import type { Language } from "./types";
 import type { StoryArt } from "./storyArt";
 
@@ -18,13 +19,19 @@ const subjects: Subject[] = [
   ["dragon", /^(?:дракон|айдаһар|dragons?$)/u, "Дракон", "Айдаһар", "A dragon"],
   ["sailboat", /^(?:парусник|желкенді|sailboats?$)/u, "Парусная лодка", "Желкенді қайық", "A sailboat"],
   ["astronaut", /^(?:космонавт|ғарышкер|astronauts?$)/u, "Космонавт", "Ғарышкер", "An astronaut"],
-  ["lamb", /^(?:ягн[её]н|бараш|қозы|lambs?$)/u, "Ягнёнок", "Қозы", "A lamb"],
+  ["lamb", /^(?:ягн(?:[её]н|ят)|бараш|қозы|lambs?$)/u, "Ягнёнок", "Қозы", "A lamb"],
   ["tower", /^(?:башн|мұнара|towers?$)/u, "Башня", "Мұнара", "A tower"],
   ["football", /^(?:футбол(?:а|у|ом|е|ьный|ьного|ьным|ьному)?$|football$|soccer$)/u, "Футбольный мяч", "Футбол добы", "A football"],
   ["book", /^(?:книг[ауеи]$|книг(?:ой|ами|ах)$|кітап|books?$)/u, "Раскрытая книга", "Ашық кітап", "An open book"],
 ];
 
 export function subjectPicture(normalized: string, language: Language, seen: Set<string>): StoryArt | undefined {
+  if (!seen.has("goldfish-1") && /(?:золотую рыбку|алтын балық|golden fish)/u.test(normalized) &&
+      /(?:забросил сеть|торын тарт|cast (?:his|a) net)/u.test(normalized)) {
+    return { id: "goldfish-1", kind: "scene", language, page: caughtGoldfish, cover: caughtGoldfish,
+      alt: { ru: "Рыбак вытаскивает сеть с золотой рыбкой", kk: "Балықшы алтын балық түскен торын тартады",
+        en: "A fisherman draws in a net containing a golden fish" }[language] };
+  }
   const fullBasket = /(?:полная корзин(?:а|ка) ягод|полную корзин(?:у|ку) ягод|basket full of berries|full basket of berries|жидекке толы себет)/u.test(normalized);
   if (fullBasket && !seen.has("motif-berries")) {
     const image = images["../assets/passage-plates/motif-berries.webp"];

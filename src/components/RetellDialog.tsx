@@ -122,7 +122,7 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
     submitting.current = true;
     try {
       const said = written === null ? await speech.finish() : written.trim();
-      if (!said || !active.current) return;
+      if (!said || !active.current || document.hidden) return;
       setChecking(true);
       const answer = await evaluateRetell({ chunkText, retelling: said, language, age });
       if (active.current) setResult(answer);
@@ -164,7 +164,7 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
               {speech.problem === "model" ? c.modelError : c[speech.problem]}
             </p>}
             <div className="space-y-2">
-              {loading ? <button className="btn-ghost w-full" onClick={() => { speech.cancel(); speech.reset(); }}>{c.cancel}</button>
+              {loading ? <button className="btn-ghost w-full" onClick={speech.pause}>{c.cancel}</button>
                 : speech.stage === "listening" || busy || written !== null || speech.text
                 ? <button className="btn-primary w-full" disabled={busy || (written !== null && !written.trim())} onClick={() => void finish()}>
                     {busy ? status : speech.stage === "listening" ? c.stop : c.submit}

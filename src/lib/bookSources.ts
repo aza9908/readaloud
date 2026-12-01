@@ -26,6 +26,22 @@ const SKIP_PREFIXES = [
   "Санат:", "Бет:",
 ];
 
+export function isStorySearchResult(title: string, snippet: string): boolean {
+  if (SKIP_PREFIXES.some(prefix => title.startsWith(prefix))) return false;
+  const heading = title.toLowerCase().replace(/<[^>]+>/g, "");
+  const intro = snippet.toLowerCase().replace(/<[^>]+>/g, "");
+  return !/(?:предисловие|оглавление|указатель|значения\)|disambiguation|table of contents|preface|мазмұны|алғысөз)/u.test(heading) &&
+    !/(?:может означать|список (?:произведений|страниц)|бірнеше мағына|may refer to|table of contents)/u.test(intro);
+}
+
+/** A service result may be malformed or end halfway through a sentence. */
+export function editedStoryResult(value: unknown): value is {title: string; pages: string[]} {
+  if (!value || typeof value !== "object" || !("title" in value) || typeof value.title !== "string" ||
+      !value.title.trim() || !("pages" in value) || !Array.isArray(value.pages)) return false;
+  return value.pages.length >= 2 && value.pages.every((page: unknown) => typeof page === "string" &&
+    /\p{L}/u.test(page) && /[.!?…][»”"']?$/u.test(page.trim()) && !/[—–]|(?:^|\s)-(?=\s)/u.test(page));
+}
+
 export interface FoundBook {
   title: string;
   snippet: string;
@@ -71,7 +87,7 @@ export async function searchOnline(
   };
 
   return (data.query?.search ?? [])
-    .filter((r) => !SKIP_PREFIXES.some((p) => r.title.startsWith(p)))
+    .filter(r => isStorySearchResult(r.title, r.snippet))
     .map((r) => ({
       title: r.title,
       snippet: r.snippet.replace(/<[^>]+>/g, "").trim(),
@@ -122,24 +138,19 @@ export function cleanWikiText(raw: string): string {
 
 /** Keeps whole paragraphs up to a word budget, so text never cuts mid-thought. */
 export function trimToBudget(text: string, maxWords: number): string {
-  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if (countWords(text) <= maxWords) return text.trim();
   const kept: string[] = [];
   let total = 0;
-  for (const p of paras) {
-    const w = countWords(p);
-    if (total + w > maxWords) break;
-    kept.push(p);
-    total += w;
-  }
-  // If the very first paragraph already exceeds the budget, cut it at a sentence.
-  if (kept.length === 0 && paras.length > 0) {
-    const sentences = paras[0].match(/[^.!?…]+[.!?…]+/g) ?? [paras[0]];
-    let acc = "";
-    for (const s of sentences) {
-      if (countWords(acc) + countWords(s) > maxWords) break;
-      acc += s;
+  for (const paragraph of text.trim().split(/\n\s*\n/u)) {
+    const sentences = paragraph.match(/[^.!?…]+(?:[.!?…]+[»”"']*|$)/gu) ?? [];
+    const lines: string[] = [];
+    for (const sentence of sentences) {
+      const words = countWords(sentence);
+      if (total && total + words > maxWords) return [...kept, lines.join(" ").trim()].filter(Boolean).join("\n\n");
+      lines.push(sentence.trim());
+      total += words;
     }
-    return acc.trim() || paras[0].slice(0, 600);
+    if (lines.length) kept.push(lines.join(" "));
   }
   return kept.join("\n\n");
 }

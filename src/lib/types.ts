@@ -28,6 +28,10 @@ export interface Book {
   language: Language;
   /** Paragraphs inside a page separated by \n\n */
   pages: string[];
+  sourcePages?: string[];
+  sourceTitle?: string;
+  readingRevision?: string;
+  readingCategory?: "reference";
   origin?: "generated" | "wikisource";
   /** Originals supplied for specific pages. Older discovery editions stored unverified search results here. */
   pageImages?: (string | null)[];
@@ -119,6 +123,7 @@ export interface ReadingSession {
   days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;
   legacyDay?: string;
   nextWord?: string;
+  readingRevision?: string;
   pageCount?: number;
   positionPct?: number;
   skippedWords?: number;
