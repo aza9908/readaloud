@@ -69,7 +69,7 @@ try {
   await page.getByRole("heading", { name: "Родительский код" }).waitFor();
   for (const digit of "2580") await page.getByRole("button", { name: digit, exact: true }).click();
   await page.getByText("История чтения", { exact: true }).click();
-  await page.getByText(title, { exact: true }).waitFor();
+  await page.locator(".report-book-title").filter({ hasText: title }).waitFor();
   const history = await post("store", { kind: "read", path: session });
   const { data } = await history.json();
   assert.equal(data.currentPage, 1);
