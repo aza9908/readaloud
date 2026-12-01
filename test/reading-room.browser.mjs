@@ -361,7 +361,7 @@ async function check(screen) {
     await inspect("report-dark");
     if (process.env.VITE_KAZAKH_ASR === "1") await checkKazakhPhrase(page, base, profileId);
     await checkPagePictures(page, profileId, ownerId, inspect);
-    if (screen.label === "iphone") await checkAgeEditions({ page, db, base, ownerId, profileId, inspect });
+    if (screen.label === "iphone" || screen.label === "compact") await checkAgeEditions({ page, db, ownerId, profileId, inspect });
     assert.deepEqual(errors, []);
     console.log(screen.label + " passed the reading flow");
   } catch (error) {
