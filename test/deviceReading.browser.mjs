@@ -61,9 +61,10 @@ const conversations = {
   },
 };
 
-async function play(page, file, startSeconds = 0) {
+async function play(page, file, startSeconds = 0, gain = 1) {
   const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
-  await page.evaluate(bytes => window.micTest.speak(bytes), pcm.subarray(2 * Math.floor(16000 * startSeconds)).toString("base64"));
+  const bytes = pcm.subarray(2 * Math.floor(16000 * startSeconds)).toString("base64");
+  await page.evaluate(({bytes,gain}) => window.micTest.speak(bytes,gain), {bytes,gain});
 }
 
 // Only the platform service and the microphone input are substituted. The worker,
@@ -152,12 +153,12 @@ function installTestAudio({ firestore, auth }) {
       const output = context.createMediaStreamDestination();
       const tracks = output.stream.getAudioTracks();
       state.tracks.push(...tracks);
-      state.speak = encoded => {
+      state.speak = (encoded, gain = 1) => {
         const bytes = Uint8Array.from(atob(encoded), x => x.charCodeAt(0));
         const samples = new DataView(bytes.buffer);
         const buffer = context.createBuffer(1, bytes.length / 2, 16000);
         const data = buffer.getChannelData(0);
-        for (let i = 0; i < data.length; i++) data[i] = samples.getInt16(i * 2, true) / 32768;
+        for (let i = 0; i < data.length; i++) data[i] = samples.getInt16(i * 2, true) / 32768 * gain;
         const source = context.createBufferSource();
         source.buffer = buffer;
         source.connect(output);
@@ -339,7 +340,7 @@ async function check(engine) {
     await page.getByRole("dialog",{name:"Продолжить чтение?"}).getByRole("button",{name:"Продолжить",exact:true}).click();
     await button("Читать на устройстве").click();
     await waitForListening(page);
-    await play(page,"kazakh-wrong-ending");
+    await play(page,"kazakh-wrong-ending",0,0.12);
     await page.locator(".reader-live-hint").filter({hasText:/Повтори «ағаларын»/iu}).waitFor({timeout:12000});
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"3");
     for (const [i, pace] of ["slow","normal","fast"].entries()) {
@@ -372,7 +373,7 @@ async function check(engine) {
       await play(page, "sentence-" + lang);
       await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
-      const playback = play(page, "fluent-" + lang);
+      const playback = play(page, "fluent-" + lang, 0, lang === "kk" ? 0.12 : 1);
       if (lang === "kk") {
         // The clip runs for 7.5 seconds. A reader needs confirmation while
         // speaking, even when a long phrase arrives without a full pause.
