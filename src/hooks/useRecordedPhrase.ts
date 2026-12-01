@@ -5,6 +5,7 @@ import { canRecordWave, prepareWaveRecorder, recordWave } from "@/lib/recordWave
 type Stage = "idle" | "requesting" | "recording" | "transcribing";
 interface Capture {
   stop: AbortController;
+  request: AbortController;
   stream?: MediaStream;
   context?: AudioContext;
 }
@@ -12,7 +13,7 @@ interface Capture {
 export const phraseRecordingAvailable = () => Boolean(recordingFormat() || canRecordWave());
 
 export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKey: string, maxSeconds: number,
-  process: (segment: RecordedSegment) => Promise<T>, onResult: (value: T, elapsedMs: number) => void, onNotice: (message: string) => void) {
+  process: (segment: RecordedSegment, signal: AbortSignal) => Promise<T>, onResult: (value: T, elapsedMs: number) => void, onNotice: (message: string) => void) {
   const [stage, setStage] = useState<Stage>("idle");
   const active = useRef<Capture | null>(null);
   const preferWave = useRef(false);
@@ -20,6 +21,7 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
     const capture = active.current;
     active.current = null;
     capture?.stop.abort();
+    capture?.request.abort();
     capture?.stream?.getTracks().forEach(track => track.stop());
     void capture?.context?.close().catch(() => {});
     setStage("idle");
@@ -38,7 +40,7 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
       return;
     }
     const context = preferWave.current || !recordingFormat() ? prepareWaveRecorder() : undefined;
-    const capture: Capture = { stop: new AbortController(), context };
+    const capture: Capture = { stop: new AbortController(), request: new AbortController(), context };
     active.current = capture;
     setStage("requesting");
     try {
@@ -55,17 +57,21 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
         onNotice("Не удалось записать фразу. Попробуй ещё раз."); return;
       }
       setStage("transcribing");
-      const value = await process(segment);
+      const timeout = window.setTimeout(() => capture.request.abort(), 30000);
+      let value: T;
+      try { value = await process(segment, capture.request.signal); }
+      finally { window.clearTimeout(timeout); }
       if (active.current !== capture) return;
       onResult(value, Math.round(segment.durationSec * 1000));
     } catch (error) {
       if (active.current !== capture) return;
-      const code = (error as { code?: string; name?: string }).code;
-      if (code === "functions/invalid-argument" && !context && canRecordWave()) preferWave.current = true;
+      const code = (error as { code?: string }).code;
+      if (code === "invalid-argument" && !context && canRecordWave()) preferWave.current = true;
       if ((error as Error).name === "NotAllowedError") onNotice("Разреши доступ к микрофону, чтобы записать фразу.");
-      else if (code === "functions/failed-precondition") onNotice("Открой слово с буквами в активном занятии.");
-      else if (code === "functions/resource-exhausted") onNotice("Семейное время для записи фраз в этом месяце закончилось.");
-      else if (code === "functions/permission-denied") onNotice("Настройку для этого читателя можно проверить в родительском дашборде.");
+      else if (code === "failed-precondition") onNotice("Выбери слово с буквами.");
+      else if (code === "resource-exhausted") onNotice("Время для записи фраз в этом месяце закончилось.");
+      else if (code === "busy") onNotice("Распознавание занято. Попробуй через несколько секунд.");
+      else if (code === "unauthenticated") onNotice("Обнови страницу, чтобы продолжить чтение.");
       else onNotice("Не удалось распознать фразу. Можно попробовать ещё раз.");
     } finally {
       capture.stream?.getTracks().forEach(track => track.stop());

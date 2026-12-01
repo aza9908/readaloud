@@ -1,28 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceSpeech } from "@/lib/deviceSpeech";
-import { SpeechResults, type SpeechResultEvent } from "@/lib/speechResults";
+import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 
 export type SpeechEngine = "browser" | "device";
-interface NativeSpeech {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onstart: (() => void) | null;
-  onspeechstart?: (() => void) | null;
-  onresult: ((event: SpeechResultEvent) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  start(): void;
-  stop(): void;
-  abort?(): void;
-}
 type Stage = "idle" | "model" | "microphone" | "listening" | "finishing";
 type Problem = "tail" | "quiet" | "permission" | "model" | "microphone" | "activation" | "service";
 interface Attempt {
-  engine: SpeechEngine; native?: NativeSpeech; timer?: number;
+  engine: SpeechEngine; native?: LocalSpeechRecognition; timer?: number;
   finishing: boolean; ended?: () => void;
 }
-type BrowserVoice = Window & { SpeechRecognition?: new () => NativeSpeech; webkitSpeechRecognition?: new () => NativeSpeech };
 const join = (a: string, b: string) => [a, b].filter(Boolean).join(" ").trim();
 
 function detach(attempt: Attempt) {
@@ -36,8 +22,7 @@ function detach(attempt: Attempt) {
 
 /** Open speech has its own transcript. A handoff takes the words already heard along with it. */
 export function useSpeechCapture(lang: string, device: DeviceSpeech | null, preferred: SpeechEngine) {
-  const browser = window as BrowserVoice;
-  const Native = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+  const Native = localRecognitionConstructor();
   const [stage, setStage] = useState<Stage>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [engine, setEngine] = useState<SpeechEngine>(preferred);
@@ -125,6 +110,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
       let spoke = false;
       try {
         const rec = new Native();
+        rec.processLocally = true;
         attempt.native = rec;
         const live = () => current() && attempt.native === rec;
         rec.lang = lang; rec.continuous = true; rec.interimResults = true;

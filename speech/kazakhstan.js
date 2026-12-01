@@ -1,0 +1,168 @@
+const { createHash } = require("node:crypto");
+const { createServer } = require("node:http");
+const { DatabaseSync } = require("node:sqlite");
+const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
+const { recognize } = require("./model");
+const { checkSounds } = require("./phones");
+
+const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app"]);
+const languages = new Set(["kk", "ru", "en"]);
+const maxBody = 3 * 1024 * 1024;
+const monthlySeconds = 3600;
+const maxConcurrent = 2;
+const maxWaiting = 10;
+
+function problem(status, code) {
+  return Object.assign(new Error(code), { status, code });
+}
+
+function send(res, status, body) {
+  res.statusCode = status;
+  res.setHeader("Cache-Control", "no-store");
+  if (body === undefined) return res.end();
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  return res.end(JSON.stringify(body));
+}
+
+async function readRequest(req) {
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
+    throw problem(415, "invalid-argument");
+  }
+  if (Number(req.headers["content-length"]) > maxBody) throw problem(413, "invalid-argument");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > maxBody) throw problem(413, "invalid-argument");
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch { throw problem(400, "invalid-argument"); }
+}
+
+function usageLedger(file) {
+  const db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE IF NOT EXISTS speech_usage (
+    month TEXT NOT NULL, family TEXT NOT NULL, seconds INTEGER NOT NULL,
+    PRIMARY KEY (month, family)
+  ) STRICT`);
+  const prune = db.prepare("DELETE FROM speech_usage WHERE month < ?");
+  const reserve = db.prepare(`INSERT INTO speech_usage VALUES (?, ?, ?) ON CONFLICT (month, family)
+    DO UPDATE SET seconds = speech_usage.seconds + excluded.seconds
+    WHERE speech_usage.seconds + excluded.seconds <= ?`);
+  const refund = db.prepare("UPDATE speech_usage SET seconds = seconds - ? WHERE month = ? AND family = ?");
+  let currentMonth;
+  return (uid, seconds) => {
+    const month = new Date().toISOString().slice(0, 7);
+    if (currentMonth !== month) {
+      prune.run(month);
+      currentMonth = month;
+    }
+    const family = createHash("sha256").update(uid).digest("hex");
+    if (!reserve.run(month, family, seconds, monthlySeconds).changes) throw problem(429, "resource-exhausted");
+    return () => refund.run(seconds, month, family);
+  };
+}
+
+function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds }) {
+  const charge = usageLedger(usageFile);
+  const families = new Set();
+  const waiting = [];
+  let running = 0;
+  const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
+    if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
+
+    const sounds = req.url === "/api/speech/pronunciation";
+    if (!sounds && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
+    const origin = req.headers.origin;
+    res.setHeader("Vary", "Origin");
+    if (origin) {
+      if (!origins.has(origin)) return send(res, 403, { code: "permission-denied" });
+      res.setHeader("Access-Control-Allow-Origin", origin);
+    }
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "POST");
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      return send(res, 204);
+    }
+    if (req.method !== "POST") return send(res, 405, { code: "method-not-allowed" });
+
+    let uid;
+    let booked = false;
+    let slot = false;
+    try {
+      const token = /^Bearer (\S{1,4096})$/.exec(req.headers.authorization || "")?.[1];
+      if (!token) throw problem(401, "unauthenticated");
+      uid = await verifyToken(token);
+      if (families.has(uid) || families.size >= maxConcurrent + maxWaiting) throw problem(429, "busy");
+      families.add(uid);
+      booked = true;
+
+      const data = await readRequest(req);
+      if (!languages.has(data?.language) || (sounds &&
+          (typeof data.word !== "string" || !/^[\p{L}\p{M}'’-]{1,64}$/u.test(data.word)))) {
+        throw problem(400, sounds ? "failed-precondition" : "invalid-argument");
+      }
+      const audio = readAudio(data);
+      if (running < maxConcurrent) running++;
+      else {
+        if (waiting.length >= maxWaiting) throw problem(429, "busy");
+        await new Promise(resolve => waiting.push(resolve));
+      }
+      slot = true;
+      if (res.destroyed) return;
+
+      const samples = await decodeAudio(audio, sounds ? 5.5 : 9);
+      if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
+        return send(res, 200, { transcript: "" });
+      }
+      const refund = charge(uid, Math.ceil(samples.length / SAMPLE_RATE));
+      let answer;
+      try {
+        answer = sounds ? await pronounce(samples, data.word, data.language) : { transcript: await transcribe(samples) };
+      } catch (error) {
+        refund();
+        throw error;
+      }
+      if (!res.destroyed) send(res, 200, answer);
+    } catch (error) {
+      if (res.destroyed) return;
+      if (error.status) send(res, error.status, { code: error.code });
+      else if (error.code === "invalid-argument") send(res, 400, { code: "invalid-argument" });
+      else {
+        console.error("Speech request failed:", error.code ?? error.name ?? "Error");
+        send(res, 503, { code: "unavailable" });
+      }
+    } finally {
+      if (booked) families.delete(uid);
+      if (slot) {
+        const next = waiting.shift();
+        if (next) next();
+        else running--;
+      }
+    }
+  });
+  return server;
+}
+
+async function main() {
+  const auth = getAuth(initializeApp({ projectId: process.env.BOOKSER_FIREBASE_PROJECT || "readai-4f87b" }));
+  const verifyToken = async token => {
+    try { return (await auth.verifyIdToken(token)).uid; }
+    catch (error) {
+      if (["auth/argument-error", "auth/invalid-id-token", "auth/id-token-expired"].includes(error.code)) {
+        throw problem(401, "unauthenticated");
+      }
+      throw error;
+    }
+  };
+  // Warm the model before making the HTTPS route available.
+  await recognize(new Float32Array(SAMPLE_RATE));
+  createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
+    .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
+}
+
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { createSpeechServer };

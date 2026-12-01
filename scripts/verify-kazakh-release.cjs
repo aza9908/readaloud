@@ -1,51 +1,82 @@
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
-const { createRequire } = require("node:module");
-const { resolve } = require("node:path");
-const { execFileSync } = require("node:child_process");
 const { parseEnv } = require("node:util");
-const speechRequire = createRequire(resolve("speech/package.json"));
-const { initializeApp } = speechRequire("firebase-admin/app");
-const { getFirestore } = speechRequire("firebase-admin/firestore");
-const project = "readai-4f87b";
-const url = "https://europe-west1-" + project + ".cloudfunctions.net/transcribeKazakh";
+
 const config = parseEnv(readFileSync(".env.production", "utf8"));
-assert.equal(config.VITE_FIREBASE_PROJECT_ID, project);
+assert.equal(config.VITE_FIREBASE_PROJECT_ID, "readai-4f87b");
+const origin = "https://bookser.airl.kz";
 
 async function post(url, data, headers = {}) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(data), signal: AbortSignal.timeout(90000) });
-  if (!res.headers.get("content-type")?.includes("application/json")) throw Error("Unexpected HTTP " + res.status);
-  return res.json();
+  const response = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(data), signal: AbortSignal.timeout(30000),
+  });
+  return { status: response.status, data: await response.json() };
 }
-const identity = (action, data) => post("https://identitytoolkit.googleapis.com/v1/accounts:" + action + "?key=" + config.VITE_FIREBASE_API_KEY, data);
+
+const identity = (action, data) => post(
+  "https://identitytoolkit.googleapis.com/v1/accounts:" + action + "?key=" + config.VITE_FIREBASE_API_KEY, data,
+);
+
+function wav(pcm) {
+  const header = Buffer.alloc(44);
+  header.write("RIFF");
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(16000, 24);
+  header.writeUInt32LE(32000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return { mimeType: "audio/wav", audioBase64: Buffer.concat([header, pcm]).toString("base64") };
+}
+
+function fixture(name) {
+  return wav(readFileSync("test/fixtures/device-speech/" + name + ".s16"));
+}
 
 async function verify() {
-  const db = getFirestore(initializeApp({ projectId: project }));
-  const base = { language: "kk", profileId: "release-probe", mimeType: "audio/mp4" };
-  assert.equal((await post(url, { data: base })).error?.status, "UNAUTHENTICATED");
-  const encoded = execFileSync("ffmpeg", ["-v", "error", "-i", process.argv[2], "-c:a", "aac",
-    "-movflags", "frag_keyframe+empty_moov", "-f", "mp4", "pipe:1"]).toString("base64");
-  const account = await identity("signUp", { returnSecureToken: true });
-  if (!account.localId || !account.idToken) throw Error("Could not create release test account: " + account.error?.message);
-  const profile = db.doc("users/" + account.localId + "/profiles/release-probe");
-  const counter = db.doc("bookserSpeechUsage/" + account.localId);
+  const speech = origin + "/api/speech/";
+  const denied = await post(speech + "transcribe", { language: "kk" });
+  assert.equal(denied.status, 401);
+  const { data: account } = await identity("signUp", { returnSecureToken: true });
+  assert.ok(account.localId && account.idToken, "Guest sign-in failed");
+  const headers = { Authorization: "Bearer " + account.idToken, Origin: origin };
   try {
-    await profile.create({ name: "Release test", kazakhSpeechOptIn: true });
-    const result = await post(url, { data: { ...base, audioBase64: encoded } }, { Authorization: "Bearer " + account.idToken });
-    assert.equal(result.result?.ok, true, result.error?.status);
-    assert.match(result.result.transcript, /құрылыс орындарын граффити/u);
-    await profile.update({ kazakhSpeechOptIn: false });
-    assert.equal((await post(url, { data: base }, { Authorization: "Bearer " + account.idToken })).error?.status, "PERMISSION_DENIED");
-    console.log("Production recognized the public Kazakh clip and respected revocation.");
-  } finally {
-    try {
-      await Promise.all([profile.delete(), db.recursiveDelete(counter)]);
-    } finally {
-      const deleted = await identity("delete", { idToken: account.idToken });
-      assert.ok(!deleted.error, deleted.error?.message);
-      await db.terminate();
+    const invalid = await post(speech + "transcribe", { language: "kk", mimeType: "audio/wav", audioBase64: "bad" }, headers);
+    assert.equal(invalid.status, 400);
+    const cases = [
+      ["kk", "kazakh-target-fast", /ағаларын(?!\p{L})/u],
+      ["kk", "kazakh-target-normal", /ағаларын іздеуге шығады/u],
+      ["kk", "kazakh-target-slow", /ағаларын(?!\p{L})/u],
+      ["kk", "retell-kk", /құстарда динозавр/iu],
+      ["ru", "fluent-ru", /[а-яё]{3}/iu],
+      ["en", "fluent-en", /communication/iu],
+    ];
+    for (const [language, name, expected] of cases) {
+      const started = performance.now();
+      const result = await post(speech + "transcribe", { language, ...fixture(name) }, headers);
+      assert.equal(result.status, 200, result.data.code);
+      assert.match(result.data.transcript.toLowerCase(), expected, name);
+      console.log(name, Math.round(performance.now() - started) + " ms", result.data.transcript);
     }
+    const wrong = await post(speech + "transcribe", { language: "kk", ...fixture("kazakh-wrong-ending") }, headers);
+    assert.equal(wrong.status, 200);
+    assert.doesNotMatch(wrong.data.transcript.toLowerCase(), /ағаларын(?!\p{L})/u);
+    const silent = await post(speech + "transcribe", { language: "kk", ...wav(Buffer.alloc(16000)) }, headers);
+    assert.deepEqual(silent, { status: 200, data: { transcript: "" } });
+    const pronunciation = await post(speech + "pronunciation", { language: "en", word: "book", ...fixture("book") }, headers);
+    assert.equal(pronunciation.status, 200, pronunciation.data.code);
+    assert.equal(pronunciation.data.status, "matched");
+    console.log("Guest transcription, a wrong ending, silence and phonetic practice verified.");
+  } finally {
+    const deleted = await identity("delete", { idToken: account.idToken });
+    assert.equal(deleted.status, 200, "Guest clean-up failed");
   }
 }
-verify().catch(error => { console.error(error.message); process.exitCode = 1; });
+
+verify().catch(error => { console.error(error); process.exitCode = 1; });

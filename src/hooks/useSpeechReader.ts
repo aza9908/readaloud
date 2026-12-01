@@ -19,7 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
-import { SpeechResults, type SpeechResultEvent } from "@/lib/speechResults";
+import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { wordsPerMinute } from "@/lib/alignment";
 
 import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/verifiedReading";
@@ -75,27 +75,6 @@ export interface SpeechReaderApi {
 const SYNC_INTERVAL_MS = 1000;
 const RESTART_BACKOFF_MS = 250;
 
-interface SpeechRecognitionLike {
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  lang: string;
-  onstart: (() => void) | null;
-  onspeechstart?: (() => void) | null;
-  onresult: ((e: SpeechResultEvent) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort?: () => void;
-}
-function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  const w = window as unknown as Record<string, unknown>;
-  return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as
-    | (new () => SpeechRecognitionLike)
-    | null;
-}
-
 // A stalled browser service can acknowledge start() and then deliver no text at all.
 const NATIVE_FIRST_WORD_MS = 6500;
 const NATIVE_SPEECH_MS = 4000;
@@ -115,7 +94,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const language = speechLanguage(lang);
   const supportsDevice = language !== "kk" && deviceSpeechAvailable();
   const device = useMemo(() => supportsDevice ? new DeviceSpeech(speechLanguage(lang)) : null, [supportsDevice, lang]);
-  const isSupported = language !== "kk" && (Boolean(getSpeechRecognitionCtor()) || supportsDevice);
+  const isSupported = language !== "kk" && (Boolean(localRecognitionConstructor()) || supportsDevice);
   const [engine, setEngine] = useState<"browser" | "device">("browser");
   const [deviceDownloadMB, setDeviceDownloadMB] = useState(0);
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
@@ -343,11 +322,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   useEffect(() => {
     if (language === "kk") return;
-    const Ctor = getSpeechRecognitionCtor();
+    const Ctor = localRecognitionConstructor();
     const storageKey = "bookser.read-on-device." + language;
-    let rec: SpeechRecognitionLike | null = null;
+    let rec: LocalSpeechRecognition | null = null;
     if (Ctor) {
-      try { rec = new Ctor(); } catch { /* Some web views expose an unusable constructor. */ }
+      try {
+        const candidate = new Ctor();
+        candidate.processLocally = true;
+        rec = candidate;
+      } catch { /* Some web views expose an unusable constructor. */ }
     }
     let preferred = supportsDevice && (!rec || language !== "en");
     try { preferred ||= supportsDevice && sessionStorage.getItem(storageKey) === "1"; } catch { /* Private tab. */ }

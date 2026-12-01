@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
 
-export async function checkKazakhPhrase(page, base, profileId, inspect) {
-  const setting = page.getByRole("checkbox", { name: "Чтение по фразам на казахском" });
-  assert.equal(await setting.isChecked(), false);
-  await setting.check();
-  await setting.waitFor({ state: "visible" });
-  await page.waitForFunction(() => !document.querySelector('[aria-describedby="kk-speech-detail"]').disabled);
-  const phonetics = page.getByRole("checkbox", { name: "Чтение по записи и проверка произношения" });
-  assert.equal(await phonetics.isChecked(), false);
-  await phonetics.check();
-  await page.waitForFunction(() => !document.querySelector('[aria-describedby="phonetic-detail"]').disabled);
+export async function checkKazakhPhrase(page, base, inspect) {
+  assert.equal(await page.getByRole("checkbox", { name: /Чтение по фразам|проверка произношения/ }).count(), 0);
 
-  // Exercise reader state with an isolated microphone fixture. The callable test decodes real recordings in both formats.
+  // Exercise the child flow without a browser-native speech service or existing preferences.
   const installMicrophone = () => {
     Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
     Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
@@ -45,30 +37,31 @@ export async function checkKazakhPhrase(page, base, profileId, inspect) {
   const submitted = new Promise(resolve => { secondSent = resolve; });
   const pending = new Promise(resolve => { release = resolve; });
   const headers = {
-      "Access-Control-Allow-Origin": base, "Access-Control-Allow-Headers": "authorization,content-type,x-firebase-gmpid",
+      "Access-Control-Allow-Origin": base, "Access-Control-Allow-Headers": "authorization,content-type",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
   };
-  const attempts = new Set();
-  await page.route("**/europe-west1/checkReadingSounds", async route => {
+  let attempts = 0;
+  await page.route("https://bookser.airl.kz/api/speech/pronunciation", async route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    const { data } = route.request().postDataJSON();
-    assert.equal(data.profileId, profileId);
-    assert.equal(data.wordIndex, 0);
-    assert.match(data.attemptId, /^[0-9a-f]{32}$/);
-    attempts.add(data.attemptId);
-    const result = attempts.size === 1 ? {status:"practice", focus:"q"} : {status:"matched", focus:""};
-    return route.fulfill({json:{result}, headers});
+    const data = route.request().postDataJSON();
+    assert.match(route.request().headers().authorization, /^Bearer \S+$/);
+    assert.equal(data.language, "kk");
+    assert.equal(data.word, "Қоян");
+    assert.equal(data.profileId, undefined);
+    const result = ++attempts === 1 ? {status:"practice", focus:"q"} : {status:"matched", focus:""};
+    return route.fulfill({json:result, headers});
   });
-  await page.route("**/europe-west1/transcribeKazakh", async route => {
+  await page.route("https://bookser.airl.kz/api/speech/transcribe", async route => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    const { data } = route.request().postDataJSON();
-    assert.equal(data.profileId, profileId);
+    const data = route.request().postDataJSON();
+    assert.match(route.request().headers().authorization, /^Bearer \S+$/);
+    assert.equal(data.profileId, undefined);
     assert.equal(data.language, "kk");
     assert.ok(Buffer.from(data.audioBase64, "base64").length > 100);
     assert.match(data.mimeType, /^audio\/(webm|mp4|ogg)/);
     sent++;
     if (sent === 2) { secondSent(); await pending; }
-    return route.fulfill({ json: { result: { ok: true, transcript: "Қоян үйіне келді" } }, headers });
+    return route.fulfill({ json: { transcript: "Қоян үйіне келді" }, headers }).catch(() => {});
   });
   await page.getByRole("button", { name: "Назад", exact: true }).click();
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
@@ -79,6 +72,8 @@ export async function checkKazakhPhrase(page, base, profileId, inspect) {
   const stop = page.getByRole("button", { name: "Закончить фразу" });
   const meter = page.getByRole("progressbar", { name: "Прочитано" });
   await start.waitFor();
+  assert.equal(await page.evaluate(() => window.__phraseTrack.readyState), "ended");
+  assert.equal(await page.getByRole("button", { name: "Подключить чтение вслух" }).count(), 0);
   if (inspect) {
     const book = page.locator(".reader-book h1");
     const width = await book.evaluate(el => el.getBoundingClientRect().width);
@@ -90,14 +85,14 @@ export async function checkKazakhPhrase(page, base, profileId, inspect) {
   await page.evaluate(() => { window.__refuseTestMic = true; });
   await practice.getByRole("button", {name:"Произнести слово"}).click();
   await practice.getByText("Разреши доступ к микрофону, чтобы записать фразу.", {exact:true}).waitFor();
-  assert.equal(attempts.size, 0);
+  assert.equal(attempts, 0);
   for (const response of ["Попробуй ещё раз. Обрати внимание на звук /q/.", "Звуки похожи на образец."]) {
     await practice.getByRole("button", {name:"Произнести слово"}).click();
     await practice.getByRole("button", {name:"Закончить запись"}).click();
     await practice.getByText(response, {exact:true}).waitFor();
   }
   await practice.getByRole("button", {name:"Закрыть"}).click();
-  assert.equal(attempts.size, 2);
+  assert.equal(attempts, 2);
   assert.equal(await page.evaluate(() => window.__phraseTrack.readyState), "ended");
   for (let clip = 1; clip <= 2; clip++) {
     await start.click();

@@ -51,10 +51,11 @@ console.log("\n── контракт прокси совпадает с под
 console.log("\n── функция выключена по умолчанию ──");
 {
   const page = readFileSync("src/pages/ReadingPage.tsx", "utf8");
-  const cloud = readFileSync("src/lib/kazakhSpeech.ts", "utf8");
+  const cloud = readFileSync("src/lib/speechService.ts", "utf8");
   const reader = readFileSync("src/hooks/useSpeechReader.ts", "utf8");
   eq("серверная речь требует флаг", cloud.includes('VITE_KAZAKH_ASR === "1"'), true);
-  eq("запись фразы требует выбора семьи", page.includes('activeProfile?.kazakhSpeechOptIn === true') && page.includes('activeProfile?.pronunciationOptIn === true'), true);
+  eq("запись фразы доступна без настройки семьи", !/OptIn|KazakhSpeechSetup/.test(page), true);
+  eq("запись отправляется в Bookser по HTTPS", cloud.includes('bookserOrigin + "/api/speech/"') && cloud.includes("getIdToken()"), true);
   eq("автоматическое восстановление микрофона использует локальную модель", reader.includes("device.start(") && !/transcribeKazakh|freedomStt|transcribeFallback/.test(reader), true);
 }
 

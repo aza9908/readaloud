@@ -1,4 +1,4 @@
-name: Release Bookser Kazakh speech
+name: Release Bookser Hosting
 
 on:
   workflow_dispatch:
@@ -8,7 +8,6 @@ on:
         type: choice
         required: true
         options:
-          - speech
           - hosting
 
 permissions:
@@ -28,9 +27,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            speech/package-lock.json
       - name: Prepare project credentials
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -44,19 +40,7 @@ jobs:
           writeFileSync(file, JSON.stringify(account), { mode: 0o600 });
           appendFileSync(process.env.GITHUB_ENV, "GOOGLE_APPLICATION_CREDENTIALS=" + file + "\n");
           JS
-      - name: Deploy the Kazakh callable
-        if: inputs.target == 'speech'
-        run: |
-          npm ci --prefix speech --no-audit --no-fund
-          npx --yes firebase-tools@15.37.0 deploy --only functions:speech:transcribeKazakh --config firebase.speech.json --project readai-4f87b --non-interactive
-      - name: Verify the deployed model with public Kazakh speech
-        if: inputs.target == 'speech'
-        run: |
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-          python3 speech/evaluation/fleurs.py prepare "$RUNNER_TEMP/fleurs"
-          node scripts/verify-kazakh-release.cjs "$RUNNER_TEMP/fleurs/5688200536494340411.wav"
-      - name: Publish the web app with the parent switch
-        if: inputs.target == 'hosting'
+      - name: Publish the web app with the Kazakhstan speech service
         env:
           VITE_KAZAKH_ASR: "1"
         run: |

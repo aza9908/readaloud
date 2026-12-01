@@ -3,6 +3,29 @@ export interface SpeechResultEvent {
   resultIndex: number;
 }
 
+export interface LocalSpeechRecognition {
+  processLocally: boolean;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  lang: string;
+  onstart: (() => void) | null;
+  onspeechstart?: (() => void) | null;
+  onresult: ((event: SpeechResultEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  start(): void;
+  stop(): void;
+  abort?(): void;
+}
+
+export function localRecognitionConstructor() {
+  type Constructor = new () => LocalSpeechRecognition;
+  const browser = window as Window & { SpeechRecognition?: Constructor; webkitSpeechRecognition?: Constructor };
+  return [browser.SpeechRecognition, browser.webkitSpeechRecognition]
+    .find(Ctor => Ctor && "processLocally" in Ctor.prototype);
+}
+
 /** Continuous recognition normally appends final results. Some engines replace their result list between utterances. */
 export class SpeechResults {
   private finals: string[] = [];

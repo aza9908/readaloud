@@ -12,7 +12,7 @@ import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
-import { KAZAKH_RECORDING_SECONDS, transcribeKazakhPhrase } from "@/lib/kazakhSpeech";
+import { PHRASE_SECONDS, SPEECH_SERVICE_ENABLED, transcribePhrase } from "@/lib/speechService";
 
 const COPY = {
   ru: {
@@ -22,6 +22,7 @@ const COPY = {
     finishing: "Завершаю распознавание…",
     cancel: "Отмена",
     submit: "Проверить пересказ",
+    accept: "Завершить пересказ",
     more: "Дополнить голосом",
     type: "Написать ответ",
     browser: "Распознать через браузер",
@@ -57,6 +58,7 @@ const COPY = {
     finishing: "Соңғы сөздер танылып жатыр…",
     cancel: "Болдырмау",
     submit: "Жауапты тексеру",
+    accept: "Жауапты аяқтау",
     more: "Тағы айтып беру",
     type: "Жауапты жазу",
     browser: "Браузер арқылы тану",
@@ -92,6 +94,7 @@ const COPY = {
     finishing: "Finishing the last words…",
     cancel: "Cancel",
     submit: "Check my retelling",
+    accept: "Finish retelling",
     more: "Add more by voice",
     type: "Type my answer",
     browser: "Use browser recognition",
@@ -129,14 +132,15 @@ interface Props {
   chunkText: string;
   language: Language;
   age: number;
-  kazakhVoiceProfile?: string;
+  voiceProfile?: string;
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, device, engine, chunkText, language, age, kazakhVoiceProfile, onContinue }: Props) {
+export function RetellDialog({ open, device, engine, chunkText, language, age, voiceProfile, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const kazakh = language === "kk";
   const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine);
+  const serverVoice = kazakh || (!!voiceProfile && (!speech.supported || speech.problem === "model" || speech.problem === "service"));
   const [result, setResult] = useState<RetellResult | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -144,12 +148,12 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, k
   const [written, setWritten] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
   const [voiceError, setVoiceError] = useState("");
-  const clip = useRecordedPhrase(open && kazakh && Boolean(kazakhVoiceProfile) && written === null && !result && !checking,
-    kazakhVoiceProfile ?? "", chunkText, KAZAKH_RECORDING_SECONDS,
-    segment => transcribeKazakhPhrase(kazakhVoiceProfile ?? "", segment),
+  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !result && !checking,
+    voiceProfile ?? "", chunkText, PHRASE_SECONDS,
+    (segment, signal) => transcribePhrase(language, segment, signal),
     text => {
       if (text) setHeard(current => [current, text].filter(Boolean).join(" ").slice(0, 3000));
-      else setVoiceError(COPY.kk.quiet);
+      else setVoiceError(c.quiet);
     }, setVoiceError);
   const active = useRef(true);
   const submitting = useRef(false);
@@ -160,9 +164,13 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, k
     if (submitting.current) return;
     submitting.current = true;
     try {
-      const said = written === null ? kazakh ? heard : await speech.finish() : written.trim();
+      const said = written === null ? serverVoice ? draft : await speech.finish() : written.trim();
       if (!said || !active.current || document.hidden) return;
       setSubmitted(said);
+      if (SPEECH_SERVICE_ENABLED) {
+        setResult({ offline: true });
+        return;
+      }
       setChecking(true);
       const answer = await evaluateRetell({ chunkText, retelling: said, language, age });
       if (active.current) setResult(answer);
@@ -176,10 +184,10 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, k
   const addVoice = () => { setVoiceError(""); void clip.toggle(); };
   const loading = speech.stage === "model" || speech.stage === "microphone";
   const busy = checking || speech.stage === "finishing";
-  const draft = kazakh ? heard : speech.text;
-  const supported = kazakh ? Boolean(kazakhVoiceProfile) : speech.supported;
-  const status = checking ? c.checking : kazakh ? (clip.stage === "requesting" ? c.microphoneStage
-    : clip.stage === "recording" ? "Тыңдап тұрмын. Бір жазбаға 8 секунд." : clip.stage === "transcribing" ? c.finishing : "")
+  const draft = serverVoice ? [speech.text, heard].filter(Boolean).join(" ") : speech.text;
+  const supported = serverVoice ? !!voiceProfile : speech.supported;
+  const status = checking ? c.checking : serverVoice ? (clip.stage === "requesting" ? c.microphoneStage
+    : clip.stage === "recording" ? c.listening : clip.stage === "transcribing" ? c.finishing : "")
     : speech.stage === "model" ? c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
     : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
@@ -210,19 +218,19 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, k
               {speech.problem === "model" ? c.modelError : c[speech.problem]}
             </p>}
             <div className="space-y-2">
-              {kazakh ? <>
+              {serverVoice ? <>
                 {written === null && supported && !checking && clip.stage !== "transcribing" && <button className="btn-primary w-full" disabled={clip.stage === "requesting"} onClick={addVoice}>
-                  {clip.stage === "recording" ? c.stop : clip.stage === "requesting" ? c.microphoneStage : heard ? c.more : c.start}
+                  {clip.stage === "recording" ? c.stop : clip.stage === "requesting" ? c.microphoneStage : draft ? c.more : c.start}
                 </button>}
                 {clip.stage !== "idle" && <button className="btn-ghost w-full" onClick={clip.cancel}>{c.cancel}</button>}
-                {clip.stage === "idle" && (written !== null || heard) && <button className={written === null ? "btn-ghost w-full" : "btn-primary w-full"}
-                  disabled={checking || (written !== null && !written.trim())} onClick={() => void finish()}>{c.submit}</button>}
-                {clip.stage === "idle" && written === null && !checking && <button className="btn-ghost w-full" onClick={() => setWritten(heard)}>{c.type}</button>}
+                {clip.stage === "idle" && (written !== null || draft) && <button className={written === null ? "btn-ghost w-full" : "btn-primary w-full"}
+                  disabled={checking || (written !== null && !written.trim())} onClick={() => void finish()}>{SPEECH_SERVICE_ENABLED ? c.accept : c.submit}</button>}
+                {clip.stage === "idle" && written === null && !checking && <button className="btn-ghost w-full" onClick={() => setWritten(draft)}>{c.type}</button>}
               </> : <>
               {loading ? <button className="btn-ghost w-full" onClick={speech.pause}>{c.cancel}</button>
                 : speech.stage === "listening" || busy || written !== null || speech.text
                 ? <button className="btn-primary w-full" disabled={busy || (written !== null && !written.trim())} onClick={() => void finish()}>
-                    {busy ? status : speech.stage === "listening" ? c.stop : c.submit}
+                    {busy ? status : speech.stage === "listening" ? c.stop : SPEECH_SERVICE_ENABLED ? c.accept : c.submit}
                   </button>
                 : speech.supported && <button className="btn-primary w-full" onClick={() => speech.start()}>
                     <BookserIcon value="🎤" size={17} line /> {c.start}

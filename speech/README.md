@@ -1,14 +1,14 @@
 # Kazakh read-aloud speech
 
-Bookser uses GigaAM Multilingual v2 with its raw-text RNN-T head for short Kazakh reading turns. The quantized model runs on Bookser’s Firebase CPU instance. Model downloads take place during the build. A running instance can transcribe without contacting a model vendor or using a vendor API key. [Model card](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) · [Pinned CPU export](https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/tree/d6293841e698179f1a714584d3c6690f230a6fe3)
+Bookser uses GigaAM Multilingual v2 with its raw-text RNN-T head for short reading turns and retelling. The quantized model runs on the Bookser VPS in Astana. Weights are installed and verified on the server. [Model card](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) · [Pinned CPU export](https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/tree/d6293841e698179f1a714584d3c6690f230a6fe3)
 
 ### Inside the reader
 
-With `VITE_KAZAKH_ASR=1`, a parent can turn on **Чтение по фразам на казахском** for an individual profile in the parent dashboard. A child reading a Kazakh book can then choose **Прочитать фразу на казахском**. Tapping again ends the recording, or the microphone stops after eight seconds. The phrase control uses MediaRecorder and also works in browsers without a Kazakh Web Speech engine. The existing continuous browser reading control remains available on compatible devices.
+With `VITE_KAZAKH_ASR=1`, the child starts recording by tapping **Читать фразу**. Tapping again ends the recording, or the microphone stops after eight seconds. The same control works in browsers with MediaRecorder or Web Audio. The reading cursor compares final words in order. A mismatched or missing word holds the bookmark, and manual skips count separately.
 
-The authenticated callable checks the profile under the signed-in account. It decodes audio in memory, returns plain text to that reader and records only aggregate usage in a server-owned Firestore collection. The passage is never supplied to the recognizer. The existing word matcher handles repeats, cursor movement and the progress used in parent reports. Permission errors, network failures and empty results cannot award words. Leaving the page or turning off the setting discards pending feedback.
+`/api/speech/transcribe` and `/api/speech/pronunciation` verify the signed-in account using Firebase's public signing keys. The service decodes in memory and returns transcripts or pronunciation results to the requesting device. The transcription request contains only the audio, its format and the selected language. The pronunciation request also contains the practice word. The app lets readers review the retelling directly in the dialog. Recordings and transcripts stay out of storage and logs. Firebase still handles sign-in, bookmarks and reading reports.
 
-The service accepts WebM/Opus, fragmented MP4/AAC, Ogg and WAV. It enforces a 2 MiB upload cap and a 30-second decoded-audio cap. Each family has 3,600 seconds of inference per UTC calendar month, shared across profiles, with failed inference refunded. The function scales to zero, allows at most two instances and handles one request per instance. The Firebase region is `europe-west1` (Belgium). Cloud compute, builds and storage can incur charges. [Google Cloud locations](https://cloud.google.com/about/locations)
+The service accepts WebM/Opus, fragmented MP4/AAC, Ogg and WAV. It enforces a 2 MiB audio upload cap and allows up to nine decoded seconds for a phrase to accommodate recorder timing. Each family has 3,600 seconds of inference per UTC calendar month in a local SQLite ledger. The service limits parallel work and keeps the transcription model warm.
 
 ### Why this model
 
@@ -27,19 +27,15 @@ This sample measures general read speech. Bookser still needs a consented evalua
 
 ### Run locally
 
-From the repository root, use Node 22, FFmpeg and Java 21 for the Firebase emulators. `BOOKSER_FFMPEG` can point to a local FFmpeg binary. `BOOKSER_ASR_MODEL_DIR` can point to a local weight cache. The installer checks the SHA-256 and size of all four model files (about 790 MB total).
+From the repository root, use Node 22 and FFmpeg. `BOOKSER_FFMPEG` can point to a local FFmpeg binary. `BOOKSER_ASR_MODEL_DIR` and `BOOKSER_PHONE_MODEL_DIR` can point to local weight caches. The installer verifies the SHA-256 and size of the model files.
 
 ```sh
 npm ci --prefix speech
 npm --prefix speech test
-
-python3 speech/evaluation/fleurs.py prepare /tmp/bookser-fleurs
-firebase emulators:exec --project demo-bookser --config firebase.speech.json \
-  --only auth,firestore,functions \
-  'node speech/test/emulator.cjs /tmp/bookser-fleurs/10928023288567270231.wav'
+BOOKSER_SPEECH_USAGE_FILE=/tmp/bookser-speech.sqlite node speech/kazakhstan.js
 ```
 
-The emulator test signs in two fictional families, recognizes a public recording in both browser formats, checks opt-in and revocation, and races two requests against the final seconds of a family allowance.
+Run `node scripts/verify-kazakh-release.cjs` to check the live API with public recordings and a disposable guest account.
 
 ### Reproduce the comparison
 
@@ -54,25 +50,14 @@ python3 speech/evaluation/fleurs.py vosk "$data" /path/to/vosk-model-small-kz-0.
 python3 speech/evaluation/fleurs.py score "$data" "$data/v2.json" "$data/v1.json" "$data/vosk.json" "$data/vosk-small.json"
 ```
 
-### Deploy the speech function separately
+### Deploy the speech service
 
-The speech codebase has its own Firebase config. Installing the speech package runs an npm `postinstall` hook that verifies and bakes the weights into the deployed image. The Firebase CLI disables the separate build-script phase. The runtime uses FFmpeg from the Google stack. The app switch defaults to off. To enable it for families, publish a frontend build with `VITE_KAZAKH_ASR=1` after the callable is available. [Cloud Functions system packages](https://docs.cloud.google.com/functions/docs/reference/system-packages) · [Node.js build steps](https://docs.cloud.google.com/run/docs/runtimes/nodejs-dependencies)
+On the Bookser VPS, install the locked dependencies and verified weights with Node 22 and FFmpeg. Point `/opt/bookser-speech/current` to the release. Install [the systemd unit](deploy/bookser-speech.service) and enable the service. Check `http://127.0.0.1:8797/healthz`, then install [the Nginx limits](deploy/bookser-speech-limits.nginx.conf) under `conf.d` and include [the proxy location](deploy/bookser-speech.nginx.conf) in the `bookser.airl.kz` HTTPS server. Validate the Nginx configuration, reload and run the production smoke check before publishing a frontend with `VITE_KAZAKH_ASR=1`.
 
-```sh
-firebase deploy --project YOUR_PROJECT_ID --config firebase.speech.json --only functions:speech
-```
-
-Word pronunciation practice uses a separate parent permission for each reader. The service compares phone sequences inferred from a short recording with eSpeak NG pronunciations in Kazakh, Russian or English. A low-confidence or inaudible sample produces no judgement. A session stores practice counts and words to revisit. The audio is discarded. These are practice cues and have not been calibrated against expert ratings of children's speech.
+Word pronunciation practice compares phone sequences from a short recording with eSpeak NG pronunciations in Kazakh, Russian or English. A low-confidence or inaudible sample produces no judgement. A session stores practice counts and words to revisit. The audio is discarded. These practice cues have yet to be calibrated against expert ratings of children's speech.
 
 The acoustic model is [Meta XLSR-53 eSpeak](https://huggingface.co/facebook/wav2vec2-xlsr-53-espeak-cv-ft), Apache-2.0, using the [pinned CPU ONNX export](https://huggingface.co/Dayfob/wav2vec2-xlsr-53-espeak-cv-ft-onnx/tree/a1d9b48992586e2d6c5b31e27bd3124d2a90277d). The installer verifies model and vocabulary checksums. Expected phones come from [eSpeak NG](https://github.com/espeak-ng/espeak-ng).
 
 ### Reading on the device
 
-The reader first tries the browser's live recognition service. If the service is unavailable, or the browser has no such service, Bookser can recognize the current book's language locally with Vosk in a web worker. Pausing releases the microphone. This path runs independently of the family's setting for sending short recordings to the speech functions.
-
-Before a web build, `scripts/prepare-device-speech.mjs` checks the SHA-256 of the original compact Russian, Kazakh and English model ZIPs and packages them for the browser. The page requests only the selected language when local reading starts. Its versioned archive is served from the app's own origin, and the worker caches the extracted model in IndexedDB. The model list and sizes are in `src/lib/deviceSpeechModels.json`.
-
-
-Kazakh free retelling defaults to the locally hosted 220M GigaAM Multilingual CTC model running through Sherpa-ONNX in a browser worker. The first download is about 240 MB. The child can select the compact Kazakh pack instead. The recognizer receives microphone samples without the story or a prompt. Audio stays in memory. Detecting the room noise level in short frames helps the model hear quiet voices. Stopping flushes the last spoken segment before the answer is submitted. [GigaAM model](https://huggingface.co/ai-sage/GigaAM-Multilingual) · [Browser runtime](https://pub.dev/packages/sherpa_onnx_web)
-
-The reading cursor compares final, confident words in order. Tentative words can guide the eye while speech continues. A mismatched or missing word holds the bookmark and the correct-word count. A manual skip is a separate metric. Individual sound practice checks the acoustic phone sequence against the word in the edition the child sees.
+Russian and English also support continuous reading through an on-device recognizer. The browser's native recognizer is used only in its local processing mode. The local model archives come from Bookser's own origin. Pausing releases the microphone. Kazakh reading and retelling use the VPS and require no device model download.
