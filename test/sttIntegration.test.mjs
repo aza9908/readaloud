@@ -51,8 +51,11 @@ console.log("\n── контракт прокси совпадает с под
 console.log("\n── функция выключена по умолчанию ──");
 {
   const page = readFileSync("src/pages/ReadingPage.tsx", "utf8");
-  eq("флаг off-by-default", page.includes('VITE_STT_FALLBACK === "1"'), true);
-  eq("подстраховка только для казахского", page.includes('book?.language === "kk"'), true);
+  const cloud = readFileSync("src/lib/kazakhSpeech.ts", "utf8");
+  const reader = readFileSync("src/hooks/useSpeechReader.ts", "utf8");
+  eq("серверная речь требует флаг", cloud.includes('VITE_KAZAKH_ASR === "1"'), true);
+  eq("запись фразы требует выбора семьи", page.includes('activeProfile?.kazakhSpeechOptIn === true') && page.includes('activeProfile?.pronunciationOptIn === true'), true);
+  eq("автоматическое восстановление микрофона использует локальную модель", reader.includes("device.start(") && !/transcribeKazakh|freedomStt|transcribeFallback/.test(reader), true);
 }
 
 console.log("\n── клиент не содержит ключа и адреса провайдера ──");

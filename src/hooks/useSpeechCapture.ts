@@ -1,45 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceSpeech } from "@/lib/deviceSpeech";
+import { SpeechResults, type SpeechResultEvent } from "@/lib/speechResults";
 
+export type SpeechEngine = "browser" | "device";
 interface NativeSpeech {
   continuous: boolean;
   interimResults: boolean;
   lang: string;
   onstart: (() => void) | null;
-  onresult: ((event: { results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }) => void) | null;
+  onspeechstart?: (() => void) | null;
+  onresult: ((event: SpeechResultEvent) => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   start(): void;
   stop(): void;
   abort?(): void;
 }
-
 type Stage = "idle" | "model" | "microphone" | "listening" | "finishing";
-type Problem = "quiet" | "permission" | "model" | "microphone" | "service";
-interface CaptureAttempt { native?: NativeSpeech; ended?: () => void; timer?: number; onDevice: boolean }
+type Problem = "tail" | "quiet" | "permission" | "model" | "microphone" | "activation" | "service";
+interface Attempt {
+  engine: SpeechEngine; native?: NativeSpeech; timer?: number;
+  finishing: boolean; ended?: () => void;
+}
 type BrowserVoice = Window & { SpeechRecognition?: new () => NativeSpeech; webkitSpeechRecognition?: new () => NativeSpeech };
-const join = (...parts: string[]) => parts.filter(Boolean).join(" ").trim();
+const join = (a: string, b: string) => [a, b].filter(Boolean).join(" ").trim();
 
-/** A retelling is open-ended. Its microphone never feeds the book's word cursor. */
-export function useSpeechCapture(lang: string, device: DeviceSpeech | null) {
+function detach(attempt: Attempt) {
+  clearTimeout(attempt.timer);
+  const rec = attempt.native;
+  if (!rec) return;
+  rec.onstart = rec.onspeechstart = rec.onresult = rec.onend = rec.onerror = null;
+  try { if (rec.abort) rec.abort(); else rec.stop(); } catch { /* Already closed. */ }
+  attempt.native = undefined;
+}
+
+/** Open speech has its own transcript. A handoff takes the words already heard along with it. */
+export function useSpeechCapture(lang: string, device: DeviceSpeech | null, preferred: SpeechEngine) {
   const browser = window as BrowserVoice;
   const Native = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
   const [stage, setStage] = useState<Stage>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [engine, setEngine] = useState<SpeechEngine>(preferred);
+  const [heardInput, setHeardInput] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [text, setText] = useState("");
   const words = useRef({ final: "", interim: "" });
-  const run = useRef<CaptureAttempt | null>(null);
+  const run = useRef<Attempt | null>(null);
 
   const cancel = useCallback(() => {
     const old = run.current;
     run.current = null;
     if (!old) return;
-    clearTimeout(old.timer);
-    if (old.onDevice) device?.stop();
-    if (old.native) {
-      old.native.onstart = old.native.onresult = old.native.onend = old.native.onerror = null;
-      try { if (old.native.abort) old.native.abort(); else old.native.stop(); } catch { /* Already closed. */ }
-    }
+    detach(old);
+    device?.stop();
     old.ended?.();
   }, [device]);
 
@@ -52,79 +65,129 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null) {
     return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", pause); cancel(); };
   }, [cancel, pause]);
 
-  function start(preferNative = false) {
-    if (run.current) return;
-    const onDevice = !!device && !preferNative;
-    const attempt: CaptureAttempt = { onDevice };
+  function start(choice: SpeechEngine = engine) {
+    if (run.current) cancel();
+    const attempt: Attempt = {engine: choice === "browser" && Native ? "browser" : device ? "device" : "browser", finishing: false};
     run.current = attempt;
-    const prior = join(words.current.final, words.current.interim);
-    words.current = { final: prior, interim: "" };
-    setProblem(null);
-    setStage("microphone");
     const current = () => run.current === attempt;
-    const fail = (why: Problem) => { if (current()) { cancel(); setStage("idle"); setProblem(why); } };
-    const update = (final: string, interim: string) => {
+    const keepWords = () => { words.current = {final: join(words.current.final, words.current.interim), interim: ""}; };
+    const fail = (why: Problem) => {
       if (!current()) return;
-      words.current = { final, interim };
-      setText(join(final, interim));
+      cancel(); setStage("idle"); setProblem(why);
     };
-    if (onDevice && device) {
+    const update = (value: string, final: boolean) => {
+      if (!current()) return;
+      if (value) { setHeardInput(true); setWaiting(false); }
+      if (final) {
+        words.current.final = join(words.current.final, value.trim() || words.current.interim);
+        words.current.interim = "";
+      } else words.current.interim = value.trim();
+      setText(join(words.current.final, words.current.interim));
+    };
+    const watchForWords = () => {
+      clearTimeout(attempt.timer);
+      attempt.timer = window.setTimeout(() => {
+        if (!current() || attempt.finishing) return;
+        if (attempt.engine === "browser" && device) startDevice();
+        else setWaiting(true);
+      }, 6500);
+    };
+    const listening = () => {
+      if (!current() || attempt.finishing) return;
+      setStage("listening"); setWaiting(false);
+      watchForWords();
+    };
+    function startDevice() {
+      if (!current() || attempt.finishing) return;
+      detach(attempt); keepWords();
+      if (!device) { fail("service"); return; }
+      attempt.engine = "device"; setEngine("device"); setStage("microphone"); setWaiting(false); setHeardInput(false);
       void device.start({
-        stage: s => { if (current()) setStage(s); },
-        listening: () => { if (current()) setStage("listening"); },
+        stage: value => { if (current()) setStage(value); },
+        listening,
+        voice: () => { if (current()) setHeardInput(true); },
         transcript: (value, final) => {
-          const last = words.current;
-          // A flush can return an empty endpoint after a real partial hypothesis.
-          if (final) update(join(last.final, value.trim() || last.interim), "");
-          else update(last.final, value.trim());
+          if (value.trim()) clearTimeout(attempt.timer);
+          update(value, final);
         },
-        failed: (_message, reason) => fail(reason ?? "microphone"),
+        failed: (_message, why) => fail(why ?? "microphone"),
       });
-      return;
     }
-    if (!Native) { fail("service"); return; }
-    try {
-      const native = new Native();
-      attempt.native = native;
-      native.lang = lang;
-      native.continuous = true;
-      native.interimResults = true;
-      native.onstart = () => { if (current()) { clearTimeout(attempt.timer); setStage("listening"); } };
-      native.onresult = event => {
-        const finals: string[] = [], partials: string[] = [];
-        for (const r of Array.from(event.results)) (r.isFinal ? finals : partials).push(r[0].transcript.trim());
-        update(join(prior, ...finals), join(...partials));
-      };
-      native.onerror = e => fail(e.error === "not-allowed" || e.error === "service-not-allowed" ? "permission" : e.error === "no-speech" ? "quiet" : "service");
-      native.onend = () => {
-        if (!current()) return;
-        clearTimeout(attempt.timer); attempt.ended?.(); run.current = null; setStage("idle");
-        if (!join(words.current.final, words.current.interim)) setProblem("quiet");
-      };
-      attempt.timer = window.setTimeout(() => fail("service"), 10000);
-      native.start();
-    } catch { fail("service"); }
+    let emptyEnds = 0;
+    function startNative() {
+      if (!current() || attempt.finishing) return;
+      if (!Native) { startDevice(); return; }
+      detach(attempt); keepWords();
+      attempt.engine = "browser"; setEngine("browser"); setStage("microphone");
+      const results = new SpeechResults();
+      let spoke = false;
+      try {
+        const rec = new Native();
+        attempt.native = rec;
+        const live = () => current() && attempt.native === rec;
+        rec.lang = lang; rec.continuous = true; rec.interimResults = true;
+        rec.onstart = () => { if (live()) listening(); };
+        rec.onspeechstart = () => {
+          if (live() && !attempt.finishing) { setHeardInput(true); watchForWords(); }
+        };
+        rec.onresult = event => {
+          if (!live()) return;
+          const {utterances, interim} = results.read(event);
+          if (utterances.some(Boolean) || interim) {
+            spoke = true; if (!attempt.finishing) clearTimeout(attempt.timer);
+          }
+          for (const part of utterances) update(part, true);
+          if (interim || !utterances.length) update(interim, false);
+        };
+        rec.onend = () => {
+          if (!live()) return;
+          if (attempt.finishing) { attempt.ended?.(); return; }
+          detach(attempt); keepWords();
+          emptyEnds = spoke ? 0 : emptyEnds + 1;
+          if (emptyEnds > 1) { if (device) startDevice(); else fail("quiet"); return; }
+          attempt.timer = window.setTimeout(startNative, 180);
+        };
+        rec.onerror = e => {
+          if (!live() || attempt.finishing) return;
+          if (e.error === "not-allowed") { fail("permission"); return; }
+          if (e.error === "no-speech") return;
+          if (device) startDevice(); else fail(e.error === "audio-capture" ? "microphone" : "service");
+        };
+        attempt.timer = window.setTimeout(() => device ? startDevice() : fail("service"), 6500);
+        rec.start();
+      } catch (error) {
+        if ((error as Error).name === "NotAllowedError") fail("permission");
+        else if (device) startDevice(); else fail("service");
+      }
+    }
+    setProblem(null); setHeardInput(false); setWaiting(false);
+    if (attempt.engine === "device") startDevice();
+    else { device?.prepare(); startNative(); }
   }
 
   async function finish(): Promise<string> {
     const attempt = run.current;
+    let complete = true;
     if (attempt) {
+      attempt.finishing = true;
+      clearTimeout(attempt.timer);
       setStage("finishing");
-      if (attempt.onDevice) await device?.finish();
+      if (attempt.engine === "device") complete = !!(await device?.finish());
       else if (attempt.native) await new Promise<void>(resolve => {
         attempt.ended = resolve;
-        clearTimeout(attempt.timer);
-        attempt.timer = window.setTimeout(resolve, 1800);
+        attempt.timer = window.setTimeout(() => { complete = false; resolve(); }, 2400);
         try { attempt.native!.stop(); } catch { resolve(); }
       });
-      if (run.current === attempt) cancel();
+      if (run.current !== attempt) return "";
+      cancel();
     }
     const answer = join(words.current.final, words.current.interim);
     setStage("idle");
     if (!answer) setProblem("quiet");
+    else if (!complete) { setProblem("tail"); return ""; }
     return answer;
   }
 
-  function reset() { cancel(); words.current = { final: "", interim: "" }; setText(""); setProblem(null); setStage("idle"); }
-  return { stage, text, problem, start, finish, cancel, pause, reset, hasNative: !!Native, supported: !!device || !!Native };
+  function reset() { pause(); words.current = { final: "", interim: "" }; setText(""); setHeardInput(false); setWaiting(false); }
+  return {stage, text, problem, engine, heardInput, waiting, start, finish, cancel, pause, reset, hasNative: !!Native, supported: !!device || !!Native};
 }

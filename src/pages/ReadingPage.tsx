@@ -95,9 +95,6 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// Preserve the legacy Kazakh recovery switch without opening a parallel microphone.
-const RECOVER_KAZAKH_STALL = import.meta.env.VITE_STT_FALLBACK === "1";
-
 export default function ReadingPage() {
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
@@ -232,7 +229,7 @@ function ReadingSessionPage() {
     const paras = pageContent.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     const perPara = paras.map((p) => p.split(/\s+/).filter(Boolean));
     return { words: perPara.flat(), paragraphSizes: perPara.map((w) => w.length) };
-  }, [pageContent]);
+  }, [pageContent, pageIndex]);
 
   /**
    * Золотые слова текущей страницы — приносят бонусные монеты.
@@ -419,7 +416,6 @@ function ReadingSessionPage() {
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     onPageComplete: handlePageComplete,
     onProgress: handleProgress,
-    recoverOnStall: RECOVER_KAZAKH_STALL && book?.language === "kk",
   });
 
   const phrase = useRecordedPhrase(canReadPhrase && practiceIndex === null && !reader.isListening && !reader.isStarting && !finished && !resumePrompt && !retellFor && !showQuiz,
@@ -453,13 +449,24 @@ function ReadingSessionPage() {
     if (finished) readerRef.current.pause();
   }, [finished]);
 
-  // Restore saved position after resume choice (READ-09).
+  // Closing a book at a retelling or quiz can leave a bookmark just past the last word.
+  // Restore that checkpoint without asking the reader to repeat the page or awarding it twice.
+  const restorePosition = useCallback((index: number) => {
+    const page = pageIndexRef.current;
+    let chunkStart = 0;
+    for (const mark of retellMarksRef.current) if (mark < page) chunkStart = Math.max(chunkStart, mark + 1);
+    lastRetellPageRef.current = chunkStart;
+    readerRef.current.seek(index);
+    if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(0);
+  }, [handlePageComplete]);
+
   useEffect(() => {
     if (restoreRef.current && words.length > 0) {
-      readerRef.current.seek(restoreRef.current.wordIndex);
+      const {wordIndex} = restoreRef.current;
       restoreRef.current = null;
+      restorePosition(wordIndex);
     }
-  }, [words]);
+  }, [words, restorePosition]);
 
   useEffect(() => {
     const suspend = () => {
@@ -504,8 +511,8 @@ function ReadingSessionPage() {
       if (resumePrompt.page !== pageIndex) {
         setPageIndex(resumePrompt.page);
       } else {
-        readerRef.current.seek(resumePrompt.wordIndex);
         restoreRef.current = null;
+        restorePosition(resumePrompt.wordIndex);
       }
     } else {
       baseWordsRef.current = resumePrompt.wordsRead;
@@ -600,6 +607,7 @@ function ReadingSessionPage() {
               </button>
             ))}
 
+          {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             При первом запуске загрузится язык книги, около {languageDownloadMB(book.language)} МБ. Голос обрабатывается на устройстве.
@@ -625,6 +633,7 @@ function ReadingSessionPage() {
             </button>
           )}
 
+          {reader.isListening && reader.listeningHint && <p className="reader-compatibility" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && !canReadPhrase && (
             <p className="reader-compatibility">
@@ -677,6 +686,7 @@ function ReadingSessionPage() {
         <RetellDialog
           open
           device={reader.device}
+          engine={reader.engine}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language}
           age={profile?.age ?? 8}

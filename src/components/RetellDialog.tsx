@@ -9,19 +9,27 @@ import { BookserIcon } from "@/components/BookserIcon";
 import { useEffect, useRef, useState } from "react";
 import { evaluateRetell, type RetellResult } from "@/lib/ai";
 import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
-import { useSpeechCapture } from "@/hooks/useSpeechCapture";
+import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 
 const COPY = {
   ru: {
     model: "Загрузка языка",
     microphoneStage: "Включаю микрофон…",
+    activation: "Микрофону нужно ещё одно нажатие. Нажми кнопку записи, чтобы начать.",
     finishing: "Завершаю распознавание…",
     cancel: "Отмена",
     submit: "Проверить пересказ",
     more: "Дополнить голосом",
     type: "Написать ответ",
     browser: "Распознать через браузер",
+    device: "Распознать на устройстве",
+    hearing: "Слышу голос…",
+    waiting: "Пока нет слов. Проверь выбранный микрофон или попробуй другой способ.",
+    accepted: "Пересказ принят",
+    yourWords: "Твои слова",
+    tail: "Последние слова могли потеряться. Проверь текст или дополни его голосом.",
+    unclear: "Голос слышен. Слова пока не разобраны.",
     quiet: "Пока не слышно слов. Нажми «Рассказать» и попробуй ещё раз.",
     permission: "Разреши доступ к микрофону в настройках этого сайта.",
     modelError: "Не удалось загрузить язык. Проверь соединение и повтори попытку.",
@@ -43,12 +51,20 @@ const COPY = {
   kk: {
     model: "Тіл үлгісі жүктеліп жатыр",
     microphoneStage: "Микрофон қосылып жатыр…",
+    activation: "Микрофонды қосу үшін жазу түймесін тағы бір рет бас.",
     finishing: "Соңғы сөздер танылып жатыр…",
     cancel: "Болдырмау",
     submit: "Жауапты тексеру",
     more: "Тағы айтып беру",
     type: "Жауапты жазу",
     browser: "Браузер арқылы тану",
+    device: "Құрылғыда тану",
+    hearing: "Даусың естіліп тұр…",
+    waiting: "Әзірге сөз танылмады. Микрофонды тексер немесе басқа тәсілді таңда.",
+    accepted: "Жауабың қабылданды",
+    yourWords: "Сенің сөздерің",
+    tail: "Соңғы сөздер толық танылмауы мүмкін. Мәтінді тексер немесе дауыспен толықтыр.",
+    unclear: "Даусың естіліп тұр. Сөздер әзірге танылмады.",
     quiet: "Әзірге сөз естілмеді. «Айту» түймесін басып, қайта айтып көр.",
     permission: "Сайт баптауларында микрофонға рұқсат бер.",
     modelError: "Тіл үлгісі жүктелмеді. Байланысты тексеріп, қайта байқап көр.",
@@ -70,12 +86,20 @@ const COPY = {
   en: {
     model: "Downloading language",
     microphoneStage: "Opening the microphone…",
+    activation: "Tap the recording button once more to turn on the microphone.",
     finishing: "Finishing the last words…",
     cancel: "Cancel",
     submit: "Check my retelling",
     more: "Add more by voice",
     type: "Type my answer",
     browser: "Use browser recognition",
+    device: "Recognize on this device",
+    hearing: "I can hear your voice…",
+    waiting: "No words yet. Check the selected microphone or try the other method.",
+    accepted: "Retelling received",
+    yourWords: "Your words",
+    tail: "The last words may be missing. Check the text or add to it by voice.",
+    unclear: "I can hear your voice. No words have been recognized yet.",
     quiet: "No words were heard yet. Press “Start telling” and try again.",
     permission: "Allow microphone access in the settings for this site.",
     modelError: "The language could not be downloaded. Check your connection and retry.",
@@ -98,6 +122,7 @@ const COPY = {
 
 interface Props {
   device: DeviceSpeech | null;
+  engine: SpeechEngine;
   open: boolean;
   chunkText: string;
   language: Language;
@@ -105,12 +130,13 @@ interface Props {
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, device, chunkText, language, age, onContinue }: Props) {
+export function RetellDialog({ open, device, engine, chunkText, language, age, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
-  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device);
+  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine);
   const [result, setResult] = useState<RetellResult | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [submitted, setSubmitted] = useState("");
   const [written, setWritten] = useState<string | null>(null);
   const active = useRef(true);
   const submitting = useRef(false);
@@ -123,6 +149,7 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
     try {
       const said = written === null ? await speech.finish() : written.trim();
       if (!said || !active.current || document.hidden) return;
+      setSubmitted(said);
       setChecking(true);
       const answer = await evaluateRetell({ chunkText, retelling: said, language, age });
       if (active.current) setResult(answer);
@@ -136,10 +163,10 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
   const loading = speech.stage === "model" || speech.stage === "microphone";
   const busy = checking || speech.stage === "finishing";
   const status = checking ? c.checking : speech.stage === "model" ? c.model + " (" + languageDownloadMB(language) + " MB)…"
-    : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? c.listening
+    : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
   const scoreColor =
-    !result ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
+    !result || result.offline ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
 
   return (
     <RoomSheet title={c.title} className="guide-sheet space-y-4">
@@ -172,13 +199,17 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
                 : speech.supported && <button className="btn-primary w-full" onClick={() => speech.start()}>
                     <BookserIcon value="🎤" size={17} line /> {c.start}
                   </button>}
+              {written === null && !busy && (speech.stage === "listening" || speech.problem || loading) &&
+                (speech.engine === "browser" ? device : speech.hasNative) &&
+                <button className="btn-ghost w-full" onClick={() => speech.start(speech.engine === "browser" ? "device" : "browser")}>
+                  {speech.engine === "browser" ? c.device : c.browser}
+                </button>}
               {speech.stage === "idle" && written === null && !checking && <>
                 {speech.text && <button className="btn-ghost w-full" onClick={() => speech.start()}>{c.more}</button>}
-                {speech.problem === "model" && speech.hasNative &&
-                  <button className="btn-ghost w-full" onClick={() => speech.start(true)}>{c.browser}</button>}
-                {(!speech.supported || speech.problem) &&
-                  <button className="btn-ghost w-full" onClick={() => setWritten(speech.text)}>{c.type}</button>}
               </>}
+              {written === null && !busy && <button className="btn-ghost w-full" onClick={() => {
+                speech.pause(); setWritten(speech.text);
+              }}>{c.type}</button>}
               <button className="w-full text-sm font-bold text-ink-faint py-2" onClick={leave}>
                 {c.skip}
               </button>
@@ -187,19 +218,21 @@ export function RetellDialog({ open, device, chunkText, language, age, onContinu
         ) : (
           <>
             <div className="text-center">
-              <div className="text-5xl mb-2"><BookserIcon value={result.score >= 75 ? "star" : result.score >= 45 ? "👏" : "💪"} size={62} /></div>
-              <p className={`font-display font-extrabold text-4xl ${scoreColor}`}>{result.score}</p>
-              <p className="text-ink-soft dark:text-ink-faint mt-2 leading-relaxed">{result.praise}</p>
+              <div className="text-5xl mb-2"><BookserIcon value={result.offline ? "✅" : result.score >= 75 ? "star" : result.score >= 45 ? "👏" : "💪"} size={62} /></div>
+              <p className={`font-display font-extrabold ${result.offline ? "text-2xl" : "text-4xl " + scoreColor}`}>{result.offline ? c.accepted : result.score}</p>
+              {!result.offline && <p className="text-ink-soft dark:text-ink-faint mt-2 leading-relaxed">{result.praise}</p>}
+              <p className="mt-3 text-sm font-bold">{c.yourWords}</p>
+              <p className="mt-1 text-ink-soft dark:text-ink-faint" lang={language}>{submitted}</p>
             </div>
 
-            {result.missed?.length > 0 && (
+            {!result.offline && result.missed?.length > 0 && (
               <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-3">
                 <p className="text-xs font-extrabold uppercase tracking-wide text-amber-600 mb-1">{c.missed}</p>
                 <p className="text-sm text-ink dark:text-white">{result.missed.join(", ")}</p>
               </div>
             )}
 
-            {result.tip && (
+            {!result.offline && result.tip && (
               <p className="text-sm text-ink-soft dark:text-ink-faint text-center"><BookserIcon value="💡" size={16} line /> {result.tip}</p>
             )}
 

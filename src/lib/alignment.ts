@@ -16,15 +16,8 @@
  *  4. The visible "read this word" prompt came from React state that only
  *     synced once per second, so it lagged behind the highlight.
  *
- * THE MODEL
- * Web Speech API in continuous mode reports a growing list of results. Final
- * results never change; the last result may be interim and keeps changing.
- * So the spoken stream is: [all final tokens] + [current interim tokens].
- *
- * We keep a `consumed` counter over that stream. Only tokens beyond `consumed`
- * are ever aligned, and a page turn simply moves `consumed` to the end of the
- * stream — which is exactly what "ignore everything said before this page"
- * means. Tokens are consumed once and never revisited.
+ * Interim hypotheses may lose an opening filler, gain a word or correct a spelling.
+ * Keep credit attached to the corresponding spoken tokens when that happens.
  */
 
 // ───────────────────────── Normalisation (MATCH-01) ─────────────────────────
@@ -59,7 +52,7 @@ function foldKazakh(s: string): string {
 
 /** Normalisation before applying the live recogniser's Kazakh spelling tolerance. */
 export function normalizeWrittenWord(raw: string): string {
-  return raw.toLocaleLowerCase().replace(/ё/g, "е").replace(NON_WORD, "");
+  return raw.normalize("NFKC").toLowerCase().replace(/ё/g, "е").replace(NON_WORD, "");
 }
 
 export function normalizeWord(raw: string): string {
@@ -68,16 +61,16 @@ export function normalizeWord(raw: string): string {
 
 /** MATCH-06: a hyphenated word may be read as its parts. */
 export function expandHyphens(raw: string): string[] {
-  if (raw.includes("-")) {
-    const parts = raw.split("-").map(normalizeWord).filter(Boolean);
-    if (parts.length > 1) return parts;
+  if (/[-‐‑]/u.test(raw)) {
+    const parts = raw.split(/[-‐‑]/u).map(normalizeWord).filter(Boolean);
+    if (parts.length > 1) return [parts.join(""), ...parts];
   }
   const n = normalizeWord(raw);
   return n ? [n] : [];
 }
 
 export function tokenize(text: string): string[] {
-  return text.split(/\s+/).map(normalizeWord).filter(Boolean);
+  return text.split(/\s+/).map(word => word === "[unk]" ? word : normalizeWord(word)).filter(Boolean);
 }
 
 /** Reading pace for a measured interval; callers select the words they credited. */
@@ -208,12 +201,47 @@ export interface FeedResult {
   struggled: number[];
 }
 
+interface HeardWord { token: string; credited: boolean }
+
+/** Reconcile the mutable tail. A replacement occupies the same sound; an insertion or deletion moves neighbouring words. */
+function previousPositions(old: HeardWord[], next: string[], prefix: number): (HeardWord | undefined)[] {
+  const map: (HeardWord | undefined)[] = Array(next.length);
+  let m = old.length, n = next.length;
+  while (m > prefix && n > prefix && old[m - 1].token === next[n - 1]) map[--n] = old[--m];
+  const rows = m - prefix, cols = n - prefix;
+  if (!rows || !cols) return map;
+  // A recognizer may reset an unusually long transcript. Bound work on the UI thread.
+  if (rows * cols > 16384) {
+    for (let k = 0; k < Math.min(rows, cols); k++) map[prefix + k] = old[prefix + k];
+    return map;
+  }
+  const cost = Array.from({length: rows + 1}, () => new Uint16Array(cols + 1));
+  for (let i = 0; i <= rows; i++) cost[i][cols] = rows - i;
+  for (let j = 0; j <= cols; j++) cost[rows][j] = cols - j;
+  for (let i = rows - 1; i >= 0; i--) for (let j = cols - 1; j >= 0; j--) {
+    const same = old[prefix + i].token === next[prefix + j];
+    cost[i][j] = Math.min(cost[i + 1][j] + 1, cost[i][j + 1] + 1, cost[i + 1][j + 1] + (same ? 0 : 2));
+  }
+  // If the recognizer replaces its last word and appends several more, the replacement
+  // belongs to the first new position. Do not transfer its credit to the end of the phrase.
+  let i = 0, j = 0;
+  while (i < rows && j < cols) {
+    const prior = old[prefix + i];
+    if (prior.token === next[prefix + j] || cost[i][j] === cost[i + 1][j + 1] + 2) {
+      map[prefix + j++] = old[prefix + i++];
+    } else if (cost[i][j] === cost[i + 1][j] + 1) i++;
+    else j++;
+  }
+  return map;
+}
+
 export class ReadingAligner {
   /** Normalised variants for each word on the current page. */
   private targets: string[][] = [];
   /** Index of the word the child should read next. */
   private index = 0;
-  private heard: { token: string; credited: boolean }[] = [];
+  private heard: HeardWord[] = [];
+  private lastUnmatched = "";
   private finalCount = 0;
   private readonly allowSingleSkip: boolean;
   private readonly recoveryAfterMisses: number;
@@ -254,17 +282,20 @@ export class ReadingAligner {
 
   /** Forget any speech not yet aligned (page turn, resume, manual seek). */
   dropPendingSpeech(): void {
+    this.lastUnmatched = "";
     for (const entry of this.heard) entry.credited = true;
   }
 
   beginRecognition(): void {
     this.heard = [];
+    this.lastUnmatched = "";
     this.finalCount = 0;
   }
 
   /** Move the cursor without consuming speech (skip button, restore). */
   seek(index: number): void {
     this.index = Math.max(0, Math.min(index, this.targets.length));
+    this.lastUnmatched = "";
     this.misses = 0;
   }
 
@@ -286,17 +317,31 @@ export class ReadingAligner {
    * @param finalText  concatenated transcript of all results marked final
    * @param interimText transcript of the trailing interim result ("" if none)
    */
-  feed(finalText: string, interimText: string): FeedResult {
+  feed(finalText: string, interimText: string, contextual = false): FeedResult {
     const finals = tokenize(finalText);
     const tokens = finals.concat(tokenize(interimText));
     if (finals.length < this.finalCount) this.beginRecognition();
     this.finalCount = finals.length;
     const result: FeedResult = { index: this.index, advanced: 0, matched: 0, struggled: [], missed: false };
-    for (let i = 0; i < tokens.length; i++) {
-      const previous = this.heard[i];
-      if (previous?.token === tokens[i] || previous?.credited) continue;
-      const step = this.alignTokens([tokens[i]]);
-      this.heard[i] = { token: tokens[i], credited: step.matched > 0 };
+    let prefix = 0;
+    while (prefix < tokens.length && this.heard[prefix]?.token === tokens[prefix]) prefix++;
+    // A shorter provisional prefix often grows back on the next audio frame.
+    if (prefix === tokens.length) return result;
+    const previous = this.heard;
+    const mapping = prefix < previous.length ? previousPositions(previous, tokens, prefix) : [];
+    let lastCredit = prefix - 1;
+    for (let i = prefix; i < tokens.length; i++) if (mapping[i]?.credited) lastCredit = i;
+    this.heard = previous.slice(0, prefix);
+    if (prefix < previous.length) this.lastUnmatched = "";
+    for (let i = prefix; i < tokens.length; i++) {
+      const old = mapping[i];
+      const held = i <= lastCredit || old?.credited === true;
+      if (held || (old?.token === tokens[i] && !result.advanced)) {
+        this.heard.push({token: tokens[i], credited: held});
+        continue;
+      }
+      const step = this.alignTokens([tokens[i]], contextual);
+      this.heard.push({token: tokens[i], credited: step.matched > 0});
       result.advanced += step.advanced;
       result.matched += step.matched;
       result.missed ||= step.missed;
@@ -311,7 +356,7 @@ export class ReadingAligner {
     return this.alignTokens(tokenize(text));
   }
 
-  private alignTokens(fresh: string[]): FeedResult {
+  private alignTokens(fresh: string[], contextual = false): FeedResult {
     if (fresh.length === 0) return { index: this.index, advanced: 0, matched: 0, struggled: [], missed: false };
 
     const before = this.index;
@@ -321,9 +366,19 @@ export class ReadingAligner {
     let matched = 0;
     for (const spoken of fresh) {
       if (this.index >= this.targets.length) break;
+      if (spoken === "[unk]") { this.lastUnmatched = ""; continue; }
       const previous = this.index;
-      this.consumeToken(spoken);
-      if (this.index > previous) matched++;
+      this.consumeToken(spoken, contextual);
+      if (this.index > previous) {
+        matched++;
+        this.lastUnmatched = "";
+      } else if (this.misses && this.lastUnmatched && this.rejoinPhrase(this.lastUnmatched, spoken, contextual)) {
+        matched += 2;
+        this.misses = this.missesOnCurrent = 0;
+        this.lastUnmatched = "";
+      } else {
+        this.lastUnmatched = spoken;
+      }
     }
 
 
@@ -334,6 +389,21 @@ export class ReadingAligner {
       struggled: this.pendingStruggles,
       missed: this.missedThisBatch,
     };
+  }
+
+  /** After the reader gets several words ahead, two adjacent, unambiguous words can restore their place. */
+  private rejoinPhrase(first: string, second: string, contextual: boolean): boolean {
+    if (Math.max(first.length, second.length) < 4) return false;
+    const end = Math.min(this.index + 12, this.targets.length - 1);
+    let at = -1;
+    for (let i = this.index + (contextual ? 1 : 2); i < end; i++) {
+      if (this.targets[i][0] !== first || this.targets[i + 1][0] !== second) continue;
+      if (at !== -1) return false;
+      at = i;
+    }
+    if (at === -1) return false;
+    this.index = at + 2;
+    return true;
   }
 
   /** The page word at an index, as originally written (for reporting). */
@@ -353,7 +423,7 @@ export class ReadingAligner {
    * Recovery then searches a wider window so the cursor can catch up instead
    * of freezing until the child presses "skip".
    */
-  private consumeToken(spoken: string): void {
+  private consumeToken(spoken: string, contextual: boolean): void {
     const cur = this.targets[this.index];
 
     if (strengthAgainst(cur, spoken) !== "none") {
@@ -369,7 +439,7 @@ export class ReadingAligner {
     }
 
     // Skipped or mumbled exactly one word.
-    if (this.allowSingleSkip && this.index + 1 < this.targets.length) {
+    if (!contextual && this.allowSingleSkip && this.index + 1 < this.targets.length) {
       if (strengthAgainst(this.targets[this.index + 1], spoken) === "strong") {
         this.index += 2;
         this.misses = 0;
@@ -398,7 +468,7 @@ export class ReadingAligner {
     }
 
     // ── Recovery ──
-    if (this.misses >= this.recoveryAfterMisses) {
+    if (!contextual && this.misses >= this.recoveryAfterMisses) {
       const end = Math.min(this.index + this.recoveryWindow, this.targets.length);
       for (let w = this.index + 2; w < end; w++) {
         if (strengthAgainst(this.targets[w], spoken) === "strong") {
