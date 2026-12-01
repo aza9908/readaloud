@@ -10,6 +10,8 @@ import {
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
+import { LEGACY_HOST, LOCAL_DATA } from "@/lib/localData";
+import { useLocalAuth } from "./useLocalAuth";
 
 /** Maps Firebase auth error codes to actionable Russian messages. */
 function describeAuthError(code: string, host: string): string | null {
@@ -30,7 +32,7 @@ function describeAuthError(code: string, host: string): string | null {
   }
 }
 
-export function useAuth() {
+function useFirebaseAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -102,3 +104,5 @@ export function useAuth() {
 
   return { user, loading, busy, error, login, loginAsGuest, logout };
 }
+
+export const useAuth = LOCAL_DATA && !LEGACY_HOST ? useLocalAuth : useFirebaseAuth;

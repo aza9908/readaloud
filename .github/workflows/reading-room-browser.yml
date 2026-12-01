@@ -8,6 +8,8 @@ on:
       - "index.html"
       - "package*.json"
       - "test/reading-room.browser.mjs"
+      - "test/vpsReading.browser.mjs"
+      - "server/**"
       - "test/ageIllustrations.browser.mjs"
       - "test/fixtures/berry-story.mjs"
       - "test/deviceReading.browser.mjs"
@@ -101,3 +103,15 @@ jobs:
         run: |
           jq '{firestore, emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, ui: {enabled: false}}}' firebase.json > firebase.browser.json
           npx --yes firebase-tools@15.37.0 emulators:exec --config firebase.browser.json --project demo-bookser --only auth,firestore 'node test/deviceReading.browser.mjs ${{ matrix.browser }}'
+      - name: Read from a migrated VPS bookmark and verify the parental report
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+          VITE_KAZAKH_ASR: "1"
+          VITE_BOOKSER_LOCAL_DATA: "1"
+        run: |
+          node --test server/test/*.test.mjs
+          npm run build
+          node test/vpsReading.browser.mjs ${{ matrix.browser }}

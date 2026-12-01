@@ -1,4 +1,5 @@
 import { withReadingEdition } from "./readingEdition";
+import { LOCAL_DATA, localRequest } from "./localData";
 /**
  * firestore.ts — data layer. Replaces the old Express API entirely.
  *
@@ -32,8 +33,8 @@ import {
   setDoc,
   updateDoc,
   where,
-} from "firebase/firestore";
-import { db } from "./firebase";
+} from "./bookserStore";
+import { db } from "./bookserStore";
 import { awardForCompletion, awardForPage, type AwardResult, type PageAwardResult } from "./coins";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -334,6 +335,12 @@ export async function saveSessionProgress(
   data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision">,
   capturedAt = Date.now(),
 ): Promise<void> {
+  if (LOCAL_DATA) {
+    await localRequest("checkpoint", {
+      uid, profileId: pid, sessionId, data, capturedAt, offset: new Date(capturedAt).getTimezoneOffset(),
+    }, undefined, true);
+    return;
+  }
   const session = doc(sessionsCol(uid, pid), sessionId);
   const profile = doc(profilesCol(uid), pid);
   await runTransaction(db, async tx => {

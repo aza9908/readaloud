@@ -43,6 +43,7 @@ jobs:
       - name: Publish the web app with the Kazakhstan speech service
         env:
           VITE_KAZAKH_ASR: "1"
+          VITE_BOOKSER_LOCAL_DATA: "1"
         run: |
           npm ci --no-audit --no-fund
           npm run build

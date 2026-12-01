@@ -1,5 +1,6 @@
 import { bookserOrigin } from "./appAddress";
 import { auth } from "./firebase";
+import { LOCAL_DATA } from "./localData";
 import type { Language } from "./types";
 import type { RecordedSegment } from "./recordSegment";
 
@@ -9,12 +10,12 @@ export type PronunciationResult = { status: "matched" | "practice" | "unclear"; 
 
 async function requestSpeech<T>(route: "transcribe" | "pronunciation", language: Language,
   { base64, mimeType }: RecordedSegment, signal: AbortSignal, word?: string): Promise<T> {
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
+  const token = LOCAL_DATA ? undefined : await auth.currentUser?.getIdToken();
+  if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
   const response = await fetch(bookserOrigin + "/api/speech/" + route, {
-    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    method: "POST", headers: { ...(token && { Authorization: "Bearer " + token }), "Content-Type": "application/json" },
     body: JSON.stringify({ language, audioBase64: base64, mimeType, word }), signal, cache: "no-store",
-    credentials: "omit", redirect: "error",
+    credentials: LOCAL_DATA ? "same-origin" : "omit", redirect: "error",
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {

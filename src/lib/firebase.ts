@@ -44,3 +44,8 @@ if (import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-bookser") {
 }
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
+
+export function googleSignInAuth() {
+  const name = "bookser-google-sign-in";
+  return getAuth(getApps().find(candidate => candidate.name === name) ?? initializeApp(config, name));
+}

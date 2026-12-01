@@ -7,8 +7,8 @@
  * shared books (ownerId = null) instead; both can coexist.
  */
 
-import { collection, getDocs, query, where, writeBatch, doc } from "firebase/firestore";
-import { db } from "./firebase";
+import { collection, getDocs, query, where, writeBatch, doc } from "./bookserStore";
+import { db } from "./bookserStore";
 import { bandForText } from "./readingLevel";
 import { paginateText, countWords } from "./firestore";
 import type { Book, Language } from "./types";

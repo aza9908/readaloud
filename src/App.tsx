@@ -10,13 +10,15 @@ import LibraryPage from "@/pages/LibraryPage";
 import ReadingPage from "@/pages/ReadingPage";
 import DashboardPage from "@/pages/DashboardPage";
 import GuestTransferPage, { guestAlreadyMoved, stayOnLegacy } from "@/pages/GuestTransferPage";
+import LocalGuestTransferPage from "@/pages/LocalGuestTransferPage";
+import { LOCAL_DATA } from "@/lib/localData";
 import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import pagePal from "@/assets/avatars/page-pal.webp";
 
 export default function App() {
   const { user, loading } = useAuth();
-  const destination = bookserRedirect(window.location, loading, user, stayOnLegacy(), guestAlreadyMoved(user?.uid));
+  const destination = bookserRedirect(window.location, loading, user, !LOCAL_DATA && stayOnLegacy(), guestAlreadyMoved(user?.uid));
   useEffect(() => {
     if (destination) window.location.replace(destination);
   }, [destination]);
@@ -31,7 +33,7 @@ export default function App() {
   }
 
   if (window.location.pathname === transferPath && [bookserOrigin, "https://" + oldBookserHost].includes(window.location.origin)) {
-    return <GuestTransferPage user={user} />;
+    return LOCAL_DATA ? <LocalGuestTransferPage /> : <GuestTransferPage user={user} />;
   }
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
   return (
