@@ -33,19 +33,10 @@ function decode(final) {
     offset += part.length;
     if (offset === paddedLength) break;
   }
-  const ratio = rate / 16000;
-  const signal = rate === 16000 ? pcm : new Float32Array(Math.floor(pcm.length / ratio));
-  if (signal !== pcm) {
-    for (let i = 0; i < signal.length; i++) {
-      const start = Math.floor(i * ratio), end = Math.min(pcm.length, Math.max(start + 1, Math.floor((i+1) * ratio)));
-      let sum = 0;
-      for (let j = start; j < end; j++) sum += pcm[j];
-      signal[i] = sum / (end - start);
-    }
-  }
   const stream = recognizer.createStream();
   try {
-    stream.acceptWaveform(16000, signal);
+    // Let Sherpa resample the microphone with its band-limited filter.
+    stream.acceptWaveform(rate, pcm);
     recognizer.decode(stream);
     return recognizer.getResult(stream);
   } finally { stream.free(); }
