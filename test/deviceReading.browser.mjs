@@ -365,6 +365,28 @@ async function check(engine) {
     await tell("Читать дальше").click();
     await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
     console.log(engine, "native word corrections repaint immediately, two-part retelling survives a pause and a silent service recovers");
+    await button("Остановиться и продолжить позже").click();
+    await page.waitForURL("**/library?profile=*");
+    const boundaryBook = "bookmark-" + engine;
+    const boundary = profile.collection("sessions").doc("paused-at-retell");
+    await boundary.set({bookId: boundaryBook, bookTitle: boundaryBook, language: "ru", pageCount: 3,
+      startedAt: Date.now(), updatedAt: Date.now(), currentPage: 0, currentWordIndex: 3,
+      wordsRead: 3, durationMs: 4000, completed: false});
+    await openStory(boundaryBook, "ru", Array(3).fill("Мы у двери."));
+    await page.getByRole("dialog", {name: "Продолжить чтение?"}).getByRole("button", {name: "Продолжить", exact: true}).click();
+    await tell("Пропустить").click();
+    await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
+    await button("Продолжить чтение").click();
+    await button("Пауза").waitFor();
+    await nativeEvent(0, [["мы у двери", true]]);
+    await page.getByText("Страница 3 из 3", {exact: true}).waitFor();
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
+    await button("Пауза").click();
+    await button("Остановиться и продолжить позже").click();
+    await page.waitForURL("**/library?profile=*");
+    assert.equal((await boundary.get()).get("wordsRead"), 6);
+    console.log(engine, "an end-of-page bookmark restores the retelling and identical successive pages reset the cursor");
     assert.equal(network.some(url => /transcribeKazakh|checkReadingSounds|transcribeFallback/.test(url)), false);
   } catch (error) {
     console.error(engine, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-900));

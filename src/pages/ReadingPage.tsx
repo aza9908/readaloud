@@ -229,7 +229,7 @@ function ReadingSessionPage() {
     const paras = pageContent.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
     const perPara = paras.map((p) => p.split(/\s+/).filter(Boolean));
     return { words: perPara.flat(), paragraphSizes: perPara.map((w) => w.length) };
-  }, [pageContent]);
+  }, [pageContent, pageIndex]);
 
   /**
    * Золотые слова текущей страницы — приносят бонусные монеты.
@@ -449,13 +449,24 @@ function ReadingSessionPage() {
     if (finished) readerRef.current.pause();
   }, [finished]);
 
-  // Restore saved position after resume choice (READ-09).
+  // Closing a book at a retelling or quiz can leave a bookmark just past the last word.
+  // Restore that checkpoint without asking the reader to repeat the page or awarding it twice.
+  const restorePosition = useCallback((index: number) => {
+    const page = pageIndexRef.current;
+    let chunkStart = 0;
+    for (const mark of retellMarksRef.current) if (mark < page) chunkStart = Math.max(chunkStart, mark + 1);
+    lastRetellPageRef.current = chunkStart;
+    readerRef.current.seek(index);
+    if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(0);
+  }, [handlePageComplete]);
+
   useEffect(() => {
     if (restoreRef.current && words.length > 0) {
-      readerRef.current.seek(restoreRef.current.wordIndex);
+      const {wordIndex} = restoreRef.current;
       restoreRef.current = null;
+      restorePosition(wordIndex);
     }
-  }, [words]);
+  }, [words, restorePosition]);
 
   useEffect(() => {
     const suspend = () => {
@@ -500,8 +511,8 @@ function ReadingSessionPage() {
       if (resumePrompt.page !== pageIndex) {
         setPageIndex(resumePrompt.page);
       } else {
-        readerRef.current.seek(resumePrompt.wordIndex);
         restoreRef.current = null;
+        restorePosition(resumePrompt.wordIndex);
       }
     } else {
       baseWordsRef.current = resumePrompt.wordsRead;
