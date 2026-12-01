@@ -8,7 +8,7 @@ import { BookserIcon } from "@/components/BookserIcon";
 
 import { useEffect, useRef, useState } from "react";
 import { evaluateRetell, type RetellResult } from "@/lib/ai";
-import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
+import { dictationDownloadMB, languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 
@@ -132,7 +132,7 @@ interface Props {
 
 export function RetellDialog({ open, device, engine, chunkText, language, age, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
-  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine);
+  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, language === "kk" && device ? "device" : engine);
   const [result, setResult] = useState<RetellResult | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -162,7 +162,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, o
   const retry = () => { setResult(null); setWritten(null); speech.reset(); };
   const loading = speech.stage === "model" || speech.stage === "microphone";
   const busy = checking || speech.stage === "finishing";
-  const status = checking ? c.checking : speech.stage === "model" ? c.model + " (" + languageDownloadMB(language) + " MB)…"
+  const status = checking ? c.checking : speech.stage === "model" ? c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
     : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
   const scoreColor =
@@ -186,6 +186,11 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, o
                 {speech.text || (speech.supported ? c.empty : c.unsupported)}
               </p>}
             </div>
+            {language === "kk" && device && written === null && speech.stage === "idle" && !speech.text && <p className="text-sm text-ink-soft leading-relaxed">
+              Қазақша сөйлеуді тану үлгісі алғаш қолданғанда шамамен {dictationDownloadMB} МБ жүктейді. Дауыс құрылғыда өңделеді.
+            </p>}
+            {language === "kk" && device && written === null && !busy && (speech.stage === "idle" || speech.stage === "model") &&
+              <button className="btn-ghost w-full" onClick={() => speech.start("device", true)}>Жеңіл үлгіні қолдану ({languageDownloadMB("kk")} МБ)</button>}
             {status && <p role="status" className="text-center text-sm font-bold">{status}</p>}
             {speech.problem && written === null && <p role="alert" className="text-center text-sm">
               {speech.problem === "model" ? c.modelError : c[speech.problem]}

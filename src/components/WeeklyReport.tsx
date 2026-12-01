@@ -49,9 +49,9 @@ export function WeeklyReport({ profile, sessions }: Props) {
 
   return (
     <div className="card weekly-report p-5">
-      <div className="flex items-center justify-between mb-4">
-        <p className="font-display font-bold text-ink dark:text-white text-lg">Отчёт за неделю</p>
-        <span className="text-xs text-ink-faint">{profile.name}</span>
+      <div className="report-section-heading">
+        <h2>Отчёт за неделю</h2>
+        <span className="report-reader-name">{profile.name}</span>
       </div>
 
       {!hasData ? (
@@ -62,14 +62,14 @@ export function WeeklyReport({ profile, sessions }: Props) {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3 mb-4">
-            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit="мин" label="за неделю" tint="brand" />
-            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={plural(stats.books, "книга", "книги", "книг")} label="дочитано" tint="green" />
+          <div className="report-week-stats">
+            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit="мин" label="Время чтения" tint="brand" />
+            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={plural(stats.books, "книга", "книги", "книг")} label="Дочитано" tint="green" />
             <Metric
               icon={<Gauge className="w-4 h-4" />}
               value={`${stats.wpmNow}`}
               unit="сл/мин"
-              label="скорость"
+              label="Скорость"
               tint="amber"
               delta={stats.wpmPrev > 0 ? wpmDelta : undefined}
             />
@@ -88,13 +88,13 @@ export function WeeklyReport({ profile, sessions }: Props) {
                 >
                   {d.active && <Check size={14} aria-hidden="true" />}
                 </span>
-                <span className="text-[10px] text-ink-faint">{d.label}</span>
+                <span className="report-weekday">{d.label}</span>
               </div>
             ))}
           </div>
 
           {hardWords.length > 0 && (
-            <div className="rounded-2xl bg-amber-400/10 border border-amber-400/25 p-3">
+            <div className="report-hard-words rounded-2xl bg-amber-400/10 border border-amber-400/25 p-3">
               <p className="text-sm font-bold text-ink dark:text-white mb-2">
                 Слова, над которыми стоит поработать
               </p>
@@ -108,9 +108,8 @@ export function WeeklyReport({ profile, sessions }: Props) {
                   </span>
                 ))}
               </div>
-              <p className="text-[11px] text-ink-faint mt-2 leading-relaxed">
-                Эти слова {profile.name} читал{`а`.slice(0, 0)} с запинками — их можно
-                разобрать вместе перед следующим чтением.
+              <p className="report-footnote">
+                Эти слова потребовали нескольких попыток. Их можно прочитать вместе перед следующим занятием.
               </p>
             </div>
           )}
@@ -128,18 +127,18 @@ function Metric({
 }) {
   return (
     <div className="weekly-metric" data-tone={tint}>
-      <div className="flex items-center justify-center gap-1 opacity-70 mb-1">{icon}</div>
-      <div className="flex items-baseline justify-center gap-1">
-        <span className="font-display font-extrabold text-xl">{value}</span>
-        <span className="text-[11px] font-bold opacity-80">{unit}</span>
+      <div className="weekly-metric-icon" aria-hidden="true">{icon}</div>
+      <div className="weekly-metric-value">
+        <span className="weekly-number">{value}</span>
+        <span className="weekly-unit">{unit}</span>
       </div>
       {delta !== undefined && (
-        <div className="flex items-center justify-center gap-0.5 text-[11px] font-bold mt-0.5">
+        <div className="weekly-change" aria-label="Изменение скорости за неделю">
           {delta > 0 ? <TrendingUp className="w-3 h-3" /> : delta < 0 ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
           {delta > 0 ? `+${delta}` : delta}
         </div>
       )}
-      <div className="text-[10px] opacity-70 mt-0.5">{label}</div>
+      <div className="weekly-label">{label}</div>
     </div>
   );
 }

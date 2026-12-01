@@ -42,20 +42,20 @@ const samples = [
 
 const conversations = {
   ru: {
-    passage: "Мадагаскар намного больше других и является самобытным континентом в том, что касается дикой природы.",
-    following: ["Вышло солнце.", "Настал вечер."], minRead: 10,
+    passage: "Причиной дебатов стали разногласия относительно затрат.",
+    following: ["Вышло солнце.", "Настал вечер."],
     first: /(?:местах|рима)/iu, last: /церемони[\p{L}]*$/iu,
     buttons: ["Перескажи своими словами", "Рассказать", "Готово", "Рассказать ещё раз", "Пропустить"],
   },
   kk: {
-    passage: "Осылайша қарындаш шыққан кезде көп адамдарға жақсы дос болды.",
-    following: ["Күн шықты.", "Кеш болды."], minRead: 6,
+    passage: "Интернет жалпы және адамдар арасындағы байланыс элементтерін біріктіреді.",
+    following: ["Күн шықты.", "Кеш болды."],
     first: /(?:құстар|динозавр)/iu, last: /бар$/iu,
     buttons: ["Өз сөзіңмен айтып бер", "Айту", "Дайын", "Қайта айту", "Өткізу"],
   },
   en: {
-    passage: "But there are a lot of things about birds that still look like a dinosaur.",
-    following: ["The sun rose.", "Evening came."], minRead: 9,
+    passage: "However, due to the slow communication channels.",
+    following: ["The sun rose.", "Evening came."],
     first: /internet/iu, last: /communication$/iu,
     buttons: ["Retell it in your own words", "Start telling", "Done", "Tell it again", "Skip"],
   },
@@ -111,21 +111,21 @@ function installTestAudio({ firestore, auth }) {
       }
       if (state.prefix) {
         this.onstart?.();
-        this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.prefix }, isFinal: true }] });
+        this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.prefix, confidence: .99 }, isFinal: true }] });
       }
       setTimeout(() => this.onerror?.({ error: state.nativeError }), 100);
     }
     stop() {
       if (state.nativeMode === "manual") {
         if (state.lastFinal) {
-          this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.lastFinal }, isFinal: true }] });
+          this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: state.lastFinal, confidence:.99 }, isFinal: true }] });
           state.lastFinal = "";
         }
         this.onend?.();
         return;
       }
       this.onend?.();
-      setTimeout(() => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "лежит opens үлкен" }, isFinal: true }] }), 50);
+      setTimeout(() => this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript: "лежит opens үлкен", confidence:.99 }, isFinal: true }] }), 50);
     }
   }});
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: {
@@ -274,12 +274,15 @@ async function check(engine) {
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
     }
     for (const { lang } of samples) {
-      const { buttons: copy, passage, following, minRead, first, last } = conversations[lang];
+      const { buttons: copy, passage, following, first, last } = conversations[lang];
       const id = "retell-" + engine + "-" + lang;
       await openStory(id, lang, [passage, ...following]);
       await button("Читать на устройстве").click();
       await waitForListening(page);
       await play(page, "sentence-" + lang);
+      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори/u}).waitFor({timeout:15000});
+      assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
+      await play(page, "fluent-" + lang);
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
@@ -296,6 +299,7 @@ async function check(engine) {
       const answer = await dialog.locator('p[lang="' + lang + '"]').innerText();
       assert.match(answer, first);
       assert.match(answer, last);
+      if (lang === "kk") { assert.match(answer, /динозаврдікіне/iu); assert.doesNotMatch(answer, /дүкеніне/iu); }
       assert.ok(answer.trim().split(/\s+/u).length >= 6);
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       await tell(copy[3]).click();
@@ -308,11 +312,13 @@ async function check(engine) {
       await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
-      assert.equal(downloads.length, modelRequests, "Retelling uses the current book's existing model");
+      if (lang === "kk") assert.equal(downloads.slice(modelRequests).filter(url => url.endsWith("/model.int8.onnx")).length, 1, "Accurate Kazakh dictation downloads its weights once");
+      else assert.equal(downloads.length, modelRequests, "Retelling reuses the active language pack");
       await button("Остановиться и продолжить позже").click();
       await page.waitForURL("**/library?profile=*");
       const saved = (await profile.collection("sessions").where("bookId", "==", id).get()).docs[0].data();
-      assert.ok(saved.wordsRead >= minRead);
+      assert.equal(saved.wordsRead, passage.split(/\s+/u).length);
+      assert.equal(saved.skippedWords || 0, 0);
       assert.equal(saved.wordsRead + (saved.skippedWords || 0), passage.split(/\s+/u).length);
       console.log(engine, lang, "continuous reading", saved.wordsRead, "confirmed,", saved.skippedWords || 0,
         "skipped; retelling preserved through the final word:", answer);
@@ -328,11 +334,14 @@ async function check(engine) {
     await button("Пауза").waitFor();
     function nativeEvent(resultIndex, entries) {
       return page.evaluate(({resultIndex, entries}) => {
-        window.micTest.native.onresult({resultIndex, results: entries.map(([transcript, isFinal]) => ({0: {transcript}, isFinal}))});
+        window.micTest.native.onresult({resultIndex, results: entries.map(([transcript, isFinal]) => ({0: {transcript, confidence:.99}, isFinal}))});
         return document.querySelector(".word-current")?.getAttribute("data-word-index");
       }, {resultIndex, entries});
     }
-    assert.equal(await nativeEvent(0, [["это тихо открылась", false]]), "2");
+    assert.equal(await nativeEvent(0, [["это тихо открылась", false]]), "0");
+    assert.equal(await nativeEvent(0, [["тихо открылась", false]]), "0");
+    await page.locator(".word-up-next[data-word-index='2']").waitFor();
+    assert.equal(await nativeEvent(0, [["перед нами был сад", true]]), "0", "Words from later in the story must not advance the cursor");
     assert.equal(await nativeEvent(0, [["тихо открылась дверь", true]]), "3");
     await page.locator(".reader-controls .eyebrow + p").filter({hasText: /^перед$/u}).waitFor();
     await nativeEvent(1, [["тихо открылась дверь", true], ["перед нами был сад", true]]);

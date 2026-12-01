@@ -1,0 +1,69 @@
+// The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
+const lexicalParts = (word: string) => word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
+  .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [];
+
+export const UNKNOWN_WORD = "[unk]";
+export const MIN_WORD_CONFIDENCE = 0.82;
+
+export class VerifiedReadingCursor {
+  private words: string[] = [];
+  private parts: string[][] = [];
+  private index = 0;
+  private pending = false;
+  private discardPending = false;
+  private misses = 0;
+
+  get cursor() { return this.index; }
+  get isPageComplete() { return this.index >= this.words.length; }
+  wordAt(index: number) { return this.words[index] ?? ""; }
+
+  private nextWord(index: number) {
+    while (index < this.parts.length && !this.parts[index].length) index++;
+    return index;
+  }
+
+  setPage(words: string[], start = 0) {
+    this.words = words;
+    this.parts = words.map(lexicalParts);
+    this.seek(start);
+  }
+
+  seek(index: number) {
+    this.dropPendingSpeech();
+    this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
+    this.misses = 0;
+  }
+
+  dropPendingSpeech() { if (this.pending) this.discardPending = true; }
+  beginRecognition() { this.pending = false; this.discardPending = false; }
+
+  private compare(text: string) {
+    const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
+    let next = this.index, matched = 0, offset = 0;
+    while (offset < heard.length && next < this.parts.length) {
+      const parts = this.parts[next];
+      if (parts.join("") === heard[offset]) offset++;
+      else if (parts.every((part, i) => part === heard[offset+i])) offset += parts.length;
+      else break;
+      matched++;
+      next = this.nextWord(next+1);
+    }
+    const mismatch = offset < heard.length && next < this.parts.length ? heard[offset] : "";
+    return { next, matched, mismatch };
+  }
+
+  preview(text: string) {
+    this.pending ||= !!text.trim();
+    return this.discardPending ? this.index : this.compare(text).next;
+  }
+
+  confirm(text: string) {
+    const before = this.index;
+    const result = this.discardPending ? {next: before, matched: 0, mismatch: ""} : this.compare(text);
+    this.beginRecognition();
+    this.index = result.next;
+    if (result.matched) this.misses = 0;
+    const struggled = result.mismatch && result.mismatch !== UNKNOWN_WORD && ++this.misses === 2 ? [this.index] : [];
+    return {...result, advanced: this.index - before, struggled};
+  }
+}

@@ -1,5 +1,7 @@
 import type { KaldiRecognizer, Model } from "vosk-browser";
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
+import { MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "./verifiedReading";
+import { KazakhDictation, dictationDownloadMB } from "./kazakhDictation";
 import models from "./deviceSpeechModels.json";
 import type { Language } from "./types";
 
@@ -16,10 +18,12 @@ export function speechLanguage(tag: string): Language {
   return language === "kk" || language === "en" ? language : "ru";
 }
 
+export { dictationDownloadMB };
 export const languageDownloadMB = (lang: string) => models[speechLanguage(lang)].megabytes;
 
 interface Callbacks {
   stage: (stage: "model" | "microphone") => void;
+  size?: (megabytes: number) => void;
   listening: () => void;
   voice?: () => void;
   transcript: (text: string, final: boolean) => void;
@@ -33,6 +37,7 @@ interface Capture {
   source?: MediaStreamAudioSourceNode;
   microphone?: AudioWorkletNode | ScriptProcessorNode;
   recognizer?: KaldiRecognizer;
+  dictation?: KazakhDictation;
   pending: number;
   flushed?: () => void;
   drained?: () => void;
@@ -84,14 +89,6 @@ function micMessage(error: unknown) {
   return "Не удалось включить микрофон. Проверь его в настройках браузера и попробуй ещё раз.";
 }
 
-/** Vosk's small models accept a word graph. Keep an explicit path for speech outside the book. */
-function pageGrammar(words?: string[]): string | undefined {
-  if (!words || words.length < 4 || words.length > 400) return;
-  const phrases = words.join(" ").normalize("NFKC").toLowerCase().replace(/ё/g, "е").replace(/[’‘]/g, "'")
-    .split(/[.!?…;]+/u).map(s => (s.match(/[\p{L}\p{N}]+(?:'[\p{L}]+)*/gu) ?? []).join(" ")).filter(Boolean);
-  return phrases.length ? JSON.stringify([...phrases, "[unk]"]) : undefined;
-}
-
 /** One model per open book. Pausing immediately releases every microphone track. */
 export class DeviceSpeech {
   private model?: Model;
@@ -110,9 +107,13 @@ export class DeviceSpeech {
     } catch { /* A later, explicit microphone tap can try again. */ }
   }
 
-  setPassage(words: string[]) { this.capture?.replacePassage?.(words); }
+  setPassage(words: string[]) {
+    if (!this.capture?.replacePassage) return false;
+    this.capture.replacePassage(words);
+    return true;
+  }
 
-  async start(events: Callbacks, passage?: string[]) {
+  async start(events: Callbacks, passage?: string[], compact = false) {
     const prepared = this.prepared;
     this.prepared = undefined;
     this.stop();
@@ -128,7 +129,22 @@ export class DeviceSpeech {
     void context.resume().catch(() => {});
     let failure: "permission" | "microphone" | "model" | "activation" = "model";
     try {
-      if (!this.model) {
+      if (this.language === "kk" && !passage && !compact) {
+        events.size?.(dictationDownloadMB);
+        events.stage("model");
+        this.model?.terminate(); this.model = undefined;
+        try {
+          run.dictation = new KazakhDictation(events.transcript, () => {
+            if (current()) events.failed("Қайта айтып көр.", "model");
+          });
+          if (!await run.dictation.load()) throw new Error("Model unavailable");
+        } catch {
+          run.dictation?.dispose(); run.dictation = undefined;
+          if (!current()) return;
+        }
+      }
+      if (!run.dictation && !this.model) {
+        events.size?.(languageDownloadMB(this.language));
         events.stage("model");
         const model = await loadModel(this.language, run.controller.signal);
         if (!current()) { model.terminate(); return; }
@@ -157,9 +173,10 @@ export class DeviceSpeech {
         }
       }
       const model = this.model;
-      function createDecoder(grammar?: string) {
+      function createDecoder() {
         const previous = run.recognizer;
-        const recognizer = new model!.KaldiRecognizer(context.sampleRate, grammar);
+        const recognizer = new model!.KaldiRecognizer(context.sampleRate);
+        if (passage) recognizer.setWords(true);
         run.recognizer = recognizer;
         run.pending = 0;
         previous?.remove();
@@ -172,16 +189,20 @@ export class DeviceSpeech {
         });
         recognizer.on("result", message => {
           if (!live() || message.event !== "result") return;
-          events.transcript(message.result.text, true);
+          const result = message.result;
+          const text = !passage || !result.text ? result.text : result.result?.length
+            ? result.result.map(word => word.conf >= MIN_WORD_CONFIDENCE ? word.word : UNKNOWN_WORD).join(" ") : UNKNOWN_WORD;
+          events.transcript(text, true);
           delivered();
         });
         recognizer.on("error", () => {
           if (live()) events.failed("Чтение на устройстве прервалось. Запусти его ещё раз.");
         });
       }
-      createDecoder(pageGrammar(passage));
-      // Only a reading capture changes vocabulary. A fresh retelling always uses the full language model.
-      if (passage) run.replacePassage = words => createDecoder(pageGrammar(words));
+      if (run.dictation) run.dictation.start(context.sampleRate);
+      else createDecoder();
+      // Discard queued audio and results from the preceding page. The decoder never receives the book text.
+      if (passage) run.replacePassage = createDecoder;
       stream.getAudioTracks().forEach(track => {
         track.onended = () => { if (current()) events.failed("Микрофон отключился. Подключи его и продолжи чтение."); };
       });
@@ -196,6 +217,7 @@ export class DeviceSpeech {
           for (let i = 0; i < data.length; i += 8) energy += data[i] * data[i];
           if (energy * 8 > data.length * 0.00004) { lastVoice = Date.now(); events.voice(); }
         }
+        if (run.dictation) { run.dictation.push(data); return; }
         run.pending++;
         run.recognizer!.acceptWaveformFloat(data, context.sampleRate);
       };
@@ -237,7 +259,7 @@ export class DeviceSpeech {
   /** Release the microphone immediately, then collect the words already in the audio and recognition queues. */
   async finish(): Promise<boolean> {
     const run = this.capture;
-    if (!run?.recognizer) { this.stop(); return false; }
+    if (!run || (!run.recognizer && !run.dictation)) { this.stop(); return false; }
     clearTimeout(run.inputTimer);
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
     run.source?.disconnect();
@@ -251,6 +273,11 @@ export class DeviceSpeech {
       });
     } else if (node) node.onaudioprocess = null;
     if (this.capture !== run) return false;
+    if (run.dictation) {
+      const drained = await run.dictation.finish();
+      if (this.capture === run) this.stop();
+      return flushed && drained;
+    }
     const started = performance.now();
     run.lastReply = started;
     const drained = await new Promise<boolean>(resolve => {
@@ -287,6 +314,7 @@ export class DeviceSpeech {
     if (run.microphone && "onaudioprocess" in run.microphone) run.microphone.onaudioprocess = null;
     run.microphone?.disconnect();
     run.recognizer?.remove();
+    run.dictation?.dispose();
     void run.context.close().catch(() => {});
   }
 

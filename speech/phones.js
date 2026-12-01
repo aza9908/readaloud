@@ -15,11 +15,12 @@ function comparable(phone, language) {
     if (["ɑ","a",...(language === "ru" ? ["ɐ"] : [])].includes(sound)) return "a";
     if (sound === "ɾ") return "r";
     if (sound === "ɫ") return "l";
+    if (language === "ru" && sound === "ɲ") return "nʲ";
   }
   return sound;
 }
 
-function editSequence(expected, observations, language) {
+function editSequence(expected, observations, language, allowAlternatives = false) {
   const heard = observations.map(p => comparable(p.phone,language));
   const supported = (i,j) => {
     const phone = comparable(expected[i],language), obs = observations[j];
@@ -30,7 +31,7 @@ function editSequence(expected, observations, language) {
       return language === "ru" && !/[ˈˌ]/u.test(expected[i]) && ["a","o","ə"].includes(phone) && ["ʌ","ə","ɐ"].includes(observed);
     };
     if (equivalent(heard[j])) return true;
-    return (obs.alternatives || []).some(([candidate,confidence]) =>
+    return allowAlternatives && (obs.alternatives || []).some(([candidate,confidence]) =>
       equivalent(candidate) && confidence >= Math.max(0.08,obs.confidence * 0.30));
   };
   const table = Array.from({ length: expected.length + 1 }, () => Array(heard.length + 1).fill(0));
@@ -54,14 +55,16 @@ function editSequence(expected, observations, language) {
 function assess(reference, observations, language) {
   if (!observations.length || reference.every(seq => !seq.length)) return unclear();
   const confidence = observations.reduce((s,p) => s + p.confidence, 0) / observations.length;
-  if (confidence < 0.48) return unclear();
-  const scores = reference.filter(a => a.length).map(phones => {
+  if (confidence < 0.62 || observations.some(obs => !Number.isFinite(obs.confidence) || obs.confidence < 0.35)) return unclear();
+  const candidates = reference.filter(phones => phones.length);
+  const scores = candidates.map(phones => {
     const match = editSequence(phones, observations, language);
     return { ...match, fraction: match.errors / Math.max(phones.length, observations.length) };
   }).sort((a,b) => a.fraction - b.fraction);
   const best = scores[0];
-  if (best.errors === 0 || (best.fraction <= 0.15 && confidence >= 0.65)) return { status: "matched", focus: "" };
-  if (confidence < 0.62) return unclear();
+  if (best.errors === 0) return { status: "matched", focus: "" };
+  // A competing phone can make the recording ambiguous. It cannot turn a substitution into credit.
+  if (candidates.some(phones => editSequence(phones, observations, language, true).errors === 0)) return unclear();
   return { status: "practice", focus: best.fraction <= 0.5 ? clean(best.focus) : "" };
 }
 

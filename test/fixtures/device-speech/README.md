@@ -15,3 +15,5 @@ The continuous-reading and free-retelling recordings below come from the test sp
 | ru_ru | 10002861505982796062.wav | 10011799110630615565.wav |
 | kk_kz | 16535373547775542902.wav | 13311668371505084803.wav |
 | en_us | 10471564175308895403.wav | 1042003289011443756.wav |
+
+The fluent-reading excerpts are from the same FLEURS test release and license. They use 10015465823387918619.wav (Russian), 10928023288567270231.wav (Kazakh) and 1003119935936341070.wav (English). The independent full-sentence recordings above also test that unrelated speech earns zero words.

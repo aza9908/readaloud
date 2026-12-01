@@ -48,3 +48,35 @@ test("native result lists emit final utterances once and tolerate a renewed list
   assert.deepEqual(read(1,item("the book",true),item("is red",true)),{utterances:[],interim:""});
   assert.deepEqual(read(0,item("and blue",true)),{utterances:["and blue"],interim:""});
 });
+
+import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
+test("reading holds on omissions, sound substitutions and guesses in all three languages", () => {
+  for (const [reference, heard] of [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["bird","birds"],["кітап","кіта"]]) {
+    const c = new VerifiedReadingCursor(); c.setPage([reference, heard]);
+    assert.equal(c.preview(heard),0); assert.equal(c.confirm(heard).matched,0);
+    assert.equal(c.cursor,0); assert.equal(c.confirm(reference).matched,1);
+  }
+  const c = new VerifiedReadingCursor(); c.setPage("в лесу под елью спал серый ёж".split(" "));
+  assert.equal(c.confirm("серый ёж").advanced,0);
+  assert.equal(c.confirm("в лесу елью спал серый ёж").advanced,2);
+  assert.equal(c.confirm("[unk] елью").matched,0);
+  assert.equal(c.confirm("под елью спал серый ёж").matched,5);
+});
+test("interim corrections, repeated words, late page events and punctuation do not inflate metrics", () => {
+  const c = new VerifiedReadingCursor(); c.setPage(["«Дом,", "дом!", "—", "из-за", "ели»"]);
+  assert.equal(c.preview("дом дом"),3); assert.equal(c.cursor,0);
+  assert.equal(c.confirm("том").matched,0); assert.equal(c.cursor,0);
+  assert.equal(c.confirm("дом дом").matched,2); assert.equal(c.cursor,3);
+  assert.equal(c.confirm("из").matched,0);
+  assert.equal(c.confirm("из за ели").matched,2); assert.equal(c.isPageComplete,true);
+  c.setPage(["один","два"]); c.preview("один"); c.setPage(["один","три"]);
+  assert.equal(c.confirm("один").matched,0);
+  assert.equal(c.confirm("один").matched,1);
+});
+test("a low-confidence native final cannot become reading credit", async () => {
+  const { SpeechResults } = await import("../src/lib/speechResults.ts");
+  for (const confidence of [undefined,0,0.52,NaN,0.99]) {
+    const track = new SpeechResults();
+    assert.deepEqual(track.read({ resultIndex:0, results:[{0:{transcript:"кот",confidence},isFinal:true}]},.82).utterances, [confidence === .99 ? "кот" : "[unk]"]);
+  }
+});

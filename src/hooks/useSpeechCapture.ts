@@ -41,6 +41,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
   const [stage, setStage] = useState<Stage>("idle");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [engine, setEngine] = useState<SpeechEngine>(preferred);
+  const [downloadMB, setDownloadMB] = useState<number | null>(null);
   const [heardInput, setHeardInput] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [text, setText] = useState("");
@@ -65,7 +66,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
     return () => { document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", pause); cancel(); };
   }, [cancel, pause]);
 
-  function start(choice: SpeechEngine = engine) {
+  function start(choice: SpeechEngine = engine, compact = false) {
     if (run.current) cancel();
     const attempt: Attempt = {engine: choice === "browser" && Native ? "browser" : device ? "device" : "browser", finishing: false};
     run.current = attempt;
@@ -103,6 +104,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
       if (!device) { fail("service"); return; }
       attempt.engine = "device"; setEngine("device"); setStage("microphone"); setWaiting(false); setHeardInput(false);
       void device.start({
+        size: mb => { if (current()) setDownloadMB(mb); },
         stage: value => { if (current()) setStage(value); },
         listening,
         voice: () => { if (current()) setHeardInput(true); },
@@ -111,7 +113,7 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
           update(value, final);
         },
         failed: (_message, why) => fail(why ?? "microphone"),
-      });
+      }, undefined, compact);
     }
     let emptyEnds = 0;
     function startNative() {
@@ -189,5 +191,5 @@ export function useSpeechCapture(lang: string, device: DeviceSpeech | null, pref
   }
 
   function reset() { pause(); words.current = { final: "", interim: "" }; setText(""); setHeardInput(false); setWaiting(false); }
-  return {stage, text, problem, engine, heardInput, waiting, start, finish, cancel, pause, reset, hasNative: !!Native, supported: !!device || !!Native};
+  return {downloadMB, stage, text, problem, engine, heardInput, waiting, start, finish, cancel, pause, reset, hasNative: !!Native, supported: !!device || !!Native};
 }

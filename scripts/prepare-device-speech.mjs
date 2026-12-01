@@ -70,3 +70,5 @@ for (const { model, sha256 } of Object.values(models)) {
     await rm(temporary, { force: true });
   }
 }
+
+await import("./prepare-kazakh-dictation.mjs");
