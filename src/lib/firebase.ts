@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
-import { getFirestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore } from "firebase/firestore";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -38,5 +38,9 @@ function activeSlot(): string {
 }
 export const app = familyApp(activeSlot());
 export const auth = getAuth(app);
+// WebKit buffers the local emulator's open streams. Short polls deliver profile and bookmark updates during browser tests.
+if (import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-bookser") {
+  initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 5 } });
+}
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
