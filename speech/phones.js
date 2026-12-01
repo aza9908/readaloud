@@ -99,6 +99,18 @@ async function checkSounds(samples, word, language) {
   const ort = require("onnxruntime-node");
   session ??= await ort.InferenceSession.create(path.join(directory, "model_int8.onnx"), { intraOpNumThreads: 2, interOpNumThreads: 1 });
   vocabulary ??= Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(directory, "vocab.json"), "utf8"))).map(([phone,id]) => [id,phone]));
+  const score = async (signal) => assess(references, await acousticPhones(signal, ort), language);
+  const initial = await score(input);
+  if (initial.status !== "unclear") return initial;
+  // CTC predicts in 20 ms frames. For a borderline clip require agreement on two shifted frame grids.
+  // No differing phone or weak alternative is promoted to a match.
+  const shifted = await score(input.subarray(96));
+  if (shifted.status === "unclear") return initial;
+  const confirmed = await score(input.subarray(224));
+  return shifted.status === confirmed.status && shifted.focus === confirmed.focus ? confirmed : initial;
+}
+
+async function acousticPhones(input, ort) {
   const outputs = await session.run({ input_values: new ort.Tensor("float32", input, [1,input.length]) });
   const { data, dims: [, frames, labels] } = outputs.logits;
   const heard = []; let previous = -1;
@@ -122,6 +134,6 @@ async function checkSounds(samples, word, language) {
     }
     previous = best;
   }
-  return assess(references, heard, language);
+  return heard;
 }
 module.exports = { directory, url, files, assess, checkSounds };

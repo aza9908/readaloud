@@ -1,6 +1,12 @@
 // The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
-const lexicalParts = (word: string) => word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
-  .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [];
+// Some ASR vocabularies write е in common words whose only standard pronunciation contains ё.
+// Keep contrasts such as все/всё, осел/осёл and небо/нёбо distinct.
+const optionalDots = new Set(("ёж ежа ёжик ёжика ёжику ёжики ёлка ёлку ёлки ёлке ёлкой " +
+  "утёнок утёнка утёнку утёнком поросёнок поросёнка мёд мёда плывёт даёт пьёт " +
+  "живёт идёт идём идёшь ждёт ещё её жёлтый жёлтая жёлтые звёзды пенёк").split(" "));
+const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
+  .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [])
+  .map(part => optionalDots.has(part) ? part.replace(/ё/gu, "е") : part);
 
 export const UNKNOWN_WORD = "[unk]";
 export const MIN_WORD_CONFIDENCE = 0.82;

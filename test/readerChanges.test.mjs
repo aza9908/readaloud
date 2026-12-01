@@ -51,7 +51,7 @@ test("native result lists emit final utterances once and tolerate a renewed list
 
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 test("reading holds on omissions, sound substitutions and guesses in all three languages", () => {
-  for (const [reference, heard] of [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["bird","birds"],["кітап","кіта"]]) {
+  for (const [reference, heard] of [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["всё","все"],["осёл","осел"],["нёбо","небо"],["bird","birds"],["кітап","кіта"]]) {
     const c = new VerifiedReadingCursor(); c.setPage([reference, heard]);
     assert.equal(c.preview(heard),0); assert.equal(c.confirm(heard).matched,0);
     assert.equal(c.cursor,0); assert.equal(c.confirm(reference).matched,1);
@@ -60,7 +60,7 @@ test("reading holds on omissions, sound substitutions and guesses in all three l
   assert.equal(c.confirm("серый ёж").advanced,0);
   assert.equal(c.confirm("в лесу елью спал серый ёж").advanced,2);
   assert.equal(c.confirm("[unk] елью").matched,0);
-  assert.equal(c.confirm("под елью спал серый ёж").matched,5);
+  assert.equal(c.confirm("под елью спал серый еж").matched,5);
 });
 test("interim corrections, repeated words, late page events and punctuation do not inflate metrics", () => {
   const c = new VerifiedReadingCursor(); c.setPage(["«Дом,", "дом!", "—", "из-за", "ели»"]);
@@ -79,4 +79,13 @@ test("a low-confidence native final cannot become reading credit", async () => {
     const track = new SpeechResults();
     assert.deepEqual(track.read({ resultIndex:0, results:[{0:{transcript:"кот",confidence},isFinal:true}]},.82).utterances, [confidence === .99 ? "кот" : "[unk]"]);
   }
+});
+
+test("a revised native result list cannot replay its preceding confirmed words", async () => {
+  const { SpeechResults } = await import("../src/lib/speechResults.ts");
+  const stream = new SpeechResults();
+  const item = transcript => ({0:{transcript,confidence:.99},isFinal:true});
+  stream.read({resultIndex:0,results:[item("мама"),item("дом")]});
+  assert.deepEqual(stream.read({resultIndex:1,results:[item("мама"),item("сад")]}).utterances,["сад"]);
+  assert.deepEqual(stream.read({resultIndex:0,results:[item("мама")]}).utterances,[]);
 });

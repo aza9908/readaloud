@@ -12,7 +12,10 @@ export class SpeechResults {
     const firstChange = Math.max(0, event.resultIndex || 0);
     if (items.length < this.finals.length || (firstChange < this.finals.length && items[firstChange] &&
         (!items[firstChange].isFinal || items[firstChange][0]?.transcript.trim() !== this.finals[firstChange]))) {
-      this.finals = [];
+      let common = 0;
+      while (common < this.finals.length && items[common]?.isFinal &&
+          items[common][0]?.transcript.trim() === this.finals[common]) common++;
+      this.finals.length = common;
     }
     const utterances: string[] = [], partials: string[] = [];
     for (let i = this.finals.length; i < items.length; i++) {

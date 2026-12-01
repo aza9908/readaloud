@@ -31,12 +31,12 @@ export function FamilyReadingReport({sessions}: {sessions: ReadingSession[]}) {
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <div className="report-notes">
       <section><h3>Проверка произношения</h3>
-        <p>{assessed ? "Звуки совпали с образцом в " + stats.matched + " из " + assessed + " оценённых попыток." : "За этот период пока нет оценённых попыток."}</p>
+        <p>{assessed ? <>Совпадений с образцом — <strong className="report-ratio">{stats.matched} из {assessed}</strong>.</> : "За этот период пока нет оценённых попыток."}</p>
         {stats.practice > 0 && <p>Попыток для повторения — {stats.practice}.</p>}
         {stats.unclear > 0 && <p>Записей без уверенной оценки — {stats.unclear}.</p>}
       </section>
       <section><h3>Понимание прочитанного</h3>
-        <p>{stats.questions ? "Верных ответов на вопросы по книгам — " + stats.correct + " из " + stats.questions + "." : "За этот период нет сохранённых ответов на вопросы по книгам."}</p>
+        <p>{stats.questions ? <>Верных ответов — <strong className="report-ratio">{stats.correct} из {stats.questions}</strong>.</> : "За этот период нет сохранённых ответов на вопросы по книгам."}</p>
       </section>
     </div>
     {stats.legacy && <p className="report-footnote">Прежние занятия без дневной разбивки учтены по дате сохранения. Данные о звуках и пропусках доступны для новых занятий.</p>}

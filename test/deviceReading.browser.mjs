@@ -61,9 +61,9 @@ const conversations = {
   },
 };
 
-async function play(page, file) {
+async function play(page, file, startSeconds = 0) {
   const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
-  await page.evaluate(bytes => window.micTest.speak(bytes), pcm.toString("base64"));
+  await page.evaluate(bytes => window.micTest.speak(bytes), pcm.subarray(2 * Math.floor(16000 * startSeconds)).toString("base64"));
 }
 
 // Only the platform service and the microphone input are substituted. The worker,
@@ -284,6 +284,20 @@ async function check(engine) {
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
       await play(page, "fluent-" + lang);
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
+      if (lang === "en") {
+        // Repeat the remaining words if an engine was unsure of a sound. Every word must still be credited by speech.
+        const starts = [0,1.05,1.23,1.35,1.46,1.70,2.48];
+        for (let repeat = 0; repeat < 2; repeat++) {
+          const held = page.locator(".reader-controls [role=status]").filter({hasText:/Повтори «(?:due|to|the|slow|communication|channels)»/i});
+          await dialog.or(held).first().waitFor({timeout:20000});
+          if (await dialog.isVisible()) break;
+          const index = Number(await page.locator(".word-current").getAttribute("data-word-index"));
+          assert.ok(index > 0 && index < starts.length);
+          await play(page, "fluent-en", starts[index]);
+          await page.waitForFunction(i => !!document.querySelector("[role=dialog]") ||
+            Number(document.querySelector(".word-current")?.getAttribute("data-word-index")) > i, index, {timeout:12000});
+        }
+      }
       await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       const modelRequests = downloads.length;
@@ -308,7 +322,15 @@ async function check(engine) {
       await dialog.getByRole("alert").waitFor();
       await tell(copy[1]).click();
       await tell(copy[2]).waitFor();
-      await tell(copy[4]).click();
+      if (lang === "kk") {
+        await play(page, "quiet-kk");
+        await tell(copy[2]).click();
+        await tell(copy[3]).waitFor();
+        const quietAnswer = await dialog.locator('p[lang="kk"]').innerText();
+        assert.match(quietAnswer, /суды бір минут/iu);
+        assert.match(quietAnswer, /минут қажет$/iu);
+        await tell("Әрі қарай оқу").click();
+      } else await tell(copy[4]).click();
       await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
@@ -388,7 +410,9 @@ async function check(engine) {
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
-    await nativeEvent(0, [["мы у двери", true]]);
+    assert.equal(await nativeEvent(0, [["у двери", true]]), "0", "Page two holds when the first word is omitted");
+    assert.equal(await nativeEvent(0, [["мы двери", true]]), "1", "Only the first spoken word counts");
+    await nativeEvent(0, [["у двери", true]]);
     await page.getByText("Страница 3 из 3", {exact: true}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
     await button("Пауза").click();

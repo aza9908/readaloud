@@ -356,12 +356,12 @@ async function check(screen) {
     await page.getByText("Книг прочитано", { exact: true }).waitFor();
     const detail = page.getByRole("region", { name: "Подробный отчёт о чтении" });
     await detail.getByRole("button", {name:"7 дней"}).click();
-    await detail.getByText("Верных ответов на вопросы по книгам — 2 из 3.", {exact:true}).waitFor();
+    await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).waitFor();
     await button("Дана").click();
     await detail.getByText("За этот период нет сохранённых ответов на вопросы по книгам.", {exact:true}).waitFor();
-    assert.equal(await detail.getByText("Верных ответов на вопросы по книгам — 2 из 3.", {exact:true}).count(), 0);
+    assert.equal(await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).count(), 0);
     await button("Ару").click();
-    await detail.getByText("Верных ответов на вопросы по книгам — 2 из 3.", {exact:true}).waitFor();
+    await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).waitFor();
     await page.locator('img.companion-portrait[alt="Сова"]').waitFor();
     const metrics = page.locator(".report-overview .reading-metric");
     assert.deepEqual(await metrics.locator("img").evaluateAll(imgs => imgs.map(img => img.dataset.object)), ["book", "watch", "pace", "coins"]);

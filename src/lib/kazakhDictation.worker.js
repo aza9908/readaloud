@@ -2,6 +2,7 @@
 /* global SherpaOnnx, OfflineRecognizer */
 let recognizer;
 let rate = 16000;
+let noise = 0.00012, recentPower = [], floorTick = 0, leadLength = 0;
 let frames = [], lead = [], length = 0, voiced = 0, quiet = 0, previewed = false;
 
 async function modelFile(url, cache) {
@@ -62,21 +63,28 @@ function decode(final) {
 
 function endSegment() {
   decode(true);
-  frames = []; lead = []; length = voiced = quiet = 0; previewed = false;
+  frames = []; lead = []; length = voiced = quiet = leadLength = 0; previewed = false;
 }
 
-function audio(frame) {
-  let energy = 0;
-  for (let i = 0; i < frame.length; i++) energy += frame[i] * frame[i];
-  const speech = energy > frame.length * 0.000025;
+function addFrame(frame) {
+  let energy = 0, mean = 0;
+  for (const value of frame) { mean += value; energy += value * value; }
+  const rms = Math.sqrt(Math.max(0, energy / frame.length - (mean / frame.length) ** 2));
+  recentPower.push(rms);
+  if (recentPower.length > 180) recentPower.shift();
+  if (++floorTick % 12 === 0) {
+    const ordered = [...recentPower].sort((a,b) => a-b);
+    noise = ordered[Math.floor(ordered.length * 0.1)];
+  }
+  const speech = rms > Math.max(0.00018, Math.min(0.012, noise * 2.5));
   if (!speech && !frames.length) {
-    lead.push(frame);
-    while (lead.length > 1 && (lead.length - 1) * frame.length > rate * 0.18) lead.shift();
+    lead.push(frame); leadLength += frame.length;
+    while (leadLength - lead[0].length > rate * 0.22) leadLength -= lead.shift().length;
     return;
   }
   if (!frames.length) {
     frames = lead; lead = [];
-    length = frames.reduce((n, f) => n + f.length, 0);
+    length = leadLength; leadLength = 0;
   }
   frames.push(frame); length += frame.length;
   if (speech) { voiced += frame.length; quiet = 0; } else quiet += frame.length;
@@ -89,8 +97,12 @@ self.onmessage = async ({ data }) => {
     if (data.type === "load") {
       await load(data.base);
       postMessage({type: "ready"});
-    } else if (data.type === "start") rate = data.rate;
-    else if (data.type === "audio") audio(data.frame);
+    } else if (data.type === "start") {
+      rate = data.rate; noise = 0.00012; recentPower = []; floorTick = 0;
+    } else if (data.type === "audio") {
+      const width = Math.round(rate * 0.02);
+      for (let i = 0; i < data.frame.length; i += width) addFrame(data.frame.subarray(i, i + width));
+    }
     else if (data.type === "finish") { endSegment(); postMessage({type: "finished"}); }
   } catch { postMessage({type: "failed"}); }
 };
