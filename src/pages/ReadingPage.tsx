@@ -736,6 +736,7 @@ function ReadingSessionPage() {
         </div>
       </header>
 
+      <div className="reader-body">
       <main className="reader-page flex-1">
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
@@ -827,6 +828,7 @@ function ReadingSessionPage() {
           )}
         </div>
       </footer>}
+      </div>
 
       {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
         word={wordPronunciation(words[reader.getCursor()])}

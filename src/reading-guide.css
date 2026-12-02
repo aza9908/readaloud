@@ -337,3 +337,39 @@
 }
 
 .reader-guide .shyraq-chat-trigger { flex: none; background: var(--guide-peach); }
+
+/* Reading layout. On phones the controls stay a bottom bar. Wherever there is room, Shyraq and the
+   controls move into a left column so the bar never covers the words or the picture. */
+.reader-body { display: contents; }
+@media (min-width: 60rem) and (min-height: 32.01rem) {
+  .reader-body {
+    --reader-rail-top: calc(8rem + env(safe-area-inset-top));
+    flex: 1 0 auto; display: grid; align-items: start;
+    grid-template-columns: clamp(19.75rem, 25vw, 23.5rem) minmax(0, 1fr);
+    gap: clamp(1rem, 2vw, 1.8rem); width: min(100%, 98rem); margin-inline: auto;
+    padding: clamp(1rem, 3dvh, 2rem) max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-right)) 2rem max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-left));
+  }
+  .reader-body > .reader-controls {
+    grid-column: 1; grid-row: 1; position: sticky; top: var(--reader-rail-top); bottom: auto;
+    width: auto; margin: 0; padding: .7rem; border-radius: 1.45rem;
+    max-height: calc(100dvh - var(--reader-rail-top) - 1rem); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .reader-body > .reader-page, .reader-body > .reader-page:has(> figure) {
+    grid-column: 2; grid-row: 1; width: 100%; margin: 0; padding: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.9rem, 1.8vw, 1.5rem); align-items: start;
+  }
+  .reader-body > .reader-page:only-child { grid-column: 1 / -1; }
+  .reader-body > .reader-page > figure { position: static; margin-top: 0; }
+  .reader-body .reader-guide { padding: .45rem .7rem .45rem .4rem; min-height: 5.6rem; }
+  .reader-body .reader-guide .shyraq-avatar { width: clamp(4.9rem, 6.4vw, 6.4rem); margin-block: -.85rem -.4rem; }
+  .reader-body .reader-guide-copy { overflow-wrap: break-word; hyphens: auto; }
+  .reader-body .reader-guide-copy strong { font-size: .86rem; }
+  .reader-body .reader-guide-copy p { font-size: .98rem; line-height: 1.3; }
+  .reader-body .reader-live-row { flex-wrap: wrap; }
+  .reader-body .reader-page-nav .reader-listen-page { white-space: nowrap; }
+  .reader-body .reader-live-actions { margin-inline-start: auto; }
+}
+@media (min-width: 80rem) and (min-height: 32.01rem) {
+  .reader-body > .reader-page:has(> figure) { grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); }
+  .reader-body > .reader-page > figure { position: sticky; top: var(--reader-rail-top); }
+}
