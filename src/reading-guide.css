@@ -457,3 +457,55 @@
 .dark .guide-welcome-buttons .sign-in-apple { background: #fff; color: #000; border-color: #fff; }
 .guide-welcome-buttons .sign-in-telegram { justify-content: center; gap: .5rem; }
 .guide-welcome-buttons .sign-in-telegram:hover { border-color: #2aabee; }
+
+/* Tricky words: Bookbot-style warm-up card and the glossary marker in the text. */
+.reading-canvas .word-tricky { text-decoration: underline dotted color-mix(in srgb, var(--guide-plum), transparent 35%); text-decoration-thickness: .1em; text-underline-offset: .24em; }
+.reading-canvas .word-tricky.word-current { text-decoration: none; }
+.tricky-sheet { width: min(34rem, calc(100% - 2rem)); }
+.tricky-body { display: grid; gap: .8rem; }
+.tricky-guide { display: flex; align-items: center; gap: .6rem; min-height: 4.6rem; padding: .2rem .7rem .2rem .2rem;
+  border-radius: 1rem; background: radial-gradient(ellipse at 8% 100%, var(--guide-peach), transparent 75%), var(--surface); border: 1px solid var(--edge); }
+.tricky-guide .shyraq-avatar { width: 4.8rem; margin-block: -.5rem -.2rem; }
+.tricky-guide p { flex: 1; font-size: .95rem; line-height: 1.35; color: var(--ink); }
+.tricky-card { position: relative; display: grid; justify-items: center; gap: .55rem; padding: 1.6rem 1rem 1.3rem;
+  border: 3px solid var(--ink); border-radius: 1.2rem; background: #fffdf6; color: #222e34; box-shadow: 0 6px 0 -1px #2b2f3a22;
+  transition: border-color .25s ease, background .25s ease; }
+.dark .tricky-card { background: #202d37; color: #f3eee1; border-color: #f3eee1; }
+.tricky-card[data-done="true"] { border-color: #2f9a5c; background: #e9f8ee; }
+.dark .tricky-card[data-done="true"] { background: #1f3b2c; }
+.tricky-word { font: 750 clamp(2.1rem, 8vw, 3.2rem)/1.05 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center; }
+.tricky-syllables { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
+.tricky-syllables span { padding: .12rem .5rem; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); font: 700 1.05rem/1.3 var(--page-type); }
+.tricky-syllables span:nth-child(even) { background: var(--guide-peach); color: #8a4b1c; }
+.tricky-practised { color: var(--guide-error); font-weight: 650; }
+.tricky-check { position: absolute; top: .55rem; right: .55rem; display: grid; place-items: center; width: 2.4rem; height: 2.4rem;
+  border-radius: 50%; color: #fff; background: #2f9a5c; animation: bookser-reward-stamp .5s cubic-bezier(.19,.74,.25,1.22) both; }
+.tricky-actions { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: .45rem; }
+.tricky-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 48px; padding: .5rem;
+  border: 1px solid var(--edge); border-radius: .95rem; background: var(--surface); color: var(--accent-ink); font-weight: 700; }
+.tricky-actions .tricky-say { background: var(--guide-focus); border-color: var(--guide-focus); color: #fff; }
+.tricky-actions .tricky-say[data-stage="recording"] { background: #c8452f; border-color: #c8452f; animation: bookser-rec 1.2s ease-in-out infinite; }
+.tricky-actions button:disabled { opacity: .55; }
+.tricky-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tricky-nav > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); }
+.tricky-nav > button:disabled { opacity: .35; }
+.tricky-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
+.tricky-dots button { width: 1.15rem; height: 1.15rem; border-radius: 50%; border: 2px solid #9aa3a7; background: transparent; padding: 0; }
+.tricky-dots button[aria-current="true"] { border-color: var(--guide-focus); box-shadow: 0 0 0 3px var(--guide-lilac); }
+.tricky-dots button[data-done="true"] { background: #2f9a5c; border-color: #2f9a5c; }
+@media (max-width: 39.99rem) {
+  .tricky-sheet { width: 100%; }
+  .tricky-actions { grid-template-columns: 1fr 1fr; }
+  .tricky-actions .tricky-say { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .tricky-check, .tricky-actions .tricky-say { animation: none !important; } }
+.warmup-offer {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 50px;
+  padding: .55rem .9rem; border-radius: 1rem; border: 2px solid #f0a34e; color: #7a3a0c; font-size: .98rem;
+  background: linear-gradient(100deg, #fff1d6, #ffe0b8); box-shadow: 0 3px 0 #e48a3a55;
+  animation: bookser-warmup-glow 2.4s ease-in-out infinite;
+}
+.warmup-offer svg { color: #e2661f; flex: none; }
+.dark .warmup-offer { background: linear-gradient(100deg, #4a3220, #5a3a22); color: #ffd9b0; border-color: #b86b2c; }
+@keyframes bookser-warmup-glow { 50% { box-shadow: 0 3px 0 #e48a3a55, 0 0 0 5px #ffb56b33; } }
+@media (prefers-reduced-motion: reduce) { .warmup-offer { animation: none; } }

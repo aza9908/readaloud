@@ -1,0 +1,113 @@
+import { useState } from "react";
+import { Check, ChevronLeft, ChevronRight, Mic, Snail, Square, Volume2 } from "lucide-react";
+import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
+import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
+import type { Language } from "@/lib/types";
+import { transcribePhrase } from "@/lib/speechService";
+import { saidWord, type TrickyWord } from "@/lib/trickyWords";
+import { stuckLine } from "@/lib/shyraqLines";
+import { CloseButton, RoomSheet } from "./RoomControls";
+import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
+
+const copy = {
+  ru: { title: "Разминка: трудные слова", glossary: "Словарик трудных слов", intro: "Послушай слово, потом скажи его сам.",
+    listen: "Послушать", slow: "Медленно", say: "Скажи сам", stop: "Готово", checking: "Слушаю…", yes: "Отлично! Слово твоё.",
+    read: "Я прочитал", start: "Читать книгу", close: "Закрыть", practised: "уже было трудным", prev: "Назад", next: "Дальше",
+    done: (n: number, total: number) => `Готово ${n} из ${total}`, finish: "Разминка пройдена! Теперь эти слова тебе знакомы." },
+  kk: { title: "Жаттығу: қиын сөздер", glossary: "Қиын сөздер сөздігі", intro: "Сөзді тыңда, сосын өзің айт.",
+    listen: "Тыңдау", slow: "Баяу", say: "Өзің айт", stop: "Дайын", checking: "Тыңдап тұрмын…", yes: "Керемет! Сөз сенікі.",
+    read: "Оқыдым", start: "Кітапты оқу", close: "Жабу", practised: "бұрын қиын болған", prev: "Артқа", next: "Әрі қарай",
+    done: (n: number, total: number) => `${total} сөздің ${n}-і дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс." },
+  en: { title: "Warm-up: tricky words", glossary: "Tricky words glossary", intro: "Listen to the word, then say it yourself.",
+    listen: "Listen", slow: "Slowly", say: "Say it", stop: "Done", checking: "Listening…", yes: "Great! That word is yours.",
+    read: "I read it", start: "Read the book", close: "Close", practised: "was tricky before", prev: "Back", next: "Next",
+    done: (n: number, total: number) => `${n} of ${total} done`, finish: "Warm-up done! Now these words are your friends." },
+};
+
+/**
+ * Bookbot-style warm-up before a book, and the pronunciation glossary during it.
+ * The child hears each tricky word, sees it in syllables and says it; the server
+ * transcribes the attempt and only an exact match turns the dot green.
+ */
+export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false }: {
+  language: Language;
+  guideLanguage: Language;
+  words: TrickyWord[];
+  canRecord: boolean;
+  profileId: string;
+  playing: boolean;
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  close: () => void;
+  glossary?: boolean;
+}) {
+  const c = copy[guideLanguage];
+  const [index, setIndex] = useState(0);
+  const [done, setDone] = useState<Set<number>>(new Set());
+  const [misses, setMisses] = useState(0);
+  const [notice, setNotice] = useState("");
+  const current = words[index];
+  const allDone = done.size === words.length && words.length > 0;
+
+  function succeed() {
+    setDone(previous => new Set(previous).add(index));
+    setMisses(0);
+    setNotice(c.yes);
+    if (index + 1 < words.length) window.setTimeout(() => { setIndex(i => Math.min(i + 1, words.length - 1)); setNotice(""); }, 1300);
+  }
+
+  const clip = useRecordedPhrase(canRecord, profileId, "tricky/" + current?.key, 4,
+    (segment, signal) => transcribePhrase(language, segment, signal),
+    transcript => {
+      if (saidWord(transcript, current.word)) { succeed(); return; }
+      const attempts = misses + 1;
+      setMisses(attempts);
+      const line = stuckLine(guideLanguage, attempts + 1, index);
+      setNotice(line);
+      void play([{ language: guideLanguage, text: line }, { language, text: current.word, slow: true }]);
+    },
+    message => setNotice(message));
+
+  if (!current) return null;
+  const mood: ShyraqMood = clip.stage === "recording" ? "listen" : clip.stage === "transcribing" ? "think"
+    : allDone ? "celebrate" : done.has(index) ? "celebrate" : misses > 0 ? "encourage" : "hello";
+
+  return <RoomSheet title={glossary ? c.glossary : c.title} onClose={close} className="tricky-sheet story-explorer">
+    <div lang={guideLanguage} className="tricky-body">
+      <header className="sheet-heading"><h2>{glossary ? c.glossary : c.title}</h2><CloseButton label={c.close} onClick={close} /></header>
+      <div className="tricky-guide">
+        <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} />
+        <p role="status">{allDone ? c.finish : notice || c.intro}</p>
+      </div>
+      <div className="tricky-card" data-done={done.has(index)} lang={language}>
+        <strong className="tricky-word">{current.word}</strong>
+        <span className="tricky-syllables" aria-label={current.syllables.join(" ")}>
+          {current.syllables.map((part, i) => <span key={i}>{part}</span>)}
+        </span>
+        {current.practised && <small className="tricky-practised">{c.practised}</small>}
+        {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
+      </div>
+      <div className="tricky-actions">
+        <button type="button" disabled={playing} onClick={() => void play([{ language, text: current.word }])}>
+          <Volume2 size={18} aria-hidden="true" />{c.listen}</button>
+        <button type="button" disabled={playing} onClick={() => void play([{ language, text: current.syllables.join(" "), slow: true }])}>
+          <Snail size={18} aria-hidden="true" />{c.slow}</button>
+        {canRecord
+          ? <button type="button" className="tricky-say" data-stage={clip.stage} disabled={playing || clip.stage === "transcribing" || clip.stage === "requesting"}
+              onClick={() => void clip.toggle()}>
+              {clip.stage === "recording" ? <><Square size={16} aria-hidden="true" />{c.stop}</> : clip.stage === "transcribing" ? c.checking : <><Mic size={18} aria-hidden="true" />{c.say}</>}
+            </button>
+          : <button type="button" className="tricky-say" onClick={succeed}><Check size={18} aria-hidden="true" />{c.read}</button>}
+      </div>
+      <nav className="tricky-nav" aria-label={c.done(done.size, words.length)}>
+        <button type="button" aria-label={c.prev} disabled={index === 0} onClick={() => { setIndex(index - 1); setNotice(""); setMisses(0); }}>
+          <ChevronLeft size={20} aria-hidden="true" /></button>
+        <span className="tricky-dots">{words.map((w, i) => <button key={w.key} type="button" aria-label={w.word}
+          aria-current={i === index} data-done={done.has(i)} onClick={() => { setIndex(i); setNotice(""); setMisses(0); }} />)}</span>
+        <button type="button" aria-label={c.next} disabled={index === words.length - 1} onClick={() => { setIndex(index + 1); setNotice(""); setMisses(0); }}>
+          <ChevronRight size={20} aria-hidden="true" /></button>
+      </nav>
+      <button type="button" className="btn-primary w-full tricky-start" onClick={close}>{glossary ? c.close : c.start}</button>
+    </div>
+  </RoomSheet>;
+}
