@@ -208,3 +208,13 @@ test("ё written as е and numbers written as digits still verify the same word"
     assert.equal(w.confirm(heard).matched, 0, `${reference} must not verify ${heard}`);
   }
 });
+test("the reading streak counts verified words, celebrates milestones once and resets on a miss", async () => {
+  const { createComboStore, pageStars, comboHeat } = await import("../src/lib/readingCombo.ts");
+  const combo = createComboStore(); let calls = 0; combo.subscribe(() => calls++);
+  assert.equal(combo.add(3), null); assert.equal(combo.add(2), 5); assert.equal(combo.add(4), null);
+  assert.equal(combo.add(12), 20); assert.equal(combo.get(), 21); assert.equal(comboHeat(combo.get()), 3);
+  combo.reset(); assert.equal(combo.get(), 0); assert.equal(combo.best(), 21); combo.reset();
+  assert.equal(calls, 5); assert.equal(combo.add(0), null);
+  assert.equal(pageStars(32, 32, 0), 3); assert.equal(pageStars(32, 32, 3), 2);
+  assert.equal(pageStars(27, 32, 2), 2); assert.equal(pageStars(15, 32, 9), 1); assert.equal(pageStars(0, 32, 0), 0);
+});
