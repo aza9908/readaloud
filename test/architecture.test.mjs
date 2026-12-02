@@ -147,6 +147,19 @@ console.log("\n── 4. Секреты не попадают в клиент �
   }
 }
 
+console.log("\n── Удаление аккаунта стирает все данные семьи ──");
+{
+  // Firestore не удаляет вложенные коллекции: забытая останется навсегда.
+  const store = readFileSync("src/lib/firestore.ts", "utf8");
+  const erase = readFileSync("src/lib/accountData.ts", "utf8");
+  const used = new Set([
+    ...[...store.matchAll(/"users",\s*uid,\s*"(\w+)"/g)].map((m) => m[1]),
+    ...[...store.matchAll(/"profiles",\s*\w+,\s*"(\w+)"/g)].map((m) => m[1]),
+  ]);
+  const missed = [...used].filter((c) => !erase.includes(`"${c}"`));
+  check("все коллекции users/{uid} есть в accountData.ts", used.size > 0 && missed.length === 0, missed.join(", "));
+}
+
 console.log("\n── 5. Монеты начисляются только через проверенные функции ──");
 {
   const fs = readFileSync("src/lib/firestore.ts", "utf8");

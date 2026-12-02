@@ -14,6 +14,9 @@
  * включение пробного периода делается в панели RevenueCat, без релиза.
  */
 
+/** Ключ localStorage с последним подтверждением подписки. */
+export const SUBSCRIPTION_CACHE_KEY = "bookser.subscription";
+
 export type PeriodUnit = "day" | "week" | "month" | "year";
 
 export interface Period {

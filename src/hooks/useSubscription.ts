@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { decideAccess, isRecordActive, type Access, type EntitlementRecord } from "@/lib/billing";
+import { decideAccess, isRecordActive, SUBSCRIPTION_CACHE_KEY, type Access, type EntitlementRecord } from "@/lib/billing";
 import { billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, type SubscriptionStatus } from "@/lib/purchases";
 
 /**
@@ -15,8 +15,6 @@ import { billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, type 
  *   3. последнее подтверждение на устройстве — чтобы подписчик не ждал
  *      проверки при каждом запуске и не упирался в пейвол без сети.
  */
-
-const CACHE_KEY = "bookser.subscription";
 
 /**
  * Дольше этого ответа RevenueCat не ждём: считаем, что магазин недоступен, и
@@ -37,7 +35,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 
 function readCache(uid: string): EntitlementRecord | null {
   try {
-    const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null");
+    const c = JSON.parse(localStorage.getItem(SUBSCRIPTION_CACHE_KEY) ?? "null");
     return c && c.uid === uid ? { active: c.active === true, expiresAt: c.expiresAt ?? null } : null;
   } catch {
     return null;
@@ -46,7 +44,7 @@ function readCache(uid: string): EntitlementRecord | null {
 
 function writeCache(uid: string, s: SubscriptionStatus) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ uid, active: s.active, expiresAt: s.expiresAt }));
+    localStorage.setItem(SUBSCRIPTION_CACHE_KEY, JSON.stringify({ uid, active: s.active, expiresAt: s.expiresAt }));
   } catch {
     /* хранилище недоступно — просто будем проверять каждый раз */
   }

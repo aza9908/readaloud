@@ -18,6 +18,7 @@ import { WeeklyReport } from "@/components/WeeklyReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { isUnlockFresh } from "@/lib/parentGate";
 
 function fmtDuration(ms: number): string {
@@ -247,6 +248,7 @@ export default function DashboardPage() {
       )}
 
       <SubscriptionCard uid={user.uid} />
+      <DeleteAccountCard user={user} />
       <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
         {import.meta.env.VITE_PRIVACY_URL && (
           <a className="underline" href={import.meta.env.VITE_PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>

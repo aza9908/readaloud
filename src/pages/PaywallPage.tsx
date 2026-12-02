@@ -3,6 +3,7 @@ import type { User } from "firebase/auth";
 import { ArrowLeft, Check } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ParentGate } from "@/components/ParentGate";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { isUnlockFresh } from "@/lib/parentGate";
 import { describeOffer, monthlyHint, perPeriod, planTitle, type Plan } from "@/lib/billing";
 import {
@@ -50,6 +51,8 @@ interface Props {
 
 export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }: Props) {
   const [stage, setStage] = useState<"intro" | "gate" | "busy" | "plans">("intro");
+  /** Удаление аккаунта: без подписки в дашборд не попасть, поэтому оно и здесь. */
+  const [deletion, setDeletion] = useState<"closed" | "gate" | "open">("closed");
   const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -113,6 +116,8 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
         onPurchased={(s) => void finish(s)}
         onRestore={() => void restore()}
         restoring={restoring}
+        restoreError={error}
+        restoreNotice={notice}
       />
     );
   }
@@ -182,8 +187,30 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
           <p className="mt-5 text-xs text-ink-faint leading-relaxed text-center">
             Подписку оформляет взрослый: перед оплатой спросим родительский код.
           </p>
+          {deletion === "open" ? (
+            <DeleteAccountCard user={user} />
+          ) : (
+            <button
+              className="mt-2 w-full py-2 text-xs text-ink-faint underline"
+              onClick={() => setDeletion(isUnlockFresh(unlockedAt, Date.now()) ? "open" : "gate")}
+            >
+              Удалить аккаунт
+            </button>
+          )}
         </div>
       </main>
+
+      {deletion === "gate" && (
+        <ParentGate
+          uid={user.uid}
+          purpose="Введите код, чтобы удалить аккаунт"
+          onUnlocked={() => {
+            setUnlockedAt(Date.now());
+            setDeletion("open");
+          }}
+          onCancel={() => setDeletion("closed")}
+        />
+      )}
 
       {stage === "gate" && (
         <ParentGate
@@ -206,13 +233,16 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
  * работают и здесь. Пробный период показываем только тем, кому Apple его даст.
  */
 function PlanPicker({
-  uid, onBack, onPurchased, onRestore, restoring,
+  uid, onBack, onPurchased, onRestore, restoring, restoreError, restoreNotice,
 }: {
   uid: string;
   onBack: () => void;
   onPurchased: (s: SubscriptionStatus) => void;
   onRestore: () => void;
   restoring: boolean;
+  /** Итог «Восстановить покупки»: без него кнопка здесь молчала бы. */
+  restoreError: string;
+  restoreNotice: string;
 }) {
   const [data, setData] = useState<CustomPaywallData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -284,8 +314,15 @@ function PlanPicker({
         </div>
       )}
 
-      {error && (
-        <p className="mt-4 text-sm text-red-500 bg-red-50 dark:bg-red-500/10 rounded-2xl px-4 py-3">{error}</p>
+      {(error || restoreError) && (
+        <p className="mt-4 text-sm text-red-500 bg-red-50 dark:bg-red-500/10 rounded-2xl px-4 py-3">
+          {error || restoreError}
+        </p>
+      )}
+      {restoreNotice && (
+        <p className="mt-4 text-sm text-ink-soft dark:text-ink-faint bg-black/[0.03] dark:bg-white/5 rounded-2xl px-4 py-3">
+          {restoreNotice}
+        </p>
       )}
 
       <div className="mt-auto pt-6">

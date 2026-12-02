@@ -17,6 +17,11 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "emulators": {
+    "auth": { "port": 9499 },
+    "firestore": { "port": 8480 },
+    "ui": { "enabled": false }
+  },
   "functions": [
     {
       "source": "functions",

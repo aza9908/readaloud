@@ -11,6 +11,8 @@
  *                       RevenueCat о текущем состоянии и записываем его.
  *   syncEntitlement   — то же по запросу клиента сразу после покупки, чтобы
  *                       не ждать вебхука.
+ *   deleteAccount   — вторая половина удаления аккаунта: запись о подписке и
+ *                     сам вход, которые клиент стереть не может.
  *
  * Отдельный codebase: если секреты RevenueCat ещё не заданы, ломается деплой
  * только этих функций, а не AI-функций в functions/.
@@ -24,6 +26,7 @@
 import { onRequest, onCall, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret } from "firebase-functions/params";
 import { initializeApp, getApps } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { timingSafeEqual } from "node:crypto";
 import { entitlementFromSubscriber } from "./entitlement.js";
@@ -64,7 +67,20 @@ async function fetchSubscriber(uid) {
   return body.subscriber;
 }
 
+async function accountExists(uid) {
+  try {
+    await getAuth().getUser(uid);
+    return true;
+  } catch (e) {
+    if (e.code === "auth/user-not-found") return false;
+    throw e;
+  }
+}
+
 async function syncOne(uid, source) {
+  // Подписка живёт на Apple ID и продлевается и после удаления аккаунта.
+  // Записи удалённого не воссоздаём.
+  if (!(await accountExists(uid))) return null;
   const subscriber = await fetchSubscriber(uid);
   const state = entitlementFromSubscriber(subscriber, ENTITLEMENT_ID, Date.now());
   const record = { ...state, entitlement: ENTITLEMENT_ID, source, updatedAt: Date.now() };
@@ -135,3 +151,21 @@ export const syncEntitlement = onCall(
     }
   },
 );
+
+/**
+ * Данные под users/{uid} к этому моменту уже стёр клиент (accountData.ts).
+ * Сначала вход, потом запись о подписке: вебхук, пришедший между ними, уже не
+ * найдёт пользователя и ничего не запишет.
+ */
+export const deleteAccount = onCall({ region: REGION, cors: true }, async (req) => {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "Sign in first");
+  try {
+    if (await accountExists(uid)) await getAuth().deleteUser(uid);
+    await getFirestore().doc(`entitlements/${uid}`).delete();
+    return { ok: true };
+  } catch (e) {
+    console.error("deleteAccount", uid, e);
+    throw new HttpsError("internal", "Account was not deleted");
+  }
+});

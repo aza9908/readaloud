@@ -904,7 +904,11 @@ export async function findOrCreateMatch(args: {
       const players = [...(candidate.players as object[]), { ...args.player, team, grade: args.grade }];
       const full = players.length >= total;
 
-      const update: Record<string, unknown> = { players };
+      // playerIds — чтобы найти матчи ребёнка при удалении аккаунта (accountData.ts).
+      const update: Record<string, unknown> = {
+        players,
+        playerIds: players.map((p) => (p as { profileId: string }).profileId),
+      };
       if (full) {
         update.status = "playing";
         update.roundDeadline = now + 20_000;
@@ -924,6 +928,7 @@ export async function findOrCreateMatch(args: {
       kind: args.kind, mode: args.mode, grade: args.grade,
       status: total === 1 ? "playing" : "waiting",
       players: [{ ...args.player, team: "A", grade: args.grade }],
+      playerIds: [args.player.profileId],
       // Раунды пока по своему классу; при заполнении пересчитаются по младшему.
       rounds: args.buildRounds(args.grade),
       currentRound: 0,
@@ -951,7 +956,7 @@ export async function leaveWaitingMatch(matchId: string, profileId: string): Pro
         // не должна, иначе следующий игрок будет ждать в пустой комнате.
         tx.delete(ref);
       } else {
-        tx.update(ref, { players });
+        tx.update(ref, { players, playerIds: players.map((p) => p.profileId) });
       }
     });
   } catch {
