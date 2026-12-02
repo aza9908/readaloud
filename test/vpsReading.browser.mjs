@@ -49,7 +49,7 @@ try {
   assert.equal((await post("auth/exchange", { token: "fixture-guest" })).status(), 200);
   const page = await context.newPage();
   const unexpected = [];
-  page.on("pageerror", error => unexpected.push(error.message));
+  page.on("pageerror", error => unexpected.push(error.stack || error.message));
   page.on("request", request => {
     if (/firestore\.googleapis\.com|cloudfunctions\.net/.test(request.url())) unexpected.push("Unexpected remote data request");
   });
@@ -70,11 +70,13 @@ try {
     await new Promise(resolve => setTimeout(resolve, 200));
   }
   assert.equal(checkpoint.currentPage, 1);
+  await page.getByRole("button", { name: /Тестовый читатель/u }).waitFor();
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
   await page.waitForURL("**/library?profile=saved-reader");
+  await page.locator(`[data-book-id="${story}"]`).waitFor();
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
