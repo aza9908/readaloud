@@ -160,9 +160,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       const refund = charge(uid, Math.ceil(samples.length / SAMPLE_RATE));
       let answer;
       try {
-        if (reading) answer = await readAloud(samples);
+        if (reading) answer = await readAloud(samples, data.language);
         else if (sounds) answer = await pronounce(samples, data.word, data.language);
-        else answer = { transcript: await transcribe(samples) };
+        else answer = { transcript: await transcribe(samples, data.language) };
       } catch (error) {
         refund();
         throw error;
@@ -223,6 +223,7 @@ async function main() {
   };
   // Warm the model before making the HTTPS route available.
   await recognize(new Float32Array(SAMPLE_RATE));
+  await recognize(new Float32Array(SAMPLE_RATE), "ru");
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }

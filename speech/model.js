@@ -1,9 +1,12 @@
 const path = require("node:path");
-const { accessSync } = require("node:fs");
+const { accessSync, existsSync } = require("node:fs");
+const { setImmediate: yieldToServer } = require("node:timers/promises");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
 const modelDir = process.env.BOOKSER_ASR_MODEL_DIR || path.join(__dirname, "models");
+const russianDir = path.join(modelDir, "ru-zipformer-5fbd908");
+const hasRussianModel = existsSync(path.join(russianDir, "tokens.txt"));
 const files = {
   "encoder.int8.onnx": [777709751, "b69e51c9350c4c0cd1ed6775996dc9bf6a2f2ac57eef9f7ad2ec7df2ee3afb1f"],
   "decoder.onnx": [5882683, "7a3a72952ef6c55893ff199d9e2919590488b2eb2d8aaacff726579ee97f67e1"],
@@ -26,7 +29,62 @@ function openRecognizer(directory = modelDir) {
 }
 
 let recognizer;
-async function recognizeReading(samples) {
+let russian;
+
+async function recognizeRussian(samples, checkConfidence) {
+  if (!russian) {
+    const { OnlineRecognizer } = require("sherpa-onnx-node");
+    const file = name => path.join(russianDir, name);
+    russian = new OnlineRecognizer({
+      featConfig: { sampleRate: 16000, featureDim: 80 },
+      modelConfig: {
+        transducer: { encoder: file("encoder.int8.onnx"), decoder: file("decoder.int8.onnx"), joiner: file("joiner.int8.onnx") },
+        tokens: file("tokens.txt"), modelType: "zipformer2", provider: "cpu", numThreads: 1,
+      },
+      decodingMethod: "greedy_search", enableEndpoint: false,
+    });
+  }
+  const stream = russian.createStream();
+  stream.acceptWaveform({ sampleRate: 16000, samples });
+  stream.acceptWaveform({ sampleRate: 16000, samples: new Float32Array(12800) });
+  stream.inputFinished();
+  while (russian.isReady(stream)) {
+    russian.decode(stream);
+    await yieldToServer();
+  }
+  const result = russian.getResult(stream);
+  if (!checkConfidence) return result;
+
+  // Zipformer puts each word boundary on its first piece. Preserve the acoustic
+  // timings and the same confidence rule used in the browser model.
+  const tokens = [];
+  const timestamps = [];
+  if (!result.tokens.length) return { text: "", tokens, timestamps };
+  let start = 0;
+  for (let next = 1; next <= result.tokens.length; next++) {
+    if (next < result.tokens.length && !/^\s/u.test(result.tokens[next])) continue;
+    const pieces = result.tokens.slice(start, next).map(token => token.trim());
+    const score = (result.ys_probs ?? []).slice(start, next).reduce((sum, value) => sum + value, 0);
+    const certain = result.ys_probs?.length === result.tokens.length && score / pieces.length >= Math.log(0.22);
+    const times = result.timestamps.slice(start, next);
+    if (tokens.length) {
+      tokens.push(" ");
+      timestamps.push(times[0]);
+    }
+    if (certain && !pieces.includes("<unk>")) {
+      tokens.push(...pieces);
+      timestamps.push(...times);
+    } else {
+      tokens.push("[unk]");
+      timestamps.push(times[0]);
+    }
+    start = next;
+  }
+  return { text: tokens.join("").trim(), tokens, timestamps };
+}
+
+async function recognizeReading(samples, language) {
+  if (language === "ru" && hasRussianModel) return recognizeRussian(samples, true);
   recognizer ??= openRecognizer();
   const stream = recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
@@ -34,7 +92,8 @@ async function recognizeReading(samples) {
   return { text: text.trim(), tokens, timestamps };
 }
 
-async function recognize(samples) {
+async function recognize(samples, language) {
+  if (language === "ru" && hasRussianModel) return (await recognizeRussian(samples, false)).text.trim();
   return (await recognizeReading(samples)).text;
 }
 
