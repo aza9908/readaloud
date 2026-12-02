@@ -19,6 +19,10 @@ jobs:
       fail-fast: false
       matrix:
         language: [ru, kk]
+        model: [default]
+        include:
+          - language: ru
+            model: giga
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
@@ -38,6 +42,10 @@ jobs:
       - name: Prepare FLEURS sample
         run: python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} 32
       - name: Decode with the production reading path
+        env:
+          READING_MODEL: ${{ matrix.model }}
         run: node speech/evaluation/reading-decode.cjs ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} /tmp/decoded.json
       - name: Score reading credit
-        run: node --import tsx speech/evaluation/reading-score.mjs ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} /tmp/decoded.json
+        run: |
+          cat /tmp/fleurs-${{ matrix.language }}/manifest.json | sed 's/^/MANIFEST /'
+          node --import tsx speech/evaluation/reading-score.mjs ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} /tmp/decoded.json

@@ -4,7 +4,16 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
-const { recognizeReading } = require("../model");
+const { recognizeReading, openRecognizer } = require("../model");
+// READING_MODEL=giga decodes Russian with GigaAM v2 too, to compare with the Zipformer.
+let giga;
+async function decode(samples) {
+  if (process.env.READING_MODEL !== "giga" || language !== "ru") return recognizeReading(samples, language);
+  giga ??= openRecognizer();
+  const stream = giga.createStream();
+  stream.acceptWaveform({ sampleRate: 16000, samples });
+  return giga.decodeAsync(stream);
+}
 const [language, dir, output] = process.argv.slice(2);
 
 (async () => {
@@ -14,9 +23,11 @@ const [language, dir, output] = process.argv.slice(2);
     const samples = new Float32Array(pcm.length / 2);
     for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
     const start = performance.now();
-    const result = await recognizeReading(samples, language);
+    const result = await decode(samples);
     results.push({ path: row.path, text: result.text, ms: performance.now() - start });
   }
   fs.writeFileSync(output, JSON.stringify(results));
+  // One line per recording so the transcripts can be replayed against cursor changes offline.
+  for (const r of results) console.log("DECODED " + JSON.stringify(r));
   console.log(`decoded ${results.length} ${language} recordings`);
 })().catch(error => { console.error(error); process.exitCode = 1; });
