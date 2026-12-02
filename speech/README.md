@@ -68,6 +68,19 @@ English and fallback Russian reading support an on-device recognizer. The browse
 
 `/api/speech/speak` uses the Bookser session or a Firebase ID token to authorize narration. It receives the displayed text and its language. Piper and FFmpeg synthesize the MP3 on the Astana VPS. The response uses `Cache-Control: no-store`. Reading audio and book text stay within the Bookser speech service. The microphone input to recognition pauses during guide audio.
 
-Install [Piper 2023.11.14-2](https://github.com/rhasspy/piper/releases/tag/2023.11.14-2) and the voice checkpoints under `BOOKSER_GUIDE_VOICES` (default `/opt/bookser-speech/guide-voices`). Put the executable in `piper/piper` and each checkpoint with its JSON config in `ru/voice.onnx`, `kk/voice.onnx`, or `en/voice.onnx`. The pinned voices are [Mari, Apache 2.0](https://huggingface.co/rraaww/ru_piper/tree/ba4a8c784ff536f71e4dd48bd6815092fb02cd65), [Raya, ISSAI Kazakh TTS, CC BY 4.0](https://huggingface.co/rhasspy/piper-voices/tree/664c651454f055ed34bd83f09e024ffbc0da09ac/kk/kk_KZ/raya/x_low), and [Cori, LibriVox](https://huggingface.co/rhasspy/piper-voices/tree/c10ece1aade47bb51c153c893d14e5bf8e5b7117/en/en_GB/cori/medium).
+Install [Piper 2023.11.14-2](https://github.com/rhasspy/piper/releases/tag/2023.11.14-2) and the voice checkpoints under `BOOKSER_GUIDE_VOICES`. A speech release can carry its own `guide-voices` directory or symlink so rolling back the release also restores its voices. The default shared directory is `/opt/bookser-speech/guide-voices`. Put the executable in `piper/piper` and each checkpoint with its JSON config in `ru/voice.onnx`, `kk/voice.onnx`, or `en/voice.onnx`. The production voices are [FR6800 Russian, Apache 2.0](https://huggingface.co/rraaww/ru_piper/tree/ba4a8c784ff536f71e4dd48bd6815092fb02cd65), [ISSAI KazakhTTS2 F3 in Piper ISSAI High, CC BY 4.0](https://huggingface.co/rhasspy/piper-voices/tree/49a0d23f04e055f1766e5ad15ea2d121a90fa17a/kk/kk_KZ/issai/high), and [Cori, LibriVox](https://huggingface.co/rhasspy/piper-voices/tree/c10ece1aade47bb51c153c893d14e5bf8e5b7117/en/en_GB/cori/medium).
+
+Keep the downloaded FR6800 config as `ru/voice.original.onnx.json`. Piper 2023.11.14-2 reads phonemes as individual Unicode code points. FR6800 also includes five diphthong entries that contain two code points and prevent this runtime from loading the config. From the voice directory, generate the compatible config with the command below. This keeps the checkpoint and all single-code-point IDs intact.
+
+```sh
+node -e '
+  const fs = require("node:fs");
+  const config = JSON.parse(fs.readFileSync("ru/voice.original.onnx.json", "utf8"));
+  config.phoneme_id_map = Object.fromEntries(
+    Object.entries(config.phoneme_id_map).filter(([phoneme]) => [...phoneme].length === 1),
+  );
+  fs.writeFileSync("ru/voice.onnx.json", JSON.stringify(config, null, 2) + "\n");
+'
+```
 
 The bundled greeting and coaching clips are rendered from `src/lib/guideLines.json`. Page and coin sounds come from `scripts/render-guide-effects.py`. To replace a greeting with ElevenLabs, set `ELEVENLABS_API_KEY` and the selected `ELEVENLABS_GUIDE_VOICE_RU`, `ELEVENLABS_GUIDE_VOICE_KK` or `ELEVENLABS_GUIDE_VOICE_EN` on the machine rendering it. Run `node scripts/record-guide-intro.mjs ru`, substituting the requested language, and rebuild. The script sends the fixed greeting text to ElevenLabs. Production requests for book and word narration use Piper on the VPS.

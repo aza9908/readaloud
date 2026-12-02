@@ -1,5 +1,5 @@
 import { memo, useContext, useState, type CSSProperties } from "react";
-import { Compass } from "lucide-react";
+import { ArrowUpRight, Compass } from "lucide-react";
 import { IllustrationAge } from "./IllustrationAge";
 import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
@@ -67,16 +67,19 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
       data-kind={original ? "photo" : isScene ? art.kind : "initial"}
       data-art={original ? "original" : isScene ? art.id : picture.initial.id}
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
-      {view}
-      <button type="button" className="scene-explore-trigger" lang={language} onClick={event => {
-        event.currentTarget.focus({ preventScroll: true });
-        explore(true);
-      }}>
-        <Compass size={17} aria-hidden="true" />{exploreLabels[language].open}
-      </button>
-      {isScene && art.id.startsWith("motif-") && (
-        <figcaption lang={art.language}>{detailLabel[art.language]} · {art.alt}</figcaption>
-      )}
+      <div className="reader-picture">{view}</div>
+      <figcaption className="reader-picture-footer" lang={language}>
+        {isScene && art.id.startsWith("motif-") && (
+          <span lang={art.language}>{detailLabel[art.language]} · {art.alt}</span>
+        )}
+        <button type="button" className="scene-explore-trigger" onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          explore(true);
+        }}>
+          <Compass size={19} aria-hidden="true" />{exploreLabels[language].open}
+          <ArrowUpRight className="scene-enter-arrow" size={16} aria-hidden="true" />
+        </button>
+      </figcaption>
       {exploring && <SceneExplorer id={isScene ? art.id : picture.initial.id} language={language}
         description={isScene && art.language === language ? art.alt : picture.initial.excerpt}
         close={() => explore(false)} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} narrate={narrate} stop={stop}>

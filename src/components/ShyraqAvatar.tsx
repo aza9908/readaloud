@@ -1,64 +1,138 @@
 import { useEffect, useRef } from "react";
-import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
+import type { SubscribeVoiceLevel, VoiceShape } from "@/hooks/useGuideVoice";
 import flame from "@/assets/companions/shyraq-flame.webp";
 
 type Mood = "hello" | "listen" | "think" | "encourage" | "celebrate";
 
 const size = 384;
-const poses = {
-  hello: { lift: 1, stretch: 1, gaze: 0, eyes: 1, smile: 1 },
-  listen: { lift: 0, stretch: 1.055, gaze: 0, eyes: 1.28, smile: .48 },
-  think: { lift: -4, stretch: .96, gaze: 4, eyes: .84, smile: .27 },
-  encourage: { lift: -2, stretch: .95, gaze: 0, eyes: .94, smile: .9 },
-  celebrate: { lift: 9, stretch: 1.08, gaze: 0, eyes: .8, smile: 1.35 },
+const face = {
+  x: size * .487,
+  y: size * .648,
+  eyeOffset: 28.5,
+  eyeY: -12.5,
+  eyeHalfWidth: 14.25,
+  mouthY: 17.5,
 };
+const silent = { round: .3, wide: .45 };
+const poses = {
+  hello: { lookX: 0, lookY: 0, open: .89, brow: .6, asymmetry: .22, smile: .69, lean: 0, lift: 0 },
+  listen: { lookX: -3.8, lookY: 1.8, open: 1.08, brow: 1.6, asymmetry: -.35, smile: .26, lean: -1.3, lift: .4 },
+  think: { lookX: 4.5, lookY: -3.9, open: .78, brow: .8, asymmetry: 2.7, smile: .08, lean: 2.2, lift: -1.7 },
+  encourage: { lookX: -1.2, lookY: .7, open: .81, brow: 2.2, asymmetry: .45, smile: .83, lean: -1.8, lift: -.7 },
+  celebrate: { lookX: .5, lookY: -1.5, open: .67, brow: 2.6, asymmetry: .45, smile: 1.28, lean: .7, lift: 4.5 },
+};
+type Pose = typeof poses.hello;
+const poseKeys = Object.keys(poses.hello) as (keyof Pose)[];
+const between = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const ease = (value: number, target: number, seconds: number, speed: number) =>
+  value + (target - value) * (1 - Math.exp(-seconds * speed));
 
-function drawFace(ctx: CanvasRenderingContext2D, pose: typeof poses.hello, level: number, blink: number, speaking: boolean) {
-  ctx.lineCap = "round";
-  ctx.strokeStyle = "#69321c";
-  ctx.fillStyle = "#532716";
-  for (const side of [-1, 1]) {
-    const x = side * 25;
-    ctx.beginPath();
-    ctx.ellipse(x + pose.gaze, -12 - pose.gaze * .2, 8, Math.max(1.5, 10 * pose.eyes * blink), side * -.08, 0, Math.PI * 2);
-    ctx.fill();
-    if (blink > .54) {
-      ctx.save();
-      ctx.fillStyle = "#fff4cc";
-      ctx.beginPath();
-      ctx.arc(x + pose.gaze - 2, -15 - pose.gaze * .2, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.fillStyle = "#e471403d";
-    ctx.beginPath();
-    ctx.ellipse(side * 38, 5, 11, 5.7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    if (pose.eyes > 1.12 || pose.gaze > 1) {
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(x - 7, -30 - side * pose.gaze * .5);
-      ctx.quadraticCurveTo(x, -35, x + 6, -31);
-      ctx.stroke();
-    }
-  }
+function cheek(ctx: CanvasRenderingContext2D, x: number, y: number, smile: number) {
+  const flush = ctx.createRadialGradient(x, y, .5, x + 1, y + 1, 14);
+  flush.addColorStop(0, `rgba(205,77,32,${.13 + smile * .09})`);
+  flush.addColorStop(1, "rgba(205,77,32,0)");
+  ctx.fillStyle = flush;
+  ctx.fillRect(x - 16, y - 16, 33, 33);
+}
+
+function eye(ctx: CanvasRenderingContext2D, side: number, pose: Pose, blink: number, browAccent: number, gazeDrift: number) {
+  ctx.save();
+  ctx.translate(side * face.eyeOffset, face.eyeY + side * pose.asymmetry * .24);
+  ctx.rotate(side * -.045);
+  const w = face.eyeHalfWidth;
+  const lid = Math.max(.04, pose.open * blink - pose.smile * .1);
+  const bottom = 6.4 * lid;
+  const top = 11.7 * lid;
+  const corner = side * pose.smile * .65;
+
   ctx.beginPath();
-  if (speaking && level > .1) {
-    ctx.ellipse(0, 10, 8 + 4 * level, 3 + 12 * level, 0, 0, Math.PI * 2);
+  ctx.moveTo(-w, corner);
+  ctx.bezierCurveTo(-w * .64, -top, w * .39, -top * 1.37, w, -corner);
+  ctx.bezierCurveTo(w * .68, bottom, -w * .59, bottom * 1.28, -w, corner);
+  ctx.closePath();
+  ctx.save();
+  ctx.clip();
+  const white = ctx.createLinearGradient(0, -top, 0, bottom + 2);
+  white.addColorStop(0, "#a85229");
+  white.addColorStop(.4, "#f5c779");
+  white.addColorStop(1, "#fff0be");
+  ctx.fillStyle = white;
+  ctx.fillRect(-w - 1, -top * 2, w * 2 + 2, top * 2 + bottom * 2 + 5);
+
+  const x = between(pose.lookX + gazeDrift, -5, 5);
+  const y = between(-1.3 + pose.lookY, -5, 1.8);
+  const iris = ctx.createRadialGradient(x + .7, y + 2.3, 1, x, y + .4, 10.7);
+  iris.addColorStop(0, "#d89137");
+  iris.addColorStop(.54, "#80401f");
+  iris.addColorStop(1, "#44201b");
+  ctx.fillStyle = iris;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 9.15, 10.45, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2b1718";
+  ctx.beginPath();
+  ctx.ellipse(x, y - .35, 5.8, 7.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff7dc";
+  ctx.beginPath();
+  ctx.ellipse(x - 2.7, y - 3.5, 2.35, 1.85, -.36, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffd68e9c";
+  ctx.beginPath();
+  ctx.arc(x + 3.05, y + 3.4, .9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#713620";
+  ctx.lineWidth = 1.65;
+  ctx.beginPath();
+  ctx.moveTo(-w + .6, corner);
+  ctx.bezierCurveTo(-w * .61, -top, w * .38, -top * 1.33, w - .6, -corner);
+  ctx.stroke();
+
+  const browY = -18 - pose.brow - browAccent - side * pose.asymmetry;
+  const browHalfWidth = w * .81;
+  ctx.strokeStyle = "#813b25";
+  ctx.globalAlpha = .82;
+  ctx.lineWidth = 2.85;
+  ctx.beginPath();
+  ctx.moveTo(-browHalfWidth, browY + side * 1.15);
+  ctx.quadraticCurveTo(0, browY - 6.1 - pose.asymmetry * side * .35, browHalfWidth, browY - side * 1.15);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function mouth(ctx: CanvasRenderingContext2D, pose: Pose, jaw: number, round: number, wide: number) {
+  const half = 11.5 + pose.smile * 5.6 + jaw * (wide * 6.8 - round * 5.2);
+  const corner = face.mouthY - pose.smile * 2.5;
+  const upper = corner + pose.smile * 4.2 - jaw * (2.2 + round * 5.3);
+  const lower = corner + 2.4 + pose.smile * 7.6 + jaw * (7.5 + round * 13);
+  ctx.lineCap = "round";
+  const lip = ctx.createLinearGradient(0, upper - 2, 0, lower + 1);
+  lip.addColorStop(0, "#55231c");
+  lip.addColorStop(1, "#96472a");
+  ctx.fillStyle = lip;
+  ctx.beginPath();
+  ctx.moveTo(-half, corner + pose.asymmetry * .3);
+  ctx.bezierCurveTo(-half * .47, upper, half * .51, upper, half, corner - pose.asymmetry * .3);
+  ctx.bezierCurveTo(half * .65, lower, -half * .64, lower, -half, corner + pose.asymmetry * .3);
+  ctx.fill();
+
+  if (jaw > .17) {
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = "#ba6555";
+    ctx.beginPath();
+    ctx.ellipse(1, lower + .35, half * .63, Math.max(3.6, jaw * 7.6), .13, 0, Math.PI * 2);
     ctx.fill();
-    if (level > .45) {
-      ctx.fillStyle = "#f58966";
+    if (wide > .42) {
+      ctx.fillStyle = "#ffe8b9";
       ctx.beginPath();
-      ctx.ellipse(0, 12 + 5 * level, 5 + level, 2.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, upper - .7, half * .78, 3.5, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    ctx.lineWidth = 3.6;
-    ctx.moveTo(-11, 7);
-    ctx.quadraticCurveTo(0, 7 + 16 * pose.smile, 11, 7);
-    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -70,13 +144,13 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello" }: {
   const rig = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const image = useRef<HTMLImageElement>(null);
-  const level = useRef(0);
+  const voice = useRef({ level: 0, ...silent });
   const state = useRef({ playing, mood });
   state.current = { playing, mood };
 
-  useEffect(() => subscribeVoiceLevel(value => {
-    level.current = value;
-    rig.current?.style.setProperty("--voice-level", value.toFixed(2));
+  useEffect(() => subscribeVoiceLevel((level, shape: VoiceShape = silent) => {
+    voice.current = { level, ...shape };
+    rig.current?.style.setProperty("--voice-level", level.toFixed(2));
   }), [subscribeVoiceLevel]);
 
   useEffect(() => {
@@ -84,72 +158,71 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello" }: {
     const texture = image.current;
     const ctx = element?.getContext("2d");
     if (!element || !texture || !ctx) return;
-    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-    let visible = true;
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0;
-    let lastDraw = -Infinity;
-    let lastMood: Mood | undefined;
+    let visible = true;
+    let lastDraw = -1;
+    let lastMood = state.current.mood;
     let lastPlaying = false;
-    const pose = { ...poses.hello };
-    let motion = 0;
+    let lastReduced = !preference.matches;
+    let nextBlink = 0;
+    let moodAt = 0;
+    let jaw = 0, round = silent.round, wide = silent.wide;
+    const pose = { ...poses[lastMood] };
 
-    function animate(now: number) {
-      frame = requestAnimationFrame(animate);
-      if (!ctx || !element || !texture?.naturalWidth || !visible || document.hidden || now - lastDraw < 33) return;
+    function paint(now: number) {
+      frame = requestAnimationFrame(paint);
+      if (!ctx || !element || !texture?.naturalWidth || !visible || document.hidden || now - lastDraw < 30) return;
       const { playing, mood } = state.current;
-      const reduce = reducedMotion.matches;
-      if (reduce && !playing && !lastPlaying && mood === lastMood) return;
+      const reduce = preference.matches;
+      if (reduce && !playing && !lastPlaying && lastMood === mood && lastReduced === reduce && element.dataset.ready) return;
+      const seconds = Math.min(.07, lastDraw < 0 ? .033 : (now - lastDraw) / 1000);
+      const time = now / 1000;
+      if (mood !== lastMood) moodAt = time;
+      if (!nextBlink) nextBlink = time + 1.6 + Math.random() * 1.2;
       lastDraw = now;
       lastMood = mood;
       lastPlaying = playing;
-      const time = now / 1000;
+      lastReduced = reduce;
       const target = poses[mood];
-      for (const key of Object.keys(pose) as (keyof typeof pose)[]) {
-        pose[key] += (target[key] - pose[key]) * (reduce ? 1 : .19);
+      for (const key of poseKeys) pose[key] = reduce ? target[key] : ease(pose[key], target[key], seconds, 12);
+      const speech = playing ? voice.current.level : 0;
+      jaw = reduce && !playing ? 0 : ease(jaw, speech, seconds, speech > jaw ? 32 : 20);
+      round = ease(round, voice.current.round, seconds, 22);
+      wide = ease(wide, voice.current.wide, seconds, 22);
+
+      const phase = time - nextBlink;
+      if (phase > .205) nextBlink = time + 2.8 + Math.random() * 2.45;
+      let blink = 1;
+      if (!reduce && phase >= 0 && phase <= .205) {
+        blink = phase < .064 ? 1 - phase / .064 : between((phase - .083) / .122, .035, 1);
       }
-      motion += ((playing ? level.current : 0) - motion) * .51;
-      const drift = reduce ? 0 : Math.sin(time * 2.2);
-      const stretch = reduce ? 1 : pose.stretch + drift * .016 + motion * .055;
-      const lift = reduce ? 0 : pose.lift + drift * 3 + motion * 6;
-      const bend = reduce ? 0 : drift * 8 + Math.sin(time * 3.3) * 3 + motion * 11 - pose.gaze;
+      const age = time - moodAt;
+      const reaction = Math.sin(Math.min(.7, age) * 10) * Math.exp(-age * 6);
+      const sway = reduce ? 0 : Math.sin(time * 1.28) * .66 + Math.sin(time * 2.2) * .27;
+      const lift = reduce ? 0 : pose.lift + Math.sin(time * 1.52) * 1.9 + reaction * 1.9;
+      const tilt = reduce ? 0 : (pose.lean + sway + reaction * 1.35) * Math.PI / 180;
+      const gaze = reduce ? 0 : Math.sin(time * .87) * .92 + Math.sin(time * 2.3) * .36;
       ctx.clearRect(0, 0, size, size);
-      // Warp only the flame. The facial features share its midsection's position.
-      const rows = reduce ? 1 : 24;
-      const rowHeight = size / rows;
-      const sampleHeight = texture.naturalHeight / rows;
-      for (let row = 0; row < rows; row++) {
-        const y = row * rowHeight;
-        const curve = (1 - y / size) ** 2;
-        const sampleRows = Math.min(sampleHeight + 1, texture.naturalHeight - row * sampleHeight);
-        ctx.drawImage(texture, 0, row * sampleHeight, texture.naturalWidth, sampleRows,
-          bend * curve, size * .77 + (y - size * .77) * stretch - lift,
-          size, rowHeight * stretch * sampleRows / sampleHeight);
-      }
       ctx.save();
-      const faceY = size * .63;
-      ctx.translate(size * .502 + bend * (1 - faceY / size) ** 2, size * .77 + (faceY - size * .77) * stretch - lift);
-      const blink = reduce ? 1 : Math.min(1, Math.abs((time % 5.6) - 2.9) * 10);
-      drawFace(ctx, pose, motion, blink, playing);
+      ctx.translate(face.x, face.y - lift);
+      ctx.rotate(tilt);
+      ctx.drawImage(texture, -face.x, -face.y, size, size);
+      const cheekOffset = face.eyeOffset + 13;
+      cheek(ctx, -cheekOffset, 6, pose.smile);
+      cheek(ctx, cheekOffset, 6, pose.smile);
+      eye(ctx, -1, pose, blink, jaw * 1.6, gaze);
+      eye(ctx, 1, pose, blink, jaw * 1.6, gaze);
+      mouth(ctx, pose, jaw, round, wide);
       ctx.restore();
-      if (!reduce && mood === "celebrate") {
-        ctx.fillStyle = "#ffe19c";
-        for (let i = 0; i < 3; i++) {
-          const pulse = (time * .65 + i / 3) % 1;
-          ctx.globalAlpha = Math.sin(pulse * Math.PI) * .77;
-          ctx.beginPath();
-          ctx.arc(i % 2 ? 302 + i * 7 : 73 - i * 4, 220 - 83 * pulse - i * 9, 2.4 + i * .65, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-      }
-      element.dataset.ready = "true";
+      if (!element.dataset.ready) element.dataset.ready = "true";
     }
 
     const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
     });
     observer?.observe(element);
-    frame = requestAnimationFrame(animate);
+    frame = requestAnimationFrame(paint);
     return () => { observer?.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 

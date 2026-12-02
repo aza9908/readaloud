@@ -31,6 +31,6 @@ The script exports the current reading room, compiles Swift against the local ma
 
 ## Reading and parent access
 
-The bundled room contains the existing Kazakh and Russian sample stories, synthetic voice-note scoring, and the PIN-protected parent area. Each window keeps its demo family in memory. Closing or reloading the window ends that session. **Open Bookser online** opens the hosted reading app in the system browser for account sign-in and live microphone reading.
+The bundled practice room contains Kazakh and Russian sample stories, synthetic voice-note scoring, and the PIN-protected parent area. Each window keeps its demo family in memory. Closing or reloading the window ends that session. The SwiftUI bar **Open Bookser online** opens the hosted reading app in the system browser for account sign-in and live microphone reading.
 
 The embedded WebKit view grants file access to the bundled HTML alone. Its content policy disables network requests, and only a user-activated Bookser website link can open externally. The app uses an ephemeral WebKit data store. Only the reading room handles the parent PIN. On app inactivity the native window covers the reading surface, clears PIN input and closes the parent area.

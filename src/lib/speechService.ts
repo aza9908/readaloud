@@ -10,9 +10,21 @@ export type PronunciationResult = { status: "matched" | "practice" | "unclear"; 
 export interface TimedTranscript { text: string; tokens: string[]; timestamps: number[] }
 
 export function narrationChunks(text: string): string[] {
-  const compact = text.replace(/\s+/gu, " ").trim();
-  if (compact.length <= 1500) return [compact];
-  return compact.match(/.{1,1250}(?:\s|$)|.{1,1250}/gu)?.map(part => part.trim()) ?? [];
+  const limit = 420;
+  const parts: string[] = [];
+  let remaining = text.replace(/\s+/gu, " ").trim();
+  while (remaining.length > limit) {
+    const window = remaining.slice(0, limit + 1);
+    const sentences = [...window.matchAll(/[.!?…][»”"]? /gu)];
+    const sentence = sentences[sentences.length - 1];
+    const sentenceEnd = sentence ? sentence.index + sentence[0].length : 0;
+    const wordEnd = window.lastIndexOf(" ");
+    const end = sentenceEnd >= limit * .42 ? sentenceEnd : wordEnd > 0 ? wordEnd : limit;
+    parts.push(remaining.slice(0, end).trim());
+    remaining = remaining.slice(end).trimStart();
+  }
+  if (remaining) parts.push(remaining);
+  return parts;
 }
 
 async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak", data: object, signal: AbortSignal) {

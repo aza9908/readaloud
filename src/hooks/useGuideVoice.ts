@@ -10,7 +10,19 @@ export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine } | { language: Language; text: string; slow?: boolean } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
-export type SubscribeVoiceLevel = (listener: (level: number) => void) => () => void;
+export type VoiceShape = { round: number; wide: number };
+type VoiceListener = (level: number, shape?: VoiceShape) => void;
+export type SubscribeVoiceLevel = (listener: VoiceListener) => () => void;
+
+function bandAverage(bins: Uint8Array, binHz: number, low: number, high: number) {
+  const first = Math.ceil(low / binHz);
+  const last = Math.min(bins.length, Math.ceil(high / binHz));
+  let sum = 0;
+  for (let i = first; i < last; i++) sum += bins[i];
+  return sum / Math.max(1, last - first);
+}
+
+const unit = (value: number) => Math.min(1, Math.max(0, value));
 
 interface Playback {
   cancel: AbortController;
@@ -23,11 +35,11 @@ export function useGuideVoice() {
   const active = useRef<Playback>();
   const cache = useRef(new Map<string, AudioBuffer>());
   const wordCache = useRef(new Map<string, AudioBuffer>());
-  const levelListeners = useRef(new Set<(level: number) => void>());
+  const levelListeners = useRef(new Set<VoiceListener>());
   const [playing, setPlaying] = useState(false);
 
-  const publishLevel = useCallback((level: number) => {
-    levelListeners.current.forEach(listener => listener(level));
+  const publishLevel = useCallback((level: number, shape?: VoiceShape) => {
+    levelListeners.current.forEach(listener => listener(level, shape));
   }, []);
 
   const subscribeVoiceLevel = useCallback<SubscribeVoiceLevel>(listener => {
@@ -98,32 +110,52 @@ export function useGuideVoice() {
         cache.current.set(clip, decoded);
         return decoded;
       };
-      // Load and play in order. Long pages can span several requests to the same voice.
-      for (const part of parts) {
+      // Prepare the next sentence during the current one to limit gaps on long pages.
+      let nextBuffer = parts[0] ? loadBuffer(parts[0]).catch(() => null) : undefined;
+      for (const [index, part] of parts.entries()) {
         if (signal.aborted) return "stopped";
-        const buffer = await loadBuffer(part);
+        const buffer = await nextBuffer;
         if (signal.aborted) return "stopped";
+        if (!buffer) return "unavailable";
+        const next = parts[index + 1];
+        nextBuffer = next ? loadBuffer(next).catch(() => null) : undefined;
         await new Promise<void>(resolve => {
           const source = job.node = audio.createBufferSource();
           source.buffer = buffer;
-          // Drive the face with the spoken audio amplitude.
+          // The envelope carries the syllables. The spectrum gives the mouth a
+          // different shape for rounded vowels, front vowels and soft consonants.
           let frame = 0;
           let meter: AnalyserNode | undefined;
           if (!("effect" in part)) {
             meter = audio.createAnalyser();
-            meter.fftSize = 512;
+            meter.fftSize = 1024;
+            meter.smoothingTimeConstant = .28;
             source.connect(meter);
             meter.connect(audio.destination);
             const samples = new Float32Array(meter.fftSize);
+            const bins = new Uint8Array(meter.frequencyBinCount);
+            const binHz = audio.sampleRate / meter.fftSize;
             let level = 0;
             const measure = () => {
               if (active.current !== job || !meter) return;
               meter.getFloatTimeDomainData(samples);
               let energy = 0;
               for (const sample of samples) energy += sample * sample;
-              const opening = Math.min(1, Math.max(0, (Math.sqrt(energy / samples.length) - .014) * 8));
-              level = Math.max(opening, level * .68);
-              publishLevel(level < .025 ? 0 : level);
+              const opening = unit((Math.sqrt(energy / samples.length) - .012) * 7.5);
+              level = Math.max(opening, level * .59);
+              if (level < .035) publishLevel(0);
+              else {
+                meter.getByteFrequencyData(bins);
+                const low = bandAverage(bins, binHz, 220, 780);
+                const middle = bandAverage(bins, binHz, 900, 1750);
+                const upper = bandAverage(bins, binHz, 1850, 3300);
+                const air = bandAverage(bins, binHz, 4000, 5900);
+                const voiced = unit((low - air + 28) / 80);
+                publishLevel(level * (.55 + .45 * voiced), {
+                  round: unit(.48 + (middle - upper) / 140) * voiced,
+                  wide: unit(.44 + (upper - middle) / 125),
+                });
+              }
               frame = requestAnimationFrame(measure);
             };
             frame = requestAnimationFrame(measure);
