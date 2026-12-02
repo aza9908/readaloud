@@ -1,0 +1,91 @@
+name: Deploy Bookser to the VPS
+
+# bookser.airl.kz is served by nginx on the AIRL VPS. This builds the site and installs it
+# together with the data server and the speech session check, using scripts/vps-apply.sh,
+# which backs up first and rolls back if a health check fails.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   VPS_PASSWORD        root password of 89.35.124.238 (or VPS_SSH_KEY with a private key)
+#   GEMINI_API_KEY      optional, Shyraq's chat
+#   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
+# Repository variables (optional): VITE_TELEGRAM_BOT_ID, VITE_APPLE_SIGN_IN
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VPS: root@89.35.124.238
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the site
+        env:
+          VITE_KAZAKH_ASR: "1"
+          VITE_BOOKSER_LOCAL_DATA: "1"
+          VITE_TELEGRAM_BOT_ID: ${{ vars.VITE_TELEGRAM_BOT_ID }}
+          VITE_APPLE_SIGN_IN: ${{ vars.VITE_APPLE_SIGN_IN }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Pack the release
+        run: |
+          mkdir -p release/speech
+          cp -a dist release/web
+          rm -f release/web/bookser-web.tar.gz
+          rsync -a --exclude test server release/
+          cp speech/kazakhstan.js release/speech/
+          cp scripts/vps-apply.sh release/
+          tar -czf bookser-release.tar.gz -C release .
+      - name: Prepare SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          if [ -z "$VPS_SSH_KEY" ] && [ -z "$VPS_PASSWORD" ]; then
+            echo "::error::Add the VPS_PASSWORD (or VPS_SSH_KEY) repository secret first."; exit 1
+          fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$VPS_SSH_KEY" ]; then
+            printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_vps && chmod 600 ~/.ssh/id_vps
+            echo "SSH=ssh -i $HOME/.ssh/id_vps" >> "$GITHUB_ENV"
+            echo "SCP=scp -i $HOME/.ssh/id_vps" >> "$GITHUB_ENV"
+          else
+            sudo apt-get install -y -qq sshpass >/dev/null
+            echo "SSH=sshpass -e ssh" >> "$GITHUB_ENV"
+            echo "SCP=sshpass -e scp" >> "$GITHUB_ENV"
+          fi
+      - name: Install on the VPS
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
+          printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" > keys.env
+          $SCP -o StrictHostKeyChecking=yes keys.env "$VPS:/tmp/bookser-keys.env" && rm -f keys.env
+          $SSH -o StrictHostKeyChecking=yes "$VPS" 'set -e
+            umask 077
+            D=$(mktemp -d); tar -xzf /tmp/bookser-release.tar.gz -C "$D"
+            . /tmp/bookser-keys.env; rm -f /tmp/bookser-keys.env
+            bash "$D/vps-apply.sh" "$D"
+            rm -rf "$D" /tmp/bookser-release.tar.gz'
+      - name: Check the live site
+        run: |
+          sleep 3
+          curl -fsS https://bookser.airl.kz/ | grep -o 'assets/index-[^"]*\.js' | head -1
+          curl -fsS -o /dev/null -w "API %{http_code}\n" https://bookser.airl.kz/api/bookser/session
