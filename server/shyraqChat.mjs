@@ -11,6 +11,8 @@ import { RequestError } from "./store.mjs";
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
+// Guest sessions are free to create, so a per-family limit alone could be farmed to burn the key.
+const GLOBAL_DAILY_LIMIT = Number(process.env.SHYRAQ_CHAT_DAILY_LIMIT) || 3000;
 
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
 export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
@@ -23,9 +25,11 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const day = new Date(now()).toISOString().slice(0, 10);
     const key = uid + "/" + day;
     const count = used.get(key) ?? 0;
-    if (count >= DAILY_LIMIT) throw new RequestError(429, "chat-limit");
-    if (used.size > 5000) used.clear();
+    const total = used.get("*/" + day) ?? 0;
+    if (count >= DAILY_LIMIT || total >= GLOBAL_DAILY_LIMIT) throw new RequestError(429, "chat-limit");
+    if (used.size > 5000) for (const k of used.keys()) if (!k.endsWith(day)) used.delete(k);
     used.set(key, count + 1);
+    used.set("*/" + day, total + 1);
 
     const clip = value => typeof value === "string" ? value.slice(0, 1200) : "";
     const context = [
