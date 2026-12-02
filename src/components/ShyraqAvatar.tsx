@@ -5,8 +5,14 @@ import flame from "@/assets/companions/shyraq-flame.webp";
 type Mood = "hello" | "listen" | "think" | "encourage" | "celebrate";
 
 const size = 384;
-const centerX = size * .495;
-const centerY = size * .634;
+const face = {
+  x: size * .487,
+  y: size * .648,
+  eyeOffset: 28.5,
+  eyeY: -12.5,
+  eyeHalfWidth: 14.25,
+  mouthY: 17.5,
+};
 const silent = { round: .3, wide: .45 };
 const poses = {
   hello: { lookX: 0, lookY: 0, open: .89, brow: .6, asymmetry: .22, smile: .69, lean: 0, lift: 0 },
@@ -31,12 +37,12 @@ function cheek(ctx: CanvasRenderingContext2D, x: number, y: number, smile: numbe
 
 function eye(ctx: CanvasRenderingContext2D, side: number, pose: Pose, blink: number, browAccent: number, gazeDrift: number) {
   ctx.save();
-  ctx.translate(side * 26, -13 + side * pose.asymmetry * .3);
-  ctx.rotate(side * -.055);
-  const w = 12.5;
+  ctx.translate(side * face.eyeOffset, face.eyeY + side * pose.asymmetry * .24);
+  ctx.rotate(side * -.045);
+  const w = face.eyeHalfWidth;
   const lid = Math.max(.04, pose.open * blink - pose.smile * .1);
-  const bottom = 5.7 * lid;
-  const top = 10.4 * lid;
+  const bottom = 6.4 * lid;
+  const top = 11.7 * lid;
   const corner = side * pose.smile * .65;
 
   ctx.beginPath();
@@ -55,17 +61,17 @@ function eye(ctx: CanvasRenderingContext2D, side: number, pose: Pose, blink: num
 
   const x = between(pose.lookX + gazeDrift, -5, 5);
   const y = between(-1.3 + pose.lookY, -5, 1.8);
-  const iris = ctx.createRadialGradient(x + .7, y + 2.3, 1, x, y + .4, 9.5);
+  const iris = ctx.createRadialGradient(x + .7, y + 2.3, 1, x, y + .4, 10.7);
   iris.addColorStop(0, "#d89137");
   iris.addColorStop(.54, "#80401f");
   iris.addColorStop(1, "#44201b");
   ctx.fillStyle = iris;
   ctx.beginPath();
-  ctx.ellipse(x, y, 8.1, 9.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y, 9.15, 10.45, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#2b1718";
   ctx.beginPath();
-  ctx.ellipse(x, y - .35, 5.1, 6.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, y - .35, 5.8, 7.2, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#fff7dc";
   ctx.beginPath();
@@ -85,22 +91,23 @@ function eye(ctx: CanvasRenderingContext2D, side: number, pose: Pose, blink: num
   ctx.bezierCurveTo(-w * .61, -top, w * .38, -top * 1.33, w - .6, -corner);
   ctx.stroke();
 
-  const browY = -16 - pose.brow - browAccent - side * pose.asymmetry;
+  const browY = -18 - pose.brow - browAccent - side * pose.asymmetry;
+  const browHalfWidth = w * .81;
   ctx.strokeStyle = "#813b25";
   ctx.globalAlpha = .82;
   ctx.lineWidth = 2.85;
   ctx.beginPath();
-  ctx.moveTo(-9, browY + side * .85 + 1.5);
-  ctx.quadraticCurveTo(-.6, browY - 4.9 - pose.asymmetry * side * .35, 8.6, browY - side * .85 + .85);
+  ctx.moveTo(-browHalfWidth, browY + side * 1.15);
+  ctx.quadraticCurveTo(0, browY - 6.1 - pose.asymmetry * side * .35, browHalfWidth, browY - side * 1.15);
   ctx.stroke();
   ctx.restore();
 }
 
 function mouth(ctx: CanvasRenderingContext2D, pose: Pose, jaw: number, round: number, wide: number) {
-  const half = 9.2 + pose.smile * 4.7 + jaw * (wide * 5.6 - round * 4.4);
-  const corner = 11.5 - pose.smile * 1.8;
-  const upper = corner + pose.smile * 3.7 - jaw * (1.6 + round * 4.1);
-  const lower = corner + 2.3 + pose.smile * 6.2 + jaw * (5.8 + round * 12);
+  const half = 11.5 + pose.smile * 5.6 + jaw * (wide * 6.8 - round * 5.2);
+  const corner = face.mouthY - pose.smile * 2.5;
+  const upper = corner + pose.smile * 4.2 - jaw * (2.2 + round * 5.3);
+  const lower = corner + 2.4 + pose.smile * 7.6 + jaw * (7.5 + round * 13);
   ctx.lineCap = "round";
   const lip = ctx.createLinearGradient(0, upper - 2, 0, lower + 1);
   lip.addColorStop(0, "#55231c");
@@ -198,11 +205,12 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello" }: {
       const gaze = reduce ? 0 : Math.sin(time * .87) * .92 + Math.sin(time * 2.3) * .36;
       ctx.clearRect(0, 0, size, size);
       ctx.save();
-      ctx.translate(centerX, centerY - lift);
+      ctx.translate(face.x, face.y - lift);
       ctx.rotate(tilt);
-      ctx.drawImage(texture, -centerX, -centerY, size, size);
-      cheek(ctx, -40, 3.5, pose.smile);
-      cheek(ctx, 40, 3.5, pose.smile);
+      ctx.drawImage(texture, -face.x, -face.y, size, size);
+      const cheekOffset = face.eyeOffset + 13;
+      cheek(ctx, -cheekOffset, 6, pose.smile);
+      cheek(ctx, cheekOffset, 6, pose.smile);
       eye(ctx, -1, pose, blink, jaw * 1.6, gaze);
       eye(ctx, 1, pose, blink, jaw * 1.6, gaze);
       mouth(ctx, pose, jaw, round, wide);
