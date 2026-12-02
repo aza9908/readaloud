@@ -12,7 +12,8 @@ import { RequestError } from "./store.mjs";
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
 
-export function shyraqChat({ apiKey, model = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
+// gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
+export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
   const used = new Map();
   return async (uid, body) => {
     if (!apiKey) throw new RequestError(503, "chat-unavailable");
@@ -43,22 +44,25 @@ export function shyraqChat({ apiKey, model = "gemini-flash-latest", fetcher = fe
       "Use plain text only, no emoji, lists or markdown.",
     ].join(" ");
 
+    const request = JSON.stringify({
+      systemInstruction: { parts: [{ text: instruction }] },
+      contents: [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }],
+      generationConfig: { maxOutputTokens: 160, temperature: .7 },
+      safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
+        .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
+    });
     let response;
-    try {
-      response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: instruction }] },
-          contents: [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }],
-          generationConfig: { maxOutputTokens: 160, temperature: .7 },
-          safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
-            .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
-        }),
-        signal: AbortSignal.timeout(12000),
-      });
-    } catch { throw new RequestError(503, "chat-unavailable"); }
-    if (!response.ok) throw new RequestError(503, "chat-unavailable");
+    // An overloaded or retired model gets one more chance on the fallback model.
+    for (const name of [...new Set([model, fallback].filter(Boolean))]) {
+      try {
+        response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
+          method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+          body: request, signal: AbortSignal.timeout(12000),
+        });
+      } catch { response = undefined; }
+      if (response?.ok) break;
+    }
+    if (!response?.ok) throw new RequestError(503, "chat-unavailable");
     const data = await response.json().catch(() => null);
     const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("").trim()
       .replace(/[*_#`>]/g, "").replace(/\s+/g, " ").slice(0, 400);
