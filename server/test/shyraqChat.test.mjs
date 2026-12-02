@@ -27,3 +27,14 @@ test("without a key, on errors and past the daily allowance the app falls back t
   await assert.rejects(ok("u", { language: "en", question: "hi" }), { status: 429 });
   assert.deepEqual(await ok("other", { language: "en", question: "hi" }), { answer: "Hi!" });
 });
+
+test("an overloaded model falls back to the second one", async () => {
+  const asked = [];
+  const chat = shyraqChat({ apiKey: "k", fetcher: async url => {
+    asked.push(url.split("/models/")[1].split(":")[0]);
+    return asked.length === 1 ? new Response("{}", { status: 503 })
+      : new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Қорықпа!" }] } }] }));
+  } });
+  assert.deepEqual(await chat("u", { language: "kk", question: "оқу қиын" }), { answer: "Қорықпа!" });
+  assert.deepEqual(asked, ["gemini-2.5-flash", "gemini-flash-latest"]);
+});
