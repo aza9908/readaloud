@@ -419,3 +419,35 @@
   .reader-streak, .reader-guide[data-cheer="true"], .reader-guide[data-heat="3"] .shyraq-avatar,
   .reader-page-stars svg, .reading-canvas .word-verified-pop { animation: none; }
 }
+.reader-guide-status {
+  margin-inline-start: .45rem; color: var(--muted); font-size: .72rem; font-weight: 640;
+}
+.reader-guide-status[data-state="listening"]::before {
+  content: ""; display: inline-block; width: .45rem; height: .45rem; margin-inline-end: .28rem; border-radius: 50%;
+  background: #e2553b; vertical-align: .05em; animation: bookser-rec 1.2s ease-in-out infinite;
+}
+@keyframes bookser-rec { 50% { opacity: .35; } }
+.reader-guide[data-mood="sleep"] { background: var(--surface); }
+.reader-guide[data-mood="oops"] .shyraq-avatar { animation: none; }
+@media (prefers-reduced-motion: reduce) { .reader-guide-status::before { animation: none !important; } }
+
+.finish-review { display: grid; gap: .6rem; text-align: start; }
+.finish-review-hero {
+  display: flex; align-items: center; gap: .7rem; padding: .4rem .8rem .4rem .3rem; border-radius: 1.1rem;
+  background: radial-gradient(ellipse at 10% 100%, #ffd9a6, transparent 70%), var(--surface); border: 1px solid #f0c690;
+}
+.dark .finish-review-hero { background: radial-gradient(ellipse at 10% 100%, #6b4426, transparent 70%), var(--surface); border-color: #6b4f37; }
+.finish-review-hero .shyraq-avatar { width: 5.6rem; margin-block: -.6rem -.2rem; }
+.finish-review-stars { display: flex; align-items: center; gap: .3rem; font: 800 1.5rem/1 var(--page-type); color: #b8730c; }
+.finish-review-stars svg { fill: #ffc94a; color: #e7a321; }
+.finish-review-stars small { font-size: .9rem; color: var(--muted); font-weight: 650; }
+.finish-review-streak { display: flex; align-items: center; gap: .3rem; margin-top: .35rem; font-size: .9rem; font-weight: 700; color: #b2501b; }
+.dark .finish-review-streak { color: #ffb27d; }
+.finish-review-words strong { display: block; margin-bottom: .4rem; font-size: .9rem; color: var(--ink); }
+.finish-review-words > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.finish-review-words button {
+  display: inline-flex; align-items: center; gap: .3rem; min-height: 40px; padding: .35rem .7rem; border-radius: .8rem;
+  border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-weight: 680;
+}
+.finish-review-words button:hover:enabled { background: var(--guide-lilac); }
+.finish-review-clean { font-size: .88rem; color: var(--muted); }
