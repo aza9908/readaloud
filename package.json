@@ -29,7 +29,8 @@
     "ios:sync": "node scripts/build-ios.mjs",
     "ios:check-release": "node scripts/check-ios-release.mjs",
     "ios:release": "npm run ios:check-release && npm run ios:sync && cap open ios",
-    "ios:test": "node scripts/build-ios.mjs --test-store"
+    "ios:test": "node scripts/build-ios.mjs --test-store",
+    "postbuild": "node scripts/package-release.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^8.6.3",
