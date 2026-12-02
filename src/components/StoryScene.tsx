@@ -1,5 +1,8 @@
 import { memo, useContext, useState, type CSSProperties } from "react";
+import { Compass } from "lucide-react";
 import { IllustrationAge } from "./IllustrationAge";
+import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
+import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { agePicture } from "@/lib/ageIllustrations";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
@@ -28,35 +31,57 @@ function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
   </div>;
 }
 
-export const StoryScene = memo(function StoryScene({ picture }: { picture: PageIllustration }) {
+export const StoryScene = memo(function StoryScene({ picture, onExplore, playing, subscribeVoiceLevel, stop, narrate }: {
+  picture: PageIllustration;
+  onExplore: (open: boolean) => void;
+  playing: boolean;
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  stop: () => void;
+  narrate?: SceneVoice;
+}) {
   const band = useContext(IllustrationAge);
   const [failed, setFailed] = useState<string[]>([]);
+  const [exploring, setExploring] = useState(false);
+  const language = picture.initial.language;
+  const explore = (open: boolean) => { setExploring(open); onExplore(open); };
   const original = picture.originals.find(url => !failed.includes(url));
   const art = picture.art;
   const preferred = art.kind === "initial" ? undefined : agePicture(art, band);
   const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
   const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
   const isScene = !original && src && art.kind !== "initial";
+  const view = original ? (
+    <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
+      <img width={840} height={560} lang={language} decoding="async" referrerPolicy="no-referrer"
+        alt={originalLabel[language] + " " + picture.initial.pageNumber}
+        src={original} onError={() => onError(original)} />
+    </div>
+  ) : isScene ? (
+    <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={src}
+      onError={() => onError(src)}
+      srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
+      sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
+  ) : <Initial art={picture.initial} band={band} />;
   return (
     <figure className="story-bookplate reader-illustration" data-age-band={band}
       data-kind={original ? "photo" : isScene ? art.kind : "initial"}
       data-art={original ? "original" : isScene ? art.id : picture.initial.id}
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
-      {original ? (
-        <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
-          <img width={840} height={560} lang={picture.initial.language} decoding="async" referrerPolicy="no-referrer"
-            alt={originalLabel[picture.initial.language] + " " + picture.initial.pageNumber}
-            src={original} onError={() => onError(original)} />
-        </div>
-      ) : isScene ? (
-        <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={src}
-          onError={() => onError(src)}
-          srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
-          sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
-      ) : <Initial art={picture.initial} band={band} />}
+      {view}
+      <button type="button" className="scene-explore-trigger" lang={language} onClick={event => {
+        event.currentTarget.focus({ preventScroll: true });
+        explore(true);
+      }}>
+        <Compass size={17} aria-hidden="true" />{exploreLabels[language].open}
+      </button>
       {isScene && art.id.startsWith("motif-") && (
         <figcaption lang={art.language}>{detailLabel[art.language]} · {art.alt}</figcaption>
       )}
+      {exploring && <SceneExplorer id={isScene ? art.id : picture.initial.id} language={language}
+        description={isScene && art.language === language ? art.alt : picture.initial.excerpt}
+        close={() => explore(false)} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} narrate={narrate} stop={stop}>
+        {view}
+      </SceneExplorer>}
     </figure>
   );
 });
