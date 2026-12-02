@@ -36,7 +36,8 @@ import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame } from "lucide-react";
+import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { AWARD_EXPLANATION } from "@/lib/coins";
@@ -157,6 +158,7 @@ function ReadingSessionPage() {
   const pageMisses = useRef(0);
   const [cheer, setCheer] = useState<number | null>(null);
   const [stars, setStars] = useState<{ page: number; count: number } | null>(null);
+  const bookStars = useRef(new Map<number, number>());
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -465,7 +467,9 @@ function ReadingSessionPage() {
     readerRef.current.pause();
     setPageDone(true);
     setGuideMessage(completed ? "praise" : "complete");
-    setStars({ page, count: pageStars(verified.length, spokenCount, pageMisses.current) });
+    const earnedStars = pageStars(verified.length, spokenCount, pageMisses.current);
+    setStars({ page, count: earnedStars });
+    bookStars.current.set(page, Math.max(earnedStars, bookStars.current.get(page) ?? 0));
     const manually = advancingManually.current;
     advancingManually.current = false;
     const origins = celebrate ? coinOrigins(verified) : {};
@@ -1008,6 +1012,29 @@ function ReadingSessionPage() {
                   <div className="text-[11px] text-ink-faint">слов/мин</div>
                 </div>
               </div>
+
+              {/* Разбор чтения: звёзды, лучшая серия и слова, которые стоит повторить. */}
+              <section className="finish-review" aria-label="Разбор чтения">
+                <div className="finish-review-hero">
+                  <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+                  <div>
+                    <p className="finish-review-stars" aria-label={"Звёзды: " + [...bookStars.current.values()].reduce((a, b) => a + b, 0) + " из " + book.pages.length * 3}>
+                      <Star size={20} aria-hidden="true" />{[...bookStars.current.values()].reduce((a, b) => a + b, 0)}
+                      <small> / {book.pages.length * 3}</small>
+                    </p>
+                    <p className="finish-review-streak"><Flame size={17} aria-hidden="true" />Лучшая серия: {combo.best()} {combo.best() % 10 === 1 && combo.best() % 100 !== 11 ? "слово" : [2,3,4].includes(combo.best() % 10) && ![12,13,14].includes(combo.best() % 100) ? "слова" : "слов"} подряд</p>
+                  </div>
+                </div>
+                {latestSnapRef.current.struggledWords.length > 0 ? <div className="finish-review-words">
+                  <strong>Потренируй эти слова</strong>
+                  <div>{latestSnapRef.current.struggledWords.slice(0, 6).map(word => (
+                    <button key={word} type="button" lang={book.language} disabled={!speechServiceEnabled || guidePlaying}
+                      onClick={() => { activateGuide(); void playGuide([{ language: book.language, text: word, slow: true }]); }}>
+                      <Volume2 size={14} aria-hidden="true" />{word}
+                    </button>))}
+                  </div>
+                </div> : <p className="finish-review-clean">Ни одного трудного слова. Ты читаешь как настоящий чемпион!</p>}
+              </section>
 
               {/* Если награду срезали — честно объясняем ребёнку почему,
                   иначе он решит, что приложение сломалось. */}
