@@ -63,4 +63,4 @@ for i in $(seq 1 20); do
 done
 curl -fsS http://127.0.0.1:8798/healthz >/dev/null || restore
 curl -fsS http://127.0.0.1:8797/healthz >/dev/null || restore
-echo "Bookser server and speech are up on $SHA"
+echo "Bookser website, server and speech are up"
