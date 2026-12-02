@@ -1,4 +1,4 @@
-type SceneClue = readonly [question: string, answer: string, decoyA: string, decoyB: string];
+export type SceneClue = readonly [question: string, answer: string, decoyA: string, decoyB: string];
 
 export const sceneClues: Readonly<Partial<Record<string, SceneClue>>> = {
   "ru:kolobok-1": ["Где бабушка оставила Колобка остывать?", "На окне", "На полке", "На скамейке"],

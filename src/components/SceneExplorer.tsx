@@ -1,24 +1,27 @@
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { Check, Compass, Pause, Volume2 } from "lucide-react";
 import type { SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
-import { sceneClues } from "@/lib/sceneActivities";
+import type { SceneClue } from "@/lib/sceneActivities";
 import type { Language } from "@/lib/types";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 
 export const exploreLabels = {
-  ru: { open: "Внутри сказки", close: "Закрыть", look: "Деталь страницы", hear: "Послушать деталь", stop: "Остановить озвучку",
+  ru: { open: "Внутри сказки", close: "Закрыть", task: "Найди ответ на картинке", solved: "Задание выполнено", question: "Послушать вопрос", hear: "Послушать деталь", stop: "Остановить озвучку",
     found: "Ты заметил самое важное!", tryAgain: "Присмотрись ещё раз.", unavailable: "Озвучка пока недоступна." },
-  kk: { open: "Ертегі әлемі", close: "Жабу", look: "Беттегі көрініс", hear: "Көріністі тыңдау", stop: "Дыбысты тоқтату",
+  kk: { open: "Ертегі әлемі", close: "Жабу", task: "Жауабын суреттен тап", solved: "Тапсырма орындалды", question: "Сұрақты тыңдау", hear: "Көріністі тыңдау", stop: "Дыбысты тоқтату",
     found: "Жарайсың, дұрыс таптың!", tryAgain: "Суретке тағы бір қарап көр.", unavailable: "Дыбыс әзірге қолжетімсіз." },
-  en: { open: "Inside the story", close: "Close", look: "A detail from this page", hear: "Hear the detail", stop: "Stop audio",
+  en: { open: "Inside the story", close: "Close", task: "Find the answer in the picture", solved: "Challenge complete", question: "Hear the question", hear: "Hear the detail", stop: "Stop audio",
     found: "You spotted it!", tryAgain: "Take another look.", unavailable: "Audio is temporarily unavailable." },
 };
 
 export type SceneVoice = (language: Language, text: string, discovery?: boolean) => Promise<VoiceOutcome>;
 
-export function SceneExplorer({ id, language, description, children, close, playing, subscribeVoiceLevel, stop, narrate }: {
+export function SceneExplorer({ id, clue, solved, onFound, language, description, children, close, playing, subscribeVoiceLevel, stop, narrate }: {
   id: string;
+  clue: SceneClue;
+  solved: boolean;
+  onFound: () => void;
   language: Language;
   description: string;
   children: ReactNode;
@@ -28,14 +31,12 @@ export function SceneExplorer({ id, language, description, children, close, play
   stop: () => void;
   narrate?: SceneVoice;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(solved ? clue[1] : null);
   const [audioError, setAudioError] = useState(false);
   const copy = exploreLabels[language];
-  const clue = sceneClues[language + ":" + id];
-  const found = !!clue && picked === clue[1];
-  const unlocked = !clue || found;
-  const choices = clue ? [clue[2], clue[3]] : [];
-  if (clue) choices.splice(id.charCodeAt(id.length - 1) % 3, 0, clue[1]);
+  const found = picked === clue[1];
+  const choices = [clue[2], clue[3]];
+  choices.splice(id.charCodeAt(id.length - 1) % 3, 0, clue[1]);
 
   function pan(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "mouse") return;
@@ -44,15 +45,18 @@ export function SceneExplorer({ id, language, description, children, close, play
     event.currentTarget.style.setProperty("--scene-y", ((event.clientY - frame.top) / frame.height - .5) * -5 + "px");
   }
 
-  async function speak(discovery = false) {
+  async function speak(text: string, discovery = false) {
     setAudioError(false);
-    if (await narrate?.(language, description, discovery) === "unavailable") setAudioError(true);
+    if (await narrate?.(language, text, discovery) === "unavailable") setAudioError(true);
   }
 
   function select(choice: string) {
     if (found) return;
     setPicked(choice);
-    if (choice === clue?.[1]) void speak(true);
+    if (choice === clue[1]) {
+      onFound();
+      void speak(description, true);
+    }
   }
 
   return <RoomSheet title={copy.open} onClose={close} className="story-explorer scene-sheet" returnFocus=".scene-explore-trigger">
@@ -72,22 +76,22 @@ export function SceneExplorer({ id, language, description, children, close, play
         <section className="scene-conversation" aria-labelledby="scene-question" data-speaking={playing}>
           <div className="scene-companion">
             <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing}
-              mood={found ? "celebrate" : picked ? "encourage" : clue ? "think" : "hello"} />
+              mood={found ? "celebrate" : picked ? "encourage" : "think"} />
             <div className="scene-companion-copy">
-              <h3 id="scene-question">{clue?.[0] ?? copy.look}</h3>
-              <p role="status">{found ? copy.found + " " + description : picked ? copy.tryAgain : !clue ? description : null}</p>
+              <h3 id="scene-question">{clue[0]}</h3>
+              <p role="status">{found ? copy.found + " " + description : picked ? copy.tryAgain : null}</p>
             </div>
           </div>
-          {clue && <div className="scene-answers" role="group" aria-label={clue[0]}>
+          <div className="scene-answers" role="group" aria-label={clue[0]}>
             {choices.map(choice => <button type="button" key={choice} aria-pressed={picked === choice}
               aria-disabled={found || undefined} data-answer={picked === choice ? found ? "found" : "retry" : undefined}
               onClick={() => select(choice)}>
               {found && picked === choice && <Check size={17} aria-hidden="true" />}{choice}
             </button>)}
-          </div>}
-          {narrate && unlocked && <button type="button" className="scene-audio-button" onClick={() => playing ? stop() : void speak()}>
+          </div>
+          {narrate && <button type="button" className="scene-audio-button" onClick={() => playing ? stop() : void speak(found ? description : clue[0])}>
             {playing ? <Pause size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
-            {playing ? copy.stop : copy.hear}
+            {playing ? copy.stop : found ? copy.hear : copy.question}
           </button>}
           {audioError && <p className="scene-audio-error" role="status">{copy.unavailable}</p>}
         </section>

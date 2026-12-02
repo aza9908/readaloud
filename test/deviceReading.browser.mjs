@@ -453,6 +453,8 @@ async function check(engine) {
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     assert.equal(await page.locator(".word-read").count(),3);
+    const pageCoins = page.getByRole("progressbar", { name: "Беттегі сөздер" });
+    assert.equal(await pageCoins.getAttribute("aria-valuenow"), "3");
     assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
     await button("Послушать страницу").click();
     await page.getByText("Енді сенің кезегің", { exact: false }).waitFor();
@@ -463,7 +465,8 @@ async function check(engine) {
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     await play(page,"kazakh-target-normal",0,.7);
-    await page.getByText("+6 за прочитанные слова").waitFor();
+    await page.getByText(/Қоржынға түсті\s*\+6/u).waitFor();
+    assert.equal(await pageCoins.getAttribute("aria-valuenow"), "6");
     await button("Следующая страница").click();
 
     const kazakhRetell = page.getByRole("dialog",{name:"Өз сөзіңмен айтып бер"});

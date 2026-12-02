@@ -1,9 +1,10 @@
 import { memo, useContext, useState, type CSSProperties } from "react";
-import { ArrowUpRight, Compass } from "lucide-react";
+import { ArrowUpRight, Compass, Sparkles } from "lucide-react";
 import { IllustrationAge } from "./IllustrationAge";
 import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { agePicture } from "@/lib/ageIllustrations";
+import { sceneClues } from "@/lib/sceneActivities";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
 
@@ -42,6 +43,7 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
   const band = useContext(IllustrationAge);
   const [failed, setFailed] = useState<string[]>([]);
   const [exploring, setExploring] = useState(false);
+  const [solved, setSolved] = useState(false);
   const language = picture.initial.language;
   const explore = (open: boolean) => { setExploring(open); onExplore(open); };
   const original = picture.originals.find(url => !failed.includes(url));
@@ -50,6 +52,8 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
   const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
   const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
   const isScene = !original && src && art.kind !== "initial";
+  const clue = isScene && art.language === language ? sceneClues[`${language}:${art.id}`] : undefined;
+  const hasDetail = isScene && art.id.startsWith("motif-");
   const view = original ? (
     <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
       <img width={840} height={560} lang={language} decoding="async" referrerPolicy="no-referrer"
@@ -68,20 +72,22 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
       data-art={original ? "original" : isScene ? art.id : picture.initial.id}
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
       <div className="reader-picture">{view}</div>
-      <figcaption className="reader-picture-footer" lang={language}>
-        {isScene && art.id.startsWith("motif-") && (
+      {(hasDetail || clue) && <figcaption className="reader-picture-footer" lang={language}>
+        {hasDetail && (
           <span lang={art.language}>{detailLabel[art.language]} · {art.alt}</span>
         )}
-        <button type="button" className="scene-explore-trigger" onClick={event => {
+        {clue && <button type="button" className="scene-explore-trigger" aria-label={exploreLabels[language].open}
+          data-solved={solved} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           explore(true);
         }}>
-          <Compass size={19} aria-hidden="true" />{exploreLabels[language].open}
+          {solved ? <Sparkles size={21} aria-hidden="true" /> : <Compass size={21} aria-hidden="true" />}
+          <span>{exploreLabels[language].open}<small>{solved ? exploreLabels[language].solved : exploreLabels[language].task}</small></span>
           <ArrowUpRight className="scene-enter-arrow" size={16} aria-hidden="true" />
-        </button>
-      </figcaption>
-      {exploring && <SceneExplorer id={isScene ? art.id : picture.initial.id} language={language}
-        description={isScene && art.language === language ? art.alt : picture.initial.excerpt}
+        </button>}
+      </figcaption>}
+      {exploring && clue && art.kind !== "initial" && <SceneExplorer id={art.id} clue={clue} solved={solved} onFound={() => setSolved(true)} language={language}
+        description={art.alt}
         close={() => explore(false)} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} narrate={narrate} stop={stop}>
         {view}
       </SceneExplorer>}
