@@ -21,6 +21,7 @@ struct ReadingWindow: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -120,24 +121,77 @@ struct ReadingWindow: View {
         ZStack {
             (scheme == .dark ? ink : ivory).ignoresSafeArea()
             if room.failed {
-                VStack(spacing: 12) {
-                    Image(systemName: "book.closed").font(.title)
+                VStack(spacing: 14) {
+                    Image(systemName: "book.closed.fill")
+                        .font(.largeTitle.weight(.medium))
+                        .foregroundColor(accent)
+                        .accessibilityHidden(true)
                     Text("The reading room could not open.")
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
                     Button(action: { room.load() }) {
                         Label("Try again", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                 }
-                .padding()
+                .padding(24)
             } else {
                 ReadingWebView(webView: room.webView)
-                if room.loading { ProgressView("Opening reading room…") }
+                    .allowsHitTesting(!room.loading)
+                    .accessibilityHidden(room.loading)
+                if room.loading {
+                    VStack(spacing: 14) {
+                        Image(systemName: "book.fill")
+                            .font(.largeTitle.weight(.medium))
+                            .foregroundColor(accent)
+                            .accessibilityHidden(true)
+                        ProgressView("Opening reading room…")
+                            .font(.subheadline)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme == .dark ? ink : ivory)
+                    .transition(.opacity)
+                }
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: room.loading)
+        .safeAreaInset(edge: .bottom, spacing: 0) { onlineBar }
         .navigationTitle("Reading room")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    private var onlineBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                practiceLabel.fixedSize(horizontal: true, vertical: false)
+                Spacer(minLength: 8)
+                onlineButton
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                practiceLabel
+                onlineButton
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.regularMaterial)
+    }
+
+    private var practiceLabel: some View {
+        Label("Practice room", systemImage: "book.closed")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+    }
+
+    private var onlineButton: some View {
+        browserButton
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .accessibilityHint("Opens your Bookser library in the browser.")
     }
 }

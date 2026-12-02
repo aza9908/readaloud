@@ -358,11 +358,16 @@ async function check(screen) {
     await enterScene.click();
     const exploration = page.getByRole("dialog", { name: "Inside the story" });
     await exploration.getByRole("heading", { name: "What does Bruno find behind the shelf?" }).waitFor();
+    const storyteller = exploration.locator(".scene-companion .shyraq-avatar");
+    await storyteller.locator("canvas[data-ready=true]").waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "think");
     await exploration.getByRole("button", { name: "A jar of honey", exact: true }).click();
     await exploration.getByText("Take another look.").waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "encourage");
     const correct = exploration.getByRole("button", { name: "A star atlas", exact: true });
     await correct.click();
     await exploration.getByText(/You spotted it!/).waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "celebrate");
     assert.equal(await correct.getAttribute("data-answer"), "found");
     await inspect("inside-the-story");
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
