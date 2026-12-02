@@ -10,8 +10,12 @@ name: Deploy Bookser to the VPS
 #   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
 # Repository variables (optional): VITE_TELEGRAM_BOT_ID, VITE_APPLE_SIGN_IN
 
+# Deploy by pushing the release to the deploy/vps branch (works without touching main):
+#   git push origin release/bookser-kazakh-speech:deploy/vps
 on:
   workflow_dispatch:
+  push:
+    branches: [deploy/vps]
 
 permissions:
   contents: read
