@@ -373,6 +373,10 @@ async function check(screen) {
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
     await exploration.waitFor({ state: "hidden" });
     await page.waitForFunction(() => document.activeElement?.classList.contains("scene-explore-trigger"));
+    assert.equal(await enterScene.getAttribute("data-solved"), "true");
+    await enterScene.click();
+    await exploration.getByText(/You spotted it!/).waitFor();
+    await exploration.getByRole("button", { name: "Close", exact: true }).click();
     for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
     assert.equal(await button("Меньше").isDisabled(), true);
     assert.ok((await button("Больше").boundingBox()).height >= 44);

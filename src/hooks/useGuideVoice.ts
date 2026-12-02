@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareWaveRecorder } from "@/lib/recordWave";
 import { speakBookText } from "@/lib/speechService";
+import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
 import type { Language } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
+const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
 
 export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine } | { language: Language; text: string; slow?: boolean } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
-export type VoiceShape = { round: number; wide: number };
+export type { VoiceShape } from "@/lib/guideArticulation";
 type VoiceListener = (level: number, shape?: VoiceShape) => void;
 export type SubscribeVoiceLevel = (listener: VoiceListener) => () => void;
 
@@ -122,11 +124,15 @@ export function useGuideVoice() {
         await new Promise<void>(resolve => {
           const source = job.node = audio.createBufferSource();
           source.buffer = buffer;
-          // The envelope carries the syllables. The spectrum gives the mouth a
-          // different shape for rounded vowels, front vowels and soft consonants.
+          let startsAt = 0;
           let frame = 0;
           let meter: AnalyserNode | undefined;
           if (!("effect" in part)) {
+            const script = "text" in part ? part.text : lines[part.language][part.line];
+            const aligned = "line" in part
+              ? timings[`/src/assets/guide/${part.language}-${part.line}.timing.json`]
+              : undefined;
+            const mouthTrack = buildMouthTrack(buffer, script, aligned);
             meter = audio.createAnalyser();
             meter.fftSize = 1024;
             meter.smoothingTimeConstant = .28;
@@ -151,9 +157,13 @@ export function useGuideVoice() {
                 const upper = bandAverage(bins, binHz, 1850, 3300);
                 const air = bandAverage(bins, binHz, 4000, 5900);
                 const voiced = unit((low - air + 28) / 80);
+                const syllable = mouthAt(mouthTrack, audio.currentTime - startsAt);
+                const influence = aligned ? 1 : mouthTrack.length ? .73 : 0;
                 publishLevel(level * (.55 + .45 * voiced), {
-                  round: unit(.48 + (middle - upper) / 140) * voiced,
-                  wide: unit(.44 + (upper - middle) / 125),
+                  round: syllable.round * influence + unit(.48 + (middle - upper) / 140) * voiced * (1 - influence),
+                  wide: syllable.wide * influence + unit(.44 + (upper - middle) / 125) * (1 - influence),
+                  opening: .68 * (1 - influence) + syllable.opening * influence,
+                  seal: syllable.seal * influence,
                 });
               }
               frame = requestAnimationFrame(measure);
@@ -167,7 +177,8 @@ export function useGuideVoice() {
             if (active.current === job) publishLevel(0);
             resolve();
           };
-          source.start();
+          startsAt = audio.currentTime;
+          source.start(startsAt);
         });
       }
       return signal.aborted ? "stopped" : "played";

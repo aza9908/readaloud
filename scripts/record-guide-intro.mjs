@@ -1,25 +1,54 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 
-// Only the published script is sent to ElevenLabs. Live reading stays with Bookser.
+// Render only Bookser's published guide script. This tool never runs in the app or speech service.
 const lines = JSON.parse(await readFile(new URL("../src/lib/guideLines.json", import.meta.url), "utf8"));
-const language = process.argv[2] ?? "ru";
+const args = process.argv.slice(2);
+const selected = [...new Set(args.filter(arg => arg !== "--all"))];
+const languages = selected.length ? selected : ["ru"];
 const apiKey = process.env.ELEVENLABS_API_KEY;
-const voice = process.env["ELEVENLABS_GUIDE_VOICE_" + language.toUpperCase()];
-if (!Object.hasOwn(lines, language) || !apiKey || !voice || !/^[a-zA-Z0-9_-]{10,48}$/u.test(voice)) {
-  throw new Error("Set ELEVENLABS_API_KEY and ELEVENLABS_GUIDE_VOICE_RU, _KK or _EN for the selected language.");
+const voices = languages.map(language => process.env["ELEVENLABS_GUIDE_VOICE_" + language.toUpperCase()]);
+if (!apiKey || languages.some((language, index) => !Object.hasOwn(lines, language) || !/^[A-Za-z0-9_-]{10,48}$/u.test(voices[index] ?? ""))) {
+  throw new Error("Set ELEVENLABS_API_KEY and ELEVENLABS_GUIDE_VOICE_RU, _KK or _EN for the selected languages.");
 }
 
-const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + voice + "?output_format=mp3_44100_128", {
-  method: "POST",
-  headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "audio/mpeg" },
-  body: JSON.stringify({ text: lines[language].intro, model_id: "eleven_v3", language_code: language }),
-  signal: AbortSignal.timeout(60000),
-});
-if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/")) {
-  throw new Error("ElevenLabs returned " + response.status + " while rendering the introduction");
+const updates = [];
+for (const [index, language] of languages.entries()) {
+  const keys = args.includes("--all") ? Object.keys(lines[language]) : ["intro"];
+  for (const line of keys) {
+    const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + voices[index] +
+      "/with-timestamps?output_format=mp3_44100_128", {
+      method: "POST",
+      headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        text: lines[language][line], model_id: "eleven_v3", language_code: language,
+        voice_settings: { stability: .5, speed: language === "ru" ? 1.05 : .97 },
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!response.ok) throw new Error(`ElevenLabs returned ${response.status} for ${language}-${line}`);
+    const { audio_base64: mp3, normalized_alignment, alignment } = await response.json();
+    const timing = normalized_alignment ?? alignment;
+    const characters = timing?.characters;
+    const starts = timing?.character_start_times_seconds;
+    const ends = timing?.character_end_times_seconds;
+    if (typeof mp3 !== "string" || mp3.length < 1000 || !characters?.length ||
+        characters.length !== starts?.length || characters.length !== ends?.length) {
+      throw new Error(`Missing audio or character timings for ${language}-${line}`);
+    }
+    const glyphs = characters.map((letter, i) => [letter, starts[i], ends[i]]);
+    if (glyphs.some(([letter, start, end], i) => typeof letter !== "string" ||
+      !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || (i > 0 && end < glyphs[i - 1][2]))) {
+      throw new Error(`Invalid character timings for ${language}-${line}`);
+    }
+    const path = "../src/assets/guide/" + language + "-" + line;
+    updates.push([new URL(path + ".mp3", import.meta.url), Buffer.from(mp3, "base64")]);
+    updates.push([new URL(path + ".timing.json", import.meta.url), JSON.stringify(glyphs) + "\n"]);
+    console.log("Rendered " + language + "-" + line + " (" + glyphs.length + " characters).");
+  }
 }
-const file = new URL("../src/assets/guide/" + language + "-intro.mp3", import.meta.url);
-const pending = new URL(file.href + ".next");
-await writeFile(pending, Buffer.from(await response.arrayBuffer()));
-await rename(pending, file);
-console.log("Updated the " + language + " Bookser introduction.");
+
+for (const [file, payload] of updates) {
+  const pending = new URL(file.href + ".next");
+  await writeFile(pending, payload);
+  await rename(pending, file);
+}

@@ -30,7 +30,7 @@ import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
-import { PageCoins, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
+import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
@@ -147,8 +147,8 @@ function ReadingSessionPage() {
   const [quizResult, setQuizResult] = useState<{ correct: number; total: number } | null>(null);
   const [coins, setCoins] = useState(0);
   const [streakInfo, setStreakInfo] = useState<{ streak: number; grew: boolean } | null>(null);
-  /** Всплывающая награда за только что дочитанную страницу. */
-  const [pageAward, setPageAward] = useState<{ coins: number; origins: CoinOrigin[]; event: number } | null>(null);
+  const [pageAward, setPageAward] = useState<{ page: number; coins: number; origins: CoinOrigin[]; event: number } | null>(null);
+  const [pendingRewardPage, setPendingRewardPage] = useState<number | null>(null);
   const [pageDone, setPageDone] = useState(false);
   const [guideMessage, setGuideMessage] = useState<"idle" | "turn" | "complete" | "praise" | null>(null);
   const [guideError, setGuideError] = useState(false);
@@ -161,7 +161,6 @@ function ReadingSessionPage() {
   const voiceInUse = useRef(false);
   const guideRun = useRef(0);
   const releaseInput = useRef<number>();
-  const rewardsTimer = useRef<number>();
   const confirmedPages = useRef<Record<string, number[]>>({});
   const positions = useRef(new Map<number, number>());
   const advancingManually = useRef(false);
@@ -368,6 +367,8 @@ function ReadingSessionPage() {
   finishBookRef.current = finishBook;
   const wordsLenRef = useRef(words.length);
   wordsLenRef.current = words.length;
+  const spokenCount = useMemo(() => words.filter(word => /[\p{L}\p{N}]/u.test(word)).length, [words]);
+  const getVerifiedOnPage = useCallback(() => confirmedPages.current[pageIndex]?.length ?? 0, [pageIndex]);
   const pagesLenRef = useRef(book?.pages.length ?? 0);
   pagesLenRef.current = book?.pages.length ?? 0;
 
@@ -403,6 +404,7 @@ function ReadingSessionPage() {
     positions.current.set(current, readerRef.current.getCursor());
     restoreRef.current = { wordIndex: positions.current.get(next) ?? 0 };
     setPageDone(false);
+    setPageAward(null);
     setGuideMessage(null);
     setGuideError(false);
     if (guide.effects) { activateGuide(); void playGuide([{ effect: "page" }]); }
@@ -435,7 +437,6 @@ function ReadingSessionPage() {
   const handlePageComplete = useCallback((celebrate = true) => {
     const page = pageIndexRef.current;
     const verified = confirmedPages.current[page] ?? [];
-    const spokenCount = words.filter(word => /[\p{L}\p{N}]/u.test(word)).length;
     const completed = verified.length > 0 && verified.length === spokenCount;
     readerRef.current.pause();
     setPageDone(true);
@@ -445,18 +446,21 @@ function ReadingSessionPage() {
     const origins = celebrate ? coinOrigins(verified) : {};
     const note = async () => {
       if (!user || !bookId || !sessionId || !verified.length) return 0;
-      if (!await persist(latestSnapRef.current, true)) return 0;
-      const result = await awardPage(user.uid, profileId, sessionId, bookId, page);
-      if (result.coins > 0) {
-        setCoins(total => total + result.coins);
-        if (celebrate) {
-          setPageAward({ coins: result.coins, origins: result.credited.flatMap(index => origins[index] ? [origins[index]] : []), event: Date.now() });
-          successFeedback();
-          clearTimeout(rewardsTimer.current);
-          rewardsTimer.current = window.setTimeout(() => setPageAward(null), 2350);
+      setPendingRewardPage(page);
+      try {
+        if (!await persist(latestSnapRef.current, true)) throw new Error("Checkpoint unavailable");
+        const result = await awardPage(user.uid, profileId, sessionId, bookId, page);
+        if (result.coins > 0) {
+          setCoins(total => total + result.coins);
+          if (pageIndexRef.current === page) {
+            setPageAward({ page, coins: result.coins, origins: result.credited.flatMap(index => origins[index] ? [origins[index]] : []), event: Date.now() });
+            if (celebrate) successFeedback();
+          }
         }
+        return result.coins;
+      } finally {
+        setPendingRewardPage(previous => previous === page ? null : previous);
       }
-      return result.coins;
     };
     const guideBeforeSave = guideRun.current;
     void note().then(earned => {
@@ -467,7 +471,7 @@ function ReadingSessionPage() {
       void playGuide(sound);
     }).catch(() => toast({ title: "Не удалось сохранить награду за страницу" }));
     if (manually) nextPage();
-  }, [words, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
+  }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
 
   const speechServiceEnabled = SPEECH_SERVICE_ENABLED && !!user && !!profile;
   const canRecordClips = speechServiceEnabled && phraseRecordingAvailable();
@@ -600,7 +604,6 @@ function ReadingSessionPage() {
     return () => {
       guideRun.current++;
       clearTimeout(releaseInput.current);
-      clearTimeout(rewardsTimer.current);
     };
   }, []);
 
@@ -751,6 +754,9 @@ function ReadingSessionPage() {
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
           stop={stopGuide} />
+        <PageRewards language={book.language} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
+          wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
+          saving={pendingRewardPage === pageIndex} />
         <nav className="reader-page-nav" aria-label="Страницы книги">
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
             aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>
@@ -899,11 +905,7 @@ function ReadingSessionPage() {
         </>}
       </RoomSheet>}
 
-      {/* GAME-01: completion */}
-      {/* Награда за дочитанную страницу. Показываем сразу и с разбивкой:
-          ребёнок должен ВИДЕТЬ, что чтение приносит монеты прямо сейчас,
-          а не когда-то в конце длинной книги. */}
-      {pageAward && <PageCoins {...pageAward} />}
+      {pageAward?.page === pageIndex && <PageCoins origins={pageAward.origins} event={pageAward.event} />}
 
       <CardReveal
         card={wonCard}

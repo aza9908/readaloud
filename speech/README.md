@@ -83,4 +83,6 @@ node -e '
 '
 ```
 
-The bundled greeting and coaching clips are rendered from `src/lib/guideLines.json`. Page and coin sounds come from `scripts/render-guide-effects.py`. To replace a greeting with ElevenLabs, set `ELEVENLABS_API_KEY` and the selected `ELEVENLABS_GUIDE_VOICE_RU`, `ELEVENLABS_GUIDE_VOICE_KK` or `ELEVENLABS_GUIDE_VOICE_EN` on the machine rendering it. Run `node scripts/record-guide-intro.mjs ru`, substituting the requested language, and rebuild. The script sends the fixed greeting text to ElevenLabs. Production requests for book and word narration use Piper on the VPS.
+The bundled Russian and Kazakh greeting and coaching clips use ElevenLabs Eleven v3, with the Marina and Jessica voices respectively. The app plays the bundled MP3s and uses their companion `.timing.json` character intervals for Shyraq's mouth. The source is `src/lib/guideLines.json`. Page and coin sounds come from `scripts/render-guide-effects.py`.
+
+Set `ELEVENLABS_API_KEY`, `ELEVENLABS_GUIDE_VOICE_RU` and `ELEVENLABS_GUIDE_VOICE_KK` on the machine rendering the clips. Run `node scripts/record-guide-intro.mjs ru kk --all` and rebuild. Omit `--all` to render only the introduction. The tool sends the fixed guide scripts to ElevenLabs at build time. On-demand book, word and chat narration uses Piper on the VPS, with mouth timing estimated from the text and decoded audio. Bookser serves the prepared voice clips without an ElevenLabs credential in production.
