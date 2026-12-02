@@ -14,7 +14,7 @@ import {
   openReadingSession,
 } from "@/lib/firestore";
 import { checkAndAwardBadges } from "@/lib/achievements";
-import { SPEECH_LANG_TAGS, type Book, type ChildProfile } from "@/lib/types";
+import { SPEECH_LANG_TAGS, type Book, type ChildProfile, type Language } from "@/lib/types";
 import { useSpeechReader, type ProgressSnapshot } from "@/hooks/useSpeechReader";
 import { phraseRecordingAvailable } from "@/hooks/useRecordedPhrase";
 import { PronunciationSheet } from "@/components/PronunciationSheet";
@@ -31,7 +31,7 @@ import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePref
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { PageCoins, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
-import { pageIllustrations, type PageIllustration } from "@/lib/pageIllustrations";
+import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
 import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2 } from "lucide-react";
@@ -63,24 +63,24 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx }: {
-  illustration?: PageIllustration;
+const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, spokenIndex }: {
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
+  onWord?: (index: number) => void;
+  spokenIndex: number | null;
 }) {
-  return (
-    <main className="reader-page flex-1">
-      <div className="reading-canvas" lang={language}>
-        <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl}
-          fontSizePx={fontSizePx} />
-      </div>
-      {illustration && <StoryScene key={illustration.art.id} picture={illustration} />}
-    </main>
-  );
+  return <div className="reading-canvas" lang={language}>
+    <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language}
+      fontSizePx={fontSizePx} onWord={onWord} spokenIndex={spokenIndex} />
+  </div>;
 });
+
+function wordPronunciation(word: string | undefined) {
+  return word?.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") ?? "";
+}
 
 function readerTypeSize(profileId: string) {
   try {
@@ -150,8 +150,10 @@ function ReadingSessionPage() {
   const [pageDone, setPageDone] = useState(false);
   const [guideMessage, setGuideMessage] = useState<"idle" | "turn" | "complete" | "praise" | null>(null);
   const [guideError, setGuideError] = useState(false);
+  const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
+  const [sceneOpen, setSceneOpen] = useState(false);
   const guide = useGuidePreferences();
-  const { activate: activateGuide, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio } = useGuideVoice();
+  const { activate: activateGuide, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
   const guideRun = useRef(0);
   const releaseInput = useRef<number>();
   const rewardsTimer = useRef<number>();
@@ -368,6 +370,7 @@ function ReadingSessionPage() {
     guideRun.current++;
     clearTimeout(releaseInput.current);
     stopGuideAudio();
+    setSpokenWord(null);
     readerRef.current?.pauseForGuide(false);
   }, [stopGuideAudio]);
 
@@ -496,13 +499,33 @@ function ReadingSessionPage() {
     reader.start();
   }
 
-  async function listenToWord() {
-    if (!reader.issue || !book) return;
+  const pronounceWord = useCallback(async (index: number) => {
+    const text = wordPronunciation(words[index]);
+    if (!text || !book || !speechServiceEnabled) return;
     activateGuide();
     setGuideError(false);
-    const status = await playGuide([{ language: book.language, text: reader.issue.word, slow: true }]);
+    setSpokenWord({ index, text, language: book.language });
+    const playback = playGuide([{ language: book.language, text, slow: true }]);
+    const run = guideRun.current;
+    const status = await playback;
+    if (guideRun.current !== run) return;
+    setSpokenWord(null);
     if (status === "unavailable") setGuideError(true);
-  }
+  }, [activateGuide, book, playGuide, speechServiceEnabled, words]);
+
+  const changeScene = useCallback((opened: boolean) => {
+    setSceneOpen(opened);
+    if (opened) readerRef.current.pause();
+    stopGuide();
+  }, [stopGuide]);
+
+  const narrateScene = useCallback((language: Language, text: string, discovery = false) => {
+    activateGuide();
+    const audio: GuideAudio[] = [];
+    if (discovery && guide.effects) audio.push({ effect: "discovery" });
+    if (!discovery || guide.spoken) audio.push({ language, text });
+    return playGuide(audio);
+  }, [activateGuide, guide.effects, guide.spoken, playGuide]);
 
   async function listenToPage() {
     if (!book) return;
@@ -531,7 +554,7 @@ function ReadingSessionPage() {
   }
 
   useEffect(() => {
-    if (!guide.spoken || !reader.isListening || guidePlaying || retellFor || practiceIndex !== null) return;
+    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || retellFor || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
     const key = [pageIndex, index, repeat ? "retry" : "idle"].join("/");
@@ -546,7 +569,7 @@ function ReadingSessionPage() {
     }, repeat ? 1150 : 9200);
     return () => clearTimeout(timer);
   }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guide.language,
-    guidePlaying, playGuide, pageIndex, retellFor, practiceIndex, book, words.length]);
+    guidePlaying, playGuide, pageIndex, sceneOpen, retellFor, practiceIndex, book, words.length]);
 
   useEffect(() => {
     return () => {
@@ -615,6 +638,7 @@ function ReadingSessionPage() {
   if (reader.engine === "device") startLabel = "Читать на устройстве";
   if (reader.isStarting) startLabel = reader.deviceStage === "model" ? "Готовим язык…" : "Включаем микрофон…";
   const practiceLabel = "Проверить произношение слова";
+  const issueIndex = reader.issue?.index;
   const openPractice = () => setPracticeIndex(reader.getCursor());
 
   const resume = (fromSaved: boolean) => {
@@ -684,20 +708,22 @@ function ReadingSessionPage() {
         </div>
       </header>
 
-      <ReadingSurface
-        illustration={illustrations[pageIndex]}
-        language={book.language}
-        words={words}
-        paragraphSizes={paragraphSizes}
-        registerWordEl={reader.registerWordEl}
-        fontSizePx={fontSizePx}
-      />
+      <main className="reader-page flex-1">
+        <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
+          registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
+          onWord={speechServiceEnabled && !finished ? pronounceWord : undefined} />
+        {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
+          onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
+          narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
+      </main>
 
       {/* Controls */}
       {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением">
         <ReadingGuide language={guide.language} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
-          listenWord={speechServiceEnabled ? () => void listenToWord() : undefined} stop={stopGuide} />
+          spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
+          listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
+          stop={stopGuide} />
         <nav className="reader-page-nav" aria-label="Страницы книги">
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
             aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>

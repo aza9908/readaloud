@@ -3,12 +3,12 @@ import { ArrowRight, ArrowUpRight, BookOpen, Headphones, Pause, Volume2 } from "
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { LumiAvatar } from "@/components/LumiAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
-import lumi from "@/assets/companions/fox.webp";
 
 const labels = {
   ru: {
@@ -71,7 +71,7 @@ export default function LandingPage() {
           <span className="guide-orbit guide-orbit-one" />
           <span className="guide-orbit guide-orbit-two" />
           <BookOpen className="guide-art-book" size={40} strokeWidth={1.65} />
-          <img src={lumi} width="240" height="240" alt="" data-speaking={voice.playing} />
+          <LumiAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} />
           <span className="guide-art-audio"><Headphones size={25} strokeWidth={1.8} /></span>
         </div>
         <section className="guide-landing-copy">

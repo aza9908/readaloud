@@ -183,7 +183,9 @@ async function check(screen) {
     assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
     await inspect("welcome");
     await button("Послушать Луми").click();
-    await page.locator(".guide-landing-art img[data-speaking=true]").waitFor();
+    await page.locator(".guide-landing-art .lumi-avatar[data-speaking=true]").waitFor();
+    await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .lumi-rig")
+      ?.style.getPropertyValue("--lumi-open")) >= .15);
     await button("Остановить озвучку").click();
     await button("Продолжить к входу").click();
     await page.getByRole("heading", { name: "Начнём с родителя" }).waitFor();
@@ -349,6 +351,20 @@ async function check(screen) {
       assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
       await inspect("bruno-illustration");
     }
+    const enterScene = button("Inside the story");
+    await enterScene.click();
+    const exploration = page.getByRole("dialog", { name: "Inside the story" });
+    await exploration.getByRole("heading", { name: "What does Bruno find behind the shelf?" }).waitFor();
+    await exploration.getByRole("button", { name: "A jar of honey", exact: true }).click();
+    await exploration.getByText("Take another look.").waitFor();
+    const correct = exploration.getByRole("button", { name: "A star atlas", exact: true });
+    await correct.click();
+    await exploration.getByText(/You spotted it!/).waitFor();
+    assert.equal(await correct.getAttribute("data-answer"), "found");
+    await inspect("inside-the-story");
+    await exploration.getByRole("button", { name: "Close", exact: true }).click();
+    await exploration.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.classList.contains("scene-explore-trigger"));
     for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
     assert.equal(await button("Меньше").isDisabled(), true);
     assert.ok((await button("Больше").boundingBox()).height >= 44);

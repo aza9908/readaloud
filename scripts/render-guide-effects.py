@@ -38,5 +38,16 @@ def coins(t):
     return value
 
 
+def discovery(t):
+    value = 0
+    for start, freq in [(0, 587.33), (.09, 880.0)]:
+        age = t - start
+        if 0 < age < .25:
+            level = min(1, age / .016) * math.exp(-14 * age) * (1 - age / .25)
+            value += .073 * level * (math.sin(2 * math.pi * freq * age) + .08 * math.sin(6 * math.pi * freq * age))
+    return value
+
+
 save("page", .22, page)
 save("coins", .46, coins)
+save("discovery", .34, discovery)

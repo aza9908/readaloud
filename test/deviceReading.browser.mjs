@@ -339,7 +339,7 @@ async function check(engine) {
     const readingWindows = [];
     const clips = [];
     const narrated = [];
-    const sampleAudio = await readFile(new URL("../src/assets/guide/coins.mp3", import.meta.url));
+    const sampleAudio = await readFile(new URL("../src/assets/guide/kk-praise.mp3", import.meta.url));
     let wordPlayback;
     const transcripts = ["Құстар туралы айтты", "Суды бір минут қайнату қажет"];
     const speechHeaders = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
@@ -421,17 +421,23 @@ async function check(engine) {
     liveTranscript = "ағаларын іздеуге шығады";
     let releaseWord;
     wordPlayback = new Promise(resolve => { releaseWord = resolve; });
-    await button("Послушать слово").click();
+    const wordButton = page.locator('button[data-word-index="1"]');
+    if (engine === "webkit") await wordButton.tap();
+    else await wordButton.click();
     const guideAudio = page.locator('.reader-guide[data-speaking="true"]');
     await guideAudio.waitFor();
+    assert.equal(await wordButton.getAttribute("data-pronouncing"), "true");
     const windowCount = readingWindows.length;
     try {
       await play(page,"kazakh-target-normal");
       assert.equal(readingWindows.length, windowCount, "Prompt audio is excluded from speech recognition");
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     } finally { releaseWord(); }
+    await page.waitForFunction(() => Number(document.querySelector(".reader-guide .lumi-rig")
+      ?.style.getPropertyValue("--lumi-open")) >= .10);
     await guideAudio.waitFor({state:"hidden"});
-    assert.equal(narrated[0].text,"Ағаларын");
+    assert.equal(narrated[0].text,"іздеуге");
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     assert.equal(await page.locator(".word-read").count(),3);
