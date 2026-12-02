@@ -70,12 +70,14 @@ function usageLedger(file) {
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice }) {
   const charge = usageLedger(usageFile);
-  const families = new Set();
+  const families = new Map();
   const waiting = [];
   let running = 0;
-  const voiceFamilies = new Set();
+  let pending = 0;
+  const voiceFamilies = new Map();
   const voicesWaiting = [];
   let runningVoices = 0;
+  let pendingVoices = 0;
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
     if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
 
@@ -106,8 +108,10 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (!token && !req.headers.cookie) throw problem(401, "unauthenticated");
       uid = await verifyToken(token, req.headers.cookie);
       if (speak) {
-        if (voiceFamilies.has(uid) || voiceFamilies.size >= 10) throw problem(429, "busy");
-        voiceFamilies.add(uid);
+        const queued = voiceFamilies.get(uid) ?? 0;
+        if (queued >= 2 || pendingVoices >= 10) throw problem(429, "busy");
+        voiceFamilies.set(uid, queued + 1);
+        pendingVoices++;
         voiceBooked = true;
         const data = await readRequest(req, 16384);
         const text = typeof data?.text === "string" ? data.text.replace(/\s+/gu, " ").trim() : "";
@@ -127,8 +131,12 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         }
         return;
       }
-      if (families.has(uid) || families.size >= maxConcurrent + maxWaiting) throw problem(429, "busy");
-      families.add(uid);
+      const family = families.get(uid) ?? { reading: 0, clips: 0 };
+      const kind = reading ? "reading" : "clips";
+      if (family[kind] >= (reading ? 2 : 1) || pending >= maxConcurrent + maxWaiting) throw problem(429, "busy");
+      family[kind]++;
+      pending++;
+      families.set(uid, family);
       booked = true;
 
       const data = await readRequest(req);
@@ -169,13 +177,23 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         send(res, 503, { code: "unavailable" });
       }
     } finally {
-      if (voiceBooked) voiceFamilies.delete(uid);
+      if (voiceBooked) {
+        const remaining = voiceFamilies.get(uid) - 1;
+        pendingVoices--;
+        if (remaining) voiceFamilies.set(uid, remaining);
+        else voiceFamilies.delete(uid);
+      }
       if (voiceSlot) {
         const nextVoice = voicesWaiting.shift();
         if (nextVoice) nextVoice();
         else runningVoices--;
       }
-      if (booked) families.delete(uid);
+      if (booked) {
+        const family = families.get(uid);
+        family[reading ? "reading" : "clips"]--;
+        pending--;
+        if (!family.reading && !family.clips) families.delete(uid);
+      }
       if (slot) {
         const next = waiting.shift();
         if (next) next();

@@ -182,11 +182,14 @@ async function check(screen) {
     await page.evaluate(async () => { await document.fonts.ready; });
     assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
     await inspect("welcome");
-    await button("Послушать Луми").click();
-    await page.locator(".guide-landing-art .lumi-avatar[data-speaking=true]").waitFor();
-    await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .lumi-rig")
-      ?.style.getPropertyValue("--lumi-open")) >= .15);
+    await button("Послушать Шырақа").click();
+    await page.locator(".guide-landing-art .shyraq-avatar[data-speaking=true]").waitFor();
+    await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .shyraq-rig")
+      ?.style.getPropertyValue("--voice-level")) >= .15);
     await button("Остановить озвучку").click();
+    await button("Что мы будем делать?").click();
+    await page.getByRole("status").filter({hasText:"Откроем сказку"}).waitFor();
+    await page.locator(".guide-landing-art canvas[data-ready=true]").waitFor();
     await button("Продолжить к входу").click();
     await page.getByRole("heading", { name: "Начнём с родителя" }).waitFor();
     await button("Попробовать без входа").click();

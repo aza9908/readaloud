@@ -45,9 +45,9 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
 export const useGuidePreferences = () => useContext(GuideSettingsContext);
 
 const copy = {
-  ru: { title: "Настройки помощника", language: "Язык Луми", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты" },
-  kk: { title: "Көмекші баптаулары", language: "Лумидің тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер" },
-  en: { title: "Reading buddy settings", language: "Lumi’s language", spoken: "Voice hints while reading", effects: "Sound effects" },
+  ru: { title: "Настройки помощника", language: "Язык Шырақа", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты" },
+  kk: { title: "Көмекші баптаулары", language: "Шырақтың тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер" },
+  en: { title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects" },
 };
 
 export function GuideSettingsButton() {

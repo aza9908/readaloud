@@ -25,7 +25,7 @@
     radial-gradient(ellipse at 85% 12%, var(--guide-lilac), transparent 60%), var(--surface);
 }
 .guide-landing-art { position: relative; isolation: isolate; display: grid; place-items: center; min-height: 17rem; }
-.guide-landing-art .lumi-avatar { width: clamp(12rem, 25vw, 23rem); }
+.guide-landing-art .shyraq-avatar { width: clamp(12rem, 25vw, 23rem); }
 .guide-landing-art::before {
   content: ""; position: absolute; inset: 8% 13%; z-index: -2; border-radius: 50%;
   background: radial-gradient(ellipse, #eac28c4f 9%, #bd9bd444 48%, transparent 71%);
@@ -54,38 +54,18 @@
 .guide-transcript summary { width: fit-content; min-height: 44px; padding-block: .62rem; cursor: pointer; font-weight: 650; }
 .guide-transcript p { padding-block: .3rem; }
 .guide-landing-copy .guide-audio-note { padding-top: .45rem; font-size: .9rem; color: var(--muted); }
-.lumi-avatar {
+.shyraq-avatar {
   display: block; position: relative; flex: none; width: 4rem; aspect-ratio: 1;
   isolation: isolate; user-select: none; pointer-events: none;
 }
-.lumi-avatar::before {
-  content: ""; position: absolute; z-index: -1; inset: auto 28% 1% 28%; height: 7%;
-  border-radius: 50%; background: #70568139; filter: blur(4px);
+.shyraq-avatar::before {
+  content: ""; position: absolute; z-index: -1; inset: 19% 3% 3%;
+  background: radial-gradient(ellipse at 50% 64%, #ffaf4d66, #ffbe6c30 42%, transparent 72%);
 }
-.lumi-rig, .lumi-pose { display: block; position: relative; width: 100%; }
-.lumi-rig { animation: lumi-breathe 5.8s ease-in-out infinite; transform-origin: 50% 91%; }
-.lumi-pose {
-  transform-origin: 50% 84%;
-  transform: translateY(calc(var(--lumi-open, 0) * -6%)) rotate(calc(var(--lumi-open, 0) * 2.6deg));
-  transition: transform .09s ease-out;
-}
-.lumi-pose img { display: block; width: 100%; height: auto; }
-.lumi-pose .lumi-expression { position: absolute; inset: 0; opacity: 0; }
-.lumi-pose .lumi-beak {
-  clip-path: ellipse(4.35% 5.25% at 49.45% 32.4%);
-  opacity: min(1, calc(var(--lumi-open, 0) * 1.5));
-}
-.lumi-blink-left { clip-path: ellipse(8.05% 7.65% at 38.2% 27.4%); }
-.lumi-blink-right { clip-path: ellipse(8.25% 7.85% at 59.8% 25.8%); }
-.lumi-blink-left, .lumi-blink-right { animation: lumi-blink 6.7s linear infinite; }
-@keyframes lumi-breathe {
-  0%, 100% { transform: rotate(-1.5deg); }
-  50% { transform: translateY(-2.8%) rotate(1.5deg); }
-}
-@keyframes lumi-blink {
-  0%, 48%, 52%, 89%, 93%, 100% { opacity: 0; }
-  49.6%, 50.6%, 90.6%, 91.6% { opacity: 1; }
-}
+.shyraq-rig { display: block; position: relative; width: 100%; aspect-ratio: 1; }
+.shyraq-rig :is(img, canvas) { display: block; width: 100%; height: auto; }
+.shyraq-rig canvas { position: absolute; inset: 0; }
+.shyraq-rig:has(canvas[data-ready]) img { visibility: hidden; }
 
 .guide-settings .sheet-heading { margin-bottom: 1rem; }
 .guide-setting-row { display: grid; gap: .5rem; padding-bottom: .85rem; }
@@ -124,7 +104,7 @@
   color: var(--ink); background: linear-gradient(100deg, var(--guide-peach), var(--guide-lilac) 40%);
   border: 1px solid var(--edge); border-radius: 1rem;
 }
-.reader-guide .lumi-avatar { width: clamp(3.9rem, 7.5vw, 5.5rem); margin-block: -.9rem -.28rem; }
+.reader-guide .shyraq-avatar { width: clamp(3.9rem, 7.5vw, 5.5rem); margin-block: -.9rem -.28rem; }
 .reader-guide[data-speaking="true"] { border-color: color-mix(in srgb, var(--guide-focus), var(--edge) 68%); }
 .reader-guide[data-retry="true"] { background: var(--guide-error-paper); }
 .reader-guide-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -227,7 +207,7 @@
   html:has(.reader-shell) { scroll-padding-block: min(8rem, 22dvh) min(14rem, 34dvh); }
   .guide-landing { grid-template-columns: minmax(0, 1fr); gap: .55rem; padding: 1.2rem; }
   .guide-landing-art { min-height: 11rem; }
-  .guide-landing-art .lumi-avatar { width: clamp(9.3rem, 40vw, 13rem); }
+  .guide-landing-art .shyraq-avatar { width: clamp(9.3rem, 40vw, 13rem); }
   .guide-art-book { left: 16%; width: 2.65rem; height: 2.65rem; padding: .55rem; }
   .guide-art-audio { right: 16%; width: 2.6rem; height: 2.6rem; }
   .guide-landing-languages { width: 100%; }
@@ -245,7 +225,35 @@
   .reader-guide { padding-inline: .36rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lumi-rig, .lumi-expression, .scene-viewer-glow, .reader-coin-flight span { animation: none !important; }
-  .lumi-pose, .scene-viewer-art { transform: none; transition: none; }
-  .lumi-pose .lumi-beak { opacity: 0; }
+  .scene-viewer-glow, .reader-coin-flight span { animation: none !important; }
+  .scene-viewer-art { transform: none; transition: none; }
 }
+
+.shyraq-dialog .shyraq-avatar { width: clamp(5.5rem, 15vw, 7rem); margin: -.45rem auto 0; }
+.shyraq-dialog .shyraq-reply {
+  min-height: 3.65rem; padding: .8rem 1rem; border-radius: 1rem;
+  background: var(--guide-peach); color: var(--ink); line-height: 1.45; overflow-wrap: anywhere;
+}
+.shyraq-options { display: flex; align-items: stretch; flex-wrap: wrap; gap: .5rem; }
+.shyraq-options button {
+  min-height: 44px; padding: .52rem .82rem; border: 1px solid var(--edge); border-radius: .9rem;
+  background: var(--surface); color: var(--ink); font-size: .9rem; font-weight: 650; text-align: start;
+}
+.shyraq-options button[aria-pressed="true"] { border-color: var(--guide-plum); background: var(--guide-lilac); }
+.shyraq-options button:disabled { opacity: .6; }
+.shyraq-options button:focus-visible, .shyraq-form input:focus-visible { outline: 2px solid var(--guide-plum); outline-offset: 2px; }
+.shyraq-dialog [role="status"] { white-space: normal; }
+.shyraq-form { display: flex; gap: .45rem; }
+.shyraq-form input {
+  border: 1px solid var(--edge); border-radius: .9rem; background: var(--surface);
+  min-height: 44px; min-width: 0; flex: 1; padding: .55rem .75rem; font-size: 1rem;
+}
+.guide-landing .shyraq-options { margin-top: 1rem; }
+.guide-landing .shyraq-intro-answer { margin-top: .6rem; font-size: 1rem; }
+.word-hover-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  [data-hover-audio] .word-hover-hint { display: inline; }
+  [data-hover-audio] .word-tap-hint { display: none; }
+}
+
+.reader-guide .shyraq-chat-trigger { flex: none; background: var(--guide-peach); }

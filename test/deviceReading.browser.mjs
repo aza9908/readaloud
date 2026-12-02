@@ -415,7 +415,7 @@ async function check(engine) {
     await startReading.click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-wrong-ending");
-    await page.locator(".reader-live-hint").filter({hasText:/Повтори «Ағаларын»/iu}).waitFor();
+    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр/u}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
     liveTranscript = "ағаларын іздеуге шығады";
@@ -433,18 +433,28 @@ async function check(engine) {
       assert.equal(readingWindows.length, windowCount, "Prompt audio is excluded from speech recognition");
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     } finally { releaseWord(); }
-    await page.waitForFunction(() => Number(document.querySelector(".reader-guide .lumi-rig")
-      ?.style.getPropertyValue("--lumi-open")) >= .10);
+    await page.waitForFunction(() => Number(document.querySelector(".reader-guide .shyraq-rig")
+      ?.style.getPropertyValue("--voice-level")) >= .10);
     await guideAudio.waitFor({state:"hidden"});
     assert.equal(narrated[0].text,"іздеуге");
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    const hoverAudio = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+    if (hoverAudio) {
+      const firstWord = page.locator('button[data-word-index="0"]');
+      await firstWord.hover();
+      await guideAudio.waitFor();
+      assert.equal(await firstWord.getAttribute("data-pronouncing"), "true");
+      await guideAudio.waitFor({state:"hidden"});
+      assert.equal(narrated.at(-1).text,"Ағаларын");
+      assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    }
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     assert.equal(await page.locator(".word-read").count(),3);
     assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
     await button("Послушать страницу").click();
-    await page.getByText("Теперь твоя очередь").waitFor();
-    assert.equal(narrated[1].text,kazakhPages[0] + " " + kazakhPages[0]);
+    await page.getByText("Енді сенің кезегің", { exact: false }).waitFor();
+    assert.equal(narrated.at(-1).text,kazakhPages[0] + " " + kazakhPages[0]);
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
@@ -473,6 +483,7 @@ async function check(engine) {
     await kazakhRetell.locator("[data-retell-transcript]").filter({hasText:both}).waitFor();
     await retellAction("Жауапты аяқтау").click();
     await kazakhRetell.locator('p[lang="kk"]').filter({hasText:both}).waitFor();
+    await kazakhRetell.locator(".shyraq-reply").filter({hasText:"кейіпкер"}).waitFor();
     await retellAction("Әрі қарай оқу").click();
     await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
     await button("Остановиться и продолжить позже").click();

@@ -21,6 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { canRecordWave } from "@/lib/recordWave";
 import { ServerReading } from "@/lib/serverReading";
+import { LOCAL_DATA } from "@/lib/localData";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { wordsPerMinute } from "@/lib/alignment";
 
@@ -362,12 +363,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     let preferred = supportsDevice && (!rec || language !== "en");
     try { preferred ||= supportsDevice && sessionStorage.getItem(storageKey) === "1"; } catch { /* Private tab. */ }
-    let mode: SpeechReaderApi["engine"] = preferred ? "device" : rec ? "browser" : server ? "server" : "browser";
+    const preferServer = server && (language === "kk" || (LOCAL_DATA && language === "ru"));
+    let mode: SpeechReaderApi["engine"] = preferServer ? "server" : preferred ? "device" : rec ? "browser" : server ? "server" : "browser";
     let active = true;
     let timer: number | undefined;
     let retries = 0;
     let watchdog: number | undefined;
     let results = new SpeechResults();
+    let fellBackFromServer = false;
     setEngine(mode);
     setDeviceStage(null);
     setSpeechError(null);
@@ -421,7 +424,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         transcript: (text, final) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);
         },
-        failed: fail,
+        failed: (message, canFallback) => {
+          if (!active || !wantListeningRef.current) return;
+          if (canFallback && device && !fellBackFromServer) {
+            fellBackFromServer = true;
+            server.stop();
+            recover(message);
+          } else fail(message);
+        },
       });
     }
     function startDevice() {
@@ -449,7 +459,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         transcript: (text, final) => deliver(text, final, false),
         reading: (text, final) => deliver(text, final, true),
         failed: (message, reason) => {
-          if (server && reason === "model") startServer();
+          if (server && reason === "model" && !fellBackFromServer) startServer();
           else fail(message);
         },
       });

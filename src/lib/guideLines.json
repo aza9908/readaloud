@@ -1,23 +1,26 @@
 {
   "ru": {
-    "intro": "Привет! Я Луми, помощница в Буксере. Здесь дети и подростки выбирают книги по своему возрасту и читают вслух. Я покажу, где мы остановились, помогу услышать трудное слово и порадуюсь вместе с тобой, когда ты дочитаешь страницу. За прочитанные слова ты соберёшь монетки. Начнём вместе с родителем?",
-    "idle": "Я рядом. Начни с выделенного слова в своём темпе.",
-    "retry": "Попробуй ещё раз. Послушай, как звучит это слово.",
-    "praise": "Здорово получилось! Страница прочитана.",
-    "turn": "Теперь твоя очередь. Прочитай страницу своим голосом."
+    "intro": "Привет! Я Шырақ, огонёк из Буксера. Выбирай сказку по возрасту и читай её вслух. Я подсвечу нужное слово и помогу, если оно трудное. За каждое верно прочитанное слово ты получишь монетку. Начнём вместе с родителем?",
+    "idle": "Я рядом. Продолжай с подсвеченного слова в своём темпе.",
+    "retry": "Попробуй ещё раз. Вот как звучит это слово.",
+    "praise": "У тебя получилось! Целая страница прочитана.",
+    "turn": "Теперь твоя очередь. Прочитай страницу своим голосом.",
+    "introHelp": "Откроем сказку и прочитаем её вслух. Я подскажу трудное слово, а за каждое верно прочитанное слово ты получишь монетку."
   },
   "kk": {
-    "intro": "Сәлем! Мен Лумимін, Буксердегі көмекшіңмін. Мұнда балалар мен жасөспірімдер өз жасына сай кітап таңдап, дауыстап оқиды. Қай сөзде тоқтағаныңды көрсетемін, қиын сөздің қалай айтылатынын тыңдатамын. Бетті оқып болғанда, дұрыс оқыған сөздерің үшін тиын жинайсың. Ата-анаңмен бірге бастаймыз ба?",
+    "intro": "Сәлем! Мен Шырақпын. Буксерде өз жасыңа сай ертегі таңдап, оны дауыстап оқи аласың. Қай сөзді оқу керегін көрсетемін. Қиын сөздің қалай айтылатынын тыңдата аламын. Дұрыс оқыған әр сөзің үшін тиын аласың. Ата-анаңмен бірге бастаймыз ба?",
     "idle": "Мен қасыңдамын. Белгіленген сөзден бастап, асықпай оқы.",
     "retry": "Қайта айтып көр. Бұл сөздің қалай айтылатынын тыңда.",
     "praise": "Жарайсың! Бетті оқып шықтың.",
-    "turn": "Енді сенің кезегің. Бетті өз даусыңмен оқып шық."
+    "turn": "Енді сенің кезегің. Бетті өз даусыңмен оқып шық.",
+    "introHelp": "Ертегі ашып, оны дауыстап оқимыз. Қиын сөздерді айтуға көмектесемін. Дұрыс оқыған әр сөзің үшін тиын аласың."
   },
   "en": {
-    "intro": "Hi! I'm Lumi, your reading buddy in Bookser. Kids and teens can choose books for their age and read aloud. I'll show you where you left off, help with tricky words, and celebrate when you finish a page. Read the words to collect coins. Ready to start with a parent?",
+    "intro": "Hi! I’m Shyraq, the little flame in Bookser. Pick a story for your age and read it aloud. I’ll show you where to start and help tricky words feel easier. Each word you read correctly earns you a coin. Ready to start with a parent?",
     "idle": "I'm right here. Start with the highlighted word at your own pace.",
     "retry": "Try once more. Listen to how this word sounds.",
     "praise": "Well done! You finished the page.",
-    "turn": "Your turn. Read the page in your own voice."
+    "turn": "Your turn. Read the page in your own voice.",
+    "introHelp": "We’ll open a story and read it aloud. I’ll help with tricky words. You’ll earn a coin for each word you read correctly."
   }
 }

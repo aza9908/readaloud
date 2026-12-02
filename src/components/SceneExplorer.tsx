@@ -4,7 +4,7 @@ import type { SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import { sceneClues } from "@/lib/sceneActivities";
 import type { Language } from "@/lib/types";
 import { CloseButton, RoomSheet } from "./RoomControls";
-import { LumiAvatar } from "./LumiAvatar";
+import { ShyraqAvatar } from "./ShyraqAvatar";
 
 export const exploreLabels = {
   ru: { open: "Внутри сказки", close: "Закрыть", look: "Деталь страницы", hear: "Послушать деталь", stop: "Остановить озвучку",
@@ -69,7 +69,8 @@ export function SceneExplorer({ id, language, description, children, close, play
         <span className="scene-viewer-glow" aria-hidden="true" />
       </div>
       <div className="scene-companion">
-        <LumiAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} />
+        <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing}
+          mood={found ? "celebrate" : picked ? "encourage" : "think"} />
         <div className="scene-companion-copy">
           <h3>{clue?.[0] ?? copy.look}</h3>
           <p role="status">{found ? copy.found + " " + description : picked ? copy.tryAgain : !clue ? description : null}

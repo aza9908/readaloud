@@ -7,7 +7,8 @@ import { BookserIcon } from "@/components/BookserIcon";
  */
 
 import { useEffect, useRef, useState } from "react";
-import { evaluateRetell, type RetellResult } from "@/lib/ai";
+import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
+import { ShyraqAvatar } from "./ShyraqAvatar";
 import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
@@ -47,8 +48,8 @@ const COPY = {
     continue: "Читать дальше",
     again: "Рассказать ещё раз",
     empty: "Нажми «Рассказать». Здесь появятся твои слова.",
-    missed: "Ещё можно было упомянуть:",
-    checking: "Проверяю пересказ…",
+    detail: "В твоём рассказе прозвучало «{word}». А что случилось потом?",
+    followUp: "Спасибо, что рассказал! А что сделал герой в этой части?",
     unsupported: "Распознавание недоступно. Можно написать пересказ.",
   },
   kk: {
@@ -83,8 +84,8 @@ const COPY = {
     continue: "Әрі қарай оқу",
     again: "Қайта айту",
     empty: "«Айту» түймесін бас. Жауабыңды бірнеше қысқа бөлікпен айта аласың.",
-    missed: "Мынаны да айтуға болар еді:",
-    checking: "Жауабыңды тексеріп жатырмын…",
+    detail: "Сен «{word}» деген сөзді айттың. Одан кейін не болды?",
+    followUp: "Айтып бергеніңе рақмет! Осы бөлімде кейіпкер не істеді?",
     unsupported: "Бұл браузерде сөзді тану мүмкін емес. Жауабыңды жазуға болады.",
   },
   en: {
@@ -119,8 +120,8 @@ const COPY = {
     continue: "Keep reading",
     again: "Tell it again",
     empty: "Press “Start telling”. Your words will appear here.",
-    missed: "You could also mention:",
-    checking: "Checking your retelling…",
+    detail: "You mentioned “{word}”. What happened next?",
+    followUp: "Thanks for telling me! What did the main character do in this part?",
     unsupported: "Speech recognition is unavailable. You can type your answer.",
   },
 } as const;
@@ -131,24 +132,26 @@ interface Props {
   open: boolean;
   chunkText: string;
   language: Language;
-  age: number;
+  playing: boolean;
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  stopAudio: () => void;
   voiceProfile?: string;
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, device, engine, chunkText, language, age, voiceProfile, onContinue }: Props) {
+export function RetellDialog({ open, device, engine, chunkText, language, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const kazakh = language === "kk";
   const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
   const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
-  const [result, setResult] = useState<RetellResult | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [feedback, setFeedback] = useState("");
 
   const [submitted, setSubmitted] = useState("");
   const [written, setWritten] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
   const [voiceError, setVoiceError] = useState("");
-  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !result && !checking,
+  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !feedback,
     voiceProfile ?? "", chunkText, PHRASE_SECONDS,
     (segment, signal) => transcribePhrase(language, segment, signal),
     text => {
@@ -167,39 +170,37 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, v
       const said = written === null ? serverVoice ? draft : await speech.finish() : written.trim();
       if (!said || !active.current || document.hidden) return;
       setSubmitted(said);
-      if (SPEECH_SERVICE_ENABLED) {
-        setResult({ offline: true });
-        return;
-      }
-      setChecking(true);
-      const answer = await evaluateRetell({ chunkText, retelling: said, language, age });
-      if (active.current) setResult(answer);
+      // Use a story detail to prompt recall. Recognition alone cannot grade a retelling.
+      const heardWords = new Set(said.toLocaleLowerCase(language).match(/[\p{L}\p{M}]+/gu) ?? []);
+      const detail = (chunkText.toLocaleLowerCase(language).match(/[\p{L}\p{M}]{5,}/gu) ?? [])
+        .filter(word => heardWords.has(word)).sort((a, b) => b.length - a.length)[0];
+      const response = detail ? c.detail.replace("{word}", detail) : c.followUp;
+      setFeedback(response);
+      if (voiceProfile) void play([{ language, text: response }]);
     } finally {
       submitting.current = false;
-      if (active.current) setChecking(false);
     }
   };
-  const leave = () => { active.current = false; speech.cancel(); clip.cancel(); onContinue(); };
-  const retry = () => { setResult(null); setWritten(null); setHeard(""); setVoiceError(""); speech.reset(); };
+  const leave = () => { active.current = false; speech.cancel(); clip.cancel(); stopAudio(); onContinue(); };
+  const retry = () => { stopAudio(); setFeedback(""); setWritten(null); setHeard(""); setVoiceError(""); speech.reset(); };
   const addVoice = () => { setVoiceError(""); void clip.toggle(); };
   const loading = speech.stage === "model" || speech.stage === "microphone";
-  const busy = checking || speech.stage === "finishing";
+  const busy = speech.stage === "finishing";
   const draft = serverVoice ? [speech.text, heard].filter(Boolean).join(" ") : speech.text;
   const supported = serverVoice ? !!voiceProfile : speech.supported;
-  const status = checking ? c.checking : serverVoice ? (clip.stage === "requesting" ? c.microphoneStage
+  const status = serverVoice ? (clip.stage === "requesting" ? c.microphoneStage
     : clip.stage === "recording" ? c.listening : clip.stage === "transcribing" ? c.finishing : "")
     : speech.stage === "model" ? c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
     : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
-  const scoreColor =
-    !result || result.offline ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
 
   return (
-    <RoomSheet title={c.title} className="guide-sheet space-y-4">
-        {!result ? (
+    <RoomSheet title={c.title} className="guide-sheet shyraq-dialog space-y-4">
+        {!feedback ? (
           <>
             <div className="text-center">
-              <div className="text-5xl mb-2"><BookserIcon value="🗣" size={58} /></div>
+              <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
+                mood={clip.stage === "recording" || speech.stage === "listening" ? "listen" : busy || clip.stage === "transcribing" ? "think" : "hello"} />
               <h2 className="font-display font-extrabold text-2xl text-ink dark:text-white">{c.title}</h2>
               <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{c.sub}</p>
             </div>
@@ -219,13 +220,13 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, v
             </p>}
             <div className="space-y-2">
               {serverVoice ? <>
-                {written === null && supported && !checking && clip.stage !== "transcribing" && <button className="btn-primary w-full" disabled={clip.stage === "requesting"} onClick={addVoice}>
+                {written === null && supported && clip.stage !== "transcribing" && <button className="btn-primary w-full" disabled={clip.stage === "requesting"} onClick={addVoice}>
                   {clip.stage === "recording" ? c.stop : clip.stage === "requesting" ? c.microphoneStage : draft ? c.more : c.start}
                 </button>}
                 {clip.stage !== "idle" && <button className="btn-ghost w-full" onClick={clip.cancel}>{c.cancel}</button>}
                 {clip.stage === "idle" && (written !== null || draft) && <button className={written === null ? "btn-ghost w-full" : "btn-primary w-full"}
-                  disabled={checking || (written !== null && !written.trim())} onClick={() => void finish()}>{SPEECH_SERVICE_ENABLED ? c.accept : c.submit}</button>}
-                {clip.stage === "idle" && written === null && !checking && <button className="btn-ghost w-full" onClick={() => setWritten(draft)}>{c.type}</button>}
+                  disabled={written !== null && !written.trim()} onClick={() => void finish()}>{SPEECH_SERVICE_ENABLED ? c.accept : c.submit}</button>}
+                {clip.stage === "idle" && written === null && <button className="btn-ghost w-full" onClick={() => setWritten(draft)}>{c.type}</button>}
               </> : <>
               {loading ? <button className="btn-ghost w-full" onClick={speech.pause}>{c.cancel}</button>
                 : speech.stage === "listening" || busy || written !== null || speech.text
@@ -240,7 +241,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, v
                 <button className="btn-ghost w-full" onClick={() => speech.start(speech.engine === "browser" ? "device" : "browser")}>
                   {speech.engine === "browser" ? c.device : c.browser}
                 </button>}
-              {speech.stage === "idle" && written === null && !checking && <>
+              {speech.stage === "idle" && written === null && <>
                 {speech.text && <button className="btn-ghost w-full" onClick={() => speech.start()}>{c.more}</button>}
               </>}
               {written === null && !busy && <button className="btn-ghost w-full" onClick={() => {
@@ -255,23 +256,12 @@ export function RetellDialog({ open, device, engine, chunkText, language, age, v
         ) : (
           <>
             <div className="text-center">
-              <div className="text-5xl mb-2"><BookserIcon value={result.offline ? "✅" : result.score >= 75 ? "star" : result.score >= 45 ? "👏" : "💪"} size={62} /></div>
-              <p className={`font-display font-extrabold ${result.offline ? "text-2xl" : "text-4xl " + scoreColor}`}>{result.offline ? c.accepted : result.score}</p>
-              {!result.offline && <p className="text-ink-soft dark:text-ink-faint mt-2 leading-relaxed">{result.praise}</p>}
+              <ShyraqAvatar mood="celebrate" playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
+              <p className="font-display font-extrabold text-2xl">{c.accepted}</p>
+              <p className="shyraq-reply mt-2" lang={language}>{feedback}</p>
               <p className="mt-3 text-sm font-bold">{c.yourWords}</p>
               <p className="mt-1 text-ink-soft dark:text-ink-faint" lang={language}>{submitted}</p>
             </div>
-
-            {!result.offline && result.missed?.length > 0 && (
-              <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-3">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-amber-600 mb-1">{c.missed}</p>
-                <p className="text-sm text-ink dark:text-white">{result.missed.join(", ")}</p>
-              </div>
-            )}
-
-            {!result.offline && result.tip && (
-              <p className="text-sm text-ink-soft dark:text-ink-faint text-center"><BookserIcon value="💡" size={16} line /> {result.tip}</p>
-            )}
 
             <div className="space-y-2">
               <button className="btn-primary w-full" onClick={leave}>{c.continue}</button>

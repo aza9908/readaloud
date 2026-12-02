@@ -7,7 +7,7 @@ import type { Language } from "./types";
 interface ReadingEvents {
   ready: () => void;
   transcript: (text: string, final: boolean) => boolean | void;
-  failed: (message: string) => void;
+  failed: (message: string, fallback?: boolean) => void;
 }
 
 interface Capture {
@@ -132,7 +132,8 @@ export class ServerReading {
       } else {
         events.failed(code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
           code === "resource-exhausted" ? "Время распознавания на этот месяц закончилось." :
-          "Распознавание прервалось. Проверь связь и продолжи с выделенного слова.");
+          "Распознавание прервалось. Проверь связь и продолжи с выделенного слова.",
+        code !== "unauthenticated" && code !== "resource-exhausted" && code !== "busy");
       }
     } finally {
       window.clearTimeout(timer);
