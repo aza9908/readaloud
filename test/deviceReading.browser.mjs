@@ -350,7 +350,8 @@ async function check(engine) {
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       const payload = route.request().postDataJSON();
-      assert.equal(payload.language, "kk");
+      assert.ok(["kk", "ru", "en"].includes(payload.language));
+      assert.equal(payload.profileId, undefined);
       narrated.push(payload);
       if (payload.slow) await wordPlayback;
       return route.fulfill({body:sampleAudio,contentType:"audio/mpeg",headers:speechHeaders});
@@ -437,6 +438,7 @@ async function check(engine) {
       ?.style.getPropertyValue("--voice-level")) >= .10);
     await guideAudio.waitFor({state:"hidden"});
     assert.equal(narrated[0].text,"іздеуге");
+    assert.equal(narrated[0].language,"kk");
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     const hoverAudio = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
     if (hoverAudio) {
@@ -548,9 +550,12 @@ async function check(engine) {
       assert.doesNotMatch(await dialog.locator("[data-retell-transcript]").innerText(), first);
       await Promise.all([play(page, "retell-" + lang),
         dialog.locator("[data-retell-transcript]").filter({ hasText: first }).waitFor({ timeout: 20000 })]);
+      const voiceReply = page.waitForRequest(request => request.url().endsWith("/api/speech/speak") &&
+        request.method() === "POST" && request.postDataJSON().language === lang);
       await tell(copy[2]).click();
       await tell(copy[3]).waitFor();
-      const answer = await dialog.locator('p[lang="' + lang + '"]').innerText();
+      await voiceReply;
+      const answer = await dialog.locator('p[lang="' + lang + '"]').filter({ hasText: first }).innerText();
       assert.match(answer, first);
       assert.match(answer, last);
       assert.ok(answer.trim().split(/\s+/u).length >= 6);
