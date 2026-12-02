@@ -1,37 +1,54 @@
-import { MessageCircle, Pause, Volume2 } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { Flame, MessageCircle, Pause, Volume2 } from "lucide-react";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import type { ReadingIssue } from "@/hooks/useSpeechReader";
 import lines from "@/lib/guideLines.json";
+import { comboHeat, type ComboStore } from "@/lib/readingCombo";
 
 const copy = {
   ru: { ready: "Начни с выделенного слова.", active: "Читай в своём темпе.", complete: "Ты дошёл до конца страницы.",
-    sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ" },
+    sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ",
+    cheer: (n: number) => n >= 20 ? `${n} слов подряд без ошибки! Ты горишь ярче меня!` : n >= 10 ? `${n} слов подряд! Отлично читаешь!` : `${n} слов подряд! Так держать!`,
+    streak: "серия" },
   kk: { ready: "Белгіленген сөзден баста.", active: "Өз қарқыныңмен оқы.", complete: "Беттің соңына жеттің.",
-    sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ" },
+    sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ",
+    cheer: (n: number) => n >= 20 ? `Қатесіз ${n} сөз! Сен менен де жарқырап тұрсың!` : n >= 10 ? `Қатарынан ${n} сөз! Керемет оқисың!` : `Қатарынан ${n} сөз! Жарайсың!`,
+    streak: "қатар" },
   en: { ready: "Start with the highlighted word.", active: "Read at your own pace.", complete: "You reached the end of the page.",
-    sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq" },
+    sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq",
+    cheer: (n: number) => n >= 20 ? `${n} words with no mistakes! You shine brighter than me!` : n >= 10 ? `${n} words in a row! Great reading!` : `${n} words in a row! Keep going!`,
+    streak: "streak" },
 };
 
-export function ReadingGuide({ language, listening, playing, issue, hint, message, listenWord, chat, stop, subscribeVoiceLevel, spokenWord }: {
+const noCombo = () => 0;
+const noSubscribe = () => () => {};
+
+export function ReadingGuide({ language, listening, playing, issue, hint, message, listenWord, chat, stop, subscribeVoiceLevel, spokenWord, cheer = null, combo }: {
   language: Language; listening: boolean; playing: boolean; issue: ReadingIssue | null;
   hint: string | null; message: "idle" | "turn" | "complete" | "praise" | null;
   listenWord?: () => void; stop: () => void;
   chat?: { label: string; open: () => void };
   subscribeVoiceLevel: SubscribeVoiceLevel;
   spokenWord: { text: string; language: Language } | null;
+  cheer?: number | null;
+  combo?: ComboStore;
 }) {
   const labels = copy[language];
-  const text = issue ? (language === "ru" && hint ? hint : lines[language].retry) :
+  // Only the heat bucket is read, so the panel re-renders at most at 5, 10 and 20 words.
+  const heat = useSyncExternalStore(combo?.subscribe ?? noSubscribe, combo ? () => comboHeat(combo.get()) : noCombo, noCombo);
+  const cheering = cheer !== null && !issue && !spokenWord;
+  const text = cheering ? labels.cheer(cheer ?? 0) : issue ? (language === "ru" && hint ? hint : lines[language].retry) :
     message === "complete" ? labels.complete : message ? lines[language][message] :
       listening ? labels.active : labels.ready;
   return (
-    <aside className="reader-guide" lang={language} aria-label={labels.title} data-speaking={playing} data-retry={!!issue && !spokenWord}>
+    <aside className="reader-guide" lang={language} aria-label={labels.title} data-speaking={playing} data-retry={!!issue && !spokenWord}
+      data-heat={heat} data-cheer={cheering}>
       <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing}
-        mood={spokenWord ? "hello" : issue ? "encourage" : message === "praise" ? "celebrate" : listening ? "listen" : "hello"} />
+        mood={spokenWord ? "hello" : issue ? "encourage" : cheering || message === "praise" ? "celebrate" : listening ? "listen" : "hello"} />
       <div className="reader-guide-copy">
-        <strong>{labels.title}</strong>
+        <strong>{labels.title}{cheering && <span className="reader-guide-streak"><Flame size={13} aria-hidden="true" />{cheer} {labels.streak}</span>}</strong>
         <p className={issue && !spokenWord ? "reader-live-hint" : undefined} role="status">
           {spokenWord ? <>{labels.pronounce} <b lang={spokenWord.language}>«{spokenWord.text}»</b></> : text}
         </p>

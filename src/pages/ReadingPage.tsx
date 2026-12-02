@@ -29,6 +29,7 @@ import { CurrentWord } from "@/components/CurrentWord";
 import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
+import { createComboStore, pageStars } from "@/lib/readingCombo";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
@@ -151,6 +152,11 @@ function ReadingSessionPage() {
   const [pendingRewardPage, setPendingRewardPage] = useState<number | null>(null);
   const [pageDone, setPageDone] = useState(false);
   const [guideMessage, setGuideMessage] = useState<"idle" | "turn" | "complete" | "praise" | null>(null);
+  // Серия, звёзды и реакции Шырака. Серия живёт во внешнем сторе, чтобы чтение не перерисовывало страницу.
+  const combo = useMemo(createComboStore, []);
+  const pageMisses = useRef(0);
+  const [cheer, setCheer] = useState<number | null>(null);
+  const [stars, setStars] = useState<{ page: number; count: number } | null>(null);
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -406,6 +412,8 @@ function ReadingSessionPage() {
     setPageDone(false);
     setPageAward(null);
     setGuideMessage(null);
+    setStars(null);
+    pageMisses.current = 0;
     setGuideError(false);
     if (guide.effects) { activateGuide(); void playGuide([{ effect: "page" }]); }
     setPageIndex(next);
@@ -431,8 +439,24 @@ function ReadingSessionPage() {
     const previous = confirmedPages.current[page] ?? [];
     const verified = [...new Set([...previous, ...indices])];
     confirmedPages.current = { ...confirmedPages.current, [page]: verified };
-    return verified.length - previous.length;
-  }, []);
+    const added = verified.length - previous.length;
+    if (added > 0) {
+      const crossed = combo.add(added);
+      if (crossed) setCheer(crossed);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        for (const index of indices) {
+          if (previous.includes(index)) continue;
+          const el = document.querySelector<HTMLElement>('[data-word-index="' + index + '"]');
+          if (!el) continue;
+          el.classList.remove("word-verified-pop");
+          void el.offsetWidth;
+          el.classList.add("word-verified-pop");
+          el.addEventListener("animationend", () => el.classList.remove("word-verified-pop"), { once: true });
+        }
+      }
+    }
+    return added;
+  }, [combo]);
 
   const handlePageComplete = useCallback((celebrate = true) => {
     const page = pageIndexRef.current;
@@ -441,6 +465,7 @@ function ReadingSessionPage() {
     readerRef.current.pause();
     setPageDone(true);
     setGuideMessage(completed ? "praise" : "complete");
+    setStars({ page, count: pageStars(verified.length, spokenCount, pageMisses.current) });
     const manually = advancingManually.current;
     advancingManually.current = false;
     const origins = celebrate ? coinOrigins(verified) : {};
@@ -581,6 +606,19 @@ function ReadingSessionPage() {
     advancingManually.current = true;
     reader.skipPage();
   }
+
+  // Промах обрывает серию и снимает звезду. Каждый новый промах (слово или попытка) считается один раз.
+  useEffect(() => {
+    if (!reader.issue) return;
+    pageMisses.current += 1;
+    combo.reset();
+  }, [reader.issue?.index, reader.issue?.attempts, combo]);
+
+  useEffect(() => {
+    if (cheer === null) return;
+    const timer = window.setTimeout(() => setCheer(null), 2800);
+    return () => clearTimeout(timer);
+  }, [cheer]);
 
   useEffect(() => {
     if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || retellFor || practiceIndex !== null) return;
@@ -751,14 +789,15 @@ function ReadingSessionPage() {
       {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением"
         data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
-          issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
+          issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
           stop={stopGuide} />
         <PageRewards language={book.language} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
-          saving={pendingRewardPage === pageIndex} />
+          saving={pendingRewardPage === pageIndex} combo={combo}
+          stars={stars?.page === pageIndex ? stars.count : null} />
         <nav className="reader-page-nav" aria-label="Страницы книги">
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
             aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>
