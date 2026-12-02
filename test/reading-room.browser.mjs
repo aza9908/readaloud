@@ -96,10 +96,9 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await chooseBook.click();
   await page.getByRole("heading", {name: "Полевые заметки", exact: true}).waitFor();
   await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
-  await page.getByRole("button", { name: "Читать вслух", exact: true }).click();
   const turns = [];
   for (const number of [2, 3]) {
-    await page.getByRole("button", { name: "Пропустить", exact: true }).click();
+    await page.getByRole("button", { name: "Дальше без проверки", exact: true }).click();
     await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
     const art = page.locator('.reader-illustration[data-kind="initial"]');
     const quote = art.locator(".initial-quote");
@@ -109,7 +108,6 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   }
   assert.notEqual(turns[0], turns[1]);
   await inspect("imported-page-art");
-  await page.getByRole("button", { name: "Пауза", exact: true }).click();
   await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
   await page.waitForURL("**/library?profile=*");
   await russian.click();
@@ -140,6 +138,7 @@ async function check(screen) {
   const context = await browser.newContext({ ...screen.options, locale: "ru-RU", colorScheme: "light", reducedMotion: "reduce" });
   await context.addInitScript(({ firestore, auth }) => {
     window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
+    localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
   }, { firestore: new URL(base).host, auth });
   const page = await context.newPage();
   page.setDefaultTimeout(65000);
@@ -176,18 +175,20 @@ async function check(screen) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   try {
     await page.goto(base);
-    await button("Попробовать без входа").waitFor();
+    await button("Продолжить к входу").waitFor();
+    assert.equal(await button("Войти через Google").count(), 0);
     // The emulator adds its own persistent overlay above all application controls.
     await page.addStyleTag({ content: ".firebase-emulator-warning { display: none !important; }" });
     await page.evaluate(async () => { await document.fonts.ready; });
-    assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /PT Serif/);
+    assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
     await inspect("welcome");
-    await button("Включить подсветку слов").click();
-    await page.waitForFunction(() => document.querySelector(".sample-word-current")?.textContent === "старик");
-    await button("Приостановить подсветку").click();
+    await button("Послушать Луми").click();
+    await page.locator(".guide-landing-art img[data-speaking=true]").waitFor();
+    await button("Остановить озвучку").click();
+    await button("Продолжить к входу").click();
+    await page.getByRole("heading", { name: "Начнём с родителя" }).waitFor();
     await button("Попробовать без входа").click();
     await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor({ timeout: 65000 });
-    await button("Новый профиль").click();
     const dialog = page.getByRole("dialog", { name: "Новый профиль" });
     await dialog.waitFor();
     await page.keyboard.press("Escape");
@@ -238,9 +239,12 @@ async function check(screen) {
     await cover("atlas").evaluate(img => img.decode());
     await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
     await inspect("jackets");
-    await page.getByRole("group", { name: "Возраст читателя" }).getByRole("button", { name: "10–12 лет" }).click();
-    await page.locator(".jacket-preview img").first().evaluate(img => img.decode());
-    await button("Показать все").click();
+    assert.equal(await page.getByRole("group", { name: "Возраст читателя" }).count(), 0);
+    const topics = page.getByRole("group", { name: "Темы книг" });
+    await topics.getByRole("button", { name: "Наука", exact: true }).click();
+    await page.getByText("Ракета и воздушный шар", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Как спутник остаётся на орбите", { exact: true }).count(), 0);
+    await topics.getByRole("button", { name: "Моя полка", exact: true }).click();
     const progress = page.getByRole("dialog", { name: "Мои успехи" });
     await button("Успехи").click();
     await progress.waitFor();

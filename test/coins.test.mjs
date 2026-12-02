@@ -5,7 +5,7 @@ import { transform } from "esbuild";
 const src = readFileSync("src/lib/coins.ts", "utf8").replace(/import type \{[^}]*\} from "[^"]*";/g, "");
 const { code } = await transform(src, { loader: "ts", format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
-const { awardForPage, awardForCompletion, goldenWordIndexes,
+const { awardForPage, awardForCompletion, awardForVerifiedWords, goldenWordIndexes,
         streakMultiplier, DAILY_SOFT_CAP, STREAK_MULTIPLIER_CAP } = m;
 
 let pass = 0, fail = 0;
@@ -99,6 +99,17 @@ console.log("\n── бонус за книгу: повтор обесцени�
     previousCompletions:n, earnedToday:0, streakDays:1 }).coins;
   eq("второй раз меньше первого", B(1) < B(0), true);
   eq("третий раз ноль", B(2), 0);
+  eq("за книгу без подтверждённых слов нет бонуса", awardForCompletion({
+    wordsRead:0, band:"6-7", fit:"match", previousCompletions:0, earnedToday:0,
+  }).coins, 0);
+}
+
+{
+  const first = awardForVerifiedWords([0, 2, 2, 3], [], 0);
+  eq("монеты только за разные подтверждённые слова", first.credited, [0, 2, 3]);
+  const retry = awardForVerifiedWords([0, 1, 2, 3], first.paid, first.coins);
+  eq("за исправленное слово платим только один раз", retry.credited, [1]);
+  eq("повтор всей страницы не начисляет монеты", awardForVerifiedWords([0, 1, 2, 3], retry.paid, 0).coins, 0);
 }
 
 console.log(`\n${pass} прошло, ${fail} упало\n`);

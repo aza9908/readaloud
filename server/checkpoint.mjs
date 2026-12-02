@@ -1,4 +1,5 @@
 import { RequestError } from "./store.mjs";
+import { mergeVerifiedWords, validVerifiedPages } from "./verified-words.mjs";
 
 const required = ["currentPage", "currentWordIndex", "wordsRead", "durationMs", "wpm"];
 const optional = ["skippedWords", "positionPct", "pageCount"];
@@ -10,7 +11,8 @@ export function saveCheckpoint(store, uid, { uid: checkpointOwner, profileId, se
   if (checkpointOwner !== uid) throw new RequestError(403, "permission-denied");
   if (!id(profileId) || !id(sessionId) || !count(capturedAt) || capturedAt > 8.64e15 ||
       !Number.isInteger(offset) || Math.abs(offset) > 840 || !data ||
-      !required.every(key => count(data[key])) || optional.some(key => data[key] !== undefined && !count(data[key]))) {
+      !required.every(key => count(data[key])) || optional.some(key => data[key] !== undefined && !count(data[key])) ||
+      (data.verifiedPages !== undefined && !validVerifiedPages(data.verifiedPages))) {
     throw new RequestError(400, "invalid-argument");
   }
   const profile = `users/${uid}/profiles/${profileId}`;
@@ -20,7 +22,8 @@ export function saveCheckpoint(store, uid, { uid: checkpointOwner, profileId, se
   const old = previous.data;
   const dayAt = time => new Date(time - offset * 60000).toISOString().slice(0, 10);
   const day = dayAt(capturedAt);
-  const words = Math.max(0, data.wordsRead - (old.wordsRead || 0));
+  const credit = mergeVerifiedWords(old, data);
+  const words = credit.wordsRead - (old.wordsRead || 0);
   const ms = Math.max(0, data.durationMs - (old.durationMs || 0));
   const skipped = Math.max(0, (data.skippedWords || 0) - (old.skippedWords || 0));
   const progress = Object.fromEntries([...required, ...optional].filter(key => data[key] !== undefined).map(key => [key, data[key]]));
@@ -31,7 +34,7 @@ export function saveCheckpoint(store, uid, { uid: checkpointOwner, profileId, se
     ...progress,
     ...(old.days || old.legacyDay ? {} : { legacyDay: dayAt(old.updatedAt || capturedAt) }),
     ...(words || ms || skipped ? { [`days.${day}.words`]: inc(words), [`days.${day}.ms`]: inc(ms), [`days.${day}.skipped`]: inc(skipped) } : {}),
-    wordsRead: (old.wordsRead || 0) + words, durationMs: (old.durationMs || 0) + ms, skippedWords: (old.skippedWords || 0) + skipped,
+    ...credit, durationMs: (old.durationMs || 0) + ms, skippedWords: (old.skippedWords || 0) + skipped,
     checkpointAt: capturedAt, updatedAt: capturedAt,
   } }];
   if (words || ms) writes.push({ kind: "update", path: profile, data: { totalWords: inc(words), totalMs: inc(ms) } });

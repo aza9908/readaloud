@@ -1,0 +1,23 @@
+{
+  "ru": {
+    "intro": "Привет! Я Луми, помощница в Буксере. Здесь дети и подростки выбирают книги по своему возрасту и читают вслух. Я покажу, где мы остановились, помогу услышать трудное слово и порадуюсь вместе с тобой, когда ты дочитаешь страницу. За прочитанные слова ты соберёшь монетки. Начнём вместе с родителем?",
+    "idle": "Я рядом. Начни с выделенного слова в своём темпе.",
+    "retry": "Попробуй ещё раз. Послушай, как звучит это слово.",
+    "praise": "Здорово получилось! Страница прочитана.",
+    "turn": "Теперь твоя очередь. Прочитай страницу своим голосом."
+  },
+  "kk": {
+    "intro": "Сәлем! Мен Лумимін, Буксердегі көмекшіңмін. Мұнда балалар мен жасөспірімдер өз жасына сай кітап таңдап, дауыстап оқиды. Қай сөзде тоқтағаныңды көрсетемін, қиын сөздің қалай айтылатынын тыңдатамын. Бетті оқып болғанда, дұрыс оқыған сөздерің үшін тиын жинайсың. Ата-анаңмен бірге бастаймыз ба?",
+    "idle": "Мен қасыңдамын. Белгіленген сөзден бастап, асықпай оқы.",
+    "retry": "Қайта айтып көр. Бұл сөздің қалай айтылатынын тыңда.",
+    "praise": "Жарайсың! Бетті оқып шықтың.",
+    "turn": "Енді сенің кезегің. Бетті өз даусыңмен оқып шық."
+  },
+  "en": {
+    "intro": "Hi! I'm Lumi, your reading buddy in Bookser. Kids and teens can choose books for their age and read aloud. I'll show you where you left off, help with tricky words, and celebrate when you finish a page. Read the words to collect coins. Ready to start with a parent?",
+    "idle": "I'm right here. Start with the highlighted word at your own pace.",
+    "retry": "Try once more. Listen to how this word sounds.",
+    "praise": "Well done! You finished the page.",
+    "turn": "Your turn. Read the page in your own voice."
+  }
+}

@@ -7,7 +7,7 @@ import starterBooks from "@/lib/starterBooks.json";
 import { BookJacket, JacketPreview } from "@/components/BookJacket";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { CloseButton, RoomSheet } from "@/components/RoomControls";
-import { useCallback, useEffect, useMemo, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -22,7 +22,7 @@ import { LibraryDock } from "@/components/LibraryDock";
 import { ReadingWorld } from "@/components/ReadingWorld";
 import { UploadBookDialog } from "@/components/UploadBookDialog";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, ChevronRight, ArrowRight, Library, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowRight, Library, Plus, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -32,10 +32,18 @@ import { CardCollection } from "@/components/CardCollection";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { StreakBadge } from "@/components/StreakBadge";
 import {
-  AGE_BANDS, BAND_LABEL, BAND_HINT, bandForAge, bandForBook, fitFor,
-  pickBlockReason, PICK_BLOCK_MESSAGE, type AgeBand,
+  AGE_BANDS, bandForAge, bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
 } from "@/lib/readingLevel";
 import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
+import { GuideSettingsButton } from "@/components/GuidePreferences";
+import { topicForBook, type ShelfTopic } from "@/lib/shelfTopics";
+
+const shelfTopics = [
+  { id: "science", label: "Наука", icon: FlaskConical },
+  { id: "adventure", label: "Приключения", icon: Compass },
+  { id: "games", label: "Книги-игры", icon: Gamepad2 },
+  { id: "tales", label: "Сказки", icon: BookOpen },
+] as const;
 
 function fmtDuration(ms: number): string {
   const s = Math.round(ms / 1000);
@@ -67,9 +75,7 @@ export default function LibraryPage() {
   const [showRewards, setShowRewards] = useState(false);
   const [showRating, setShowRating] = useState(false);
   const [showCards, setShowCards] = useState(false);
-  const [bandFilter, setBandFilter] = useState<AgeBand | "all">("all");
-  /** Открываем категорию ребёнка при первой загрузке профиля. */
-  const bandInitedRef = useRef(false);
+  const [topic, setTopic] = useState<ShelfTopic | "all">("all");
 
   const reload = useCallback(async () => {
     if (!user) return;
@@ -91,14 +97,8 @@ export default function LibraryPage() {
       if (!active) return;
       setProfile(p);
       setProfileUnavailable(!p);
-      if (p) {
-        setLanguage(p.defaultLanguage);
-        // Первый раз показываем категорию ребёнка, дальше не мешаем выбору.
-        if (!bandInitedRef.current) {
-          bandInitedRef.current = true;
-          setBandFilter(bandForAge(p.age));
-        }
-      }
+      if (p) setLanguage(p.defaultLanguage);
+      setTopic("all");
     }).catch(() => { if (active && !document.hidden) setProfileUnavailable(true); });
     return () => { active = false; };
   }, [user, profileId]);
@@ -147,16 +147,28 @@ export default function LibraryPage() {
       return {
         book,
         band,
-        fit: fitFor(profile.age, band),
-        block: pickBlockReason(profile.age, band, profile.lastBookFit),
+        fit: fitFor(Math.min(profile.age, 12), band),
+        block: pickBlockReason(Math.min(profile.age, 12), band, profile.lastBookFit),
+        topic: topicForBook(book),
       };
     });
   }, [books, profile]);
 
   const visible = useMemo(() => {
-    if (!decorated) return null;
-    return bandFilter === "all" ? decorated : decorated.filter((d) => d.band === bandFilter);
-  }, [decorated, bandFilter]);
+    if (!decorated || !profile) return null;
+    const selected = topic === "all" ? decorated : decorated.filter(entry => entry.topic === topic);
+    const target = AGE_BANDS.indexOf(bandForAge(profile.age));
+    const distance = (band: (typeof AGE_BANDS)[number]) => Math.abs(AGE_BANDS.indexOf(band) - target);
+    const compare = (a: typeof selected[number], b: typeof selected[number]) => {
+      const priority = (id: string) => progressByBook.get(id)?.open ? 0 : 1;
+      return priority(a.book.id) - priority(b.book.id) || distance(a.band) - distance(b.band);
+    };
+    // Bookmarks and a family's own uploads stay reachable when a reader's age changes.
+    const publicBooks = selected.filter(entry => !entry.book.isCustom && !progressByBook.get(entry.book.id)?.open);
+    const closest = Math.min(...publicBooks.map(entry => distance(entry.band)));
+    return selected.filter(entry => entry.book.isCustom || progressByBook.get(entry.book.id)?.open ||
+      distance(entry.band) === closest || (profile.age >= 13 && entry.book.ageMin >= 13)).sort(compare);
+  }, [decorated, profile, topic, progressByBook]);
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
@@ -197,6 +209,7 @@ export default function LibraryPage() {
         <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={30} /><span>{profile.name}</span></div>
         <div className="bar-actions">
           <StreakBadge streak={profile.streak ?? 0} lastReadDay={profile.lastReadDay} />
+          <GuideSettingsButton />
           <ThemeToggle />
         </div>
       </header>
@@ -213,7 +226,7 @@ export default function LibraryPage() {
 
       <section className="library-shelf" aria-labelledby="bookshelf">
         <div className="collection-heading">
-          <h2 id="bookshelf" tabIndex={-1}>Выбери сказку</h2>
+          <h2 id="bookshelf" tabIndex={-1}>Что будем читать?</h2>
           <LibraryDock onProgress={() => setShowProgress(true)} activities={[
             { label: "Рейтинг", icon: Trophy, open: () => setShowRating(true) },
             { label: "Хотелки", icon: Gift, open: () => setShowRewards(true) },
@@ -231,29 +244,10 @@ export default function LibraryPage() {
             ))}
           </div>
 
-          {/* Возрастные категории. По умолчанию открыта категория ребёнка —
-              так он сразу видит подходящее, а не весь список вперемешку. */}
-          <div className="shelf-filter age-filter" role="group" aria-label="Возраст читателя">
-            <span className="text-xs font-bold text-ink-faint shrink-0 mr-0.5">Возраст</span>
-            <button
-              onClick={() => setBandFilter("all")} aria-pressed={bandFilter === "all"}
-              className={`chip shrink-0 ${bandFilter === "all" ? "chip-on" : "chip-off"}`}
-            >
-              Все
-            </button>
-            {AGE_BANDS.map((b) => {
-              const isMine = b === bandForAge(profile.age);
-              return (
-                <button
-                  key={b}
-                  onClick={() => setBandFilter(b)} aria-pressed={bandFilter === b}
-                  className={`chip shrink-0 ${bandFilter === b ? "chip-on" : "chip-off"}`}
-                >
-                  {BAND_LABEL[b].ru}
-                  {isMine && <span className="ml-1 text-[10px] opacity-70">твой</span>}
-                </button>
-              );
-            })}
+          <div className="shelf-topics" role="group" aria-label="Темы книг">
+            <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>Моя полка</button>
+            {shelfTopics.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-topic={id}
+              aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{label}</button>)}
           </div>
 
           <div className="shelf-books grid gap-4">
@@ -271,26 +265,22 @@ export default function LibraryPage() {
                 </div>
               ))
             )}
-            {/* Книги есть, но в выбранной категории пусто. Частый случай для
-                малышей: готовые сказки в основном для 6–7 лет и старше. */}
             {books && books.length > 0 && visible && visible.length === 0 && (
               <div className="card p-8 text-center col-span-full space-y-4">
                 <JacketPreview books={books} />
                 <div>
                   <p className="font-display font-bold text-lg text-ink dark:text-white">
-                    В категории «{bandFilter === "all" ? "" : BAND_LABEL[bandFilter as AgeBand].ru}» пока нет книг
+                    На эту тему пока нет книг на выбранном языке
                   </p>
                   <p className="text-sm text-ink-faint mt-1">
-                    Можно подобрать сказку под этот возраст — она сгенерируется специально
-                    для {profile.name}.
+                    Выбери другую тему или подбери книгу для {profile.name}.
                   </p>
                 </div>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
-                  <button className="btn-ghost flex-1" onClick={() => setBandFilter("all")}>
-                    Показать все
+                  <button className="btn-ghost flex-1" onClick={() => setTopic("all")}>
+                    К моей полке
                   </button>
                   <button className="btn-primary flex-1" onClick={() => setShowGuide(true)}>
-                    <Sparkles className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />
                     Подобрать книгу
                   </button>
                 </div>
@@ -320,7 +310,7 @@ export default function LibraryPage() {
                 ? [...visible].sort((a, b) =>
                     a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0)
                 : visible
-              )?.map(({ book, band, fit, block }, i) => {
+              )?.map(({ book, fit, block, topic: bookTopic }, i) => {
               const prog = progressByBook.get(book.id);
               const pct = prog?.open ? positionPercent(pageWordOffsets(book.pages), prog.open.currentPage, resumeWord(book, prog.open)) : 0;
               const openBook = () => {
@@ -362,11 +352,8 @@ export default function LibraryPage() {
                                 : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
                           }`}
                         >
-                          {BAND_LABEL[band].ru}
+                          {shelfTopics.find(item => item.id === bookTopic)?.label}
                         </span>
-                        {fit === "below" && (
-                          <span className="text-[10px] text-ink-faint">{BAND_HINT[band].ru}</span>
-                        )}
                         {fit === "above" && (
                           <span className="text-[10px] text-brand-500 font-bold">вызов</span>
                         )}
@@ -463,6 +450,7 @@ export default function LibraryPage() {
             // Stay in the library so the child actually sees the new book
             // appear, instead of being thrown straight into the reader.
             setShowGuide(false);
+            setTopic("all");
             if (bookLanguage !== language) {
               setLanguage(bookLanguage); // triggers reload via the effect
             } else {

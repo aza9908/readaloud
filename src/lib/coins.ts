@@ -94,6 +94,13 @@ function applySoftCap(coins: number, earnedToday: number): { coins: number; capp
   return { coins: settle(beforeCap + (coins - beforeCap) * OVER_CAP_RATE), capped: true };
 }
 
+export function awardForVerifiedWords(indices: number[], paid: number[], earnedToday: number) {
+  const previous = new Set(paid);
+  const fresh = [...new Set(indices)].filter(index => !previous.has(index));
+  const { coins } = applySoftCap(fresh.length, earnedToday);
+  return { coins, credited: fresh.slice(0, coins), paid: [...paid, ...fresh] };
+}
+
 // ───────────────────── Награда за страницу ─────────────────────
 
 export interface PageAwardInput {
@@ -178,6 +185,7 @@ export const REREAD_FACTORS = [1, 0.3, 0];
  */
 export function awardForCompletion(input: AwardInput): AwardResult {
   const { band, fit, previousCompletions, earnedToday, streakDays = 0 } = input;
+  if (input.wordsRead <= 0) return { coins: 0, baseCoins: 0, reason: "none" };
 
   const bonus = COMPLETION_BONUS[band];
   const baseCoins = settle(bonus);

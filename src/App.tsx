@@ -14,6 +14,7 @@ import LocalGuestTransferPage from "@/pages/LocalGuestTransferPage";
 import { LOCAL_DATA } from "@/lib/localData";
 import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
+import { GuidePreferences } from "@/components/GuidePreferences";
 import pagePal from "@/assets/avatars/page-pal.webp";
 
 export default function App() {
@@ -37,6 +38,7 @@ export default function App() {
   }
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
   return (
+    <GuidePreferences>
     <ToastProvider>
       {user ? (
         <FamilyReaders key={user.uid} uid={user.uid}>
@@ -55,5 +57,6 @@ export default function App() {
         <LandingPage />
       )}
     </ToastProvider>
+    </GuidePreferences>
   );
 }

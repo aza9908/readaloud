@@ -10,11 +10,7 @@ interface KaraokeTextProps {
   paragraphSizes?: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
-  /**
-   * Индексы «золотых слов» — они приносят бонусные монеты. Подсвечиваем их
-   * заранее, чтобы ребёнок ВИДЕЛ награду впереди по строке: это превращает
-   * страницу в дорожку с монетками и заметно тянет читать дальше.
-   */
+  /** A few longer words get a light visual cue to guide attention. */
   goldenWords?: Set<number>;
 }
 

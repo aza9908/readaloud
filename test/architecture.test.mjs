@@ -165,7 +165,7 @@ console.log("\n── 5. Монеты начисляются только чер
    * в транзакции и сверяется со своим реестром уже оплаченного.
    */
   const awardFns = [
-    ["awardPage", "pagesAwarded"],
+    ["awardPage", "paidReadingWords"],
     ["completeSession", "bookCompletions"],
     ["awardMathCoins", "solvedTasks"],
     ["awardMatchCoins", "paidMatches"],
@@ -190,12 +190,12 @@ console.log("\n── 5. Монеты начисляются только чер
           !readFileSync("src/lib/mathCheck.ts", "utf8").includes("ANTHROPIC"));
   }
 
-  check("награда за страницу считается в coins.ts", fs.includes("awardForPage("));
+  check("награда за страницу считается по подтверждённым словам в coins.ts", fs.includes("awardForVerifiedWords("));
   check("награда за книгу считается в coins.ts", fs.includes("awardForCompletion("));
 
   // Главная защита: страница не должна оплачиваться дважды.
   check("оплаченные страницы отслеживаются", fs.includes("pagesAwarded"));
-  check("проверяется, оплачена ли страница раньше", /alreadyAwarded/.test(fs));
+  check("проверяются ранее оплаченные слова", fs.includes("paidReadingWords"));
 
   // Начисления обязаны быть транзакционными.
   const pageAwardBlock = fs.slice(fs.indexOf("export async function awardPage"));

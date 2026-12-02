@@ -85,6 +85,7 @@ export interface ChildProfile {
    * монет до конца, либо её можно было накручивать перечитыванием.
    */
   pagesAwarded?: Record<string, number>;
+  paidReadingWords?: Record<string, Record<string, number[]>>;
   /** Оплаченные задачи по математике: taskId → когда. Блокирует повтор. */
   solvedTasks?: Record<string, number>;
   /** Собранные карточки. */
@@ -116,6 +117,7 @@ export interface ReadingSession {
   currentPage: number;
   currentWordIndex: number;
   wordsRead: number;
+  verifiedPages?: Record<string, number[]>;
   durationMs: number;
   wpm: number;
   days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;

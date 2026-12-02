@@ -64,6 +64,7 @@ async function play(page, file, startSeconds = 0, gain = 1) {
 // model files, decoded PCM, Web Audio graph, aligner, controls and persistence are real.
 function installTestAudio({ firestore, auth }) {
   window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
+  localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
   window.micTest = { attempts: 0, tracks: [], calls: 0, processors: 0, nativeError: "network" };
   const state = window.micTest;
   const createProcessor = AudioContext.prototype.createScriptProcessor;
@@ -206,6 +207,7 @@ async function check(engine) {
     await page.goto(base);
     // The emulator injects a fixed footer over phone controls.
     await page.addStyleTag({ content: ".firebase-emulator-warning { pointer-events: none !important; }" });
+    await button("Продолжить к входу").click();
     await button("Попробовать без входа").click();
     await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
     const uid = (await accounts.listUsers()).users.find(user => !previous.has(user.uid))?.uid;
@@ -213,6 +215,7 @@ async function check(engine) {
     const profile = db.collection("users").doc(uid).collection("profiles").doc("reader-" + engine);
     await profile.set({ name: "Тест чтения", age: 8, avatar: "🦊", defaultLanguage: "ru",
       totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: Date.now() });
+    await page.getByRole("dialog", { name: "Новый профиль" }).getByRole("button", { name: "Закрыть", exact: true }).click();
     for (const { lang, text } of samples) {
       const id = "device-" + engine + "-" + lang;
       await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
@@ -335,11 +338,23 @@ async function check(engine) {
 
     const readingWindows = [];
     const clips = [];
+    const narrated = [];
+    const sampleAudio = await readFile(new URL("../src/assets/guide/coins.mp3", import.meta.url));
+    let wordPlayback;
     const transcripts = ["Құстар туралы айтты", "Суды бір минут қайнату қажет"];
     const speechHeaders = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
       "Access-Control-Allow-Methods":"POST, OPTIONS"};
     let liveTranscript = "ағаларының іздеуге шығады";
     let delayReading;
+    await context.route("https://bookser.airl.kz/api/speech/speak", async route => {
+      if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
+      assert.match(route.request().headers().authorization, /^Bearer \S+$/);
+      const payload = route.request().postDataJSON();
+      assert.equal(payload.language, "kk");
+      narrated.push(payload);
+      if (payload.slow) await wordPlayback;
+      return route.fulfill({body:sampleAudio,contentType:"audio/mpeg",headers:speechHeaders});
+    });
     await context.route("https://bookser.airl.kz/api/speech/reading", async route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
       const data = route.request().postDataJSON();
@@ -404,11 +419,34 @@ async function check(engine) {
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
     liveTranscript = "ағаларын іздеуге шығады";
+    let releaseWord;
+    wordPlayback = new Promise(resolve => { releaseWord = resolve; });
+    await button("Послушать слово").click();
+    const guideAudio = page.locator('.reader-guide[data-speaking="true"]');
+    await guideAudio.waitFor();
+    const windowCount = readingWindows.length;
+    try {
+      await play(page,"kazakh-target-normal");
+      assert.equal(readingWindows.length, windowCount, "Prompt audio is excluded from speech recognition");
+      assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    } finally { releaseWord(); }
+    await guideAudio.waitFor({state:"hidden"});
+    assert.equal(narrated[0].text,"Ағаларын");
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     assert.equal(await page.locator(".word-read").count(),3);
     assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
+    await button("Послушать страницу").click();
+    await page.getByText("Теперь твоя очередь").waitFor();
+    assert.equal(narrated[1].text,kazakhPages[0] + " " + kazakhPages[0]);
+    assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    await button("Продолжить чтение").click();
+    await button("Пауза").waitFor();
+    await play(page,"kazakh-target-normal");
+    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     await play(page,"kazakh-target-normal",0,.7);
+    await page.getByText("+6 за прочитанные слова").waitFor();
+    await button("Следующая страница").click();
 
     const kazakhRetell = page.getByRole("dialog",{name:"Өз сөзіңмен айтып бер"});
     await kazakhRetell.waitFor();
@@ -467,20 +505,22 @@ async function check(engine) {
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
       await play(page, "fluent-" + lang);
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
+      const next = button("Следующая страница");
       if (lang === "en") {
         // Repeat the remaining words if an engine was unsure of a sound. Every word must still be credited by speech.
         const starts = [0,1.05,1.23,1.35,1.46,1.70,2.48];
         for (let repeat = 0; repeat < 2; repeat++) {
           const held = page.locator(".reader-controls [role=status]").filter({hasText:/Повтори «(?:due|to|the|slow|communication|channels)»/i});
-          await dialog.or(held).first().waitFor({timeout:20000});
-          if (await dialog.isVisible()) break;
+          await next.or(held).first().waitFor({timeout:20000});
+          if (await next.isVisible()) break;
           const index = Number(await page.locator(".word-current").getAttribute("data-word-index"));
           assert.ok(index > 0 && index < starts.length);
           await play(page, "fluent-en", starts[index]);
-          await page.waitForFunction(i => !!document.querySelector("[role=dialog]") ||
+          await page.waitForFunction(i => !!document.querySelector('.reader-page-arrow[data-ready="true"]') ||
             Number(document.querySelector(".word-current")?.getAttribute("data-word-index")) > i, index, {timeout:12000});
         }
       }
+      await next.click({ timeout: 20000 });
       await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       const modelRequests = downloads.length;
@@ -542,6 +582,7 @@ async function check(engine) {
     assert.equal(await nativeEvent(0, [["the door opened", true]]), "3");
     await page.locator(".reader-controls .eyebrow + p").filter({hasText: /^We$/u}).waitFor();
     await nativeEvent(1, [["the door opened", true], ["we saw a garden", true]]);
+    await button("Следующая страница").click();
     const dlg = page.getByRole("dialog", {name: conversations.en.buttons[0]});
     const tell = name => dlg.getByRole("button", {name, exact: true});
     await tell("Start telling").click();
@@ -580,6 +621,7 @@ async function check(engine) {
       wordsRead: 3, durationMs: 4000, completed: false});
     await openStory(boundaryBook, "en", Array(3).fill("We saw flowers."));
     await page.getByRole("dialog", {name: "Продолжить чтение?"}).getByRole("button", {name: "Продолжить", exact: true}).click();
+    await button("Следующая страница").click();
     await tell("Skip").click();
     await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
@@ -588,9 +630,9 @@ async function check(engine) {
     assert.equal(await nativeEvent(0, [["saw flowers", true]]), "0", "Page two holds when the first word is omitted");
     assert.equal(await nativeEvent(0, [["we flowers", true]]), "1", "Only the first spoken word counts");
     await nativeEvent(0, [["we saw flowers", true]]);
+    await button("Следующая страница").click();
     await page.getByText("Страница 3 из 3", {exact: true}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
-    await button("Пауза").click();
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     assert.equal((await boundary.get()).get("wordsRead"), 6);

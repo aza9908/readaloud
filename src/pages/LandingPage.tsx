@@ -1,69 +1,103 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, AudioLines, Mic, Pause, Play } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, ArrowUpRight, BookOpen, Headphones, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
+import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { BookserWordmark, ReadingWorld } from "@/components/ReadingWorld";
+import { BookserWordmark } from "@/components/ReadingWorld";
+import { LANGUAGES } from "@/lib/types";
+import lines from "@/lib/guideLines.json";
+import lumi from "@/assets/companions/fox.webp";
 
-const lines = [["Жил", "старик", "со", "своею", "старухой"], ["У", "самого", "синего", "моря;"]];
-const wordCount = lines.flat().length;
-
-function ReadingPreview() {
-  const [activeWord, setActiveWord] = useState(0);
-  const [playing, setPlaying] = useState(false);
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => {
-      if (activeWord + 1 === wordCount) setPlaying(false);
-      else setActiveWord(activeWord + 1);
-    }, 650);
-    return () => window.clearTimeout(timer);
-  }, [activeWord, playing]);
-
-  return (
-    <figure className="reading-sample">
-      <figcaption>
-        <span className="sample-heading"><AudioLines size={17} aria-hidden="true" />Пример подсветки</span>
-        <cite>А. С. Пушкин · Сказка о рыбаке и рыбке</cite>
-      </figcaption>
-      <blockquote>{lines.map((line, row) => (
-        <span className="sample-line" key={row}>{line.map((word, i) => (
-          <span key={word}><span className={activeWord === i + (row === 0 ? 0 : lines[0].length) ? "sample-word-current" : undefined}>{word}</span>{" "}</span>
-        ))}</span>
-      ))}</blockquote>
-      <button type="button" className="sample-play" aria-label={playing ? "Приостановить подсветку" : "Включить подсветку слов"}
-        onClick={() => {
-          if (!playing && activeWord + 1 === wordCount) setActiveWord(0);
-          setPlaying(!playing);
-        }}>
-        {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-      </button>
-    </figure>
-  );
-}
+const labels = {
+  ru: {
+    hello: "Знакомься, Луми", listen: "Послушать Луми", pause: "Остановить озвучку", next: "Продолжить к входу",
+    parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
+    google: "Войти через Google", guest: "Попробовать без входа", replay: "Послушать вступление",
+    unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
+  },
+  kk: {
+    hello: "Лумимен таныс", listen: "Лумиді тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
+    parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
+    google: "Google арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
+    unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
+  },
+  en: {
+    hello: "Meet Lumi", listen: "Listen to Lumi", pause: "Stop audio", next: "Continue to sign-in",
+    parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
+    google: "Sign in with Google", guest: "Try without signing in", replay: "Listen to the introduction",
+    unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
+  },
+};
+const introKey = "bookser.guide.intro";
 
 export default function LandingPage() {
   const { login, loginAsGuest, busy, error } = useAuth();
+  const { language, setLanguage } = useGuidePreferences();
+  const voice = useGuideVoice();
+  const [intro, setIntro] = useState(() => {
+    try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
+  });
+  const [unavailable, setUnavailable] = useState(false);
+  const c = labels[language];
+
+  function next() {
+    voice.stop();
+    setIntro(false);
+    try { localStorage.setItem(introKey, "seen"); } catch { /* This visit can still continue. */ }
+  }
+  async function listen() {
+    if (voice.playing) { voice.stop(); return; }
+    voice.activate();
+    setUnavailable(false);
+    setUnavailable(await voice.speak([{ language, line: "intro" }]) === "unavailable");
+  }
 
   return (
-    <div className="world-shell welcome-shell">
-      <header className="world-bar"><BookserWordmark /><ThemeToggle /></header>
-      <main>
-        <ReadingWorld scene="coast" labelledBy="welcome-title" footer={<ReadingPreview />}>
-          <p className="world-kicker"><Mic size={16} aria-hidden="true" />Чтение вслух</p>
-          <h1 id="welcome-title"><span>Открой книгу.</span> <em>Читай вслух.</em></h1>
-          <p className="world-description">Bookser подсвечивает слова в такт голосу ребёнка. Сказки на русском, казахском и английском.</p>
-          <div className="welcome-actions" aria-busy={busy}>
-            <button className="world-primary" disabled={busy} onClick={() => void login()}>Войти через Google <ArrowRight size={17} aria-hidden="true" /></button>
-            <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>Попробовать без входа</button>
-          </div>
-          {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
-          {error && <p className="welcome-error" role="alert">{error}</p>}
-        </ReadingWorld>
-        <p className="welcome-privacy"><Mic size={15} aria-hidden="true" /> Для чтения вслух нужен доступ к микрофону.</p>
+    <div className="world-shell welcome-shell guide-welcome">
+      <header className="world-bar">
+        <BookserWordmark />
+        <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
+      </header>
+      <main className="guide-landing" aria-labelledby="welcome-title" lang={language}>
+        <div className="guide-landing-art" aria-hidden="true">
+          <span className="guide-orbit guide-orbit-one" />
+          <span className="guide-orbit guide-orbit-two" />
+          <BookOpen className="guide-art-book" size={40} strokeWidth={1.65} />
+          <img src={lumi} width="240" height="240" alt="" data-speaking={voice.playing} />
+          <span className="guide-art-audio"><Headphones size={25} strokeWidth={1.8} /></span>
+        </div>
+        <section className="guide-landing-copy">
+          {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
+            {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
+              aria-pressed={language === option.value} onClick={() => { voice.stop(); setLanguage(option.value); setUnavailable(false); }}>
+              {option.label}
+            </button>)}
+          </div>}
+          <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
+          <p>{intro ? lines[language].intro : c.parentCopy}</p>
+          {intro ? <>
+            <div className="guide-welcome-buttons">
+              <button type="button" className="world-secondary" onClick={() => void listen()}>
+                {voice.playing ? <Pause size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
+                {voice.playing ? c.pause : c.listen}
+              </button>
+              <button type="button" className="world-primary" onClick={next}>{c.next}<ArrowRight size={18} aria-hidden="true" /></button>
+            </div>
+            {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
+          </> : <>
+            <div className="guide-welcome-buttons" aria-busy={busy}>
+              <button className="world-primary" disabled={busy} onClick={() => void login()}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
+              <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
+            </div>
+            <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={16} aria-hidden="true" />{c.replay}</button>
+            {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
+            {error && <p className="welcome-error" role="alert">{error}</p>}
+          </>}
+        </section>
       </main>
-      <span className="sr-only" data-build={__BUILD_ID__}>сборка {__BUILD_ID__} UTC</span>
+      <span className="sr-only" data-reading-room-edition>Bookser</span>
     </div>
   );
 }

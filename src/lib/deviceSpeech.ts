@@ -33,6 +33,7 @@ interface Callbacks {
 }
 
 interface Capture {
+  inputPaused?: boolean;
   controller: AbortController;
   context: AudioContext;
   stream?: MediaStream;
@@ -114,6 +115,12 @@ export class DeviceSpeech {
     if (!this.capture?.resetReading) return false;
     this.capture.resetReading();
     return true;
+  }
+
+  pauseInput(paused: boolean) {
+    if (!this.capture) return;
+    this.capture.inputPaused = paused;
+    if (!paused) this.resetReading();
   }
 
   async start(events: Callbacks, compact = false) {
@@ -225,6 +232,7 @@ export class DeviceSpeech {
       const send = (data: Float32Array) => {
         if (!current()) return;
         clearTimeout(run.inputTimer);
+        if (run.inputPaused) return;
         if (events.voice && Date.now() - lastVoice >= 700) {
           let energy = 0;
           for (let i = 0; i < data.length; i += 8) energy += data[i] * data[i];

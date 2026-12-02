@@ -9,21 +9,37 @@ export const PHRASE_SECONDS = 8;
 export type PronunciationResult = { status: "matched" | "practice" | "unclear"; focus: string };
 export interface TimedTranscript { text: string; tokens: string[]; timestamps: number[] }
 
-async function requestSpeech<T>(route: "transcribe" | "pronunciation" | "reading", language: Language,
-  { base64, mimeType }: RecordedSegment, signal: AbortSignal, word?: string): Promise<T> {
+export function narrationChunks(text: string): string[] {
+  const compact = text.replace(/\s+/gu, " ").trim();
+  if (compact.length <= 1500) return [compact];
+  return compact.match(/.{1,1250}(?:\s|$)|.{1,1250}/gu)?.map(part => part.trim()) ?? [];
+}
+
+async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak", data: object, signal: AbortSignal) {
   const token = LOCAL_DATA ? undefined : await auth.currentUser?.getIdToken();
   if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
   const response = await fetch(bookserOrigin + "/api/speech/" + route, {
     method: "POST", headers: { ...(token && { Authorization: "Bearer " + token }), "Content-Type": "application/json" },
-    body: JSON.stringify({ language, audioBase64: base64, mimeType, word }), signal, cache: "no-store",
+    body: JSON.stringify(data), signal, cache: "no-store",
     credentials: LOCAL_DATA ? "same-origin" : "omit", redirect: "error",
   });
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const code = data?.code ?? (response.status === 429 ? "busy" : "unavailable");
+    const error = await response.json().catch(() => null);
+    const code = error?.code ?? (response.status === 429 ? "busy" : "unavailable");
     throw Object.assign(new Error("Speech service failed."), { code });
   }
-  return data as T;
+  return response;
+}
+
+async function requestSpeech<T>(route: "transcribe" | "pronunciation" | "reading", language: Language,
+  { base64, mimeType }: RecordedSegment, signal: AbortSignal, word?: string): Promise<T> {
+  return (await postSpeech(route, { language, audioBase64: base64, mimeType, word }, signal)).json();
+}
+
+export async function speakBookText(language: Language, text: string, slow: boolean, signal: AbortSignal) {
+  const response = await postSpeech("speak", { language, text, slow }, signal);
+  if (!/^audio\/(?:mpeg|wav)/i.test(response.headers.get("Content-Type") || "")) throw new Error("Guide audio unavailable");
+  return response.arrayBuffer();
 }
 
 export async function transcribeReading(language: Language, segment: RecordedSegment, signal: AbortSignal) {
