@@ -20,6 +20,7 @@ interface Capture {
   request?: AbortController;
   retryAt: number;
   retries: number;
+  inputPaused?: boolean;
 }
 
 /** A single microphone capture feeds the server until the child pauses. */
@@ -30,6 +31,12 @@ export class ServerReading {
   resetReading() {
     this.capture?.audio.reset();
     return !!this.capture;
+  }
+
+  pauseInput(paused: boolean) {
+    if (!this.capture) return;
+    this.capture.inputPaused = paused;
+    this.capture.audio.reset();
   }
 
   async start(events: ReadingEvents) {
@@ -63,6 +70,7 @@ export class ServerReading {
       const receive = (samples: Float32Array) => {
         if (!current()) return;
         window.clearTimeout(run.inputTimer);
+        if (run.inputPaused) return;
         if (!run.audio.push(samples)) {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;

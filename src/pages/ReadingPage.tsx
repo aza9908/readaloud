@@ -18,7 +18,7 @@ import { SPEECH_LANG_TAGS, type Book, type ChildProfile } from "@/lib/types";
 import { useSpeechReader, type ProgressSnapshot } from "@/hooks/useSpeechReader";
 import { phraseRecordingAvailable } from "@/hooks/useRecordedPhrase";
 import { PronunciationSheet } from "@/components/PronunciationSheet";
-import { SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
+import { SPEECH_SERVICE_ENABLED, narrationChunks } from "@/lib/speechService";
 import { transferLink } from "@/lib/appAddress";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
@@ -26,14 +26,18 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { useToast } from "@/components/Toast";
 import { CoinCounter } from "@/components/CoinCounter";
 import { CurrentWord } from "@/components/CurrentWord";
+import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
+import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
+import { ReadingGuide } from "@/components/ReadingGuide";
+import { PageCoins, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations, type PageIllustration } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2 } from "lucide-react";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
-import { AWARD_EXPLANATION, goldenWordIndexes, type PageAwardResult } from "@/lib/coins";
+import { AWARD_EXPLANATION } from "@/lib/coins";
 import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
@@ -59,20 +63,19 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx, goldenWords }: {
+const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx }: {
   illustration?: PageIllustration;
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
-  goldenWords: Set<number>;
 }) {
   return (
     <main className="reader-page flex-1">
       <div className="reading-canvas" lang={language}>
         <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl}
-          fontSizePx={fontSizePx} goldenWords={goldenWords} />
+          fontSizePx={fontSizePx} />
       </div>
       {illustration && <StoryScene key={illustration.art.id} picture={illustration} />}
     </main>
@@ -143,7 +146,19 @@ function ReadingSessionPage() {
   const [coins, setCoins] = useState(0);
   const [streakInfo, setStreakInfo] = useState<{ streak: number; grew: boolean } | null>(null);
   /** Всплывающая награда за только что дочитанную страницу. */
-  const [pageAward, setPageAward] = useState<PageAwardResult | null>(null);
+  const [pageAward, setPageAward] = useState<{ coins: number; origins: CoinOrigin[]; event: number } | null>(null);
+  const [pageDone, setPageDone] = useState(false);
+  const [guideMessage, setGuideMessage] = useState<"idle" | "turn" | "complete" | "praise" | null>(null);
+  const [guideError, setGuideError] = useState(false);
+  const guide = useGuidePreferences();
+  const { activate: activateGuide, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio } = useGuideVoice();
+  const guideRun = useRef(0);
+  const releaseInput = useRef<number>();
+  const rewardsTimer = useRef<number>();
+  const confirmedPages = useRef<Record<string, number[]>>({});
+  const positions = useRef(new Map<number, number>());
+  const advancingManually = useRef(false);
+  const autoHints = useRef(new Set<string>());
   /** Выпавшая за книгу карточка — показываем после празднования. */
   const [wonCard, setWonCard] = useState<(typeof CARDS)[number] | null>(null);
   /** Что реально начислено за книгу — с причиной, если срезали. */
@@ -197,6 +212,7 @@ function ReadingSessionPage() {
       profileBeforeRef.current = p;
       {
         setSessionId(open.id);
+        confirmedPages.current = open.verifiedPages || {};
         savedWordsRef.current = open.wordsRead;
         savedMsRef.current = open.durationMs;
         baseWordsRef.current = open.wordsRead || 0;
@@ -228,18 +244,6 @@ function ReadingSessionPage() {
     return { words: perPara.flat(), paragraphSizes: perPara.map((w) => w.length) };
   }, [pageContent, pageIndex]);
 
-  /**
-   * Золотые слова текущей страницы — приносят бонусные монеты.
-   * Набор детерминирован (книга + номер страницы), поэтому при возврате на
-   * страницу подсветка та же: ребёнок не решит, что приложение «жульничает».
-   */
-  const goldenWords = useMemo(
-    () => (bookId ? goldenWordIndexes(bookId, pageIndex, words) : new Set<number>()),
-    [bookId, pageIndex, words],
-  );
-  const goldenWordsRef = useRef(goldenWords);
-  goldenWordsRef.current = goldenWords;
-
   // ── Persistence: throttled autosave + incremental aggregates ──
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
@@ -257,6 +261,7 @@ function ReadingSessionPage() {
           currentPage: pageIndexRef.current, currentWordIndex: s.currentIndex,
           wordsRead, durationMs, wpm: durationMs > 3000 ? Math.round(wordsRead * 60000 / durationMs) : 0,
           skippedWords: priorSkipped.current + s.skippedWords,
+          verifiedPages: confirmedPages.current,
           ...(book.readingRevision ? { readingRevision: book.readingRevision } : {}),
           nextWord: (book.pages[pageIndexRef.current]?.trim().split(/\s+/u)[s.currentIndex] || "").slice(0,80),
           struggledWords: [...new Set([...priorStruggles.current, ...s.struggledWords])].slice(-30),
@@ -359,48 +364,97 @@ function ReadingSessionPage() {
   const pagesLenRef = useRef(book?.pages.length ?? 0);
   pagesLenRef.current = book?.pages.length ?? 0;
 
-  const handlePageComplete = useCallback((matchedOnPage: number) => {
-    const justFinished = pageIndexRef.current; // 0-based index of the page read
-    const isLastPage = justFinished + 1 >= pagesLenRef.current;
+  const stopGuide = useCallback(() => {
+    guideRun.current++;
+    clearTimeout(releaseInput.current);
+    stopGuideAudio();
+    readerRef.current?.pauseForGuide(false);
+  }, [stopGuideAudio]);
 
-    // Начисляем монеты СРАЗУ за дочитанную страницу — это главное изменение:
-    // ребёнок видит награду по ходу чтения, а не только в конце книги.
-    if (matchedOnPage > 0 && user && book && profile && bookId) {
-      void awardPage(user.uid, profileId, {
-        bookId,
-        pageIndex: justFinished,
-        wordsOnPage: wordsLenRef.current,
-        goldenWordsRead: goldenWordsRef.current.size,
-        band: bandForBook(book),
-        childAge: profile.age,
-      }).then((res) => {
-        if (res.coins > 0) {
-          setCoins((c) => c + res.coins);
-          setPageAward(res);
-          successFeedback();
-          // Всплывающая награда живёт пару секунд и уходит сама.
-          window.setTimeout(() => setPageAward(null), 2600);
-        }
-      });
-    }
+  const playGuide = useCallback(async (parts: GuideAudio[]) => {
+    if (!parts.length) return "stopped";
+    const id = ++guideRun.current;
+    clearTimeout(releaseInput.current);
+    readerRef.current.pauseForGuide(true);
+    const status = await speakGuide(parts);
+    if (guideRun.current !== id) return "stopped";
+    releaseInput.current = window.setTimeout(() => readerRef.current.pauseForGuide(false), 160);
+    return status;
+  }, [speakGuide]);
 
-    if (isLastPage) {
-      readerRef.current?.pause();
-      finishBookRef.current();
+  const movePage = useCallback((next: number) => {
+    const current = pageIndexRef.current;
+    if (next < 0 || next >= pagesLenRef.current || current === next) return;
+    readerRef.current.pause();
+    stopGuide();
+    positions.current.set(current, readerRef.current.getCursor());
+    restoreRef.current = { wordIndex: positions.current.get(next) ?? 0 };
+    setPageDone(false);
+    setGuideMessage(null);
+    setGuideError(false);
+    if (guide.effects) { activateGuide(); void playGuide([{ effect: "page" }]); }
+    setPageIndex(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activateGuide, guide.effects, playGuide, stopGuide]);
+
+  const nextPage = useCallback(() => {
+    const current = pageIndexRef.current;
+    if (current + 1 >= pagesLenRef.current) { stopGuide(); finishBookRef.current(); return; }
+    const finishedSavedPage = baseWordsRef.current > 0 && (positions.current.get(current) ?? -1) >= wordsLenRef.current;
+    if (retellMarksRef.current.has(current) && current >= lastRetellPageRef.current &&
+        (confirmedPages.current[current]?.length || finishedSavedPage)) {
+      stopGuide();
+      setRetellFor({ from: lastRetellPageRef.current, to: current });
+      lastRetellPageRef.current = current + 1;
       return;
     }
+    movePage(current + 1);
+  }, [movePage, stopGuide]);
 
-    // Retelling checkpoint (пересказ after a chunk of pages).
-    if (retellMarksRef.current.has(justFinished)) {
-      readerRef.current?.pause();
-      setRetellFor({ from: lastRetellPageRef.current, to: justFinished });
-      lastRetellPageRef.current = justFinished + 1;
-      return; // page advances when the child continues
-    }
+  const onWordsVerified = useCallback((indices: number[]) => {
+    const page = pageIndexRef.current;
+    const previous = confirmedPages.current[page] ?? [];
+    const verified = [...new Set([...previous, ...indices])];
+    confirmedPages.current = { ...confirmedPages.current, [page]: verified };
+    return verified.length - previous.length;
+  }, []);
 
-    setPageIndex((i) => i + 1); // READ-05
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }, [user, book, profile, bookId, profileId]);
+  const handlePageComplete = useCallback((celebrate = true) => {
+    const page = pageIndexRef.current;
+    const verified = confirmedPages.current[page] ?? [];
+    const spokenCount = words.filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+    const completed = verified.length > 0 && verified.length === spokenCount;
+    readerRef.current.pause();
+    setPageDone(true);
+    setGuideMessage(completed ? "praise" : "complete");
+    const manually = advancingManually.current;
+    advancingManually.current = false;
+    const origins = celebrate ? coinOrigins(verified) : {};
+    const note = async () => {
+      if (!user || !bookId || !sessionId || !verified.length) return 0;
+      if (!await persist(latestSnapRef.current, true)) return 0;
+      const result = await awardPage(user.uid, profileId, sessionId, bookId, page);
+      if (result.coins > 0) {
+        setCoins(total => total + result.coins);
+        if (celebrate) {
+          setPageAward({ coins: result.coins, origins: result.credited.flatMap(index => origins[index] ? [origins[index]] : []), event: Date.now() });
+          successFeedback();
+          clearTimeout(rewardsTimer.current);
+          rewardsTimer.current = window.setTimeout(() => setPageAward(null), 2350);
+        }
+      }
+      return result.coins;
+    };
+    const guideBeforeSave = guideRun.current;
+    void note().then(earned => {
+      if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) return;
+      const sound: GuideAudio[] = [];
+      if (earned && guide.effects) sound.push({ effect: "coins" });
+      if (completed && guide.spoken) sound.push({ language: guide.language, line: "praise" });
+      void playGuide(sound);
+    }).catch(() => toast({ title: "Не удалось сохранить награду за страницу" }));
+    if (manually) nextPage();
+  }, [words, user, profileId, bookId, sessionId, persist, guide, nextPage, playGuide, toast]);
 
   const speechServiceEnabled = SPEECH_SERVICE_ENABLED && !!user && !!profile;
   const canRecordClips = speechServiceEnabled && phraseRecordingAvailable();
@@ -411,6 +465,7 @@ function ReadingSessionPage() {
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     serverEnabled: speechServiceEnabled,
     onPageComplete: handlePageComplete,
+    onWordsVerified,
     onProgress: handleProgress,
   });
 
@@ -433,6 +488,74 @@ function ReadingSessionPage() {
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
+  function startReading() {
+    activateGuide();
+    stopGuide();
+    setGuideMessage(null);
+    setGuideError(false);
+    reader.start();
+  }
+
+  async function listenToWord() {
+    if (!reader.issue || !book) return;
+    activateGuide();
+    setGuideError(false);
+    const status = await playGuide([{ language: book.language, text: reader.issue.word, slow: true }]);
+    if (status === "unavailable") setGuideError(true);
+  }
+
+  async function listenToPage() {
+    if (!book) return;
+    activateGuide();
+    reader.pause();
+    setGuideError(false);
+    const result = await playGuide([
+      ...narrationChunks(pageContent).map(text => ({ language: book.language, text })),
+      ...(guide.spoken ? [{ language: guide.language, line: "turn" } as const] : []),
+    ]);
+    if (result === "unavailable") setGuideError(true);
+    if (result === "played") {
+      readerRef.current.seek(0);
+      setPageDone(false);
+      setGuideMessage("turn");
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }
+
+  function forward() {
+    if (pageDone) { nextPage(); return; }
+    stopGuide();
+    reader.pause();
+    advancingManually.current = true;
+    reader.skipPage();
+  }
+
+  useEffect(() => {
+    if (!guide.spoken || !reader.isListening || guidePlaying || retellFor || practiceIndex !== null) return;
+    const index = reader.getCursor();
+    const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
+    const key = [pageIndex, index, repeat ? "retry" : "idle"].join("/");
+    if (autoHints.current.has(key) || index >= words.length) return;
+    const timer = window.setTimeout(() => {
+      if (readerRef.current.getCursor() !== index || document.hidden) return;
+      autoHints.current.add(key);
+      if (!repeat) setGuideMessage("idle");
+      const parts: GuideAudio[] = [{ language: guide.language, line: repeat ? "retry" : "idle" }];
+      if (repeat && book) parts.push({ language: book.language, text: repeat.word, slow: true });
+      void playGuide(parts);
+    }, repeat ? 1150 : 9200);
+    return () => clearTimeout(timer);
+  }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guide.language,
+    guidePlaying, playGuide, pageIndex, retellFor, practiceIndex, book, words.length]);
+
+  useEffect(() => {
+    return () => {
+      guideRun.current++;
+      clearTimeout(releaseInput.current);
+      clearTimeout(rewardsTimer.current);
+    };
+  }, []);
+
   // Stop the mic once the book is finished.
   useEffect(() => {
     if (finished) readerRef.current.pause();
@@ -445,8 +568,9 @@ function ReadingSessionPage() {
     let chunkStart = 0;
     for (const mark of retellMarksRef.current) if (mark < page) chunkStart = Math.max(chunkStart, mark + 1);
     lastRetellPageRef.current = chunkStart;
+    positions.current.set(page, index);
     readerRef.current.seek(index);
-    if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(0);
+    if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(false);
   }, [handlePageComplete]);
 
   useEffect(() => {
@@ -460,6 +584,7 @@ function ReadingSessionPage() {
   useEffect(() => {
     const suspend = () => {
       readerRef.current.pause();
+      stopGuide();
       if (readyToSave.current) void persist(latestSnapRef.current, true);
     };
     const hide = () => { if (document.hidden) suspend(); };
@@ -469,7 +594,7 @@ function ReadingSessionPage() {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", suspend);
     };
-  }, [persist]);
+  }, [persist, stopGuide]);
 
   if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
     <h1 className="text-2xl font-bold">Не удалось открыть книгу</h1><p role="alert">{loadError}</p>
@@ -518,6 +643,7 @@ function ReadingSessionPage() {
     if (savingExit) return;
     setSavingExit(true);
     readerRef.current.pause();
+    stopGuide();
     if (!await persist(latestSnapRef.current, true)) {
       setSavingExit(false); toast({ title: "Закладка не сохранилась. Проверь соединение и нажми «Отложить» ещё раз." }); return;
     }
@@ -564,12 +690,30 @@ function ReadingSessionPage() {
         words={words}
         paragraphSizes={paragraphSizes}
         registerWordEl={reader.registerWordEl}
-        goldenWords={goldenWords}
         fontSizePx={fontSizePx}
       />
 
       {/* Controls */}
       {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением">
+        <ReadingGuide language={guide.language} listening={reader.isListening} playing={guidePlaying}
+          issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
+          listenWord={speechServiceEnabled ? () => void listenToWord() : undefined} stop={stopGuide} />
+        <nav className="reader-page-nav" aria-label="Страницы книги">
+          <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
+            aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>
+            <ChevronLeft size={22} aria-hidden="true" />
+          </button>
+          <button type="button" className="reader-bookmark reader-listen-page"
+            disabled={guidePlaying || !speechServiceEnabled} onClick={() => void listenToPage()}>
+            <Volume2 size={19} aria-hidden="true" />Послушать страницу
+          </button>
+          <button type="button" className="reader-bookmark reader-page-arrow" data-ready={pageDone}
+            aria-label={pageIndex === book.pages.length - 1 ? "Закончить книгу" : pageDone ? "Следующая страница" : "Дальше без проверки"}
+            title={pageDone ? "Следующая страница" : "Дальше без проверки"} onClick={forward}>
+            <ChevronRight size={22} aria-hidden="true" />
+          </button>
+        </nav>
+        {guideError && <p role="status" className="reader-compatibility">Озвучка пока недоступна. Можно продолжить читать.</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
           {reader.isListening ? (
             <div className="reader-live-row">
@@ -589,8 +733,9 @@ function ReadingSessionPage() {
                 </button>
               </div>
             </div>
-          ) : (
-            <button className="btn-primary w-full !py-4" onClick={reader.start} disabled={!reader.isSupported || reader.isStarting}>
+          ) : !pageDone && (
+            <button className="btn-primary w-full !py-4" onClick={startReading}
+              disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
               <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} aria-hidden="true" />{startLabel}
             </button>
           )}
@@ -601,18 +746,16 @@ function ReadingSessionPage() {
             При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
           {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
-            {canRecordClips && <button className="reader-bookmark" aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
+            {canRecordClips && !pageDone && <button className="reader-bookmark" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
               <Ear size={17} aria-hidden="true" />Звуки
-            </button>}
-            {book.language === "kk" && <button type="button" className="reader-bookmark" onClick={reader.skipPage}>
-              <ChevronRight size={17} aria-hidden="true" />Дальше без проверки
             </button>}
             <button className="reader-bookmark" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={18} aria-hidden="true" />Отложить
             </button>
+            <GuideSettingsButton />
           </div>}
 
-          {reader.isListening && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
+          {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
           {!reader.isSupported && (
             <p className="reader-compatibility">
@@ -672,8 +815,7 @@ function ReadingSessionPage() {
           voiceProfile={canRecordClips ? profileId : undefined}
           onContinue={() => {
             setRetellFor(null);
-            setPageIndex((i) => Math.min(i + 1, book.pages.length - 1));
-            window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+            movePage(Math.min(pageIndex + 1, book.pages.length - 1));
           }}
         />
       )}
@@ -701,23 +843,7 @@ function ReadingSessionPage() {
       {/* Награда за дочитанную страницу. Показываем сразу и с разбивкой:
           ребёнок должен ВИДЕТЬ, что чтение приносит монеты прямо сейчас,
           а не когда-то в конце длинной книги. */}
-      {pageAward && pageAward.coins > 0 && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-[70] pointer-events-none animate-pop">
-          <div className="sheet !py-3 !px-5 flex items-center gap-3 !shadow-lift">
-            <span className="text-3xl"><BookserIcon value="coins" size={38} /></span>
-            <div>
-              <p className="font-display font-extrabold text-xl text-amber-600 dark:text-amber-400 leading-none">
-                +{pageAward.coins}
-              </p>
-              <p className="text-[11px] text-ink-faint mt-1">
-                Страница прочитана
-                {pageAward.breakdown.golden > 0 && ` · золотые слова +${pageAward.breakdown.golden}`}
-                {pageAward.breakdown.streakBonus > 0 && ` · серия +${pageAward.breakdown.streakBonus}`}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
+      {pageAward && <PageCoins {...pageAward} />}
 
       <CardReveal
         card={wonCard}

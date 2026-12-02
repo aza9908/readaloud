@@ -7,6 +7,7 @@ import "@fontsource-variable/source-sans-3";
 import "./index.css";
 import "./reading-room.css";
 import "./controls.css";
+import "./reading-guide.css";
 
 // Follow the device appearance until the reader chooses a theme.
 const appearance = window.matchMedia("(prefers-color-scheme: dark)");

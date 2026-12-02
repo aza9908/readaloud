@@ -6,6 +6,7 @@ const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading } = require("./model");
 const { checkSounds } = require("./phones");
+const { synthesizeVoice } = require("./guide-voice");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app"]);
 const languages = new Set(["kk", "ru", "en"]);
@@ -26,16 +27,16 @@ function send(res, status, body) {
   return res.end(JSON.stringify(body));
 }
 
-async function readRequest(req) {
+async function readRequest(req, limit = maxBody) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) {
     throw problem(415, "invalid-argument");
   }
-  if (Number(req.headers["content-length"]) > maxBody) throw problem(413, "invalid-argument");
+  if (Number(req.headers["content-length"]) > limit) throw problem(413, "invalid-argument");
   const chunks = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > maxBody) throw problem(413, "invalid-argument");
+    if (size > limit) throw problem(413, "invalid-argument");
     chunks.push(chunk);
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
@@ -66,17 +67,22 @@ function usageLedger(file) {
   };
 }
 
-function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading }) {
+function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
+    synthesize = synthesizeVoice }) {
   const charge = usageLedger(usageFile);
   const families = new Set();
   const waiting = [];
   let running = 0;
+  const voiceFamilies = new Set();
+  const voicesWaiting = [];
+  let runningVoices = 0;
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
     if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
 
     const sounds = req.url === "/api/speech/pronunciation";
     const reading = req.url === "/api/speech/reading";
-    if (!sounds && !reading && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
+    const speak = req.url === "/api/speech/speak";
+    if (!sounds && !reading && !speak && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
     const origin = req.headers.origin;
     res.setHeader("Vary", "Origin");
     if (origin) {
@@ -93,10 +99,34 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     let uid;
     let booked = false;
     let slot = false;
+    let voiceBooked = false;
+    let voiceSlot = false;
     try {
       const token = /^Bearer (\S{1,4096})$/.exec(req.headers.authorization || "")?.[1];
       if (!token && !req.headers.cookie) throw problem(401, "unauthenticated");
       uid = await verifyToken(token, req.headers.cookie);
+      if (speak) {
+        if (voiceFamilies.has(uid) || voiceFamilies.size >= 10) throw problem(429, "busy");
+        voiceFamilies.add(uid);
+        voiceBooked = true;
+        const data = await readRequest(req, 16384);
+        const text = typeof data?.text === "string" ? data.text.replace(/\s+/gu, " ").trim() : "";
+        if (!languages.has(data?.language) || !text || text.length > 2600 ||
+            !/[\p{L}\p{N}]/u.test(text) || /\p{Cc}/u.test(text)) throw problem(400, "invalid-argument");
+        if (runningVoices < 2) runningVoices++;
+        else await new Promise(resolve => voicesWaiting.push(resolve));
+        voiceSlot = true;
+        if (res.destroyed) return;
+        const controller = new AbortController();
+        res.once("close", () => controller.abort());
+        const audio = await synthesize(data.language, text, data.slow === true, controller.signal);
+        if (!res.destroyed) {
+          res.setHeader("Content-Type", "audio/mpeg");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(audio);
+        }
+        return;
+      }
       if (families.has(uid) || families.size >= maxConcurrent + maxWaiting) throw problem(429, "busy");
       families.add(uid);
       booked = true;
@@ -139,6 +169,12 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         send(res, 503, { code: "unavailable" });
       }
     } finally {
+      if (voiceBooked) voiceFamilies.delete(uid);
+      if (voiceSlot) {
+        const nextVoice = voicesWaiting.shift();
+        if (nextVoice) nextVoice();
+        else runningVoices--;
+      }
       if (booked) families.delete(uid);
       if (slot) {
         const next = waiting.shift();

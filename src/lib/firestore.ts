@@ -35,7 +35,9 @@ import {
   where,
 } from "./bookserStore";
 import { db } from "./bookserStore";
-import { awardForCompletion, awardForPage, type AwardResult, type PageAwardResult } from "./coins";
+import { awardForCompletion, awardForVerifiedWords, type AwardResult } from "./coins";
+import { mergeVerifiedWords } from "../../server/verified-words.mjs";
+import { scienceShelf } from "./scienceShelf";
 import {
   queueKey, decideJoin, teamForNextPlayer,
   type JoinCandidate, type MatchStatus,
@@ -117,12 +119,16 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
     id: d.id,
     ...(d.data() as Omit<Book, "id">),
   });
-  return [...systemSnap.docs.map(toBook), ...ownSnap.docs.map(toBook)].sort(
+  const available = [...systemSnap.docs.map(toBook), ...ownSnap.docs.map(toBook)];
+  const ids = new Set(available.map(book => book.id));
+  return [...available, ...scienceShelf.filter(book => book.language === language && !ids.has(book.id))].sort(
     (a, b) => a.title.localeCompare(b.title),
   );
 }
 
 export async function getBook(bookId: string): Promise<Book | null> {
+  const science = scienceShelf.find(book => book.id === bookId);
+  if (science) return science;
   const snap = await getDoc(doc(db, "books", bookId));
   return snap.exists() ? withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
 }
@@ -332,7 +338,7 @@ export async function saveSessionProgress(
   uid: string,
   pid: string,
   sessionId: string,
-  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision">,
+  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision" | "verifiedPages">,
   capturedAt = Date.now(),
 ): Promise<void> {
   if (LOCAL_DATA) {
@@ -346,14 +352,15 @@ export async function saveSessionProgress(
   await runTransaction(db, async tx => {
     const previous = await tx.get(session);
     if (!previous.exists() || previous.get("completed") || (previous.get("checkpointAt") ?? 0) > capturedAt) return;
-    const words = Math.max(0, data.wordsRead - (previous.get("wordsRead") || 0));
+    const credit = mergeVerifiedWords(previous.data() as ReadingSession, data);
+    const words = credit.wordsRead - (previous.get("wordsRead") || 0);
     const ms = Math.max(0, data.durationMs - (previous.get("durationMs") || 0));
     const day = localDay(new Date(capturedAt));
     const skipped = Math.max(0, (data.skippedWords || 0) - (previous.get("skippedWords") || 0));
     tx.update(session, { ...data,
       ...(previous.get("days") || previous.get("legacyDay") ? {} : {legacyDay:localDay(new Date(previous.get("updatedAt") || capturedAt))}),
       ...((words || ms || skipped) ? { ["days."+day+".words"]:increment(words), ["days."+day+".ms"]:increment(ms), ["days."+day+".skipped"]:increment(skipped) } : {}),
-      wordsRead: (previous.get("wordsRead") || 0) + words,
+      ...credit,
       durationMs: (previous.get("durationMs") || 0) + ms, checkpointAt: capturedAt, updatedAt: capturedAt });
     if (words || ms) tx.update(profile, { totalWords: increment(words), totalMs: increment(ms) });
   });
@@ -662,86 +669,34 @@ export async function declineRewardRequest(uid: string, requestId: string): Prom
   });
 }
 
-/**
- * Начисляет монеты за ВПЕРВЫЕ дочитанную страницу.
- *
- * Ключевое отличие от прежней модели: ребёнок получает монеты по ходу чтения,
- * а не только в конце книги. Раньше книга на 10 000 слов не приносила ничего
- * почти три месяца — дети закономерно бросали.
- *
- * Защита от накрутки сохранена за счёт `pagesAwarded`: платим только за
- * страницы дальше уже оплаченной. Перечитывание не приносит ничего.
- * Всё в транзакции, иначе два быстрых перелистывания начислят дважды.
- */
+/** Pay only words present in the saved reading checkpoint, once per page and book. */
 export async function awardPage(
-  uid: string,
-  pid: string,
-  args: {
-    bookId: string;
-    pageIndex: number;
-    wordsOnPage: number;
-    goldenWordsRead: number;
-    band: AgeBand;
-    childAge: number;
-  },
-): Promise<PageAwardResult> {
+  uid: string, pid: string, sessionId: string, bookId: string, pageIndex: number,
+): Promise<{ coins: number; credited: number[] }> {
   const profRef = doc(db, "users", uid, "profiles", pid);
+  const sessionRef = doc(sessionsCol(uid, pid), sessionId);
   const today = localDay();
-
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(profRef);
-      const empty = { words: 0, milestone: 0, golden: 0, streakBonus: 0 };
-      if (!snap.exists()) {
-        return { coins: 0, breakdown: empty, reason: "already_read" as const };
-      }
-      const p = snap.data() as ChildProfile;
-
-      const awarded = p.pagesAwarded ?? {};
-      // Страницы нумеруются с 0; -1 означает «ещё ничего не оплачено».
-      const highest = awarded[args.bookId] ?? -1;
-      const alreadyAwarded = args.pageIndex <= highest;
-
-      const earnedToday = p.coinsTodayDay === today ? (p.coinsToday ?? 0) : 0;
-      const fit = fitFor(args.childAge, args.band);
-
-      const result = awardForPage({
-        wordsOnPage: args.wordsOnPage,
-        goldenWordsRead: args.goldenWordsRead,
-        alreadyAwarded,
-        fit,
-        streakDays: p.streak ?? 0,
-        earnedToday,
+  return runTransaction(db, async tx => {
+    const [profileSnapshot, sessionSnapshot] = await Promise.all([tx.get(profRef), tx.get(sessionRef)]);
+    const profile = profileSnapshot.data() as ChildProfile | undefined;
+    const session = sessionSnapshot.data() as ReadingSession | undefined;
+    if (!profile || session?.bookId !== bookId || pageIndex <= (profile.pagesAwarded?.[bookId] ?? -1)) {
+      return { coins: 0, credited: [] };
+    }
+    const entries = profile.paidReadingWords ?? {};
+    const bookEntries = entries[bookId] ?? {};
+    const verified = session.verifiedPages?.[pageIndex] ?? [];
+    const paid = bookEntries[pageIndex] ?? [];
+    const earnedToday = profile.coinsTodayDay === today ? (profile.coinsToday ?? 0) : 0;
+    const result = awardForVerifiedWords(verified, paid, earnedToday);
+    if (result.paid.length > paid.length) {
+      tx.update(profRef, {
+        paidReadingWords: { ...entries, [bookId]: { ...bookEntries, [pageIndex]: result.paid } },
+        ...(result.coins > 0 ? { coins: increment(result.coins), coinsToday: earnedToday + result.coins, coinsTodayDay: today } : {}),
       });
-
-      if (result.coins > 0) {
-        tx.update(profRef, {
-          coins: increment(result.coins),
-          coinsToday: earnedToday + result.coins,
-          coinsTodayDay: today,
-          [`pagesAwarded.${args.bookId}`]: Math.max(highest, args.pageIndex),
-        });
-        // Обновляем публичный рейтинг вне транзакции: он не критичен,
-        // и его сбой не должен отменять честно заработанные монеты.
-        void publishToLeaderboard(pid, {
-          name: p.name,
-          avatar: p.avatar,
-          coins: (p.coins ?? 0) + result.coins,
-        }).catch(() => {});
-      } else if (!alreadyAwarded) {
-        // Награда обнулилась порогом, но территорию всё равно отмечаем
-        // пройденной — иначе за неё заплатят завтра повторно.
-        tx.update(profRef, {
-          [`pagesAwarded.${args.bookId}`]: Math.max(highest, args.pageIndex),
-        });
-      }
-
-      return result;
-    });
-  } catch {
-    return { coins: 0, breakdown: { words: 0, milestone: 0, golden: 0, streakBonus: 0 },
-             reason: "already_read" };
-  }
+    }
+    return { coins: result.coins, credited: result.credited };
+  });
 }
 
 /**

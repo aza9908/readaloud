@@ -1,5 +1,5 @@
 import { useFamilyReaders } from "@/components/FamilyReaders";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { BookOpen, ChevronRight, Coins, Library, LockKeyhole, LogOut, Plus, X } from "lucide-react";
@@ -14,6 +14,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { CompanionPicker } from "@/components/CompanionPicker";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { BookserWordmark, ReadingWorld } from "@/components/ReadingWorld";
+import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
 const bookForms = new Intl.PluralRules("ru");
@@ -29,14 +30,21 @@ export default function ProfileSelectPage() {
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();
   const [creating, setCreating] = useState(false);
+  const offeredFirstProfile = useRef(false);
   const [name, setName] = useState("");
   const [age, setAge] = useState(7);
   const [choice, setChoice] = useState<string | null>(null);
   const taken = otherAnimals();
   const avatar = choice && !taken.has(choice) ? choice : suggested;
-  const [language, setLanguage] = useState<Language>("ru");
+  const guide = useGuidePreferences();
+  const [language, setLanguage] = useState<Language>(guide.language);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (profiles?.length !== 0 || offeredFirstProfile.current) return;
+    offeredFirstProfile.current = true;
+    setCreating(true);
+  }, [profiles]);
 
   if (!user) return null;
 
@@ -62,6 +70,7 @@ export default function ProfileSelectPage() {
         <BookserWordmark />
         <div className="bar-actions">
           <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Выйти</button>
+          <GuideSettingsButton />
           <ThemeToggle />
         </div>
       </header>
@@ -127,7 +136,7 @@ export default function ProfileSelectPage() {
                     </fieldset>
                     <div>
                       <label className="range-label" htmlFor="reader-age">Возраст <output htmlFor="reader-age">{years.format(age)}</output></label>
-                      <input id="reader-age" type="range" min={5} max={12} value={age} onChange={e => setAge(Number(e.target.value))} />
+                      <input id="reader-age" type="range" min={4} max={17} value={age} onChange={e => setAge(Number(e.target.value))} />
                     </div>
                     <fieldset><legend>Основной язык</legend>
                       <div className="language-choices">{LANGUAGES.map(l => (

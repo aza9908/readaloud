@@ -30,9 +30,12 @@ export interface SpeechReaderOptions {
   words: string[];
   lang: string;
   serverEnabled: boolean;
-  onPageComplete: (matchedOnPage: number) => void;
+  onPageComplete: () => void;
+  onWordsVerified: (indices: number[]) => number;
   onProgress?: (state: ProgressSnapshot) => void;
 }
+
+export interface ReadingIssue { index: number; word: string; attempts: number }
 
 export interface ProgressSnapshot {
   currentIndex: number;
@@ -57,6 +60,8 @@ export interface SpeechReaderApi {
   deviceStage: "model" | "microphone" | null;
   speechError: string | null;
   listeningHint: string | null;
+  issue: ReadingIssue | null;
+  pauseForGuide: (paused: boolean) => void;
   deviceDownloadMB: number;
   acceptPractice: (elapsedMs: number) => void;
   /** Live cursor — subscribe for instant updates, never throttled. */
@@ -80,7 +85,7 @@ const NATIVE_SPEECH_MS = 4000;
 const NATIVE_IDLE_MS = 15000;
 
 export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
-  const { words, lang, serverEnabled, onPageComplete, onProgress } = opts;
+  const { words, lang, serverEnabled, onPageComplete, onWordsVerified, onProgress } = opts;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [wordsRead, setWordsRead] = useState(0);
@@ -89,6 +94,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [isListening, setIsListening] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [listeningHint, setListeningHint] = useState<string | null>(null);
+  const [issue, setIssue] = useState<ReadingIssue | null>(null);
+  const issueRef = useRef<ReadingIssue | null>(null);
+  const pauseInputRef = useRef<((paused: boolean) => void) | null>(null);
+  const guideSpeakingRef = useRef(false);
+  const verifiedRef = useRef(onWordsVerified);
+  verifiedRef.current = onWordsVerified;
   const [speechError, setSpeechError] = useState<string | null>(null);
   const language = speechLanguage(lang);
   const supportsDevice = language !== "kk" && deviceSpeechAvailable();
@@ -102,7 +113,6 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const alignerRef = useRef<VerifiedReadingCursor>(new VerifiedReadingCursor());
   const wordsReadRef = useRef(0);
   const skippedRef = useRef(0);
-  const matchedOnPage = useRef(0);
   /** Words the child struggled on this session (deduped, capped). */
   const struggledRef = useRef<string[]>([]);
   /** Подряд идущие такты речи без движения курсора — сигнал застревания. */
@@ -157,12 +167,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     alignerRef.current.setPage(words, 0);
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
     setListeningHint(null);
+    issueRef.current = null;
+    setIssue(null);
     pageDoneRef.current = false;
-    matchedOnPage.current = 0;
     clearTimeout(pageEndTimer.current);
     currentElRef.current = null;
     for (const [index, el] of wordElsRef.current) {
-      el.classList.remove("word-read", "word-current", "word-pending");
+      el.classList.remove("word-read", "word-current", "word-pending", "word-error", "word-verified", "word-skipped");
       el.removeAttribute("aria-current");
       if (index === alignerRef.current.cursor) {
         el.classList.add("word-current");
@@ -207,6 +218,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const i = alignerRef.current.cursor;
       el.removeAttribute("aria-current");
       el.classList.remove("word-read", "word-current", "word-pending");
+      el.classList.toggle("word-error", issueRef.current?.index === index);
       if (index === i) {
         const prev = currentElRef.current;
         if (prev && prev !== el) {
@@ -258,11 +270,21 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if (advanced <= 0) return;
       const to = from + advanced;
       // Paint the accepted phrase in this event. The cue and the page must always point at the same word.
-      for (let i = from; i < to; i++) paintWord(i, "read");
+      const verified: number[] = [];
+      for (let i = from; i < to; i++) {
+        paintWord(i, "read");
+        const element = wordElsRef.current.get(i);
+        element?.classList.remove("word-error", "word-skipped");
+        if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+          element?.classList.add("word-verified");
+          verified.push(i);
+        } else if (skipped > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+          element?.classList.add("word-skipped");
+        }
+      }
       if (to < words.length) { paintWord(to, "current"); followCursor(); }
 
-      wordsReadRef.current += matched;
-      matchedOnPage.current += matched;
+      if (verified.length) wordsReadRef.current += verifiedRef.current(verified);
       skippedRef.current += skipped;
       notifyCursor(to); // immediate — the prompt must not wait for the tick
 
@@ -270,11 +292,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         pageDoneRef.current = true;
         pageEndTimer.current = window.setTimeout(() => {
           syncStateNow();
-          onPageCompleteRef.current(matchedOnPage.current);
+          onPageCompleteRef.current();
         }, 0);
       }
     },
-    [words.length, paintWord, syncStateNow, notifyCursor, followCursor],
+    [words, paintWord, syncStateNow, notifyCursor, followCursor],
   );
 
   function rememberStruggles(indices: number[]) {
@@ -289,18 +311,25 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // ── Speech events ──
   const handleTranscript = useCallback(
     (text: string, final: boolean, streaming = false) => {
+      if (guideSpeakingRef.current) return false;
       const cursor = alignerRef.current;
       if (!final && !streaming) { cursor.preview(text); return; }
       const before = cursor.cursor;
       const { advanced, matched, struggled, mismatch, accepted } = cursor.confirm(text, final);
       rememberStruggles(struggled);
       if (advanced) {
+        issueRef.current = null; setIssue(null);
         applyAdvance(before, advanced, matched);
         stallCountRef.current = 0;
         setListeningHint(null);
       }
       if (mismatch) {
         const target = cursor.wordAt(cursor.cursor).replace(/[^\p{L}\p{M}\p{N}]+$/gu, "");
+        const attempts = issueRef.current?.index === cursor.cursor ? issueRef.current.attempts + 1 : 1;
+        const next = { index: cursor.cursor, word: target, attempts };
+        issueRef.current = next;
+        setIssue(next);
+        wordElsRef.current.get(next.index)?.classList.add("word-error");
         const retry = "Повтори «" + target + "».";
         setListeningHint((mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. " : "Слышу «" + mismatch + "». ") + retry);
         if (++stallCountRef.current >= 2) { stallCountRef.current = 0; stalledNativeRef.current?.(); }
@@ -440,7 +469,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     function launchNative() {
       window.clearTimeout(timer);
-      if (!wantListeningRef.current || mode !== "browser") return;
+      if (!wantListeningRef.current || mode !== "browser" || guideSpeakingRef.current) return;
       if (!rec) { recover("Распознавание речи недоступно в этом браузере."); return; }
       setIsStarting(true);
       timer = window.setTimeout(() => recover("Служба браузера не запустилась."), 10000);
@@ -453,7 +482,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const native = rec;
       native.continuous = true; native.interimResults = true; native.maxAlternatives = 1; native.lang = lang;
       native.onstart = () => {
-        if (!wantListeningRef.current || mode !== "browser") { try { native.stop(); } catch { /* Already stopped. */ } return; }
+        if (!wantListeningRef.current || mode !== "browser" || guideSpeakingRef.current) { try { native.abort?.(); } catch { /* Already stopped. */ } return; }
         results = new SpeechResults();
         ready();
         watchdog = window.setTimeout(() => {
@@ -461,12 +490,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         }, NATIVE_FIRST_WORD_MS);
       };
       native.onspeechstart = () => {
-        if (mode !== "browser" || !wantListeningRef.current) return;
+        if (mode !== "browser" || !wantListeningRef.current || guideSpeakingRef.current) return;
         clearTimeout(watchdog);
         if (device || server) watchdog = window.setTimeout(() => recover("Служба браузера не передала слова."), NATIVE_SPEECH_MS);
       };
       native.onresult = event => {
-        if (mode !== "browser" || !wantListeningRef.current || !listeningRef.current) return;
+        if (mode !== "browser" || !wantListeningRef.current || !listeningRef.current || guideSpeakingRef.current) return;
         const { utterances, interim } = results.read(event, MIN_WORD_CONFIDENCE);
         const before = alignerRef.current.cursor;
         if (utterances.some(Boolean) || interim) retries = 0;
@@ -481,7 +510,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         }
       };
       native.onend = () => {
-        if (mode !== "browser") return;
+        if (mode !== "browser" || guideSpeakingRef.current) return;
         window.clearTimeout(watchdog);
         window.clearTimeout(timer); stopClock(); listeningRef.current = false;
         setIsListening(false); setIsStarting(false); syncRef.current();
@@ -491,7 +520,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         timer = window.setTimeout(launchNative, RESTART_BACKOFF_MS);
       };
       native.onerror = ({ error }) => {
-        if (mode !== "browser" || !wantListeningRef.current || error === "no-speech") return;
+        if (mode !== "browser" || !wantListeningRef.current || guideSpeakingRef.current || error === "no-speech") return;
         if (error === "not-allowed") { fail("Разреши Bookser использовать микрофон в настройках браузера."); return; }
         if (error === "audio-capture") { recover("Микрофон недоступен. Проверь подключение и заверши звонок, если он идёт."); return; }
         recover("Служба распознавания браузера недоступна.");
@@ -501,11 +530,29 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if ((device || server) && mode === "browser" && wantListeningRef.current) recover("Не удалось распознать слова на странице.");
     };
     beginRef.current = () => {
-      if (wantListeningRef.current) return;
+      if (wantListeningRef.current || guideSpeakingRef.current) return;
       wantListeningRef.current = true; retries = 0; stallCountRef.current = 0; setSpeechError(null);
       if (mode === "server") startServer();
       else if (mode === "device") startDevice();
       else { device?.prepare(); launchNative(); }
+    };
+    pauseInputRef.current = paused => {
+      if (guideSpeakingRef.current === paused) return;
+      guideSpeakingRef.current = paused;
+      device?.pauseInput(paused);
+      server?.pauseInput(paused);
+      alignerRef.current.beginRecognition();
+      if (!wantListeningRef.current) return;
+      if (paused) {
+        window.clearTimeout(watchdog);
+        window.clearTimeout(timer);
+        stopClock();
+        if (mode === "browser") {
+          listeningRef.current = false;
+          try { if (rec?.abort) rec.abort(); else rec?.stop(); } catch { /* Already stopped. */ }
+        }
+      } else if (mode === "browser") launchNative();
+      else if (listeningRef.current) startedAtRef.current = Date.now();
     };
     endRef.current = stopCapture;
     return () => {
@@ -519,11 +566,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }
       device?.dispose();
       server?.stop();
+      guideSpeakingRef.current = false;
+      pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
   }, [lang, language, supportsDevice, device, server, followCursor]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
+  const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);
   const pause = useCallback(() => {
     endRef.current?.();
     syncStateNow();
@@ -532,11 +582,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const skip = useCallback((page: boolean) => {
     const from = alignerRef.current.cursor;
     if (from >= words.length) return;
-    if (page) matchedOnPage.current = 0;
     const skipped = page ? words.slice(from).filter(word => /[\p{L}\p{N}]/u.test(word)).length : 1;
     alignerRef.current.seek(page ? words.length : from + 1);
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
     setListeningHint(null);
+    issueRef.current = null; setIssue(null);
     applyAdvance(from, alignerRef.current.cursor - from, 0, skipped);
     syncStateNow();
   }, [words, device, server, applyAdvance, syncStateNow]);
@@ -553,10 +603,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const seek = useCallback(
     (index: number) => {
       clearTimeout(pageEndTimer.current);
+      pageDoneRef.current = false;
       alignerRef.current.seek(index);
       if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
+      issueRef.current = null; setIssue(null);
+      setListeningHint(null);
       const clamped = alignerRef.current.cursor;
       wordElsRef.current.forEach((_el, i) => {
+        _el.classList.remove("word-error", "word-verified", "word-skipped");
         if (i !== clamped) paintWord(i, i < clamped ? "read" : "pending");
       });
       paintWord(clamped, "current");
@@ -577,7 +631,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     wpm,
     elapsedMs,
     isListening,
-    isSupported, isStarting, engine, deviceStage, deviceDownloadMB, speechError, listeningHint, acceptPractice,
+    isSupported, isStarting, engine, deviceStage, deviceDownloadMB, speechError, listeningHint, issue, pauseForGuide, acceptPractice,
     subscribeCursor,
     getCursor,
     useDevice: device && engine === "browser" ? () => stalledNativeRef.current?.() : null,
