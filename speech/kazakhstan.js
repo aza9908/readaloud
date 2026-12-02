@@ -4,7 +4,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
-const { recognize, recognizeReading } = require("./model");
+const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
 
@@ -70,12 +70,14 @@ function usageLedger(file) {
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice }) {
   const charge = usageLedger(usageFile);
-  const families = new Set();
+  const families = new Map();
   const waiting = [];
   let running = 0;
-  const voiceFamilies = new Set();
+  let pending = 0;
+  const voiceFamilies = new Map();
   const voicesWaiting = [];
   let runningVoices = 0;
+  let pendingVoices = 0;
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000 }, async (req, res) => {
     if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
 
@@ -106,8 +108,10 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (!token && !req.headers.cookie) throw problem(401, "unauthenticated");
       uid = await verifyToken(token, req.headers.cookie);
       if (speak) {
-        if (voiceFamilies.has(uid) || voiceFamilies.size >= 10) throw problem(429, "busy");
-        voiceFamilies.add(uid);
+        const queued = voiceFamilies.get(uid) ?? 0;
+        if (queued >= 2 || pendingVoices >= 10) throw problem(429, "busy");
+        voiceFamilies.set(uid, queued + 1);
+        pendingVoices++;
         voiceBooked = true;
         const data = await readRequest(req, 16384);
         const text = typeof data?.text === "string" ? data.text.replace(/\s+/gu, " ").trim() : "";
@@ -127,8 +131,12 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         }
         return;
       }
-      if (families.has(uid) || families.size >= maxConcurrent + maxWaiting) throw problem(429, "busy");
-      families.add(uid);
+      const family = families.get(uid) ?? { reading: 0, clips: 0 };
+      const kind = reading ? "reading" : "clips";
+      if (family[kind] >= (reading ? 2 : 1) || pending >= maxConcurrent + maxWaiting) throw problem(429, "busy");
+      family[kind]++;
+      pending++;
+      families.set(uid, family);
       booked = true;
 
       const data = await readRequest(req);
@@ -152,9 +160,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       const refund = charge(uid, Math.ceil(samples.length / SAMPLE_RATE));
       let answer;
       try {
-        if (reading) answer = await readAloud(samples);
+        if (reading) answer = await readAloud(samples, data.language);
         else if (sounds) answer = await pronounce(samples, data.word, data.language);
-        else answer = { transcript: await transcribe(samples) };
+        else answer = { transcript: await transcribe(samples, data.language) };
       } catch (error) {
         refund();
         throw error;
@@ -169,13 +177,23 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         send(res, 503, { code: "unavailable" });
       }
     } finally {
-      if (voiceBooked) voiceFamilies.delete(uid);
+      if (voiceBooked) {
+        const remaining = voiceFamilies.get(uid) - 1;
+        pendingVoices--;
+        if (remaining) voiceFamilies.set(uid, remaining);
+        else voiceFamilies.delete(uid);
+      }
       if (voiceSlot) {
         const nextVoice = voicesWaiting.shift();
         if (nextVoice) nextVoice();
         else runningVoices--;
       }
-      if (booked) families.delete(uid);
+      if (booked) {
+        const family = families.get(uid);
+        family[reading ? "reading" : "clips"]--;
+        pending--;
+        if (!family.reading && !family.clips) families.delete(uid);
+      }
       if (slot) {
         const next = waiting.shift();
         if (next) next();
@@ -205,6 +223,7 @@ async function main() {
   };
   // Warm the model before making the HTTPS route available.
   await recognize(new Float32Array(SAMPLE_RATE));
+  if (hasRussianModel) await recognize(new Float32Array(SAMPLE_RATE), "ru");
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }

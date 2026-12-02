@@ -350,7 +350,8 @@ async function check(engine) {
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       const payload = route.request().postDataJSON();
-      assert.equal(payload.language, "kk");
+      assert.ok(["kk", "ru", "en"].includes(payload.language));
+      assert.equal(payload.profileId, undefined);
       narrated.push(payload);
       if (payload.slow) await wordPlayback;
       return route.fulfill({body:sampleAudio,contentType:"audio/mpeg",headers:speechHeaders});
@@ -415,7 +416,7 @@ async function check(engine) {
     await startReading.click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-wrong-ending");
-    await page.locator(".reader-live-hint").filter({hasText:/Повтори «Ағаларын»/iu}).waitFor();
+    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр/u}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
     liveTranscript = "ағаларын іздеуге шығады";
@@ -433,18 +434,29 @@ async function check(engine) {
       assert.equal(readingWindows.length, windowCount, "Prompt audio is excluded from speech recognition");
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     } finally { releaseWord(); }
-    await page.waitForFunction(() => Number(document.querySelector(".reader-guide .lumi-rig")
-      ?.style.getPropertyValue("--lumi-open")) >= .10);
+    await page.waitForFunction(() => Number(document.querySelector(".reader-guide .shyraq-rig")
+      ?.style.getPropertyValue("--voice-level")) >= .10);
     await guideAudio.waitFor({state:"hidden"});
     assert.equal(narrated[0].text,"іздеуге");
+    assert.equal(narrated[0].language,"kk");
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    const hoverAudio = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+    if (hoverAudio) {
+      const firstWord = page.locator('button[data-word-index="0"]');
+      await firstWord.hover();
+      await guideAudio.waitFor();
+      assert.equal(await firstWord.getAttribute("data-pronouncing"), "true");
+      await guideAudio.waitFor({state:"hidden"});
+      assert.equal(narrated.at(-1).text,"Ағаларын");
+      assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
+    }
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
     assert.equal(await page.locator(".word-read").count(),3);
     assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
     await button("Послушать страницу").click();
-    await page.getByText("Теперь твоя очередь").waitFor();
-    assert.equal(narrated[1].text,kazakhPages[0] + " " + kazakhPages[0]);
+    await page.getByText("Енді сенің кезегің", { exact: false }).waitFor();
+    assert.equal(narrated.at(-1).text,kazakhPages[0] + " " + kazakhPages[0]);
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
@@ -473,6 +485,7 @@ async function check(engine) {
     await kazakhRetell.locator("[data-retell-transcript]").filter({hasText:both}).waitFor();
     await retellAction("Жауапты аяқтау").click();
     await kazakhRetell.locator('p[lang="kk"]').filter({hasText:both}).waitFor();
+    await kazakhRetell.locator(".shyraq-reply").filter({hasText:"кейіпкер"}).waitFor();
     await retellAction("Әрі қарай оқу").click();
     await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
     await button("Остановиться и продолжить позже").click();
@@ -537,9 +550,12 @@ async function check(engine) {
       assert.doesNotMatch(await dialog.locator("[data-retell-transcript]").innerText(), first);
       await Promise.all([play(page, "retell-" + lang),
         dialog.locator("[data-retell-transcript]").filter({ hasText: first }).waitFor({ timeout: 20000 })]);
+      const voiceReply = page.waitForRequest(request => request.url().endsWith("/api/speech/speak") &&
+        request.method() === "POST" && request.postDataJSON().language === lang);
       await tell(copy[2]).click();
       await tell(copy[3]).waitFor();
-      const answer = await dialog.locator('p[lang="' + lang + '"]').innerText();
+      await voiceReply;
+      const answer = await dialog.locator('p[lang="' + lang + '"]').filter({ hasText: first }).innerText();
       assert.match(answer, first);
       assert.match(answer, last);
       assert.ok(answer.trim().split(/\s+/u).length >= 6);
@@ -591,6 +607,7 @@ async function check(engine) {
     await button("Следующая страница").click();
     const dlg = page.getByRole("dialog", {name: conversations.en.buttons[0]});
     const tell = name => dlg.getByRole("button", {name, exact: true});
+    const nativeAnswer = dlg.locator('p[lang="en"]:not(.shyraq-reply)');
     await tell("Start telling").click();
     await tell("Done").waitFor();
     await nativeEvent(0, [["the children opened the door", true]]);
@@ -600,7 +617,7 @@ async function check(engine) {
     await page.evaluate(() => { window.micTest.lastFinal = "they saw a green garden"; });
     await tell("Done").click();
     await tell("Tell it again").waitFor();
-    assert.equal(await dlg.locator('p[lang="en"]').innerText(), "the children opened the door they saw a green garden");
+    assert.equal(await nativeAnswer.innerText(), "the children opened the door they saw a green garden");
     assert.equal(await page.evaluate(() => window.micTest.calls), microphones);
     assert.equal(downloads.length, modelRequests);
     // A silent native service combined with an unavailable audio worklet still has to capture the whole answer.
@@ -613,7 +630,7 @@ async function check(engine) {
     await play(page, "retell-en");
     await tell("Done").click();
     await tell("Keep reading").waitFor();
-    assert.match(await dlg.locator('p[lang="en"]').innerText(), conversations.en.last);
+    assert.match(await nativeAnswer.innerText(), conversations.en.last);
     assert.ok(await page.evaluate(n => window.micTest.processors > n, processors));
     await tell("Keep reading").click();
     await page.getByText("Страница 2 из 3", {exact: true}).waitFor();

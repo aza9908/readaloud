@@ -29,6 +29,7 @@ import { CurrentWord } from "@/components/CurrentWord";
 import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
+import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { PageCoins, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
@@ -63,18 +64,19 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, spokenIndex }: {
+const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex }: {
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
   onWord?: (index: number) => void;
+  onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
 }) {
   return <div className="reading-canvas" lang={language}>
     <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language}
-      fontSizePx={fontSizePx} onWord={onWord} spokenIndex={spokenIndex} />
+      fontSizePx={fontSizePx} onWord={onWord} onHoverWord={onHoverWord} spokenIndex={spokenIndex} />
   </div>;
 });
 
@@ -152,8 +154,11 @@ function ReadingSessionPage() {
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
+  const [shyraqOpen, setShyraqOpen] = useState(false);
   const guide = useGuidePreferences();
-  const { activate: activateGuide, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
+  const guideLanguage = book && book.language !== "en" ? book.language : guide.language;
+  const { activate: activateGuide, isReady: audioReady, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
+  const voiceInUse = useRef(false);
   const guideRun = useRef(0);
   const releaseInput = useRef<number>();
   const rewardsTimer = useRef<number>();
@@ -368,6 +373,7 @@ function ReadingSessionPage() {
 
   const stopGuide = useCallback(() => {
     guideRun.current++;
+    voiceInUse.current = false;
     clearTimeout(releaseInput.current);
     stopGuideAudio();
     setSpokenWord(null);
@@ -377,11 +383,15 @@ function ReadingSessionPage() {
   const playGuide = useCallback(async (parts: GuideAudio[]) => {
     if (!parts.length) return "stopped";
     const id = ++guideRun.current;
+    voiceInUse.current = true;
     clearTimeout(releaseInput.current);
     readerRef.current.pauseForGuide(true);
     const status = await speakGuide(parts);
     if (guideRun.current !== id) return "stopped";
-    releaseInput.current = window.setTimeout(() => readerRef.current.pauseForGuide(false), 160);
+    releaseInput.current = window.setTimeout(() => {
+      voiceInUse.current = false;
+      readerRef.current.pauseForGuide(false);
+    }, 160);
     return status;
   }, [speakGuide]);
 
@@ -453,11 +463,11 @@ function ReadingSessionPage() {
       if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) return;
       const sound: GuideAudio[] = [];
       if (earned && guide.effects) sound.push({ effect: "coins" });
-      if (completed && guide.spoken) sound.push({ language: guide.language, line: "praise" });
+      if (completed && guide.spoken) sound.push({ language: guideLanguage, line: "praise" });
       void playGuide(sound);
     }).catch(() => toast({ title: "Не удалось сохранить награду за страницу" }));
     if (manually) nextPage();
-  }, [words, user, profileId, bookId, sessionId, persist, guide, nextPage, playGuide, toast]);
+  }, [words, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
 
   const speechServiceEnabled = SPEECH_SERVICE_ENABLED && !!user && !!profile;
   const canRecordClips = speechServiceEnabled && phraseRecordingAvailable();
@@ -513,6 +523,10 @@ function ReadingSessionPage() {
     if (status === "unavailable") setGuideError(true);
   }, [activateGuide, book, playGuide, speechServiceEnabled, words]);
 
+  const hoverWord = useCallback((index: number) => {
+    if (!voiceInUse.current && audioReady() && !readerRef.current.isStarting) void pronounceWord(index);
+  }, [audioReady, pronounceWord]);
+
   const changeScene = useCallback((opened: boolean) => {
     setSceneOpen(opened);
     if (opened) readerRef.current.pause();
@@ -527,6 +541,17 @@ function ReadingSessionPage() {
     return playGuide(audio);
   }, [activateGuide, guide.effects, guide.spoken, playGuide]);
 
+  const playShyraq = useCallback((parts: GuideAudio[]) => {
+    activateGuide();
+    return playGuide(parts);
+  }, [activateGuide, playGuide]);
+
+  function showShyraq(open: boolean) {
+    if (open) { activateGuide(); reader.pause(); }
+    stopGuide();
+    setShyraqOpen(open);
+  }
+
   async function listenToPage() {
     if (!book) return;
     activateGuide();
@@ -534,7 +559,7 @@ function ReadingSessionPage() {
     setGuideError(false);
     const result = await playGuide([
       ...narrationChunks(pageContent).map(text => ({ language: book.language, text })),
-      ...(guide.spoken ? [{ language: guide.language, line: "turn" } as const] : []),
+      ...(guide.spoken ? [{ language: guideLanguage, line: "turn" } as const] : []),
     ]);
     if (result === "unavailable") setGuideError(true);
     if (result === "played") {
@@ -554,7 +579,7 @@ function ReadingSessionPage() {
   }
 
   useEffect(() => {
-    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || retellFor || practiceIndex !== null) return;
+    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || retellFor || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
     const key = [pageIndex, index, repeat ? "retry" : "idle"].join("/");
@@ -563,13 +588,13 @@ function ReadingSessionPage() {
       if (readerRef.current.getCursor() !== index || document.hidden) return;
       autoHints.current.add(key);
       if (!repeat) setGuideMessage("idle");
-      const parts: GuideAudio[] = [{ language: guide.language, line: repeat ? "retry" : "idle" }];
-      if (repeat && book) parts.push({ language: book.language, text: repeat.word, slow: true });
+      const parts: GuideAudio[] = [{ language: guideLanguage, line: repeat ? "retry" : "idle" }];
+      if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });
       void playGuide(parts);
     }, repeat ? 1150 : 9200);
     return () => clearTimeout(timer);
-  }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guide.language,
-    guidePlaying, playGuide, pageIndex, sceneOpen, retellFor, practiceIndex, book, words.length]);
+  }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guideLanguage,
+    guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, retellFor, practiceIndex, book, words.length]);
 
   useEffect(() => {
     return () => {
@@ -676,7 +701,7 @@ function ReadingSessionPage() {
 
   return (
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    <div className="reader-shell min-h-dvh flex flex-col">
+    <div className="reader-shell min-h-dvh flex flex-col" onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}>
       {/* Header — updates ≤1×/sec, cheap */}
       <header className="reader-toolbar sticky z-20 px-4 pt-3 pb-2.5">
         <div className="reader-topline">
@@ -711,7 +736,8 @@ function ReadingSessionPage() {
       <main className="reader-page flex-1">
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
-          onWord={speechServiceEnabled && !finished ? pronounceWord : undefined} />
+          onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
+          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !retellFor && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
@@ -719,10 +745,11 @@ function ReadingSessionPage() {
 
       {/* Controls */}
       {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением">
-        <ReadingGuide language={guide.language} listening={reader.isListening} playing={guidePlaying}
+        <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
           spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
+          chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
           stop={stopGuide} />
         <nav className="reader-page-nav" aria-label="Страницы книги">
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
@@ -794,6 +821,13 @@ function ReadingSessionPage() {
         </div>
       </footer>}
 
+      {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
+        word={wordPronunciation(words[reader.getCursor()])}
+        scene={illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
+          ? illustrations[pageIndex].art.alt : undefined}
+        playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq}
+        readPage={() => { showShyraq(false); void listenToPage(); }} close={() => showShyraq(false)} />}
+
       {canRecordClips && user && practiceIndex !== null && words[practiceIndex] && (
         <PronunciationSheet key={[profileId,bookId,pageIndex,practiceIndex].join("/")} word={words[practiceIndex]} language={book.language}
           uid={user.uid} profileId={profileId} sessionId={sessionId}
@@ -837,7 +871,7 @@ function ReadingSessionPage() {
           engine={reader.engine}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language}
-          age={profile?.age ?? 8}
+          playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           voiceProfile={canRecordClips ? profileId : undefined}
           onContinue={() => {
             setRetellFor(null);

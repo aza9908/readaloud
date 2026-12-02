@@ -40,6 +40,7 @@ export function useGuideVoice() {
     context.current ??= prepareWaveRecorder();
     if (context.current?.state === "suspended") activation.current = context.current.resume().catch(() => {});
   }, []);
+  const isReady = useCallback(() => context.current?.state === "running", []);
 
   const stop = useCallback(() => {
     const playback = active.current;
@@ -105,7 +106,7 @@ export function useGuideVoice() {
         await new Promise<void>(resolve => {
           const source = job.node = audio.createBufferSource();
           source.buffer = buffer;
-          // Sample only the played voice. Page sounds and the microphone never drive the beak.
+          // Drive the face with the spoken audio amplitude.
           let frame = 0;
           let meter: AnalyserNode | undefined;
           if (!("effect" in part)) {
@@ -156,5 +157,5 @@ export function useGuideVoice() {
     };
   }, [stop]);
 
-  return { activate, speak, stop, playing, subscribeVoiceLevel };
+  return { activate, isReady, speak, stop, playing, subscribeVoiceLevel };
 }

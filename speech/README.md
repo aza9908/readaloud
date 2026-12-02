@@ -60,11 +60,13 @@ The acoustic model is [Meta XLSR-53 eSpeak](https://huggingface.co/facebook/wav2
 
 ### Reading on the device
 
-Russian and English also support continuous reading through an on-device recognizer. The browser's native recognizer is used only in its local processing mode. The local model archives come from Bookser's own origin. Pausing releases the microphone. Kazakh reading and retelling use the VPS and require no device model download.
+Kazakh uses GigaAM on the VPS. The primary Bookser site also runs Russian on the VPS with the pinned [Alpha Cephei Zipformer model](https://huggingface.co/alphacep/vosk-model-small-streaming-ru/tree/5fbd908cb21cbd585fa21461f463ba41fbcbcb68). Put its flat ONNX files and tokens in `ru-zipformer-5fbd908` under `BOOKSER_ASR_MODEL_DIR`. The assets prepared by `scripts/prepare-kazakh-dictation.mjs` use that layout and verify the checksums in `src/lib/russianReadingModel.json`. Zipformer kept the cursor from crediting the omitted «на» on the Bookser regression fixture.
 
-### Lumi's voice
+English and fallback Russian reading support an on-device recognizer. The browser's native recognizer uses local processing. Pausing releases the microphone.
 
-`/api/speech/speak` uses the Bookser session or a Firebase ID token to authorize narration. It receives the displayed text and its language. Piper and FFmpeg synthesize the MP3 on the Astana VPS. The response uses `Cache-Control: no-store`. Reading audio and book text stay within the Bookser speech service, and recognition pauses while Lumi or the sound effects play.
+### Shyraq's voice
+
+`/api/speech/speak` uses the Bookser session or a Firebase ID token to authorize narration. It receives the displayed text and its language. Piper and FFmpeg synthesize the MP3 on the Astana VPS. The response uses `Cache-Control: no-store`. Reading audio and book text stay within the Bookser speech service. The microphone input to recognition pauses during guide audio.
 
 Install [Piper 2023.11.14-2](https://github.com/rhasspy/piper/releases/tag/2023.11.14-2) and the voice checkpoints under `BOOKSER_GUIDE_VOICES` (default `/opt/bookser-speech/guide-voices`). Put the executable in `piper/piper` and each checkpoint with its JSON config in `ru/voice.onnx`, `kk/voice.onnx`, or `en/voice.onnx`. The pinned voices are [Mari, Apache 2.0](https://huggingface.co/rraaww/ru_piper/tree/ba4a8c784ff536f71e4dd48bd6815092fb02cd65), [Raya, ISSAI Kazakh TTS, CC BY 4.0](https://huggingface.co/rhasspy/piper-voices/tree/664c651454f055ed34bd83f09e024ffbc0da09ac/kk/kk_KZ/raya/x_low), and [Cori, LibriVox](https://huggingface.co/rhasspy/piper-voices/tree/c10ece1aade47bb51c153c893d14e5bf8e5b7117/en/en_GB/cori/medium).
 
