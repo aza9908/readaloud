@@ -607,6 +607,7 @@ async function check(engine) {
     await button("Следующая страница").click();
     const dlg = page.getByRole("dialog", {name: conversations.en.buttons[0]});
     const tell = name => dlg.getByRole("button", {name, exact: true});
+    const nativeAnswer = dlg.locator('p[lang="en"]:not(.shyraq-reply)');
     await tell("Start telling").click();
     await tell("Done").waitFor();
     await nativeEvent(0, [["the children opened the door", true]]);
@@ -616,7 +617,7 @@ async function check(engine) {
     await page.evaluate(() => { window.micTest.lastFinal = "they saw a green garden"; });
     await tell("Done").click();
     await tell("Tell it again").waitFor();
-    assert.equal(await dlg.locator('p[lang="en"]').innerText(), "the children opened the door they saw a green garden");
+    assert.equal(await nativeAnswer.innerText(), "the children opened the door they saw a green garden");
     assert.equal(await page.evaluate(() => window.micTest.calls), microphones);
     assert.equal(downloads.length, modelRequests);
     // A silent native service combined with an unavailable audio worklet still has to capture the whole answer.
@@ -629,7 +630,7 @@ async function check(engine) {
     await play(page, "retell-en");
     await tell("Done").click();
     await tell("Keep reading").waitFor();
-    assert.match(await dlg.locator('p[lang="en"]').innerText(), conversations.en.last);
+    assert.match(await nativeAnswer.innerText(), conversations.en.last);
     assert.ok(await page.evaluate(n => window.micTest.processors > n, processors));
     await tell("Keep reading").click();
     await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
