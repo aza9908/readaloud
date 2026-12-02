@@ -194,3 +194,38 @@ test("Kazakh live reading trims credited audio and can revise an unaccepted hypo
   assert.equal(cursor.confirm(completed.text).matched,3);
   assert.equal(cursor.isPageComplete,true);
 });
+test("ё written as е and numbers written as digits still verify the same word", () => {
+  const c = new VerifiedReadingCursor(); c.setPage("Он пошёл к трём поросятам и нашёл ещё 2 яблока".split(" "));
+  assert.equal(c.confirm("он пошел к 3 поросятам").matched, 5);
+  assert.equal(c.confirm("и нашел еще два яблока").matched, 5);
+  assert.equal(c.isPageComplete, true);
+  const kk = new VerifiedReadingCursor(); kk.setPage("Олардың сегіз ұлы бар еді".split(" "));
+  assert.equal(kk.confirm("олардың 8 ұлы бар еді").matched, 5);
+  const en = new VerifiedReadingCursor(); en.setPage("I saw 3 little pigs".split(" "));
+  assert.equal(en.confirm("i saw three little pigs").matched, 5);
+  for (const [reference, heard] of [["три","4"],["2","три"],["всё","все"],["один","одна"],["семью","7"]]) {
+    const w = new VerifiedReadingCursor(); w.setPage([reference]);
+    assert.equal(w.confirm(heard).matched, 0, `${reference} must not verify ${heard}`);
+  }
+});
+test("the reading streak counts verified words, celebrates milestones once and resets on a miss", async () => {
+  const { createComboStore, pageStars, comboHeat } = await import("../src/lib/readingCombo.ts");
+  const combo = createComboStore(); let calls = 0; combo.subscribe(() => calls++);
+  assert.equal(combo.add(3), null); assert.equal(combo.add(2), 5); assert.equal(combo.add(4), null);
+  assert.equal(combo.add(12), 20); assert.equal(combo.get(), 21); assert.equal(comboHeat(combo.get()), 3);
+  combo.reset(); assert.equal(combo.get(), 0); assert.equal(combo.best(), 21); combo.reset();
+  assert.equal(calls, 5); assert.equal(combo.add(0), null);
+  assert.equal(pageStars(32, 32, 0), 3); assert.equal(pageStars(32, 32, 3), 2);
+  assert.equal(pageStars(27, 32, 2), 2); assert.equal(pageStars(15, 32, 9), 1); assert.equal(pageStars(0, 32, 0), 0);
+});
+test("Shyraq encourages in Russian, Kazakh and English and never repeats the scolding kind", async () => {
+  const { stuckLine, streakLine, TRY_AGAIN, DONT_GIVE_UP } = await import("../src/lib/shyraqLines.ts");
+  for (const language of ["ru", "kk", "en"]) {
+    assert.ok(TRY_AGAIN[language].includes(stuckLine(language, 2, 4)));
+    assert.ok(DONT_GIVE_UP[language].includes(stuckLine(language, 3, 4)));
+    assert.equal(stuckLine(language, 5, 9), stuckLine(language, 5, 9));
+    assert.match(streakLine(language, 20), /20/);
+  }
+  assert.match(stuckLine("ru", 3, 0) + stuckLine("ru", 3, 1) + stuckLine("ru", 3, 2), /Не сдавайся/);
+  assert.match(DONT_GIVE_UP.kk.join(" "), /Берілме/);
+});

@@ -29,13 +29,16 @@ import { CurrentWord } from "@/components/CurrentWord";
 import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
+import { createComboStore, pageStars } from "@/lib/readingCombo";
+import { streakLine, stuckLine } from "@/lib/shyraqLines";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame } from "lucide-react";
+import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { AWARD_EXPLANATION } from "@/lib/coins";
@@ -151,6 +154,12 @@ function ReadingSessionPage() {
   const [pendingRewardPage, setPendingRewardPage] = useState<number | null>(null);
   const [pageDone, setPageDone] = useState(false);
   const [guideMessage, setGuideMessage] = useState<"idle" | "turn" | "complete" | "praise" | null>(null);
+  // Серия, звёзды и реакции Шырака. Серия живёт во внешнем сторе, чтобы чтение не перерисовывало страницу.
+  const combo = useMemo(createComboStore, []);
+  const pageMisses = useRef(0);
+  const [cheer, setCheer] = useState<number | null>(null);
+  const [stars, setStars] = useState<{ page: number; count: number } | null>(null);
+  const bookStars = useRef(new Map<number, number>());
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -406,6 +415,8 @@ function ReadingSessionPage() {
     setPageDone(false);
     setPageAward(null);
     setGuideMessage(null);
+    setStars(null);
+    pageMisses.current = 0;
     setGuideError(false);
     if (guide.effects) { activateGuide(); void playGuide([{ effect: "page" }]); }
     setPageIndex(next);
@@ -431,8 +442,24 @@ function ReadingSessionPage() {
     const previous = confirmedPages.current[page] ?? [];
     const verified = [...new Set([...previous, ...indices])];
     confirmedPages.current = { ...confirmedPages.current, [page]: verified };
-    return verified.length - previous.length;
-  }, []);
+    const added = verified.length - previous.length;
+    if (added > 0) {
+      const crossed = combo.add(added);
+      if (crossed) setCheer(crossed);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        for (const index of indices) {
+          if (previous.includes(index)) continue;
+          const el = document.querySelector<HTMLElement>('[data-word-index="' + index + '"]');
+          if (!el) continue;
+          el.classList.remove("word-verified-pop");
+          void el.offsetWidth;
+          el.classList.add("word-verified-pop");
+          el.addEventListener("animationend", () => el.classList.remove("word-verified-pop"), { once: true });
+        }
+      }
+    }
+    return added;
+  }, [combo]);
 
   const handlePageComplete = useCallback((celebrate = true) => {
     const page = pageIndexRef.current;
@@ -441,6 +468,9 @@ function ReadingSessionPage() {
     readerRef.current.pause();
     setPageDone(true);
     setGuideMessage(completed ? "praise" : "complete");
+    const earnedStars = pageStars(verified.length, spokenCount, pageMisses.current);
+    setStars({ page, count: earnedStars });
+    bookStars.current.set(page, Math.max(earnedStars, bookStars.current.get(page) ?? 0));
     const manually = advancingManually.current;
     advancingManually.current = false;
     const origins = celebrate ? coinOrigins(verified) : {};
@@ -582,17 +612,39 @@ function ReadingSessionPage() {
     reader.skipPage();
   }
 
+  // Промах обрывает серию и снимает звезду. Каждый новый промах (слово или попытка) считается один раз.
+  useEffect(() => {
+    if (!reader.issue) return;
+    pageMisses.current += 1;
+    combo.reset();
+  }, [reader.issue?.index, reader.issue?.attempts, combo]);
+
+  useEffect(() => {
+    if (cheer === null) return;
+    const timer = window.setTimeout(() => setCheer(null), 2800);
+    // From ten words on, Shyraq says it out loud. Short, so the child keeps the rhythm.
+    if (cheer >= 10 && guide.spoken && !guidePlaying && readerRef.current.isListening) {
+      void playGuide([{ language: guideLanguage, text: streakLine(guideLanguage, cheer) }]);
+    }
+    return () => clearTimeout(timer);
+  }, [cheer]);
+
   useEffect(() => {
     if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || retellFor || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
-    const key = [pageIndex, index, repeat ? "retry" : "idle"].join("/");
+    // Shyraq speaks again at the third attempt with "don't give up", not only once per word.
+    const key = [pageIndex, index, repeat ? "retry" + Math.min(repeat.attempts, 3) : "idle"].join("/");
     if (autoHints.current.has(key) || index >= words.length) return;
     const timer = window.setTimeout(() => {
       if (readerRef.current.getCursor() !== index || document.hidden) return;
       autoHints.current.add(key);
       if (!repeat) setGuideMessage("idle");
-      const parts: GuideAudio[] = [{ language: guideLanguage, line: repeat ? "retry" : "idle" }];
+      const parts: GuideAudio[] = repeat
+        ? [repeat.attempts >= 3 || guideLanguage !== book?.language
+          ? { language: guideLanguage, text: stuckLine(guideLanguage, repeat.attempts, repeat.index) }
+          : { language: guideLanguage, line: "retry" }]
+        : [{ language: guideLanguage, line: "idle" }];
       if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });
       void playGuide(parts);
     }, repeat ? 1150 : 9200);
@@ -736,6 +788,7 @@ function ReadingSessionPage() {
         </div>
       </header>
 
+      <div className="reader-body">
       <main className="reader-page flex-1">
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
@@ -750,14 +803,15 @@ function ReadingSessionPage() {
       {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением"
         data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
-          issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
+          issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
           stop={stopGuide} />
         <PageRewards language={book.language} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
-          saving={pendingRewardPage === pageIndex} />
+          saving={pendingRewardPage === pageIndex} combo={combo}
+          stars={stars?.page === pageIndex ? stars.count : null} />
         <nav className="reader-page-nav" aria-label="Страницы книги">
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
             aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>
@@ -827,8 +881,10 @@ function ReadingSessionPage() {
           )}
         </div>
       </footer>}
+      </div>
 
       {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
+        title={book.title} page={pageContent}
         word={wordPronunciation(words[reader.getCursor()])}
         scene={illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
           ? illustrations[pageIndex].art.alt : undefined}
@@ -967,6 +1023,29 @@ function ReadingSessionPage() {
                   <div className="text-[11px] text-ink-faint">слов/мин</div>
                 </div>
               </div>
+
+              {/* Разбор чтения: звёзды, лучшая серия и слова, которые стоит повторить. */}
+              <section className="finish-review" aria-label="Разбор чтения">
+                <div className="finish-review-hero">
+                  <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+                  <div>
+                    <p className="finish-review-stars" aria-label={"Звёзды: " + [...bookStars.current.values()].reduce((a, b) => a + b, 0) + " из " + book.pages.length * 3}>
+                      <Star size={20} aria-hidden="true" />{[...bookStars.current.values()].reduce((a, b) => a + b, 0)}
+                      <small> / {book.pages.length * 3}</small>
+                    </p>
+                    <p className="finish-review-streak"><Flame size={17} aria-hidden="true" />Лучшая серия: {combo.best()} {combo.best() % 10 === 1 && combo.best() % 100 !== 11 ? "слово" : [2,3,4].includes(combo.best() % 10) && ![12,13,14].includes(combo.best() % 100) ? "слова" : "слов"} подряд</p>
+                  </div>
+                </div>
+                {latestSnapRef.current.struggledWords.length > 0 ? <div className="finish-review-words">
+                  <strong>Потренируй эти слова</strong>
+                  <div>{latestSnapRef.current.struggledWords.slice(0, 6).map(word => (
+                    <button key={word} type="button" lang={book.language} disabled={!speechServiceEnabled || guidePlaying}
+                      onClick={() => { activateGuide(); void playGuide([{ language: book.language, text: word, slow: true }]); }}>
+                      <Volume2 size={14} aria-hidden="true" />{word}
+                    </button>))}
+                  </div>
+                </div> : <p className="finish-review-clean">Ни одного трудного слова. Ты читаешь как настоящий чемпион!</p>}
+              </section>
 
               {/* Если награду срезали — честно объясняем ребёнку почему,
                   иначе он решит, что приложение сломалось. */}

@@ -11,6 +11,7 @@ import {
 } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
 import { LEGACY_HOST, LOCAL_DATA } from "@/lib/localData";
+import { firebaseProvider, type AccountProvider } from "@/lib/parentSignIn";
 import { useLocalAuth } from "./useLocalAuth";
 
 /** Maps Firebase auth error codes to actionable Russian messages. */
@@ -52,12 +53,14 @@ function useFirebaseAuth() {
     });
   }, []);
 
-  const login = async () => {
+  const login = async (provider: AccountProvider = "google") => {
     setError(null);
+    if (provider === "telegram") { setError("Вход через Telegram работает на bookser.airl.kz."); return; }
+    const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
     setBusy(true);
     try {
       // Popup first — best UX on desktop.
-      await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+      await signInWithPopup(auth, authProvider, browserPopupRedirectResolver);
     } catch (e) {
       const code = (e as { code?: string })?.code ?? "";
       // Popup blocked / unsupported (in-app browsers, some mobile) → redirect.
@@ -67,7 +70,7 @@ function useFirebaseAuth() {
         code === "auth/operation-not-supported-in-this-environment"
       ) {
         try {
-          await signInWithRedirect(auth, googleProvider);
+          await signInWithRedirect(auth, authProvider);
           return; // page navigates away
         } catch (e2) {
           const msg = describeAuthError((e2 as { code?: string })?.code ?? "", window.location.hostname);

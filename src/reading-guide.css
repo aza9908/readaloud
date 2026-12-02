@@ -337,3 +337,123 @@
 }
 
 .reader-guide .shyraq-chat-trigger { flex: none; background: var(--guide-peach); }
+
+/* Reading layout. On phones the controls stay a bottom bar. Wherever there is room, Shyraq and the
+   controls move into a left column so the bar never covers the words or the picture. */
+.reader-body { display: contents; }
+@media (min-width: 60rem) and (min-height: 32.01rem) {
+  .reader-body {
+    --reader-rail-top: calc(8rem + env(safe-area-inset-top));
+    flex: 1 0 auto; display: grid; align-items: start;
+    grid-template-columns: clamp(19.75rem, 25vw, 23.5rem) minmax(0, 1fr);
+    gap: clamp(1rem, 2vw, 1.8rem); width: min(100%, 98rem); margin-inline: auto;
+    padding: clamp(1rem, 3dvh, 2rem) max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-right)) 2rem max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-left));
+  }
+  .reader-body > .reader-controls {
+    grid-column: 1; grid-row: 1; position: sticky; top: var(--reader-rail-top); bottom: auto;
+    width: auto; margin: 0; padding: .7rem; border-radius: 1.45rem;
+    max-height: calc(100dvh - var(--reader-rail-top) - 1rem); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .reader-body > .reader-page, .reader-body > .reader-page:has(> figure) {
+    grid-column: 2; grid-row: 1; width: 100%; margin: 0; padding: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(.9rem, 1.8vw, 1.5rem); align-items: start;
+  }
+  .reader-body > .reader-page:only-child { grid-column: 1 / -1; }
+  .reader-body > .reader-page > figure { position: static; margin-top: 0; }
+  .reader-body .reader-guide { padding: .45rem .7rem .45rem .4rem; min-height: 5.6rem; }
+  .reader-body .reader-guide .shyraq-avatar { width: clamp(4.9rem, 6.4vw, 6.4rem); margin-block: -.85rem -.4rem; }
+  .reader-body .reader-guide-copy { overflow-wrap: break-word; hyphens: auto; }
+  .reader-body .reader-guide-copy strong { font-size: .86rem; }
+  .reader-body .reader-guide-copy p { font-size: .98rem; line-height: 1.3; }
+  .reader-body .reader-live-row { flex-wrap: wrap; }
+  .reader-body .reader-page-nav .reader-listen-page { white-space: nowrap; }
+  .reader-body .reader-live-actions { margin-inline-start: auto; }
+}
+@media (min-width: 80rem) and (min-height: 32.01rem) {
+  .reader-body > .reader-page:has(> figure) { grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); }
+  .reader-body > .reader-page > figure { position: sticky; top: var(--reader-rail-top); }
+}
+
+/* Engagement: streak, Shyraq's glow, stars, a little pop on every verified word. */
+.reader-reward-side { display: inline-flex; align-items: center; gap: .4rem; }
+.reader-streak { white-space: nowrap; flex: none;
+  display: inline-flex; align-items: center; gap: .16rem; padding: .08rem .42rem .08rem .3rem; border-radius: 1rem;
+  background: #ffe3c2; color: #9b4511; font-size: .76rem; font-weight: 780; font-variant-numeric: tabular-nums;
+  animation: bookser-streak-bump .42s cubic-bezier(.34,1.56,.64,1);
+}
+.reader-streak[data-hot="true"] { background: linear-gradient(100deg, #ffb35c, #ff7a45); color: #fff; box-shadow: 0 2px 9px -3px #e0612f99; }
+.dark .reader-streak:not([data-hot="true"]) { background: #5a3a26; color: #ffd2a3; }
+@keyframes bookser-streak-bump { 0% { transform: scale(.82); } 55% { transform: scale(1.14); } 100% { transform: scale(1); } }
+
+.reader-guide .shyraq-avatar::before { transition: opacity .5s ease, transform .5s ease; }
+.reader-guide[data-heat="1"] .shyraq-avatar::before { transform: scale(1.12); }
+.reader-guide[data-heat="2"] .shyraq-avatar::before { transform: scale(1.25); filter: saturate(1.4); }
+.reader-guide[data-heat="3"] .shyraq-avatar::before { transform: scale(1.38); filter: saturate(1.8) brightness(1.08); }
+.reader-guide[data-heat="3"] .shyraq-avatar { animation: bookser-shyraq-blaze 1.6s ease-in-out infinite; }
+@keyframes bookser-shyraq-blaze { 50% { transform: translateY(-2px) scale(1.04); } }
+.reader-guide[data-cheer="true"] {
+  border-color: #f0b46c; background: radial-gradient(ellipse at 8% 95%, #ffd9a6, transparent 60%), var(--surface);
+  animation: bookser-guide-cheer .6s cubic-bezier(.34,1.56,.64,1);
+}
+.dark .reader-guide[data-cheer="true"] { background: radial-gradient(ellipse at 8% 95%, #6b4426, transparent 60%), var(--surface); }
+@keyframes bookser-guide-cheer { 40% { transform: scale(1.025); } }
+.reader-guide-streak {
+  display: inline-flex; align-items: center; gap: .15rem; margin-inline-start: .45rem; padding: 0 .38rem;
+  border-radius: 1rem; background: #ff8a4c; color: #fff; font-size: .72rem; vertical-align: .06em;
+}
+
+.reader-page-stars { display: flex; gap: .2rem; margin-top: .35rem; }
+.reader-page-stars svg { color: #d9c7a8; animation: bookser-star-in .5s cubic-bezier(.34,1.56,.64,1) both; }
+.reader-page-stars svg[data-lit="true"] { color: #e7a321; fill: #ffc94a; filter: drop-shadow(0 1px 2px #b1700f55); }
+@keyframes bookser-star-in { 0% { opacity: 0; transform: scale(.3) rotate(-30deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+
+.reading-canvas .word-verified-pop { animation: bookser-word-pop .55s ease-out; border-radius: .3em; }
+@keyframes bookser-word-pop {
+  0% { background: #ffe7a3; box-shadow: 0 0 0 0 #ffcf5c; }
+  60% { background: #fff2cc; box-shadow: 0 0 0 .22em #ffcf5c00; }
+  100% { background: transparent; }
+}
+.dark .reading-canvas .word-verified-pop { animation-name: bookser-word-pop-dark; }
+@keyframes bookser-word-pop-dark { 0% { background: #7a5a1d; } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .reader-streak, .reader-guide[data-cheer="true"], .reader-guide[data-heat="3"] .shyraq-avatar,
+  .reader-page-stars svg, .reading-canvas .word-verified-pop { animation: none; }
+}
+.reader-guide-status {
+  margin-inline-start: .45rem; color: var(--muted); font-size: .72rem; font-weight: 640;
+}
+.reader-guide-status[data-state="listening"]::before {
+  content: ""; display: inline-block; width: .45rem; height: .45rem; margin-inline-end: .28rem; border-radius: 50%;
+  background: #e2553b; vertical-align: .05em; animation: bookser-rec 1.2s ease-in-out infinite;
+}
+@keyframes bookser-rec { 50% { opacity: .35; } }
+.reader-guide[data-mood="sleep"] { background: var(--surface); }
+.reader-guide[data-mood="oops"] .shyraq-avatar { animation: none; }
+@media (prefers-reduced-motion: reduce) { .reader-guide-status::before { animation: none !important; } }
+
+.finish-review { display: grid; gap: .6rem; text-align: start; }
+.finish-review-hero {
+  display: flex; align-items: center; gap: .7rem; padding: .4rem .8rem .4rem .3rem; border-radius: 1.1rem;
+  background: radial-gradient(ellipse at 10% 100%, #ffd9a6, transparent 70%), var(--surface); border: 1px solid #f0c690;
+}
+.dark .finish-review-hero { background: radial-gradient(ellipse at 10% 100%, #6b4426, transparent 70%), var(--surface); border-color: #6b4f37; }
+.finish-review-hero .shyraq-avatar { width: 5.6rem; margin-block: -.6rem -.2rem; }
+.finish-review-stars { display: flex; align-items: center; gap: .3rem; font: 800 1.5rem/1 var(--page-type); color: #b8730c; }
+.finish-review-stars svg { fill: #ffc94a; color: #e7a321; }
+.finish-review-stars small { font-size: .9rem; color: var(--muted); font-weight: 650; }
+.finish-review-streak { display: flex; align-items: center; gap: .3rem; margin-top: .35rem; font-size: .9rem; font-weight: 700; color: #b2501b; }
+.dark .finish-review-streak { color: #ffb27d; }
+.finish-review-words strong { display: block; margin-bottom: .4rem; font-size: .9rem; color: var(--ink); }
+.finish-review-words > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.finish-review-words button {
+  display: inline-flex; align-items: center; gap: .3rem; min-height: 40px; padding: .35rem .7rem; border-radius: .8rem;
+  border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-weight: 680;
+}
+.finish-review-words button:hover:enabled { background: var(--guide-lilac); }
+.finish-review-clean { font-size: .88rem; color: var(--muted); }
+
+/* Sign-in buttons follow each brand's guidelines: Apple black, Telegram with its blue mark. */
+.guide-welcome-buttons .sign-in-apple { justify-content: center; gap: .5rem; background: #000; color: #fff; border-color: #000; }
+.dark .guide-welcome-buttons .sign-in-apple { background: #fff; color: #000; border-color: #fff; }
+.guide-welcome-buttons .sign-in-telegram { justify-content: center; gap: .5rem; }
+.guide-welcome-buttons .sign-in-telegram:hover { border-color: #2aabee; }

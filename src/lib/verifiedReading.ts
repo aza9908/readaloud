@@ -1,9 +1,43 @@
 // The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
-// Some ASR vocabularies write е in common words whose only standard pronunciation contains ё.
-// Keep contrasts such as все/всё, осел/осёл and небо/нёбо distinct.
-const optionalDots = new Set(("ёж ежа ёжик ёжика ёжику ёжики ёлка ёлку ёлки ёлке ёлкой " +
-  "утёнок утёнка утёнку утёнком поросёнок поросёнка мёд мёда плывёт даёт пьёт " +
-  "живёт идёт идём идёшь ждёт ещё её жёлтый жёлтая жёлтые звёзды пенёк").split(" "));
+// ASR vocabularies often drop the dots over ё ("пошёл" comes back as "пошел", and server models
+// usually have no ё at all), so a book word with ё never matched and the cursor froze on it.
+// ё and е are folded on both sides, except where the dots change the word: все/всё, осел/осёл...
+const distinctDots = new Set(["всё", "осёл", "нёбо", "падёж", "совершённый", "совершённо"]);
+const foldDots = (part: string) => distinctDots.has(part) ? part : part.replace(/ё/gu, "е");
+
+// Recognizers write numbers as digits ("3 поросенка") while books spell them out, and the
+// reverse. A digit is credited only against a spelled form of the same number; two different
+// words never become interchangeable through this table.
+const numberForms = new Map<string, Set<string>>();
+const spell = (digits: string, ...forms: string[]) => {
+  const set = numberForms.get(digits) ?? new Set<string>();
+  for (const form of forms) set.add(form);
+  numberForms.set(digits, set);
+};
+const softRu = (word: string) => [word, word.slice(0, -1) + "и"];
+spell("0", "ноль", "нуль", "нөл", "zero");
+spell("1", "один", "одна", "одно", "одну", "одного", "одной", "одному", "одним", "одном", "бір", "one");
+spell("2", "два", "две", "двух", "двум", "двумя", "екі", "two");
+spell("3", "три", "трех", "трем", "тремя", "үш", "three");
+spell("4", "четыре", "четырех", "четырем", "четырьмя", "төрт", "four");
+spell("5", ...softRu("пять"), "five");
+spell("6", ...softRu("шесть"), "алты", "six");
+spell("7", ...softRu("семь"), "жеті", "seven");
+spell("8", "восемь", "восьми", "сегіз", "eight");
+spell("9", ...softRu("девять"), "тоғыз", "nine");
+spell("10", ...softRu("десять"), "ten");
+const teens = ["одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать",
+  "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать", "двадцать", "тридцать"];
+teens.forEach((word, i) => spell(String(i < 10 ? 11 + i : 30), ...softRu(word)));
+["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+  .forEach((word, i) => spell(String(11 + i), word));
+spell("20", "жиырма"); spell("30", "отыз", "thirty");
+spell("40", "сорок", "сорока", "қырық", "forty"); spell("50", "пятьдесят", "пятидесяти", "елу", "fifty");
+spell("60", "шестьдесят", "алпыс", "sixty"); spell("70", "семьдесят", "жетпіс", "seventy");
+spell("80", "восемьдесят", "сексен", "eighty"); spell("90", "девяносто", "тоқсан", "ninety");
+spell("100", "сто", "ста", "жүз", "hundred"); spell("1000", "тысяча", "тысячу", "тысячи", "мың", "thousand");
+const sameNumber = (a: string, b: string) => numberForms.get(a)?.has(b) || numberForms.get(b)?.has(a) || false;
+
 // Some Kazakh recognizers join a name or split a compound without changing its sounds.
 const kazakhWordBreaks = new Map([
   ["ертөстік", ["ер", "төстік"]],
@@ -11,7 +45,7 @@ const kazakhWordBreaks = new Map([
 ]);
 const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
   .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [])
-  .flatMap(part => kazakhWordBreaks.get(part) ?? [optionalDots.has(part) ? part.replace(/ё/gu, "е") : part]);
+  .flatMap(part => kazakhWordBreaks.get(part) ?? [foldDots(part)]);
 
 export const UNKNOWN_WORD = "[unk]";
 export const MIN_WORD_CONFIDENCE = 0.82;
@@ -55,6 +89,7 @@ export class VerifiedReadingCursor {
     const parts = this.parts[index];
     if (!parts?.length) return 0;
     if (parts.join("") === heard[offset]) return 1;
+    if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
     return parts.every((part,i) => part === heard[offset+i]) ? parts.length : 0;
   }
 

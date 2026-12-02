@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties } from "react";
-import { BadgeCheck, Coins, Sparkle } from "lucide-react";
+import { BadgeCheck, Coins, Flame, Sparkle, Star } from "lucide-react";
+import type { ComboStore } from "@/lib/readingCombo";
 import type { Language } from "@/lib/types";
 
 export interface CoinOrigin { left: number; top: number; dx: number; dy: number }
@@ -20,12 +21,23 @@ export function coinOrigins(indices: number[]): Record<number, CoinOrigin> {
 }
 
 const labels = {
-  ru: { title: "Монеты за страницу", done: "Страница прочитана!", end: "Страница закончена", saving: "Собираем монеты…", count: "Слова на странице", earned: "В копилке", tip: "Монеты за верно прочитанные слова" },
-  kk: { title: "Беттегі тиындар", done: "Бетті оқып шықтың!", end: "Бет аяқталды", saving: "Тиындар жиналып жатыр…", count: "Беттегі сөздер", earned: "Қоржынға түсті", tip: "Дұрыс оқылған сөздер үшін тиын" },
-  en: { title: "Page coins", done: "Page read!", end: "Page finished", saving: "Collecting coins…", count: "Words on this page", earned: "Added to your wallet", tip: "Earn coins for words you read correctly" },
+  ru: { title: "Монеты за страницу", done: "Страница прочитана!", end: "Страница закончена", saving: "Собираем монеты…", count: "Слова на странице", earned: "В копилке", tip: "Монеты за верно прочитанные слова", streak: "Слов подряд без ошибки", stars: "Звёзды за страницу", best: "Лучшая серия" },
+  kk: { title: "Беттегі тиындар", done: "Бетті оқып шықтың!", end: "Бет аяқталды", saving: "Тиындар жиналып жатыр…", count: "Беттегі сөздер", earned: "Қоржынға түсті", tip: "Дұрыс оқылған сөздер үшін тиын", streak: "Қатесіз қатарынан оқылған сөздер", stars: "Беттің жұлдыздары", best: "Ең ұзын қатар" },
+  en: { title: "Page coins", done: "Page read!", end: "Page finished", saving: "Collecting coins…", count: "Words on this page", earned: "Added to your wallet", tip: "Earn coins for words you read correctly", streak: "Words in a row without a mistake", stars: "Page stars", best: "Best streak" },
 };
 
-export function PageRewards({ language, subscribe, getVerified, wordCount, done, earned, saving }: {
+const zero = () => 0;
+const quiet = () => () => {};
+
+/** Flame chip with the current streak. Re-renders on its own, never the page. */
+function StreakChip({ combo, label }: { combo?: ComboStore; label: string }) {
+  const value = useSyncExternalStore(combo?.subscribe ?? quiet, combo?.get ?? zero, zero);
+  if (value < 2) return null;
+  return <span className="reader-streak" key={value} title={label} aria-label={label + ": " + value}
+    data-hot={value >= 10}><Flame size={13} strokeWidth={2.4} aria-hidden="true" />{value}</span>;
+}
+
+export function PageRewards({ language, subscribe, getVerified, wordCount, done, earned, saving, combo, stars = null }: {
   language: Language;
   subscribe: (listener: () => void) => () => void;
   getVerified: () => number;
@@ -33,6 +45,8 @@ export function PageRewards({ language, subscribe, getVerified, wordCount, done,
   done: boolean;
   earned: number;
   saving: boolean;
+  combo?: ComboStore;
+  stars?: number | null;
 }) {
   const count = Math.min(wordCount, useSyncExternalStore(subscribe, getVerified, getVerified));
   const copy = labels[language];
@@ -42,12 +56,19 @@ export function PageRewards({ language, subscribe, getVerified, wordCount, done,
     <div className="reader-reward-content">
       <div className="reader-reward-line">
         <strong>{done ? completed ? copy.done : copy.end : copy.title}</strong>
-        <span className="reader-reward-count" aria-label={copy.count}>{count} / {wordCount}</span>
+        <span className="reader-reward-side">
+          <StreakChip combo={combo} label={copy.streak} />
+          <span className="reader-reward-count" aria-label={copy.count}>{count} / {wordCount}</span>
+        </span>
       </div>
       <div className="reader-reward-meter" role="progressbar" aria-label={copy.count}
         aria-valuemin={0} aria-valuemax={Math.max(1, wordCount)} aria-valuenow={count}>
         <span style={{ width: `${wordCount ? count / wordCount * 100 : 0}%` }} />
       </div>
+      {stars !== null && <p className="reader-page-stars" role="img" aria-label={copy.stars + ": " + stars + " / 3"}>
+        {[0, 1, 2].map(i => <Star key={i} size={20} strokeWidth={2} aria-hidden="true" data-lit={i < stars}
+          style={{ animationDelay: i * 140 + "ms" }} />)}
+      </p>}
       {earned > 0 ? <p className="reader-coin-award" role="status"><Sparkle size={14} aria-hidden="true" />{copy.earned} +{earned}</p>
         : <p className="reader-reward-caption">{saving ? copy.saving : done ? null : copy.tip}</p>}
     </div>
