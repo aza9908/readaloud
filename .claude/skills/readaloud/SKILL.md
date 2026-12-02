@@ -305,10 +305,69 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
 
+## iOS app & subscription (Capacitor + RevenueCat)
+
+The same React app ships to the App Store inside a Capacitor shell (`ios/`,
+`npm run ios`). Payments are Apple in-app purchases through RevenueCat only —
+no Stripe, no web checkout. The paywall is **hard** and exists **only in the
+iOS app**; the website stays open (`billingEnabled` is false in a browser and
+when `VITE_REVENUECAT_IOS_API_KEY` is empty).
+
+```
+src/lib/billing.ts            ← pure: access decision, plans, trial text (tested)
+src/lib/purchases.ts          ← RevenueCat Capacitor SDK + native paywall UI
+src/hooks/useSubscription.ts  ← store + server record + device cache → access
+src/pages/PaywallPage.tsx     ← intro → parent gate → native paywall (fallback: ours)
+functions-billing/            ← webhook → entitlements/{uid} (separate codebase)
+```
+
+Invariants — each of these broke or nearly broke during the integration:
+
+1. **Never resolve a promise with a Capacitor plugin.** The plugin is a Proxy
+   that answers every property, `then` included, so `return Purchases` from an
+   async function makes JS "await" a native method named `then` that never
+   answers — the app hung on the splash forever. `purchasesFor` returns
+   `{ Purchases }`. Symptom to recognise: a native call logs "To Native" and
+   the next call never happens.
+2. **The store check has a timeout** (`STORE_TIMEOUT_MS`). A hard paywall must
+   never strand anyone on a blank splash: no answer → paywall with «Повторить»,
+   a known subscriber (device cache or server record) → straight in.
+3. **Parent gate before the paywall, not inside it.** RevenueCat's native
+   paywall covers the whole WebView, so our PIN screen would be invisible under
+   it. External links (terms, privacy) also live only behind the gate — Apple
+   requires that of kids' apps.
+4. **Never promise a trial the store won't give.** A trial shows only when the
+   product has one AND Apple says the user is eligible (unknown → only for
+   someone who never purchased). Savings are rounded down and hidden below 5%.
+5. **Plans, order, trial and the default choice come from the RevenueCat
+   offering**, never from code — that is what makes monthly-vs-yearly A/B tests
+   work without a release. Offering metadata `paywall: "custom"` switches to
+   our screen; `default_package` preselects a plan on it.
+6. **Coins are never sold.** The subscription unlocks the app; the coin economy
+   stays earned-only (see Rewards economy).
+7. **`entitlements/{uid}` is written only by `functions-billing`** (Admin SDK;
+   rules deny client writes). The webhook re-fetches the subscriber from the
+   RevenueCat REST API instead of trusting event order, and the record carries
+   `expiresAt`, so a lost expiration event cannot keep access open.
+8. **App WebView differences:** auth uses `initializeAuth` without the popup
+   resolver (`getAuth()` hangs under `capacitor://`), `getRedirectResult` is
+   skipped, sign-in is guest-only (Google blocks its page in WebViews), and
+   «Выйти», «Забыли код?» and the install prompt are hidden — each is either
+   broken or destructive in the app.
+9. **Info.plist must declare `NSSpeechRecognitionUsageDescription`** (and the
+   microphone). Without it WKWebView exposes `webkitSpeechRecognition` but it
+   silently fails — WebKit bug 239816. The app icon must have no alpha channel
+   or App Store Connect rejects the upload.
+
 ## Deploy
 
 Push to `main` → GitHub Actions builds and deploys Hosting + Firestore rules.
 Functions deploy is `continue-on-error` (needs Blaze + `ANTHROPIC_API_KEY`).
+Because of that the run shows green even when functions fail — read the step
+log, not the run status. As of Sept 2026 it fails with a 403 from
+serviceusage.googleapis.com (the service account lacks permissions), and no
+functions are deployed at all; every AI feature runs on its offline fallback.
+Billing functions deploy in their own step (`functions:billing`).
 
 Required secret: `FIREBASE_SERVICE_ACCOUNT` (full service-account JSON).
 The workflow validates it and fails with an explicit message if malformed.

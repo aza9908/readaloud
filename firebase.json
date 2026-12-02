@@ -22,6 +22,11 @@
       "source": "functions",
       "codebase": "default",
       "runtime": "nodejs20"
+    },
+    {
+      "source": "functions-billing",
+      "codebase": "billing",
+      "runtime": "nodejs22"
     }
   ]
 }

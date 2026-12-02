@@ -1,6 +1,9 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import {
+  getAuth, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth, type Auth,
+} from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
+import { isNativeApp } from "./platform";
 
 export const app = initializeApp({
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -11,6 +14,15 @@ export const app = initializeApp({
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 });
 
-export const auth = getAuth(app);
+/**
+ * В iOS-приложении getAuth() не годится: он подключает вход через всплывающие
+ * окна, которому нужен iframe с домена авторизации, а во встроенном WebView
+ * (схема capacitor://) тот не загружается — известная проблема Firebase в
+ * Capacitor. В приложении вход только гостевой, поэтому хватает сессии в
+ * IndexedDB без механизма всплывающих окон.
+ */
+export const auth: Auth = isNativeApp
+  ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+  : getAuth(app);
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();

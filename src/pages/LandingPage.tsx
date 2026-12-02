@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { isNativeApp } from "@/lib/platform";
 
 /**
  * Строка для живой демонстрации. Показываем ровно то, что делает продукт,
@@ -105,13 +106,25 @@ export default function LandingPage() {
             читает прямо сейчас. Русский, казахский, английский.
           </p>
 
+          {/* В iOS-приложении вход через Google невозможен: Google блокирует свою
+              страницу входа во встроенном WebView. Там только гостевой вход —
+              подписка всё равно живёт на Apple ID и восстанавливается через
+              «Восстановить покупки». */}
           <div className="mt-7 space-y-3">
-            <button className="btn-primary w-full" onClick={() => void login()}>
-              Войти через Google
-            </button>
-            <button className="btn-ghost w-full" onClick={() => void loginAsGuest()}>
-              Попробовать без входа
-            </button>
+            {isNativeApp ? (
+              <button className="btn-primary w-full" onClick={() => void loginAsGuest()}>
+                Начать
+              </button>
+            ) : (
+              <>
+                <button className="btn-primary w-full" onClick={() => void login()}>
+                  Войти через Google
+                </button>
+                <button className="btn-ghost w-full" onClick={() => void loginAsGuest()}>
+                  Попробовать без входа
+                </button>
+              </>
+            )}
           </div>
 
           {error && (
@@ -120,10 +133,12 @@ export default function LandingPage() {
             </p>
           )}
 
-          <p className="mt-6 text-xs text-ink-faint leading-relaxed">
-            Лучше всего работает в Chrome и Edge. Голос ребёнка
-            распознаётся прямо в браузере и никуда не отправляется.
-          </p>
+          {!isNativeApp && (
+            <p className="mt-6 text-xs text-ink-faint leading-relaxed">
+              Лучше всего работает в Chrome и Edge. Голос ребёнка
+              распознаётся прямо в браузере и никуда не отправляется.
+            </p>
+          )}
           {/* Метка сборки нужна для диагностики («какая версия у вас
               открыта?»), но пользователю она ничего не говорит и выглядит
               как недоделка. Прячем от глаз, оставляя в разметке. */}

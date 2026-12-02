@@ -13,14 +13,17 @@ import {
 } from "@/lib/parentGate";
 import { getParentPinHash, setParentPinHash, clearParentPinHash } from "@/lib/firestore";
 import { reauthenticateParent } from "@/lib/auth";
+import { isNativeApp } from "@/lib/platform";
 
 interface Props {
   uid: string;
   onUnlocked: () => void;
   onCancel: () => void;
+  /** Зачем спрашиваем код — по умолчанию для дашборда. */
+  purpose?: string;
 }
 
-export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
+export function ParentGate({ uid, onUnlocked, onCancel, purpose = "Введите код, чтобы открыть дашборд" }: Props) {
   const [stored, setStored] = useState<string | null | undefined>(undefined);
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -127,7 +130,7 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
   const subtitle =
     stage === "create" ? "Четыре цифры, которые знаете только вы"
     : stage === "confirm" ? "Введите те же цифры ещё раз"
-    : "Введите код, чтобы открыть дашборд";
+    : purpose;
 
   if (stored === undefined) {
     return (
@@ -197,14 +200,19 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
 
         {stage === "enter" && (
           <>
-            <button
-              className="text-xs text-brand-500 font-bold mt-4"
-              onClick={() => setResetting(true)}
-            >
-              Забыли код?
-            </button>
+            {/* Сброс подтверждается входом в аккаунт Google, а в iOS-приложении
+                такого входа нет (Google блокирует его во встроенном WebView).
+                Там кнопка появится вместе со входом через Apple. */}
+            {!isNativeApp && (
+              <button
+                className="text-xs text-brand-500 font-bold mt-4"
+                onClick={() => setResetting(true)}
+              >
+                Забыли код?
+              </button>
+            )}
             <p className="text-[11px] text-ink-faint mt-2 leading-relaxed">
-              Код защищает награды и статистику от самого ребёнка.
+              Код защищает покупки, награды и статистику от самого ребёнка.
             </p>
           </>
         )}

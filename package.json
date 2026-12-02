@@ -7,13 +7,24 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "website:build": "node scripts/build-website.mjs",
+    "website:deploy": "npm run website:build && firebase deploy --config firebase.website.json --project bookser-app-2026 --only hosting",
     "seed": "tsx scripts/seed.ts",
     "export:postgres": "tsx scripts/export-from-postgres.ts",
     "deploy": "npm run build && firebase deploy",
-    "test": "node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/cards.test.mjs && node test/architecture.test.mjs && node audit.mjs",
-    "test:critic": "node test/architecture.test.mjs"
+    "test": "node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/cards.test.mjs && node test/billing.test.mjs && node test/architecture.test.mjs && node audit.mjs",
+    "test:critic": "node test/architecture.test.mjs",
+    "ios": "npm run build && cap sync ios && cap open ios",
+    "ios:sync": "npm run build && cap sync ios",
+    "ios:check-release": "node scripts/check-ios-release.mjs",
+    "ios:release": "npm run ios:check-release && npm run ios:sync && cap open ios",
+    "ios:test": "node scripts/sync-ios-test.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^8.5.2",
+    "@capacitor/ios": "^8.5.2",
+    "@revenuecat/purchases-capacitor": "^13.6.1",
+    "@revenuecat/purchases-capacitor-ui": "^13.6.1",
     "@sparticuz/chromium": "^149.0.0",
     "fflate": "^0.8.3",
     "firebase": "^11.1.0",
@@ -25,6 +36,7 @@
     "wouter": "^3.3.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.2",
     "@types/pg": "^8.20.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

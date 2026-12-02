@@ -6,6 +6,7 @@ import { LANGUAGES, type ChildProfile, type Language } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { BookOpen, Coins, Plus, Settings } from "lucide-react";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import { isNativeApp } from "@/lib/platform";
 
 const AVATARS = ["🦁", "🐬", "🦊", "🐼", "🦄", "🐸", "🦋", "🐯", "🐨", "🦉"];
 
@@ -46,9 +47,14 @@ export default function ProfileSelectPage() {
           съезжал вправо, потому что кнопка «Выйти» шире переключателя темы. */}
       <header className="grid grid-cols-[1fr_auto_1fr] items-center mb-10">
         <div className="justify-self-start">
-          <button className="btn-ghost !py-2 !px-4 text-sm" onClick={() => void logout()}>
-            Выйти
-          </button>
+          {/* В iOS-приложении аккаунт гостевой: выход из него безвозвратно
+              теряет прогресс ребёнка. Подписка на Apple ID при этом цела, но
+              прочитанные книги и монеты — нет. Поэтому там кнопки нет. */}
+          {!isNativeApp && (
+            <button className="btn-ghost !py-2 !px-4 text-sm" onClick={() => void logout()}>
+              Выйти
+            </button>
+          )}
         </div>
         <span className="justify-self-center font-display font-extrabold text-lg text-ink dark:text-white">
           Book<span className="text-brand-500">ser</span>

@@ -6,3 +6,5 @@ dist/
 .firebase/
 serviceAccountKey.json
 seed/books.exported.json
+website/dist/
+build-artifacts/

@@ -121,8 +121,13 @@ console.log("\n── 4. Секреты не попадают в клиент �
   const leaked = [];
   for (const [file, src] of sources) {
     // Ключи платных сервисов не должны упоминаться в клиентском коде
-    if (/FREEDOM_STT_KEY|ANTHROPIC_API_KEY\s*=\s*"/.test(src)) {
+    if (/FREEDOM_STT_KEY|ANTHROPIC_API_KEY\s*=\s*"|REVENUECAT_SECRET_API_KEY|REVENUECAT_WEBHOOK_AUTH/.test(src)) {
       leaked.push(`${file}: упоминается серверный секрет`);
+    }
+    // Секретный ключ RevenueCat (sk_…) даёт полный доступ к подпискам всех
+    // покупателей — в приложение идёт только публичный appl_….
+    if (/\bsk_[A-Za-z0-9_]{20,}/.test(src)) {
+      leaked.push(`${file}: похоже на секретный ключ RevenueCat/Stripe (sk_…)`);
     }
     // Захардкоженные адреса RunPod ломаются при перезапуске пода
     if (/proxy\.runpod\.net/.test(src)) {
@@ -136,7 +141,7 @@ console.log("\n── 4. Секреты не попадают в клиент �
     const bundles = readdirSync("dist/assets").filter((f) => f.endsWith(".js"));
     const dirty = bundles.filter((b) => {
       const c = readFileSync(join("dist/assets", b), "utf8");
-      return /FREEDOM_STT_KEY|sk-ant-|proxy\.runpod\.net/.test(c);
+      return /FREEDOM_STT_KEY|sk-ant-|proxy\.runpod\.net|REVENUECAT_SECRET_API_KEY|\bsk_[A-Za-z0-9_]{20,}/.test(c);
     });
     check("в собранном бандле нет секретов", dirty.length === 0, dirty.join(", "));
   }

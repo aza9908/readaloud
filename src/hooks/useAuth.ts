@@ -10,6 +10,7 @@ import {
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
+import { isNativeApp } from "@/lib/platform";
 
 /** Maps Firebase auth error codes to actionable Russian messages. */
 function describeAuthError(code: string, host: string): string | null {
@@ -39,10 +40,15 @@ export function useAuth() {
   useEffect(() => {
     // CRITICAL: without this, the signInWithRedirect flow silently does nothing
     // when the user comes back to the page. This was a real bug.
-    getRedirectResult(auth).catch((e: { code?: string }) => {
-      const msg = describeAuthError(e?.code ?? "", window.location.hostname);
-      if (msg) setError(msg);
-    });
+    // В iOS-приложении входа через перенаправление нет (Google блокирует свою
+    // страницу во встроенном WebView), а без механизма всплывающих окон этот
+    // вызов вернул бы ошибку, которую увидел бы родитель.
+    if (!isNativeApp) {
+      getRedirectResult(auth).catch((e: { code?: string }) => {
+        const msg = describeAuthError(e?.code ?? "", window.location.hostname);
+        if (msg) setError(msg);
+      });
+    }
 
     return onAuthStateChanged(auth, (u) => {
       setUser(u);

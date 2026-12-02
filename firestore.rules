@@ -12,6 +12,14 @@ service cloud.firestore {
       }
     }
 
+    // ── Подписка. Пишет только сервер (вебхук RevenueCat, Admin SDK обходит
+    // правила), приложение только читает свою запись — выдать себе подписку
+    // с устройства нельзя.
+    match /entitlements/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     // ── Books
     // System books:  ownerId == null  → readable by any signed-in user.
     // Custom books:  ownerId == uid   → readable/deletable only by owner.

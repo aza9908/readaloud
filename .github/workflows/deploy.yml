@@ -71,7 +71,22 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: |
           npx firebase-tools@13 deploy \
-            --only functions \
+            --only functions:default \
+            --project readai-4f87b \
+            --non-interactive --force
+
+      # Subscription webhook (RevenueCat → Firestore entitlements/{uid}).
+      # Separate codebase: until the REVENUECAT_* secrets are set this step
+      # fails on its own and never blocks the AI functions above. The iOS
+      # paywall works without it — it asks RevenueCat directly.
+      - name: Deploy billing functions (optional)
+        continue-on-error: true
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          npm install --prefix functions-billing --omit=dev --no-audit --no-fund
+          npx firebase-tools@13 deploy \
+            --only functions:billing \
             --project readai-4f87b \
             --non-interactive --force
 

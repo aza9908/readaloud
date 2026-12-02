@@ -150,6 +150,158 @@ Run workflow** (выбор файла: sample или exported).
 После добавления секретов: Actions → Deploy to Firebase → Run workflow →
 сайт живёт на `https://<project-id>.web.app`.
 
+## iOS-приложение и подписка (RevenueCat)
+
+То же React-приложение упаковано в iOS-оболочку (Capacitor, папка `ios/`).
+Оплата — только покупки Apple через RevenueCat. Пейвол жёсткий: без подписки
+дальше экрана подписки не пройти. В браузере пейвола нет.
+
+```bash
+npm run ios        # сборка сайта → cap sync → открыть проект в Xcode
+npm run ios:release # проверка ключа App Store и privacy URL → сборка → Xcode
+npm run ios:test    # тестовая сборка с ключом Test Store из .env.local
+```
+
+`npm run ios:check-release` проверяет локальные настройки без сборки и не
+выводит ключи. Для разработки `npm run ios` по-прежнему допускает пустой ключ
+RevenueCat. Проверка релиза не подтверждает настройку продуктов в RevenueCat
+или подписание Apple: их нужно проверить отдельно перед загрузкой.
+
+В Xcode: *Signing & Capabilities → Team* (команда владельца аккаунта Apple),
+затем *Product → Archive → Distribute App → App Store Connect*.
+2 октября 2026 собран Release-архив `1.0 (1)` для iOS arm64:
+`build-artifacts/Bookser-1.0-1-unsigned.xcarchive` (также сохранён ZIP).
+Он без подписи: Xcode показывает для команды `Zhanibek Serkulov` роль Admin,
+но доступ к Certificates, Identifiers & Profiles недоступен, и команда
+отсутствует в выборе Signing Team. Проверка через Organizer завершилась
+`No Team Found in Archive`. Для загрузки требуется подпись команды владельца;
+архив не является готовой к загрузке IPA. IAP-ключ RevenueCat эту подпись не заменяет.
+Bundle ID — `kz.bookser.app` (`capacitor.config.ts`); если в App Store Connect
+зарегистрирован другой, поменяйте его там и в Xcode.
+
+Для Bookser уже зарегистрирован App Store ID `6816933115`, группа
+`Bookser Pro` (`22433447`) и продукты `yearly` (1 год, `6818443317`) и
+`weekly` (1 неделя, `6818447679`). У `yearly` сохранены $39.99 для США,
+9 990 ₸ для Казахстана и 3 бесплатных дня для новых подписчиков.
+У `weekly` базовая цена США — $7.99; остальные цены рассчитаны Apple.
+Продукты привязаны к приложению App Store в RevenueCat; их ещё нужно отправить
+на проверку вместе с первой версией приложения.
+У `weekly` ещё не сохранены доступность по странам и русская локализация.
+Для отправки обоих тарифов также нужны снимки экрана для проверки и
+локализация отображаемого названия группы подписок.
+
+В проекте RevenueCat `88e961ba` подключено приложение `Bookser (App Store)`
+(`appdbb1909aa4`, Bundle ID `kz.bookser.app`). Ключ In-App Purchase проверен
+RevenueCat: `Valid credentials`. Уведомления Apple для рабочего сервера и
+Sandbox направлены в RevenueCat. Приватный `.p8` хранится отдельно от репозитория.
+Публичный SDK-ключ App Store добавлен в `.env.production`.
+Entitlement `bookser_pro` включает Apple-продукты `yearly` (`prod247a386c44`)
+и `weekly` (`prod8fccb8d29c`). Текущее offering `default` связывает их с
+пакетами `$rc_annual` и `$rc_weekly`. В этом же offering остаются продукты
+Test Store в `$rc_monthly`, `$rc_annual`, `$rc_lifetime`; они не заменяют
+продукты Apple. App Store Connect API key для автоматического импорта
+не подключён; продукты добавлены вручную по их идентификаторам.
+Русский пейвол `Bookser Pro` (`wfd619429c13e44f88`) сохранён как черновик
+и привязан к `default`: год (`$rc_annual`, выбран по умолчанию) и неделя
+(`$rc_weekly`), цены берутся из продукта. В кнопках политики и условий сохранены
+`https://bookser-app-2026.web.app/privacy` и `https://bookser-app-2026.web.app/terms`.
+В Customer Center включена история
+покупок; встроенные русские переводы доступны для восстановления, смены
+тарифа и управления подпиской.
+
+### Настройка (один раз, по порядку)
+
+1. **App Store Connect, владелец аккаунта:** принять *Paid Applications
+   Agreement*, заполнить налоги и банк. Пока соглашение не активно, подписки
+   не загружаются даже в TestFlight.
+2. **App Store Connect:** создать приложение, группу подписок и продукты
+   (например, месяц и год). Пробный период — вводное предложение *Free trial*
+   у продукта; приложение само покажет его тем, кому Apple его даст, и скроет
+   у остальных.
+3. **RevenueCat:** проект → приложение App Store (Bundle ID + *In-App Purchase
+   Key* из App Store Connect) → продукты → entitlement `bookser_pro` → offering
+   (сделать текущим) с пакетами → пейвол в разделе *Paywalls*.
+4. Публичный ключ App Store из RevenueCat (`appl_…`) →
+   `VITE_REVENUECAT_IOS_API_KEY` в `.env.production` (для Bookser уже заполнено).
+5. `VITE_PRIVACY_URL` и `VITE_TERMS_URL` в `.env.production` уже заполнены
+   опубликованными страницами Bookser.
+
+### Сайт Bookser: политика, условия и поддержка
+
+Отдельный Firebase-проект `bookser-app-2026` создан для публичного сайта.
+Рабочие адреса (HTTPS, без входа):
+
+- Сайт: https://bookser-app-2026.web.app
+- Политика: https://bookser-app-2026.web.app/privacy
+- Условия: https://bookser-app-2026.web.app/terms
+- Поддержка: https://bookser-app-2026.web.app/support
+
+Все страницы на русском и английском. Контакт: `serkulov@gmail.com`.
+Содержимое находится в `website/content.mjs`, реквизиты — в `website/config.json`.
+В App Store Connect сохранены URL политики, поддержки и маркетингового сайта.
+Приложение использует URL из `.env.production`; ссылки также доступны в
+родительском дашборде. Стандартная лицензия Apple EULA продолжает действовать.
+
+Обновление сайта: `npm run website:deploy`. Используется отдельный
+`firebase.website.json`, разворачивается только Hosting проекта сайта.
+Развёртывание сайта не меняет Firebase-проект данных приложения `readai-4f87b`.
+Проверены HTTP 200 для всех страниц, HTTP 404 для отсутствующей страницы,
+публичный контакт, ссылки и заголовки безопасности. `npm run ios:check-release`
+и `npm run ios:sync` проходят с рабочими URL.
+
+Сайт сам по себе не завершает подготовку к App Store. Ещё требуется механизм
+удаления аккаунта внутри приложения (email-запрос в политике его не заменяет),
+проверка согласия родителя на обработку детских данных/передачу AI-поставщикам,
+анкета App Privacy, оставшиеся материалы магазина, подписки и проверка покупки
+и восстановления на устройстве.
+
+Для Test Store положите публичный ключ `test_…` в
+`VITE_REVENUECAT_TEST_API_KEY` файла `.env.local`, затем выполните
+`npm run ios:test`. Эта команда временно подставляет тестовый ключ только для
+своей сборки. В `.env.production` остаётся отдельный ключ Apple `appl_…`.
+Перед архивированием всегда выполните `npm run ios:release`: тестовую сборку
+нельзя отправлять в App Store. Текущий entitlement — `bookser_pro` на клиенте
+и в `functions-billing`; продукты и цены берутся из текущего offering.
+
+Путь родителя: экран подписки → родительский код → нативный пейвол RevenueCat →
+системное окно оплаты Apple. «Восстановить покупки» — на экране подписки,
+«Управлять подпиской» — в родительском дашборде.
+
+### A/B-тесты и запасной экран
+
+- Какое предложение увидит пользователь, решает RevenueCat: «месяц против
+  года» — это два offering и эксперимент между ними (*Experiments*). Выпуск
+  приложения не нужен.
+- Метаданные offering: `{"paywall": "custom"}` — вместо нативного пейвола
+  показать наш экран тарифов; `{"default_package": "$rc_annual"}` — какой
+  тариф на нём выбран заранее.
+- Если нативный пейвол не открылся, приложение само показывает наш экран.
+
+### Серверная запись о подписке (необязательно)
+
+`functions-billing/` (отдельный codebase) по вебхуку RevenueCat пишет
+`entitlements/{uid}`; правила Firestore запрещают приложению писать туда.
+Нужен тариф Blaze и секреты:
+
+```bash
+firebase functions:secrets:set REVENUECAT_SECRET_API_KEY   # sk_… (API v1)
+firebase functions:secrets:set REVENUECAT_WEBHOOK_AUTH     # длинная случайная строка
+```
+
+RevenueCat → *Integrations → Webhooks*: URL функции `revenuecatWebhook` (его
+выводит `firebase deploy`), *Authorization header* — та же строка. Пейвол
+работает и без этого: он спрашивает RevenueCat напрямую.
+
+### Ограничения первой версии iOS
+
+- Вход только гостевой: Google блокирует свою страницу входа во встроенном
+  WebView. Подписка живёт на Apple ID и возвращается кнопкой «Восстановить
+  покупки», а прогресс ребёнка привязан к устройству. Следующий шаг — вход
+  через Apple (вместе с ним App Store потребует удаление аккаунта).
+- «Забыли код?» в приложении скрыт: сброс кода подтверждается входом Google.
+- Казахское распознавание на iPhone идёт через движок Apple, а не Chrome —
+  проверить на реальном устройстве.
+
 ## AI-функции
 
 Три функции работают через Cloud Functions (`functions/index.js`), а если они
