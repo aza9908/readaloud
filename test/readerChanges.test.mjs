@@ -218,3 +218,14 @@ test("the reading streak counts verified words, celebrates milestones once and r
   assert.equal(pageStars(32, 32, 0), 3); assert.equal(pageStars(32, 32, 3), 2);
   assert.equal(pageStars(27, 32, 2), 2); assert.equal(pageStars(15, 32, 9), 1); assert.equal(pageStars(0, 32, 0), 0);
 });
+test("Shyraq encourages in Russian, Kazakh and English and never repeats the scolding kind", async () => {
+  const { stuckLine, streakLine, TRY_AGAIN, DONT_GIVE_UP } = await import("../src/lib/shyraqLines.ts");
+  for (const language of ["ru", "kk", "en"]) {
+    assert.ok(TRY_AGAIN[language].includes(stuckLine(language, 2, 4)));
+    assert.ok(DONT_GIVE_UP[language].includes(stuckLine(language, 3, 4)));
+    assert.equal(stuckLine(language, 5, 9), stuckLine(language, 5, 9));
+    assert.match(streakLine(language, 20), /20/);
+  }
+  assert.match(stuckLine("ru", 3, 0) + stuckLine("ru", 3, 1) + stuckLine("ru", 3, 2), /Не сдавайся/);
+  assert.match(DONT_GIVE_UP.kk.join(" "), /Берілме/);
+});

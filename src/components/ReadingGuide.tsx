@@ -6,19 +6,17 @@ import type { Language } from "@/lib/types";
 import type { ReadingIssue } from "@/hooks/useSpeechReader";
 import lines from "@/lib/guideLines.json";
 import { comboHeat, type ComboStore } from "@/lib/readingCombo";
+import { streakLine, stuckLine } from "@/lib/shyraqLines";
 
 const copy = {
   ru: { ready: "Начни с выделенного слова.", active: "Читай в своём темпе.", complete: "Ты дошёл до конца страницы.",
     sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ",
-    cheer: (n: number) => n >= 20 ? `${n} слов подряд без ошибки! Ты горишь ярче меня!` : n >= 10 ? `${n} слов подряд! Отлично читаешь!` : `${n} слов подряд! Так держать!`,
     streak: "серия", listening: "слушаю…", speaking: "говорю…", sleeping: "задремал… нажми «Читать»" },
   kk: { ready: "Белгіленген сөзден баста.", active: "Өз қарқыныңмен оқы.", complete: "Беттің соңына жеттің.",
     sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ",
-    cheer: (n: number) => n >= 20 ? `Қатесіз ${n} сөз! Сен менен де жарқырап тұрсың!` : n >= 10 ? `Қатарынан ${n} сөз! Керемет оқисың!` : `Қатарынан ${n} сөз! Жарайсың!`,
     streak: "қатар", listening: "тыңдап тұрмын…", speaking: "айтып тұрмын…", sleeping: "қалғып кеттім… «Оқу» бас" },
   en: { ready: "Start with the highlighted word.", active: "Read at your own pace.", complete: "You reached the end of the page.",
     sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq",
-    cheer: (n: number) => n >= 20 ? `${n} words with no mistakes! You shine brighter than me!` : n >= 10 ? `${n} words in a row! Great reading!` : `${n} words in a row! Keep going!`,
     streak: "streak", listening: "listening…", speaking: "talking…", sleeping: "dozing… tap Read" },
 };
 
@@ -65,7 +63,10 @@ export function ReadingGuide({ language, listening, playing, issue, hint, messag
     : listening ? (heat >= 3 ? "fire" : "listen")
     : asleep ? "sleep" : "hello";
   const status = playing ? labels.speaking : listening ? labels.listening : asleep ? labels.sleeping : null;
-  const text = cheering ? labels.cheer(cheer ?? 0) : issue ? (language === "ru" && hint ? hint : lines[language].retry) :
+  // The words on screen are the words Shyraq says (src/lib/shyraqLines.ts).
+  const text = cheering ? streakLine(language, cheer ?? 0)
+    : issue ? (issue.attempts >= 3 ? stuckLine(language, issue.attempts, issue.index)
+      : language === "ru" && hint ? hint : lines[language].retry) :
     message === "complete" ? labels.complete : message ? lines[language][message] :
       listening ? labels.active : labels.ready;
   return (

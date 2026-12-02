@@ -451,3 +451,9 @@
 }
 .finish-review-words button:hover:enabled { background: var(--guide-lilac); }
 .finish-review-clean { font-size: .88rem; color: var(--muted); }
+
+/* Sign-in buttons follow each brand's guidelines: Apple black, Telegram with its blue mark. */
+.guide-welcome-buttons .sign-in-apple { justify-content: center; gap: .5rem; background: #000; color: #fff; border-color: #000; }
+.dark .guide-welcome-buttons .sign-in-apple { background: #fff; color: #000; border-color: #fff; }
+.guide-welcome-buttons .sign-in-telegram { justify-content: center; gap: .5rem; }
+.guide-welcome-buttons .sign-in-telegram:hover { border-color: #2aabee; }

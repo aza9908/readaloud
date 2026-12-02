@@ -7,15 +7,10 @@
  * и кличку собаки, и девичью фамилию мамы.
  */
 
-import {
-  reauthenticateWithPopup,
-  browserPopupRedirectResolver,
-  GoogleAuthProvider,
-  signInWithPopup,
-  signOut,
-} from "firebase/auth";
+import { reauthenticateWithPopup, browserPopupRedirectResolver } from "firebase/auth";
+import { firebaseProof, providerFor, telegramProof } from "./parentSignIn";
 import { currentLocalUser } from "@/hooks/useLocalAuth";
-import { auth, googleProvider, googleSignInAuth } from "./firebase";
+import { auth, googleProvider } from "./firebase";
 import { LOCAL_DATA, localRequest } from "./localData";
 
 export function hasParentSignIn(): boolean {
@@ -27,12 +22,16 @@ export async function reauthenticateParent(): Promise<void> {
   if (LOCAL_DATA) {
     const localUser = currentLocalUser();
     if (!localUser || localUser.isAnonymous) throw new Error("Parent account verification is unavailable.");
-    const providerAuth = googleSignInAuth();
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const { user } = await signInWithPopup(providerAuth, provider, browserPopupRedirectResolver);
-    try { await localRequest("auth/confirm", { token: await user.getIdToken() }); }
-    finally { void signOut(providerAuth).catch(() => {}); }
+    const provider = providerFor(localUser.uid);
+    if (provider === "telegram") {
+      const telegram = await telegramProof();
+      if (!telegram) throw Object.assign(new Error("cancelled"), { code: "auth/popup-closed-by-user" });
+      await localRequest("auth/confirm", { telegram });
+      return;
+    }
+    const { token, done } = await firebaseProof(provider);
+    try { await localRequest("auth/confirm", { token }); }
+    finally { done(); }
     return;
   }
   const user = auth.currentUser;

@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
+import { APPLE_SIGN_IN, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 
 const labels = {
   ru: {
@@ -18,7 +19,7 @@ const labels = {
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
-    google: "Войти через Google", guest: "Попробовать без входа", replay: "Послушать вступление",
+    google: "Войти через Google", apple: "Войти через Apple", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
   },
   kk: {
@@ -27,7 +28,7 @@ const labels = {
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
-    google: "Google арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
+    google: "Google арқылы кіру", apple: "Apple арқылы кіру", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
   },
   en: {
@@ -36,11 +37,24 @@ const labels = {
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
-    google: "Sign in with Google", guest: "Try without signing in", replay: "Listen to the introduction",
+    google: "Sign in with Google", apple: "Sign in with Apple", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
   },
 };
 const introKey = "bookser.guide.intro";
+
+// Brand marks drawn to Apple's and Telegram's sign-in button guidelines.
+function AppleMark() {
+  return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+    <path d="M16.37 12.6c-.02-2.2 1.8-3.27 1.88-3.32-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.86-.76-1.47.02-2.83.86-3.59 2.17-1.53 2.66-.39 6.6 1.1 8.75.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.3-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.08 1.96-.49 2.56-1.21z"/>
+  </svg>;
+}
+function TelegramMark() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="12" fill="#2AABEE"/>
+    <path fill="#fff" d="M5.4 11.8l10.9-4.2c.5-.2 1 .1.8.9l-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2-.1-.3-.4-.1l-6.5 4.1-2.8-.9c-.6-.2-.6-.6.2-.9z"/>
+  </svg>;
+}
 
 export default function LandingPage() {
   const { login, loginAsGuest, busy, error } = useAuth();
@@ -118,7 +132,11 @@ export default function LandingPage() {
               {isNativeApp
                 ? <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
                 : <>
-                  <button className="world-primary" disabled={busy} onClick={() => void login()}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
+                  <button className="world-primary" disabled={busy} onClick={() => void login("google")}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
+                  {APPLE_SIGN_IN && <button className="world-secondary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
+                    <AppleMark />{c.apple}</button>}
+                  {TELEGRAM_BOT_ID > 0 && <button className="world-secondary sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}>
+                    <TelegramMark />{c.telegram}</button>}
                   <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
                 </>}
             </div>

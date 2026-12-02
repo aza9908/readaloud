@@ -30,6 +30,7 @@ import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
+import { streakLine, stuckLine } from "@/lib/shyraqLines";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
@@ -621,6 +622,10 @@ function ReadingSessionPage() {
   useEffect(() => {
     if (cheer === null) return;
     const timer = window.setTimeout(() => setCheer(null), 2800);
+    // From ten words on, Shyraq says it out loud. Short, so the child keeps the rhythm.
+    if (cheer >= 10 && guide.spoken && !guidePlaying && readerRef.current.isListening) {
+      void playGuide([{ language: guideLanguage, text: streakLine(guideLanguage, cheer) }]);
+    }
     return () => clearTimeout(timer);
   }, [cheer]);
 
@@ -628,13 +633,18 @@ function ReadingSessionPage() {
     if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || retellFor || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
-    const key = [pageIndex, index, repeat ? "retry" : "idle"].join("/");
+    // Shyraq speaks again at the third attempt with "don't give up", not only once per word.
+    const key = [pageIndex, index, repeat ? "retry" + Math.min(repeat.attempts, 3) : "idle"].join("/");
     if (autoHints.current.has(key) || index >= words.length) return;
     const timer = window.setTimeout(() => {
       if (readerRef.current.getCursor() !== index || document.hidden) return;
       autoHints.current.add(key);
       if (!repeat) setGuideMessage("idle");
-      const parts: GuideAudio[] = [{ language: guideLanguage, line: repeat ? "retry" : "idle" }];
+      const parts: GuideAudio[] = repeat
+        ? [repeat.attempts >= 3 || guideLanguage !== book?.language
+          ? { language: guideLanguage, text: stuckLine(guideLanguage, repeat.attempts, repeat.index) }
+          : { language: guideLanguage, line: "retry" }]
+        : [{ language: guideLanguage, line: "idle" }];
       if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });
       void playGuide(parts);
     }, repeat ? 1150 : 9200);
@@ -874,6 +884,7 @@ function ReadingSessionPage() {
       </div>
 
       {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
+        title={book.title} page={pageContent}
         word={wordPronunciation(words[reader.getCursor()])}
         scene={illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
           ? illustrations[pageIndex].art.alt : undefined}

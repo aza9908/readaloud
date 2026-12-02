@@ -16,7 +16,7 @@ const session = profile + "/sessions/saved-session";
 const bookmark = profile + "/openBooks/saved-story";
 const fixture = { currentPage: 3, currentWordIndex: 12, wordsRead: 77, durationMs: 191000, completed: false, pronunciation: { practice: 2 } };
 
-async function fixtureApp(t) {
+async function fixtureApp(t, extra = {}) {
   const dir = await mkdtemp(join(tmpdir(), "bookser-data-"));
   const file = join(dir, "test.sqlite");
   const db = openDatabase(file);
@@ -32,7 +32,7 @@ async function fixtureApp(t) {
     if (token === "google-proof") return { uid: "account-with-google", isAnonymous: false };
     if (token === "guest-proof" && !googleOnly) return { uid: user, isAnonymous: true };
     throw new RequestError(401, "unauthenticated");
-  } });
+  }, ...extra });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(async () => { await new Promise(resolve => server.close(resolve)); await rm(dir, { recursive: true, force: true }); });
@@ -127,4 +127,20 @@ test("a closing tab can save the bookmark and report in one request", async t =>
   assert.deepEqual([saved.currentPage, saved.currentWordIndex, saved.wordsRead, saved.skippedWords], [4, 3, 80, 2]);
   assert.deepEqual(Object.values(saved.days)[0], { words: 3, ms: 10000, skipped: 2 });
   assert.equal((await family.post("store", { kind: "read", path: profile })).data.data.totalWords, 80);
+});
+
+test("a Telegram parent signs in, re-proves the account for sensitive actions and cannot reuse an old proof", async t => {
+  const verifyTelegram = (data, maxAge) => {
+    if (data?.hash !== "signed") throw new RequestError(401, "unauthenticated");
+    if (data.age > maxAge) throw new RequestError(401, "unauthenticated");
+    return { uid: "telegram-" + data.id, isAnonymous: false };
+  };
+  const browser = await fixtureApp(t, { verifyTelegram });
+  const parent = browser();
+  assert.equal((await parent.post("auth/telegram", { telegram: { id: 7, hash: "forged", age: 1 } })).status, 401);
+  const login = await parent.post("auth/telegram", { telegram: { id: 7, hash: "signed", age: 3600 } });
+  assert.deepEqual(login.data.user, { uid: "telegram-7", isAnonymous: false });
+  assert.equal((await parent.post("auth/confirm", { telegram: { id: 7, hash: "signed", age: 3600 } })).status, 401);
+  assert.equal((await parent.post("auth/confirm", { telegram: { id: 8, hash: "signed", age: 5 } })).status, 401);
+  assert.deepEqual((await parent.post("auth/confirm", { telegram: { id: 7, hash: "signed", age: 5 } })).data, { ok: true });
 });

@@ -4,6 +4,8 @@ import { atomic, createStore, openDatabase, RequestError } from "./store.mjs";
 import { createSessions } from "./sessions.mjs";
 import { saveCheckpoint } from "./checkpoint.mjs";
 import { createSubscriptions } from "./subscriptions.mjs";
+import { telegramIdentity } from "./telegram.mjs";
+import { shyraqChat } from "./shyraqChat.mjs";
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -38,10 +40,12 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing }) {
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}) }) {
   const db = openDatabase(file);
   const ready = db.prepare("SELECT value FROM migration WHERE key='snapshot'");
   if (requireSnapshot && !ready.get()) throw new Error("The migration snapshot is missing.");
+  // A fresh proof that the parent controls the account: a recent sign-in, never an old session.
+  const proveAccount = body => body.telegram ? verifyTelegram(body.telegram, 300) : verifyIdentity(body.token, true, true);
   const sessions = createSessions(db, origin.startsWith("https:"));
   const store = createStore(db);
   const subscriptions = createSubscriptions(db, billing);
@@ -88,7 +92,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete"].includes(route) && !current) throw unauthorized();
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat"].includes(route) && !current) throw unauthorized();
       const body = await readBody(req, route === "store" ? maxBody : 32768);
       let result;
       switch (route) {
@@ -96,9 +100,12 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           result = current ? { user: current.user, families: current.families }
             : sessions.establish(null, { uid: "guest-" + randomUUID(), isAnonymous: true }, true, deliver);
           break;
-        case "auth/exchange": {
-          const googleLogin = body.google === true;
-          const user = await verifyIdentity(body.token, googleLogin, googleLogin);
+        case "auth/exchange":
+        case "auth/telegram": {
+          // A parent account: Google or Apple through Firebase, or Telegram Login signed with the bot token.
+          const accountLogin = body.google === true || body.account === true;
+          const user = route === "auth/telegram" ? verifyTelegram(body.telegram, 86400)
+            : await verifyIdentity(body.token, accountLogin, accountLogin);
           if (current?.families.some(f => f.uid === user.uid)) {
             result = body.activate === false ? { user: current.user, families: current.families } : sessions.select(current, user.uid);
           } else result = sessions.establish(current, user, body.activate !== false, deliver);
@@ -107,7 +114,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         case "auth/select": result = sessions.select(current, body.uid); break;
         case "auth/confirm": {
           if (!current || current.user.isAnonymous) throw unauthorized();
-          const proof = await verifyIdentity(body.token, true, true);
+          const proof = await proveAccount(body);
           if (proof.uid !== current.user.uid) throw unauthorized();
           result = { ok: true };
           break;
@@ -117,13 +124,14 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           const { uid, isAnonymous } = current.user;
           // The request names its family, so a second tab cannot erase whichever one is open now.
           if (body.uid !== uid) throw new RequestError(409, "conflict");
-          if (!isAnonymous && (await verifyIdentity(body.token, true, true)).uid !== uid) throw unauthorized();
+          if (!isAnonymous && (await proveAccount(body)).uid !== uid) throw unauthorized();
           atomic(db, () => { store.erase(uid); subscriptions.remove(uid); sessions.forget(uid); });
           const rest = sessions.open(current.value);
           if (rest) result = { user: rest.user, families: rest.families };
           else result = sessions.signOut(null, deliver);
           break;
         }
+        case "shyraq/chat": result = await chat(current.user.uid, body); break;
         case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;
         case "subscription/sync": result = { record: await subscriptions.refresh(current.user.uid) }; break;
         case "transfer/issue": {
@@ -166,10 +174,12 @@ export function firebaseIdentity(auth) {
       throw err;
     }
     const provider = identity.firebase?.sign_in_provider;
-    const google = provider === "google.com" || !!identity.firebase?.identities?.["google.com"]?.length;
-    if (googleOnly && provider !== "google.com") throw unauthorized();
+    // Google and Apple are parent accounts; anonymous and custom tokens are guests.
+    const accounts = ["google.com", "apple.com"];
+    const account = accounts.includes(provider) || accounts.some(name => !!identity.firebase?.identities?.[name]?.length);
+    if (googleOnly && !accounts.includes(provider)) throw unauthorized();
     if (requireFresh && Date.now() / 1000 - identity.auth_time > 300) throw unauthorized();
-    if (!google && provider !== "anonymous" && provider !== "custom") throw unauthorized();
-    return { uid: identity.uid, isAnonymous: !google };
+    if (!account && provider !== "anonymous" && provider !== "custom") throw unauthorized();
+    return { uid: identity.uid, isAnonymous: !account };
   };
 }

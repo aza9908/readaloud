@@ -3,6 +3,7 @@ import { browserPopupRedirectResolver, getAuth, getRedirectResult, signInWithPop
 import { app, auth, familyApp, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
 import { isNativeApp } from "@/lib/platform";
+import { firebaseProvider, rememberProvider, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
 
 export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
@@ -53,7 +54,8 @@ async function boot() {
       const providerAuth = googleSignInAuth();
       const result = await getRedirectResult(providerAuth);
       if (result) {
-        session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true });
+        session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
+        if (session.user) rememberProvider(session.user.uid, result.providerId === "apple.com" ? "apple" : "google");
         void signOut(providerAuth).catch(() => {});
       }
     }
@@ -63,24 +65,43 @@ async function boot() {
   } finally { update({ loading: false }); }
 }
 
-async function login() {
+const failure: Record<AccountProvider, string> = {
+  google: "Не удалось войти через Google. Повторите попытку в Safari или Chrome.",
+  apple: "Не удалось войти через Apple. Повторите попытку в Safari.",
+  telegram: "Не удалось войти через Telegram. Проверьте, что вход подтверждён в Telegram, и попробуйте ещё раз.",
+};
+
+async function login(provider: AccountProvider = "google") {
   update({ error: null, busy: true });
+  if (provider === "telegram") {
+    try {
+      const proof = await telegramProof();
+      if (!proof) return;
+      const session = await localRequest<LocalSession>("auth/telegram", { telegram: proof });
+      update(session);
+    } catch { update({ error: failure.telegram }); }
+    finally { update({ busy: false }); }
+    return;
+  }
   const providerAuth = googleSignInAuth();
+  const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
   try {
-    const result = await signInWithPopup(providerAuth, googleProvider, browserPopupRedirectResolver);
-    update(await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true }));
+    const result = await signInWithPopup(providerAuth, authProvider, browserPopupRedirectResolver);
+    const session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
+    if (session.user) rememberProvider(session.user.uid, provider);
+    update(session);
     void signOut(providerAuth).catch(() => {});
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
       try {
         storageSet("sessionStorage", redirectKey, "1");
-        await signInWithRedirect(providerAuth, googleProvider);
+        await signInWithRedirect(providerAuth, authProvider);
         return;
       } catch { storageSet("sessionStorage", redirectKey, null); }
     }
     if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
-      update({ error: "Не удалось войти через Google. Повторите попытку в Safari или Chrome." });
+      update({ error: failure[provider] });
     }
   } finally { update({ busy: false }); }
 }
@@ -100,8 +121,8 @@ async function logout() {
 }
 
 /** The server erases the family and returns whichever one stays open in this browser. */
-export async function finishAccountDeletion(uid: string, token?: string) {
-  const session = await localRequest<LocalSession>("account/delete", { uid, token });
+export async function finishAccountDeletion(uid: string, proof?: { token?: string; telegram?: unknown }) {
+  const session = await localRequest<LocalSession>("account/delete", { uid, ...proof });
   // Otherwise the next start would exchange an old Firebase guest for the same, now empty, family.
   storageSet("localStorage", restoredKey, "1");
   update(session);

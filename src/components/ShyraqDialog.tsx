@@ -4,6 +4,7 @@ import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
+import { LOCAL_DATA, localRequest } from "@/lib/localData";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 
@@ -55,9 +56,12 @@ interface Props {
   play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
   readPage: () => void;
   close: () => void;
+  /** The story and the page, so Shyraq can talk about what the child is reading. */
+  title?: string;
+  page?: string;
 }
 
-export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close }: Props) {
+export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page }: Props) {
   const c = shyraqCopy[language];
   const [answer, setAnswer] = useState(c.hello);
   const [question, setQuestion] = useState("");
@@ -78,10 +82,28 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
     void play([{ language, text }]);
   }
 
+  const [thinking, setThinking] = useState(false);
+
+  /** A free question goes to Gemini through the Bookser server; any failure falls back to the built-in reply. */
+  async function converse(question: string) {
+    setNotice("");
+    setSelected(undefined);
+    setThinking(true);
+    setAnswer(c.wait);
+    try {
+      const { answer: text } = await localRequest<{ answer: string }>("shyraq/chat", { language, question, title, page, word, scene });
+      setAnswer(text);
+      void play([{ language, text }]);
+    } catch { reply(); }
+    finally { setThinking(false); }
+  }
+
   function recognize(text: string) {
     if (!text.trim()) { setNotice(c.audioError); return; }
     const input = text.toLocaleLowerCase(language);
-    reply(intents.find(intent => commands[language][intent].test(input)));
+    const intent = intents.find(intent => commands[language][intent].test(input));
+    if (!intent && LOCAL_DATA) { void converse(text.trim()); return; }
+    reply(intent);
   }
 
   const clip = useRecordedPhrase(!!profileId, profileId, language, 5,
@@ -98,7 +120,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
     <div lang={language} className="space-y-3">
       <header className="sheet-heading"><h2>{c.open}</h2><CloseButton label={c.close} onClick={close} /></header>
       <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
-        mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" ? "think" : selected ? "encourage" : "hello"} />
+        mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" || thinking ? "think" : selected ? "encourage" : "hello"} />
       <p className="shyraq-reply" role="status">{answer}</p>
       <div className="shyraq-options">
         {intents.map(intent => <button key={intent} type="button" aria-pressed={selected === intent}
