@@ -358,6 +358,14 @@ Invariants — each of these broke or nearly broke during the integration:
    microphone). Without it WKWebView exposes `webkitSpeechRecognition` but it
    silently fails — WebKit bug 239816. The app icon must have no alpha channel
    or App Store Connect rejects the upload.
+10. **Account deletion lives behind the parent code in two places** — dashboard
+   and paywall, because a non-subscriber has an account too. `accountData.ts`
+   erases from the client and must list every `users/{uid}` subcollection
+   (checked in `architecture.test.mjs`); anything public that carries a child's
+   name needs handling there as well. Run `npm run test:emulator` after touching it.
+11. **The SDK does not say whether an offering has a published paywall.** With
+   none, `presentPaywall` shows RevenueCat's placeholder and reports success, so
+   our fallback never runs. Publish the paywall or set `paywall: "custom"`.
 
 ## Deploy
 
