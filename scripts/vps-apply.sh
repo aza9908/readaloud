@@ -9,16 +9,24 @@ SPEECH="$(readlink -f /opt/bookser-speech/current)"
 WORK="${1:?usage: vps-apply.sh UNPACKED_RELEASE_DIR}"
 WEB=/var/www/readaloud
 
+# Refuse to start on a nearly full disk: SQLite must always be able to write reader progress.
+FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
+if [ "$FREE_MB" -lt 1500 ]; then echo "Only ${FREE_MB} MB free on /, not deploying" >&2; exit 1; fi
+# Keep just the two newest server backups.
+ls -dt /opt/bookser-data/backup-* 2>/dev/null | tail -n +3 | xargs -r rm -rf
+ls -t /opt/bookser-speech/kazakhstan.js.backup-* 2>/dev/null | tail -n +3 | xargs -r rm -f
+
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
 cp -a "$SPEECH/kazakhstan.js" "/opt/bookser-speech/kazakhstan.js.backup-$STAMP"
-[ -d "$WORK/web" ] && cp -a "$WEB" "$WEB.backup-$STAMP"
+# The site is rebuilt from git; only index.html decides which assets load, so back up just that.
+[ -d "$WORK/web" ] && cp -a "$WEB/index.html" "/var/www/readaloud-index.html.backup"
 
 restore() {
   echo "Health check failed, restoring the backup" >&2
   rm -rf "$DATA" && cp -a "/opt/bookser-data/backup-$STAMP" "$DATA"
   cp -a "/opt/bookser-speech/kazakhstan.js.backup-$STAMP" "$SPEECH/kazakhstan.js"
-  [ -d "$WEB.backup-$STAMP" ] && rm -rf "$WEB" && cp -a "$WEB.backup-$STAMP" "$WEB"
+  [ -f /var/www/readaloud-index.html.backup ] && cp -a /var/www/readaloud-index.html.backup "$WEB/index.html"
   systemctl restart bookser-data bookser-speech
   exit 1
 }
