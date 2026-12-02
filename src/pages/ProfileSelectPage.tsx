@@ -8,6 +8,7 @@ import { chooseLocalFamily } from "@/hooks/useLocalAuth";
 import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
 import { app, familySlots, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
+import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -69,7 +70,8 @@ export default function ProfileSelectPage() {
       <header className="world-bar">
         <BookserWordmark />
         <div className="bar-actions">
-          <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Выйти</button>
+          {/* В приложении вход гостевой: выйти — значит потерять библиотеку. */}
+          {!isNativeApp && <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Выйти</button>}
           <GuideSettingsButton />
           <ThemeToggle />
         </div>

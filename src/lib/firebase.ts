@@ -1,6 +1,7 @@
 import { getApps, initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import { getAuth, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth } from "firebase/auth";
 import { getFirestore, initializeFirestore } from "firebase/firestore";
+import { isNativeApp } from "./platform";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -37,7 +38,8 @@ function activeSlot(): string {
   return defaultSlot;
 }
 export const app = familyApp(activeSlot());
-export const auth = getAuth(app);
+// getAuth() loads the popup helper in an iframe, which never opens under capacitor://.
+export const auth = isNativeApp ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app);
 // WebKit buffers the local emulator's open streams. Short polls deliver profile and bookmark updates during browser tests.
 if (import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-bookser") {
   initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 5 } });

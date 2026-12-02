@@ -1,0 +1,30 @@
+// Сборка iOS-приложения: сайт Bookser с сервером в Казахстане → cap sync.
+// --test-store подставляет ключ RevenueCat Test Store только для этой сборки.
+import { rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { loadEnv } from "vite";
+
+const env = { ...process.env, VITE_BOOKSER_LOCAL_DATA: "1", VITE_KAZAKH_ASR: "1" };
+if (process.argv.includes("--test-store")) {
+  const key = (loadEnv("production", process.cwd(), "VITE_").VITE_REVENUECAT_TEST_API_KEY ?? "").trim();
+  if (!/^test_[A-Za-z0-9]+$/.test(key)) {
+    console.error("Укажите публичный ключ Test Store в VITE_REVENUECAT_TEST_API_KEY (.env.local).");
+    process.exit(1);
+  }
+  console.log("Сборка с RevenueCat Test Store. Только для проверки, в App Store её отправлять нельзя.");
+  env.VITE_REVENUECAT_IOS_API_KEY = key;
+}
+
+function run(...args) {
+  const { status, error } = spawnSync("npx", args, { stdio: "inherit", env });
+  if (error || status) {
+    if (error) console.error(error.message);
+    process.exit(status || 1);
+  }
+}
+
+// Не npm run build: prebuild скачивает модели речи, а приложение берёт их с сервера.
+run("tsc", "--noEmit");
+run("vite", "build");
+rmSync("dist/assets/speech", { recursive: true, force: true });
+run("cap", "sync", "ios");

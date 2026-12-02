@@ -19,9 +19,11 @@ interface Props {
   uid: string;
   onUnlocked: () => void;
   onCancel: () => void;
+  /** Зачем спрашиваем код — по умолчанию для дашборда. */
+  purpose?: string;
 }
 
-export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
+export function ParentGate({ uid, onUnlocked, onCancel, purpose = "Введите код, чтобы открыть дашборд" }: Props) {
   const [stored, setStored] = useState<string | null | undefined>(undefined);
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -128,7 +130,7 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
   const subtitle =
     stage === "create" ? "Четыре цифры, которые знаете только вы"
     : stage === "confirm" ? "Введите те же цифры ещё раз"
-    : "Введите код, чтобы открыть дашборд";
+    : purpose;
 
   if (stored === undefined) {
     return (

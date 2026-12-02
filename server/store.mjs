@@ -110,6 +110,7 @@ export function createStore(db) {
   const save = db.prepare(`INSERT INTO documents VALUES (?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET
     owner=excluded.owner, body=excluded.body, revision=excluded.revision`);
   const remove = db.prepare("DELETE FROM documents WHERE path=?");
+  const eraseOwned = db.prepare("DELETE FROM documents WHERE owner=?");
   const revision = db.prepare("UPDATE store_revision SET revision=revision+1 RETURNING revision");
   const view = row => ({ path: row.path, data: JSON.parse(row.body), revision: row.revision });
 
@@ -171,5 +172,20 @@ export function createStore(db) {
       }
     });
   }
-  return { document, collection, commit };
+  // Runs inside the transaction that deletes the account.
+  function erase(uid) {
+    const prefix = `users/${uid}/profiles`;
+    const readers = new Set(list.all(prefix).map(row => row.path.slice(prefix.length + 1)));
+    for (const id of readers) remove.run("leaderboard/" + id);
+    // A match is shared with other children. Keep it and take out this child's name and picture.
+    for (const row of readers.size ? list.all("matches") : []) {
+      const match = JSON.parse(row.body);
+      if (!Array.isArray(match.players) || !match.players.some(player => readers.has(player?.profileId))) continue;
+      match.players = match.players.map(player => readers.has(player?.profileId) ? { ...player, name: "Игрок", avatar: "" } : player);
+      save.run(row.path, "matches", null, JSON.stringify(match), revision.get().revision);
+    }
+    eraseOwned.run(uid);
+  }
+
+  return { document, collection, commit, erase };
 }

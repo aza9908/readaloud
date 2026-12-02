@@ -154,6 +154,46 @@ Run workflow** (выбор файла: sample или exported).
 После добавления секретов: Actions → Deploy to Firebase → Run workflow →
 сайт живёт на `https://<project-id>.web.app`.
 
+## iOS-приложение и подписка (RevenueCat)
+
+Тот же React-код в iOS-оболочке Capacitor (`ios/`). Оплата — только покупки Apple
+через RevenueCat. Без подписки дальше экрана подписки не пройти. На сайте пейвола нет.
+
+```bash
+npm run ios          # сборка → cap sync → Xcode
+npm run ios:release  # проверка настроек → сборка с ключом App Store → Xcode
+npm run ios:test     # сборка с ключом Test Store из .env.local (не для App Store)
+```
+
+Приложение App Store `6816933115`, Bundle ID `kz.bookser.app`, группа `Bookser Pro`
+(`22433447`), продукты `yearly` (`6818443317`) и `weekly` (`6818447679`). RevenueCat:
+проект `88e961ba`, entitlement `bookser_pro`, offering `default` (`$rc_annual`,
+`$rc_weekly`). Тарифы, порядок и пробный период приходят из offering. Метаданные
+offering: `{"paywall": "custom"}` — наш экран тарифов вместо пейвола RevenueCat,
+`{"default_package": "$rc_annual"}` — какой тариф выбран на нём заранее.
+
+Вход в приложении гостевой. Приложение открыто с `capacitor://localhost`, поэтому
+сервер отдаёт ему ключ сессии в ответе, а не в cookie (`src/lib/appSession.ts`).
+Подписка живёт на Apple ID и возвращается кнопкой «Восстановить покупки»; гостевая
+библиотека привязана к устройству.
+
+Аккаунт удаляется за родительским кодом в дашборде и на экране подписки
+(`account/delete` на сервере). Подписку это не отменяет, экран об этом предупреждает.
+
+### Что осталось до продажи подписки
+
+1. Выкатить `server/` и `speech/` (см. `server/README.md`, «iPhone app»): без этого
+   приложение не войдёт.
+2. App Store Connect: снимок экрана для проверки у обеих подписок, отправить их вместе
+   с первой версией.
+3. Xcode: подпись командой владельца.
+4. iPhone и Apple Sandbox: купить `yearly` и `weekly`, переустановить, восстановить.
+   Test Store успешное восстановление не проверяет: там покупка привязана к
+   покупателю RevenueCat, а не к Apple ID.
+5. Политика конфиденциальности (`website/`) описывает хранение в Firebase. Её нужно
+   обновить под сервер в Казахстане и удаление аккаунта в приложении, затем
+   `npm run website:deploy`.
+
 ## AI-функции
 
 Три функции работают через Cloud Functions (`functions/index.js`), а если они

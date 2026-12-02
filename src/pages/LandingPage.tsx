@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowRight, ArrowUpRight, BookOpen, Headphones, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
+import { isNativeApp } from "@/lib/platform";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
@@ -16,6 +17,7 @@ const labels = {
     description: "Читай вслух книги по своему возрасту. Я помогу с трудными словами и порадуюсь вместе с тобой, когда ты соберёшь монетки.",
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
+    appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
     google: "Войти через Google", guest: "Попробовать без входа", replay: "Послушать вступление",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
   },
@@ -24,6 +26,7 @@ const labels = {
     description: "Жасыңа сай кітаптарды дауыстап оқы. Мен қиын сөздерді айтуға көмектесемін. Оқыған сөздерің үшін тиын жинайсың.",
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
+    appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
     google: "Google арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
   },
@@ -32,6 +35,7 @@ const labels = {
     description: "Read books for your age aloud. I’ll help with tricky words and celebrate when you earn your coins.",
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
+    appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
     google: "Sign in with Google", guest: "Try without signing in", replay: "Listen to the introduction",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
   },
@@ -85,7 +89,7 @@ export default function LandingPage() {
             </button>)}
           </div>}
           <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
-          <p>{intro ? c.description : c.parentCopy}</p>
+          <p>{intro ? c.description : isNativeApp ? c.appCopy : c.parentCopy}</p>
           {intro ? <>
             <div className="guide-welcome-buttons">
               <button type="button" className="world-secondary" onClick={() => void listen()}>
@@ -110,8 +114,13 @@ export default function LandingPage() {
             {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
           </> : <>
             <div className="guide-welcome-buttons" aria-busy={busy}>
-              <button className="world-primary" disabled={busy} onClick={() => void login()}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
-              <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
+              {/* Google блокирует свою страницу входа во встроенном WebView. */}
+              {isNativeApp
+                ? <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
+                : <>
+                  <button className="world-primary" disabled={busy} onClick={() => void login()}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
+                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
+                </>}
             </div>
             <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={16} aria-hidden="true" />{c.replay}</button>
             {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
