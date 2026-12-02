@@ -1,0 +1,31 @@
+name: Free disk space on the VPS
+
+# One-off: removes only the backups made by the 2026-12-02 22:18 and 22:21 UTC deploys.
+# The complete server backup /opt/bookser-data/backup-20261202-221826 is kept.
+on:
+  push:
+    branches: [deploy/vps-cleanup]
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Remove this deploy's backups and report disk usage
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          mkdir -p ~/.ssh && ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
+          sshpass -e ssh -o StrictHostKeyChecking=yes root@89.35.124.238 'set -x
+            df -h / | tail -1
+            rm -rf /var/www/readaloud.backup-20261202-221826 /var/www/readaloud.backup-20261202-222150
+            rm -rf /opt/bookser-data/backup-20261202-222150
+            rm -f /opt/bookser-speech/kazakhstan.js.backup-20261202-222150
+            rm -f /tmp/bookser-release.tar.gz
+            df -h / | tail -1
+            du -xsh /var/www/* /opt/* /var/lib/bookser-data /var/log 2>/dev/null | sort -h | tail -10
+            systemctl is-active bookser-data bookser-speech nginx'
