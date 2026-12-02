@@ -12,19 +12,25 @@ import lumi from "@/assets/companions/fox.webp";
 
 const labels = {
   ru: {
-    hello: "Знакомься, Луми", listen: "Послушать Луми", pause: "Остановить озвучку", next: "Продолжить к входу",
+    hello: "Привет, я Луми!", listen: "Послушать Луми", pause: "Остановить озвучку", next: "Продолжить к входу",
+    description: "Читай вслух книги по своему возрасту. Я помогу с трудными словами и порадуюсь вместе с тобой, когда ты соберёшь монетки.",
+    transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     google: "Войти через Google", guest: "Попробовать без входа", replay: "Послушать вступление",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
   },
   kk: {
-    hello: "Лумимен таныс", listen: "Лумиді тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
+    hello: "Сәлем, мен Лумимін!", listen: "Лумиді тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
+    description: "Жасыңа сай кітаптарды дауыстап оқы. Мен қиын сөздерді айтуға көмектесемін. Оқыған сөздерің үшін тиын жинайсың.",
+    transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     google: "Google арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
   },
   en: {
     hello: "Meet Lumi", listen: "Listen to Lumi", pause: "Stop audio", next: "Continue to sign-in",
+    description: "Read books for your age aloud. I’ll help with tricky words and celebrate when you earn your coins.",
+    transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     google: "Sign in with Google", guest: "Try without signing in", replay: "Listen to the introduction",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
@@ -76,7 +82,7 @@ export default function LandingPage() {
             </button>)}
           </div>}
           <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
-          <p>{intro ? lines[language].intro : c.parentCopy}</p>
+          <p>{intro ? c.description : c.parentCopy}</p>
           {intro ? <>
             <div className="guide-welcome-buttons">
               <button type="button" className="world-secondary" onClick={() => void listen()}>
@@ -85,6 +91,10 @@ export default function LandingPage() {
               </button>
               <button type="button" className="world-primary" onClick={next}>{c.next}<ArrowRight size={18} aria-hidden="true" /></button>
             </div>
+            <details className="guide-transcript">
+              <summary>{c.transcript}</summary>
+              <p>{lines[language].intro}</p>
+            </details>
             {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
           </> : <>
             <div className="guide-welcome-buttons" aria-busy={busy}>

@@ -50,6 +50,9 @@
 .guide-welcome-buttons :is(.world-primary, .world-secondary) { justify-content: center; gap: .55rem; text-align: center; }
 .guide-welcome .world-primary { background: var(--guide-focus); color: white; box-shadow: 0 5px 13px -8px #51416c80, inset 0 1px #ffffff34; }
 .guide-replay { margin-top: .6rem; }
+.guide-transcript { margin-top: .65rem; color: var(--muted); }
+.guide-transcript summary { width: fit-content; min-height: 44px; padding-block: .62rem; cursor: pointer; font-weight: 650; }
+.guide-transcript p { padding-block: .3rem; }
 .guide-landing-copy .guide-audio-note { padding-top: .45rem; font-size: .9rem; color: var(--muted); }
 @keyframes lumi-float {
   0%, 100% { transform: translateY(0) rotate(-1deg); }
@@ -134,6 +137,7 @@
 }
 
 @media (max-width: 47.99rem) {
+  html:has(.reader-shell) { scroll-padding-block: min(8rem, 22dvh) min(14rem, 34dvh); }
   .guide-landing { grid-template-columns: minmax(0, 1fr); gap: .55rem; padding: 1.2rem; }
   .guide-landing-art { min-height: 11rem; }
   .guide-landing-art img { width: clamp(9rem, 37vw, 13rem); }

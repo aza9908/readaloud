@@ -37,7 +37,7 @@ import { BackButton, RoomSheet } from "@/components/RoomControls";
 import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2 } from "lucide-react";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
-import { AWARD_EXPLANATION, goldenWordIndexes } from "@/lib/coins";
+import { AWARD_EXPLANATION } from "@/lib/coins";
 import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
@@ -63,20 +63,19 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx, goldenWords }: {
+const ReadingSurface = memo(function ReadingSurface({ illustration, language, words, paragraphSizes, registerWordEl, fontSizePx }: {
   illustration?: PageIllustration;
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
-  goldenWords: Set<number>;
 }) {
   return (
     <main className="reader-page flex-1">
       <div className="reading-canvas" lang={language}>
         <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl}
-          fontSizePx={fontSizePx} goldenWords={goldenWords} />
+          fontSizePx={fontSizePx} />
       </div>
       {illustration && <StoryScene key={illustration.art.id} picture={illustration} />}
     </main>
@@ -245,15 +244,6 @@ function ReadingSessionPage() {
     return { words: perPara.flat(), paragraphSizes: perPara.map((w) => w.length) };
   }, [pageContent, pageIndex]);
 
-  /**
-   * Золотые слова текущей страницы — приносят бонусные монеты.
-   * Набор детерминирован (книга + номер страницы), поэтому при возврате на
-   * страницу подсветка та же: ребёнок не решит, что приложение «жульничает».
-   */
-  const goldenWords = useMemo(
-    () => (bookId ? goldenWordIndexes(bookId, pageIndex, words) : new Set<number>()),
-    [bookId, pageIndex, words],
-  );
   // ── Persistence: throttled autosave + incremental aggregates ──
   const pageIndexRef = useRef(pageIndex);
   pageIndexRef.current = pageIndex;
@@ -700,7 +690,6 @@ function ReadingSessionPage() {
         words={words}
         paragraphSizes={paragraphSizes}
         registerWordEl={reader.registerWordEl}
-        goldenWords={goldenWords}
         fontSizePx={fontSizePx}
       />
 
