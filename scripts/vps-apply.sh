@@ -14,18 +14,18 @@ FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
 if [ "$FREE_MB" -lt 1500 ]; then echo "Only ${FREE_MB} MB free on /, not deploying" >&2; exit 1; fi
 # Keep just the two newest server backups.
 ls -dt /opt/bookser-data/backup-* 2>/dev/null | tail -n +3 | xargs -r rm -rf
-ls -t /opt/bookser-speech/kazakhstan.js.backup-* 2>/dev/null | tail -n +3 | xargs -r rm -f
+ls -t /opt/bookser-speech/kazakhstan.js.backup-* /opt/bookser-speech/code-backup-*.tgz 2>/dev/null | tail -n +3 | xargs -r rm -f
 
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
-cp -a "$SPEECH/kazakhstan.js" "/opt/bookser-speech/kazakhstan.js.backup-$STAMP"
+(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" $(ls *.js *.mjs *.d.mts 2>/dev/null))
 # The site is rebuilt from git; only index.html decides which assets load, so back up just that.
 [ -d "$WORK/web" ] && cp -a "$WEB/index.html" "/var/www/readaloud-index.html.backup"
 
 restore() {
   echo "Health check failed, restoring the backup" >&2
   rm -rf "$DATA" && cp -a "/opt/bookser-data/backup-$STAMP" "$DATA"
-  cp -a "/opt/bookser-speech/kazakhstan.js.backup-$STAMP" "$SPEECH/kazakhstan.js"
+  tar -xzf "/opt/bookser-speech/code-backup-$STAMP.tgz" -C "$SPEECH"
   [ -f /var/www/readaloud-index.html.backup ] && cp -a /var/www/readaloud-index.html.backup "$WEB/index.html"
   systemctl restart bookser-data bookser-speech
   exit 1
@@ -35,8 +35,8 @@ restore() {
 (cd "$WORK/server" && find . -path ./test -prune -o -type f -print | while read -r f; do
   install -D -m 0644 "$f" "$DATA/$f"; done)
 cp "$DATA/deploy/bookser-data.service" /etc/systemd/system/bookser-data.service
-# Speech: only the session check changed.
-install -m 0644 "$WORK/speech/kazakhstan.js" "$SPEECH/kazakhstan.js"
+# Speech: code files only; node_modules, models and voices stay as installed.
+for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do install -m 0644 "$f" "$SPEECH/$(basename "$f")"; done
 
 # Website for bookser.airl.kz. Old hashed assets stay so open tabs keep working.
 if [ -d "$WORK/web" ]; then cp -a "$WORK/web/." "$WEB/"; echo "Website updated in $WEB"; fi

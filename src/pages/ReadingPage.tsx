@@ -37,8 +37,10 @@ import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame } from "lucide-react";
+import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA } from "lucide-react";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
+import { TrickyWordsSheet } from "@/components/TrickyWordsSheet";
+import { pickTrickyWords, plainWord } from "@/lib/trickyWords";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { AWARD_EXPLANATION } from "@/lib/coins";
@@ -160,6 +162,8 @@ function ReadingSessionPage() {
   const [cheer, setCheer] = useState<number | null>(null);
   const [stars, setStars] = useState<{ page: number; count: number } | null>(null);
   const bookStars = useRef(new Map<number, number>());
+  // Bookbot-style warm-up on tricky words before a new book, and the same list as a glossary later.
+  const [tricky, setTricky] = useState<"warmup" | "glossary" | null>(null);
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -241,7 +245,14 @@ function ReadingSessionPage() {
             wordsRead: open.wordsRead,
             durationMs: open.durationMs,
           });
-        } else readyToSave.current = true;
+        } else {
+          readyToSave.current = true;
+          // A fresh start: warm up on the hardest words once per reader and book.
+          const seenKey = `bookser.warmup.${profileId}.${bookId}`;
+          let seen = false;
+          try { seen = !!localStorage.getItem(seenKey); localStorage.setItem(seenKey, "1"); } catch { /* Show it anyway. */ }
+          if (!seen && pickTrickyWords(b.pages, b.language, p.hardWords).length >= 2) setTricky("warmup");
+        }
       }
     })().catch(() => { if (!cancelled) setLoadError("Не удалось открыть книгу. Проверьте соединение и убедитесь, что выбран её читатель."); });
     return () => {
@@ -377,6 +388,14 @@ function ReadingSessionPage() {
   const wordsLenRef = useRef(words.length);
   wordsLenRef.current = words.length;
   const spokenCount = useMemo(() => words.filter(word => /[\p{L}\p{N}]/u.test(word)).length, [words]);
+  const trickyWords = useMemo(() => book ? pickTrickyWords(book.pages, book.language, profile?.hardWords, 8) : [],
+    [book, profile?.hardWords]);
+  // Mark glossary words on the page with a soft dotted underline; class toggles only, no re-render.
+  useEffect(() => {
+    const keys = new Set(trickyWords.map(w => w.key));
+    const spans = document.querySelectorAll<HTMLElement>(".reading-canvas [data-word-index]");
+    spans.forEach(span => span.classList.toggle("word-tricky", keys.has(plainWord(span.textContent ?? ""))));
+  }, [trickyWords, pageIndex, words]);
   const getVerifiedOnPage = useCallback(() => confirmedPages.current[pageIndex]?.length ?? 0, [pageIndex]);
   const pagesLenRef = useRef(book?.pages.length ?? 0);
   pagesLenRef.current = book?.pages.length ?? 0;
@@ -860,6 +879,10 @@ function ReadingSessionPage() {
             При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
           {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
+            {trickyWords.length > 0 && <button className="reader-bookmark" aria-label="Словарик трудных слов" title="Словарик трудных слов"
+              onClick={() => { stopGuide(); setTricky("glossary"); }}>
+              <BookA size={17} aria-hidden="true" />Слова
+            </button>}
             {canRecordClips && !pageDone && <button className="reader-bookmark" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
               <Ear size={17} aria-hidden="true" />Звуки
             </button>}
@@ -882,6 +905,11 @@ function ReadingSessionPage() {
         </div>
       </footer>}
       </div>
+
+      {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}
+        words={tricky === "warmup" ? trickyWords.slice(0, 5) : trickyWords} glossary={tricky === "glossary"}
+        canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
+        play={parts => { activateGuide(); return playGuide(parts); }} close={() => { stopGuide(); setTricky(null); }} />}
 
       {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
         title={book.title} page={pageContent}

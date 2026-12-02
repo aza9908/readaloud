@@ -51,7 +51,7 @@ jobs:
           cp -a dist release/web
           rm -f release/web/bookser-web.tar.gz
           rsync -a --exclude test server release/
-          cp speech/kazakhstan.js release/speech/
+          cp speech/*.js speech/*.mjs speech/*.d.mts release/speech/
           cp scripts/vps-apply.sh release/
           tar -czf bookser-release.tar.gz -C release .
       - name: Prepare SSH
