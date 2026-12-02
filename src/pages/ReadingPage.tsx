@@ -164,6 +164,8 @@ function ReadingSessionPage() {
   const bookStars = useRef(new Map<number, number>());
   // Bookbot-style warm-up on tricky words before a new book, and the same list as a glossary later.
   const [tricky, setTricky] = useState<"warmup" | "glossary" | null>(null);
+  // Offered, not forced: a bright invitation above the start button until reading begins.
+  const [warmupOffer, setWarmupOffer] = useState(false);
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -251,7 +253,7 @@ function ReadingSessionPage() {
           const seenKey = `bookser.warmup.${profileId}.${bookId}`;
           let seen = false;
           try { seen = !!localStorage.getItem(seenKey); localStorage.setItem(seenKey, "1"); } catch { /* Show it anyway. */ }
-          if (!seen && pickTrickyWords(b.pages, b.language, p.hardWords).length >= 2) setTricky("warmup");
+          if (!seen && pickTrickyWords(b.pages, b.language, p.hardWords).length >= 2) setWarmupOffer(true);
         }
       }
     })().catch(() => { if (!cancelled) setLoadError("Не удалось открыть книгу. Проверьте соединение и убедитесь, что выбран её читатель."); });
@@ -866,12 +868,18 @@ function ReadingSessionPage() {
                 </button>
               </div>
             </div>
-          ) : !pageDone && (
-            <button className="btn-primary w-full !py-4" onClick={startReading}
+          ) : !pageDone && (<>
+            {warmupOffer && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
+              onClick={() => { setWarmupOffer(false); stopGuide(); setTricky("warmup"); }}>
+              <Flame size={20} aria-hidden="true" />
+              <span><strong>{guideLanguage === "kk" ? "Жаттығу" : guideLanguage === "en" ? "Warm-up" : "Разминка"}</strong>
+                {guideLanguage === "kk" ? `: ${Math.min(5, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(5, trickyWords.length)} tricky words` : `: ${Math.min(5, trickyWords.length)} трудных слов`}</span>
+            </button>}
+            <button className="btn-primary w-full !py-4" onClick={() => { setWarmupOffer(false); startReading(); }}
               disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
               <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} aria-hidden="true" />{startLabel}
             </button>
-          )}
+          </>)}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
