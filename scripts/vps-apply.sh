@@ -3,6 +3,8 @@
 # Backs everything up first and restores the backup if a health check fails.
 # Optional: TELEGRAM_BOT_TOKEN=… GEMINI_API_KEY=… bash vps-apply.sh DIR
 set -euo pipefail
+shopt -s nullglob
+cd /
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DATA="$(readlink -f /opt/bookser-data/current)"
 SPEECH="$(readlink -f /opt/bookser-speech/current)"
@@ -13,12 +15,20 @@ WEB=/var/www/readaloud
 FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
 if [ "$FREE_MB" -lt 1500 ]; then echo "Only ${FREE_MB} MB free on /, not deploying" >&2; exit 1; fi
 # Keep just the two newest server backups.
-ls -dt /opt/bookser-data/backup-* 2>/dev/null | tail -n +3 | xargs -r rm -rf
-ls -t /opt/bookser-speech/kazakhstan.js.backup-* /opt/bookser-speech/code-backup-*.tgz 2>/dev/null | tail -n +3 | xargs -r rm -f
+# Never pass an empty glob to ls: with no arguments ls lists the current directory.
+prune() {
+  local keep=$1; shift
+  [ "$#" -gt "$keep" ] || return 0
+  ls -dt -- "$@" | tail -n +"$((keep + 1))" | while IFS= read -r old; do
+    case "$old" in /opt/bookser-data/backup-*|/opt/bookser-speech/*backup-*) rm -rf -- "$old" ;; esac
+  done
+}
+prune 2 /opt/bookser-data/backup-*
+prune 2 /opt/bookser-speech/kazakhstan.js.backup-* /opt/bookser-speech/code-backup-*.tgz
 
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
-(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" $(ls *.js *.mjs *.d.mts 2>/dev/null))
+(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts)
 # The site is rebuilt from git; only index.html decides which assets load, so back up just that.
 [ -d "$WORK/web" ] && cp -a "$WEB/index.html" "/var/www/readaloud-index.html.backup"
 
