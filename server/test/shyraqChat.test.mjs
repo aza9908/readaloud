@@ -38,3 +38,11 @@ test("an overloaded model falls back to the second one", async () => {
   assert.deepEqual(await chat("u", { language: "kk", question: "оқу қиын" }), { answer: "Қорықпа!" });
   assert.deepEqual(asked, ["gemini-2.5-flash", "gemini-flash-latest"]);
 });
+
+test("many guest sessions cannot exceed the global daily cap", async () => {
+  process.env.SHYRAQ_CHAT_DAILY_LIMIT = "";
+  const ok = shyraqChat({ apiKey: "k", fetcher: async () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hi" }] } }] })) });
+  let refused = 0;
+  for (let i = 0; i < 3005; i++) await ok("guest-" + i, { language: "en", question: "hi" }).catch(() => refused++);
+  assert.equal(refused, 5);
+});
