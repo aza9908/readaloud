@@ -275,6 +275,9 @@
   .reader-reward-meter > span { transition: none; }
   .reader-page-rewards[data-earned="true"] .reader-reward-medal { animation: none; }
 }
+@media (max-width: 39.99rem) and (max-height: 46rem) {
+  .reader-controls[data-stay-visible="false"] { position: static; }
+}
 
 @media (max-width: 47.99rem) {
   html:has(.reader-shell) { scroll-padding-block: min(8rem, 22dvh) min(14rem, 34dvh); }

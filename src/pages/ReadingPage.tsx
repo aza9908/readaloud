@@ -747,7 +747,8 @@ function ReadingSessionPage() {
       </main>
 
       {/* Controls */}
-      {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением">
+      {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением"
+        data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage}
           spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
