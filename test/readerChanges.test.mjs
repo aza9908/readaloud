@@ -229,3 +229,11 @@ test("Shyraq encourages in Russian, Kazakh and English and never repeats the sco
   assert.match(stuckLine("ru", 3, 0) + stuckLine("ru", 3, 1) + stuckLine("ru", 3, 2), /Не сдавайся/);
   assert.match(DONT_GIVE_UP.kk.join(" "), /Берілме/);
 });
+test("a stray short sound between words does not stop the cursor, an omitted word still does", () => {
+  const c = new VerifiedReadingCursor(); c.setPage("работа моряков традиционно заключается в том".split(" "));
+  assert.equal(c.confirm("работа моряков с традиционно заключается").matched, 4);
+  const omit = new VerifiedReadingCursor(); omit.setPage("в лесу под елью".split(" "));
+  assert.equal(omit.confirm("в лесу ну елью").matched, 2, "a stray sound does not replace the skipped «под»");
+  const wrong = new VerifiedReadingCursor(); wrong.setPage(["на", "столе"]);
+  assert.equal(wrong.confirm("а столе").matched, 0, "«а» is not «на»");
+});
