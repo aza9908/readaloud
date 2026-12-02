@@ -67,6 +67,13 @@ async function verify() {
     const wrong = await post(speech + "transcribe", { language: "kk", ...fixture("kazakh-wrong-ending") }, headers);
     assert.equal(wrong.status, 200);
     assert.doesNotMatch(wrong.data.transcript.toLowerCase(), /ағаларын(?!\p{L})/u);
+    const russian = (name) => post(speech + "reading", { language: "ru", ...fixture(name) }, headers);
+    const spoken = await russian("russian-na");
+    assert.equal(spoken.status, 200);
+    assert.match(spoken.data.text, /^на заводе(?:\s|$)/u);
+    const omitted = await russian("russian-no-na");
+    assert.equal(omitted.status, 200);
+    assert.doesNotMatch(omitted.data.text, /(?:^|\s)на(?:\s|$)/u);
     const silent = await post(speech + "transcribe", { language: "kk", ...wav(Buffer.alloc(16000)) }, headers);
     assert.deepEqual(silent, { status: 200, data: { transcript: "" } });
     const pronunciation = await post(speech + "pronunciation", { language: "en", word: "book", ...fixture("book") }, headers);

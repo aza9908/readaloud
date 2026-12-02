@@ -4,7 +4,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
-const { recognize, recognizeReading } = require("./model");
+const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
 
@@ -223,7 +223,7 @@ async function main() {
   };
   // Warm the model before making the HTTPS route available.
   await recognize(new Float32Array(SAMPLE_RATE));
-  await recognize(new Float32Array(SAMPLE_RATE), "ru");
+  if (hasRussianModel) await recognize(new Float32Array(SAMPLE_RATE), "ru");
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }

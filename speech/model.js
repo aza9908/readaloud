@@ -6,7 +6,8 @@ const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
 const modelDir = process.env.BOOKSER_ASR_MODEL_DIR || path.join(__dirname, "models");
 const russianDir = path.join(modelDir, "ru-zipformer-5fbd908");
-const hasRussianModel = existsSync(path.join(russianDir, "tokens.txt"));
+const hasRussianModel = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+  .every(name => existsSync(path.join(russianDir, name)));
 const files = {
   "encoder.int8.onnx": [777709751, "b69e51c9350c4c0cd1ed6775996dc9bf6a2f2ac57eef9f7ad2ec7df2ee3afb1f"],
   "decoder.onnx": [5882683, "7a3a72952ef6c55893ff199d9e2919590488b2eb2d8aaacff726579ee97f67e1"],
@@ -32,6 +33,7 @@ let recognizer;
 let russian;
 
 async function recognizeRussian(samples, checkConfidence) {
+  if (!hasRussianModel) throw new Error("Russian speech model unavailable");
   if (!russian) {
     const { OnlineRecognizer } = require("sherpa-onnx-node");
     const file = name => path.join(russianDir, name);
@@ -45,7 +47,11 @@ async function recognizeRussian(samples, checkConfidence) {
     });
   }
   const stream = russian.createStream();
-  stream.acceptWaveform({ sampleRate: 16000, samples });
+  // Excess digital silence shifts the encoder's frames. Retain a lead-in for
+  // quiet initial sounds and preserve the original timestamps for window alignment.
+  const firstSound = samples.findIndex(sample => Math.abs(sample) > .0001);
+  const startFrame = Math.max(0, firstSound - 1280);
+  stream.acceptWaveform({ sampleRate: 16000, samples: samples.subarray(startFrame) });
   stream.acceptWaveform({ sampleRate: 16000, samples: new Float32Array(12800) });
   stream.inputFinished();
   while (russian.isReady(stream)) {
@@ -66,7 +72,8 @@ async function recognizeRussian(samples, checkConfidence) {
     const pieces = result.tokens.slice(start, next).map(token => token.trim());
     const score = (result.ys_probs ?? []).slice(start, next).reduce((sum, value) => sum + value, 0);
     const certain = result.ys_probs?.length === result.tokens.length && score / pieces.length >= Math.log(0.22);
-    const times = result.timestamps.slice(start, next);
+    const times = result.timestamps.slice(start, next).map(time => time + startFrame / 16000);
+    if (times[0] >= samples.length / 16000) break;
     if (tokens.length) {
       tokens.push(" ");
       timestamps.push(times[0]);
@@ -84,7 +91,7 @@ async function recognizeRussian(samples, checkConfidence) {
 }
 
 async function recognizeReading(samples, language) {
-  if (language === "ru" && hasRussianModel) return recognizeRussian(samples, true);
+  if (language === "ru") return recognizeRussian(samples, true);
   recognizer ??= openRecognizer();
   const stream = recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
@@ -97,4 +104,4 @@ async function recognize(samples, language) {
   return (await recognizeReading(samples)).text;
 }
 
-module.exports = { baseUrl, files, modelDir, openRecognizer, recognize, recognizeReading };
+module.exports = { baseUrl, files, modelDir, hasRussianModel, openRecognizer, recognize, recognizeReading };

@@ -1,4 +1,4 @@
-.guide-welcome, .library-shell, .reader-shell, .story-explorer {
+.guide-welcome, .library-shell, .reader-shell, .story-explorer, .shyraq-dialog {
   --guide-plum: #584473;
   --guide-peach: #f7e3cf;
   --guide-lilac: #ece6f7;
@@ -7,7 +7,7 @@
   --guide-error: #893e32;
   --guide-error-paper: #ffe7d5;
 }
-.dark :is(.guide-welcome, .library-shell, .reader-shell, .story-explorer) {
+.dark :is(.guide-welcome, .library-shell, .reader-shell, .story-explorer, .shyraq-dialog) {
   --guide-plum: #e2cfff;
   --guide-peach: #463648;
   --guide-lilac: #363049;
