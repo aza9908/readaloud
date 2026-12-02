@@ -48,6 +48,9 @@ const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().rep
   .flatMap(part => kazakhWordBreaks.get(part) ?? [foldDots(part)]);
 
 export const UNKNOWN_WORD = "[unk]";
+// Hesitations and one- or two-letter fragments a recognizer inserts between real words.
+const fillers = new Set(["э", "ээ", "эм", "мм", "ну", "а", "ой", "ah", "uh", "um", "erm"]);
+const isStray = (token: string) => token !== UNKNOWN_WORD && (fillers.has(token) || [...token].length <= 2);
 export const MIN_WORD_CONFIDENCE = 0.82;
 
 export class VerifiedReadingCursor {
@@ -114,7 +117,14 @@ export class VerifiedReadingCursor {
     const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
     let next = at, matched = 0, offset = this.repeatedPrefix(heard, at);
     while (offset < heard.length && next < this.parts.length) {
-      const width = this.wordWidth(next, heard, offset);
+      let width = this.wordWidth(next, heard, offset);
+      // A stray short sound between words ("с", "в", "э", "ну") is not a reading error the child
+      // made on the page: skip that one token when the very next heard word IS the page word.
+      // Nothing is credited that was not heard exactly.
+      if (!width && isStray(heard[offset]) && offset + 1 < heard.length) {
+        const after = this.wordWidth(next, heard, offset + 1);
+        if (after && !this.wordWidth(next, [heard[offset]], 0)) { offset++; width = after; }
+      }
       if (!width) break;
       offset += width;
       matched++;

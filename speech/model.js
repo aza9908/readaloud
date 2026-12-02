@@ -90,8 +90,14 @@ async function recognizeRussian(samples, checkConfidence) {
   return { text: tokens.join("").trim(), tokens, timestamps };
 }
 
+// Russian reading uses GigaAM v2 like Kazakh. Measured on 64 FLEURS recordings with the app's own
+// cursor (speech/evaluation): WER 4.2% vs 14.3%, words credited 83% vs 43%, pages finished
+// without skipping 70% vs 22%, false credit unchanged at 1.3%. BOOKSER_RU_READING=zipformer
+// restores the small streaming model.
+const russianReadingModel = process.env.BOOKSER_RU_READING === "zipformer" ? "zipformer" : "giga";
+
 async function recognizeReading(samples, language) {
-  if (language === "ru") return recognizeRussian(samples, true);
+  if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
   recognizer ??= openRecognizer();
   const stream = recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
