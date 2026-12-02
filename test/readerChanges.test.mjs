@@ -194,3 +194,17 @@ test("Kazakh live reading trims credited audio and can revise an unaccepted hypo
   assert.equal(cursor.confirm(completed.text).matched,3);
   assert.equal(cursor.isPageComplete,true);
 });
+test("ё written as е and numbers written as digits still verify the same word", () => {
+  const c = new VerifiedReadingCursor(); c.setPage("Он пошёл к трём поросятам и нашёл ещё 2 яблока".split(" "));
+  assert.equal(c.confirm("он пошел к 3 поросятам").matched, 5);
+  assert.equal(c.confirm("и нашел еще два яблока").matched, 5);
+  assert.equal(c.isPageComplete, true);
+  const kk = new VerifiedReadingCursor(); kk.setPage("Олардың сегіз ұлы бар еді".split(" "));
+  assert.equal(kk.confirm("олардың 8 ұлы бар еді").matched, 5);
+  const en = new VerifiedReadingCursor(); en.setPage("I saw 3 little pigs".split(" "));
+  assert.equal(en.confirm("i saw three little pigs").matched, 5);
+  for (const [reference, heard] of [["три","4"],["2","три"],["всё","все"],["один","одна"],["семью","7"]]) {
+    const w = new VerifiedReadingCursor(); w.setPage([reference]);
+    assert.equal(w.confirm(heard).matched, 0, `${reference} must not verify ${heard}`);
+  }
+});
