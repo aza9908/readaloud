@@ -9,6 +9,8 @@ WorkingDirectory=/opt/bookser-data/current
 ExecStart=/opt/bookser-speech/runtime/node-v22.23.5-linux-x64/bin/node /opt/bookser-data/current/main.mjs
 Environment=NODE_ENV=production
 Environment=BOOKSER_DATA_FILE=/var/lib/bookser-data/library.sqlite
+# Optional RevenueCat secrets. The leading dash lets the service start without this file.
+EnvironmentFile=-/etc/bookser-data.env
 DynamicUser=yes
 StateDirectory=bookser-data
 StateDirectoryMode=0700

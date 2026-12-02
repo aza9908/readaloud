@@ -1,10 +1,13 @@
 import { useEffect } from "react";
 import { Route, Switch, Redirect } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { useSubscription } from "@/hooks/useSubscription";
+import { isNativeApp } from "@/lib/platform";
 import { bookserRedirect } from "@/lib/appAddress";
 import { ToastProvider } from "@/components/Toast";
 import { FamilyReaders } from "@/components/FamilyReaders";
 import LandingPage from "@/pages/LandingPage";
+import PaywallPage from "@/pages/PaywallPage";
 import ProfileSelectPage from "@/pages/ProfileSelectPage";
 import LibraryPage from "@/pages/LibraryPage";
 import ReadingPage from "@/pages/ReadingPage";
@@ -19,12 +22,15 @@ import pagePal from "@/assets/avatars/page-pal.webp";
 
 export default function App() {
   const { user, loading } = useAuth();
+  // Без подписки дальше экрана подписки не пройти, но только в iOS-приложении:
+  // на сайте и без ключа RevenueCat access всегда "open".
+  const { access, refresh, markSubscribed } = useSubscription(user?.uid ?? null);
   const destination = bookserRedirect(window.location, loading, user, !LOCAL_DATA && stayOnLegacy(), guestAlreadyMoved(user?.uid));
   useEffect(() => {
     if (destination) window.location.replace(destination);
   }, [destination]);
 
-  if (loading || destination) {
+  if (loading || destination || access === "checking") {
     return (
       <div className="bookser-loading" role="status">
         <img src={pagePal} width={68} height={68} alt="" />
@@ -40,7 +46,9 @@ export default function App() {
   return (
     <GuidePreferences>
     <ToastProvider>
-      {user ? (
+      {user && (access === "locked" || access === "unreachable") ? (
+        <PaywallPage key={user.uid} user={user} unreachable={access === "unreachable"} onSubscribed={markSubscribed} onRetry={refresh} />
+      ) : user ? (
         <FamilyReaders key={user.uid} uid={user.uid}>
           <Switch>
             <Route path="/profiles" component={ProfileSelectPage} />
@@ -51,7 +59,7 @@ export default function App() {
             <Route path="/dashboard" component={DashboardPage} />
             <Route><Redirect to="/profiles" /></Route>
           </Switch>
-          <InstallPrompt />
+          {!isNativeApp && <InstallPrompt />}
         </FamilyReaders>
       ) : (
         <LandingPage />

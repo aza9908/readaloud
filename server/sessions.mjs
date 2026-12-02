@@ -31,14 +31,23 @@ export function createSessions(db, secure = true) {
   const grant = db.prepare("INSERT INTO browser_families VALUES (?,?,?)");
   const update = db.prepare("UPDATE browser_sessions SET active_uid=?,expires=? WHERE key_hash=?");
   const remove = db.prepare("DELETE FROM browser_sessions WHERE key_hash=?");
+  const holders = db.prepare("SELECT key_hash FROM browser_families WHERE uid=?");
+  const revoke = db.prepare("DELETE FROM browser_families WHERE key_hash=? AND uid=?");
+  const replace = db.prepare("UPDATE browser_sessions SET active_uid=? WHERE key_hash=? AND active_uid=?");
+  const forgetHandoffs = db.prepare("DELETE FROM family_handoffs WHERE uid=?");
   const expired = db.prepare("DELETE FROM browser_sessions WHERE expires<=?");
   const discardHandoffs = db.prepare("DELETE FROM family_handoffs WHERE expires<=?");
   const saveHandoff = db.prepare("INSERT INTO family_handoffs VALUES (?,?,?,?,?)");
   const findHandoff = db.prepare("SELECT challenge,uid,anonymous FROM family_handoffs WHERE key_hash=? AND expires>?");
   const removeHandoff = db.prepare("DELETE FROM family_handoffs WHERE key_hash=?");
 
-  function session(headers) {
-    const value = String(headers.cookie || "").split(";").map(part => part.trim()).find(part => part.startsWith(name + "="))?.slice(name.length + 1);
+  const cookieKey = headers => String(headers.cookie || "").split(";").map(part => part.trim()).find(part => part.startsWith(name + "="))?.slice(name.length + 1);
+  const appKey = headers => /^Bearer (\S+)$/.exec(headers.authorization || "")?.[1];
+  // A browser keeps its key in an HTTP-only cookie. The iPhone app's page is on another origin, where WebKit
+  // blocks the cookie, so the app receives the key in the response and sends it back as a bearer key.
+  const inCookie = res => (value, maxAge) => res.setHeader("Set-Cookie", cookie(value, maxAge));
+
+  function open(value) {
     if (!keyPattern.test(value ?? "")) return null;
     const hash = digest(value);
     const browser = load.get(hash, Date.now());
@@ -48,17 +57,19 @@ export function createSessions(db, secure = true) {
     return user ? { hash, value, expires: browser.expires, user, families } : null;
   }
 
-  function state(headers, res) {
-    const active = session(headers);
+  const session = headers => open(cookieKey(headers));
+  const appSession = headers => open(appKey(headers));
+
+  function state(active, deliver) {
     if (!active) return { user: null, families: [] };
     if (active.expires - Date.now() < (sessionAge - 86400) * 1000) {
       update.run(active.user.uid, Date.now() + sessionAge * 1000, active.hash);
-      res.setHeader("Set-Cookie", cookie(active.value, sessionAge));
+      deliver(active.value, sessionAge);
     }
     return { user: active.user, families: active.families };
   }
 
-  function establish(old, user, makeActive, res) {
+  function establish(old, user, makeActive, deliver) {
     const value = key();
     const hash = digest(value);
     const active = !old || makeActive ? user : old.user;
@@ -70,7 +81,7 @@ export function createSessions(db, secure = true) {
       for (const f of families) grant.run(hash, f.uid, Number(f.isAnonymous));
       if (old) remove.run(old.hash);
     });
-    res.setHeader("Set-Cookie", cookie(value, sessionAge));
+    deliver(value, sessionAge);
     return { user: active, families };
   }
 
@@ -81,10 +92,21 @@ export function createSessions(db, secure = true) {
     return { user, families: current.families };
   }
 
-  function signOut(current, res) {
+  function signOut(current, deliver) {
     if (current) remove.run(current.hash);
-    res.setHeader("Set-Cookie", cookie("", 0));
+    deliver("", 0);
     return { user: null, families: [] };
+  }
+
+  // Runs inside the transaction that erases the family. Other families in the same browser stay signed in.
+  function forget(uid) {
+    for (const { key_hash: hash } of holders.all(uid)) {
+      revoke.run(hash, uid);
+      const next = grants.all(hash)[0];
+      if (next) replace.run(next.uid, hash, uid);
+      else remove.run(hash);
+    }
+    forgetHandoffs.run(uid);
   }
 
   function issue(challenge, user) {
@@ -107,5 +129,5 @@ export function createSessions(db, secure = true) {
     });
   }
 
-  return { session, state, establish, select, signOut, issue, redeem };
+  return { session, appSession, open, inCookie, forget, state, establish, select, signOut, issue, redeem };
 }

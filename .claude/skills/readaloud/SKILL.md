@@ -305,6 +305,32 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
 
+## iOS app & subscription (Capacitor + RevenueCat)
+
+Hard paywall, iOS app only; the website stays open (`billingEnabled` is false in a
+browser). Payments are Apple in-app purchases through RevenueCat, nothing else.
+
+1. **Never resolve a promise with a Capacitor plugin.** It is a Proxy that answers
+   `then`, so `return Purchases` from an async function never settles and the app hangs
+   on the splash. Return `{ Purchases }`.
+2. **The store check has a timeout** (`STORE_TIMEOUT_MS`): no answer → paywall with
+   «Повторить»; a known subscriber → straight in.
+3. **Parent code before the paywall.** RevenueCat's native paywall covers the WebView.
+4. **Never promise a trial Apple won't give.** Plans, order, trial and default come from
+   the RevenueCat offering, never from code.
+5. **Coins are never sold.**
+6. **Only the server writes subscription status** (`server/subscriptions.mjs`). Events
+   arrive out of order, so each one re-reads the subscriber from RevenueCat.
+7. **In the app the session key is a bearer key** (`appSession.ts`), because the cookie is
+   third-party under `capacitor://localhost`. Any new `/api/` call must go through
+   `localRequest` or add the key itself, and use `serverOrigin`.
+8. **Account deletion is server-side** (`account/delete`). New data that lives outside
+   `users/{uid}` and `books` must be added to `erase` in `server/store.mjs`.
+9. **The SDK does not say whether an offering has a published paywall.** Without one,
+   `presentPaywall` shows RevenueCat's placeholder and our fallback never runs.
+10. **No `import.meta.env` as a whole object in client code** — it would bundle the Test
+   Store key from `.env.local`.
+
 ## Deploy
 
 Push to `main` → GitHub Actions builds and deploys Hosting + Firestore rules.

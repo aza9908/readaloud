@@ -10,3 +10,6 @@ seed/books.exported.json
 
 /.cache/bookser-device-speech/
 /public/assets/speech/
+
+website/dist/
+build-artifacts/

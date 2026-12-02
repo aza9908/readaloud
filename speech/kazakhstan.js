@@ -8,7 +8,9 @@ const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
 
-const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app"]);
+const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
+// A Bookser session key from the iPhone app. Firebase ID tokens have three dotted parts.
+const sessionKey = /^[a-f0-9]{64}$/;
 const languages = new Set(["kk", "ru", "en"]);
 const maxBody = 3 * 1024 * 1024;
 const monthlySeconds = 3600;
@@ -207,8 +209,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
 async function main() {
   const auth = getAuth(initializeApp({ projectId: process.env.BOOKSER_FIREBASE_PROJECT || "readai-4f87b" }));
   const verifyToken = async (token, cookie) => {
-    if (!token) {
-      const response = await fetch("http://127.0.0.1:8798/internal/speech-session", { headers: { cookie }, signal: AbortSignal.timeout(2500) });
+    if (!token || sessionKey.test(token)) {
+      const headers = token ? { authorization: "Bearer " + token } : { cookie };
+      const response = await fetch("http://127.0.0.1:8798/internal/speech-session", { headers, signal: AbortSignal.timeout(2500) });
       if (response.status === 401) throw problem(401, "unauthenticated");
       if (!response.ok) throw problem(503, "unavailable");
       return (await response.json()).uid;

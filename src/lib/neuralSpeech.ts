@@ -2,9 +2,10 @@ import kazakhWorkerUrl from "./kazakhDictation.worker.js?worker&url";
 import russianWorkerUrl from "./russianReading.worker.js?worker&url";
 import kazakh from "./kazakhDictationModel.json";
 import russian from "./russianReadingModel.json";
+import { assetOrigin } from "./platform";
 
 const models = {ru:russian, kk:kazakh};
-const assetBase = (directory: string) => new URL("/assets/speech/" + directory + "/", location.origin).href;
+const assetBase = (directory: string) => new URL("/assets/speech/" + directory + "/", assetOrigin).href;
 type Transcript = (value: string, final: boolean) => boolean | void;
 
 export const dictationDownloadMB = kazakh.megabytes;

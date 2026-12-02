@@ -1,3 +1,4 @@
+import { assetOrigin } from "./platform";
 import type { KaldiRecognizer, Model } from "vosk-browser";
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "./verifiedReading";
@@ -62,7 +63,7 @@ async function loadModel(language: Language, signal: AbortSignal): Promise<Model
   const { Model } = await import("vosk-browser");
   if (signal.aborted) throw aborted();
   const spec = models[language];
-  const url = new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".vosk", location.origin);
+  const url = new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".vosk", assetOrigin);
   const model = new Model(url.href, -1);
   const worker = loadingWorker(model);
   return new Promise((resolve, reject) => {

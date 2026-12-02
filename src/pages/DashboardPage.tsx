@@ -20,7 +20,11 @@ import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingRe
 import { WeeklyReport } from "@/components/WeeklyReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
+import { SubscriptionCard } from "@/components/SubscriptionCard";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
+import { isNativeApp } from "@/lib/platform";
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -214,6 +218,13 @@ export default function DashboardPage() {
           </details>
         </div>
       )}
+
+      <SubscriptionCard uid={user.uid} />
+      <DeleteAccountCard user={user} />
+      {isNativeApp && <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
+        <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
+        <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
+      </nav>}
     </main>
   );
 }

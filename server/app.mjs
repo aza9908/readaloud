@@ -1,11 +1,14 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { createStore, openDatabase, RequestError } from "./store.mjs";
+import { atomic, createStore, openDatabase, RequestError } from "./store.mjs";
 import { createSessions } from "./sessions.mjs";
 import { saveCheckpoint } from "./checkpoint.mjs";
+import { createSubscriptions } from "./subscriptions.mjs";
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
+// The page inside the Capacitor iPhone app.
+const iphone = "capacitor://localhost";
 const base = "/api/bookser/";
 const maxBody = 2 * 1024 * 1024;
 const unauthorized = () => new RequestError(401, "unauthenticated");
@@ -35,24 +38,34 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, requireSnapshot = false }) {
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing }) {
   const db = openDatabase(file);
   const ready = db.prepare("SELECT value FROM migration WHERE key='snapshot'");
   if (requireSnapshot && !ready.get()) throw new Error("The migration snapshot is missing.");
   const sessions = createSessions(db, origin.startsWith("https:"));
   const store = createStore(db);
+  const subscriptions = createSubscriptions(db, billing);
 
   const server = createServer({ requestTimeout: 18000, headersTimeout: 8000 }, async (req, res) => {
     const path = req.url;
     if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
     if (req.method === "GET" && path === "/internal/speech-session") {
-      const current = sessions.session(req.headers);
+      const current = sessions.session(req.headers) ?? sessions.appSession(req.headers);
       return current ? send(res, 200, { uid: current.user.uid }) : send(res, 401, { code: "unauthenticated" });
     }
     if (!path?.startsWith(base)) return send(res, 404, { code: "not-found" });
     const route = path.slice(base.length);
     const issue = route === "transfer/issue";
     const requestOrigin = req.headers.origin;
+    const fromApp = requestOrigin === appOrigin && !issue;
+    if (fromApp) {
+      res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Origin", appOrigin);
+      res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+      res.setHeader("Access-Control-Max-Age", "600");
+      if (req.method === "OPTIONS") return send(res, 204);
+    }
     if (issue && requestOrigin === legacyOrigin) {
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Origin", legacyOrigin);
@@ -61,27 +74,34 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method === "OPTIONS") return send(res, 204);
     }
     try {
-      if (route === "session" && req.method === "GET" && (!requestOrigin || requestOrigin === origin)) {
-        return send(res, 200, sessions.state(req.headers, res));
+      if (route === "revenuecat" && req.method === "POST" && !requestOrigin) {
+        await subscriptions.receive(req.headers.authorization, await readBody(req, 131072));
+        return send(res, 200, { ok: true });
       }
-      if (req.method !== "POST" || requestOrigin !== (issue ? legacyOrigin : origin)) {
+      let appToken;
+      const deliver = fromApp ? value => { appToken = value; } : sessions.inCookie(res);
+      const reply = value => fromApp && appToken !== undefined ? { ...value, token: appToken } : value;
+      const current = fromApp ? sessions.appSession(req.headers) : sessions.session(req.headers);
+      if (route === "session" && req.method === "GET" && (!requestOrigin || requestOrigin === origin || fromApp)) {
+        return send(res, 200, reply(sessions.state(current, deliver)));
+      }
+      if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      const current = sessions.session(req.headers);
-      if ((route === "store" || route === "checkpoint") && !current) throw unauthorized();
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete"].includes(route) && !current) throw unauthorized();
       const body = await readBody(req, route === "store" ? maxBody : 32768);
       let result;
       switch (route) {
         case "auth/guest":
           result = current ? { user: current.user, families: current.families }
-            : sessions.establish(null, { uid: "guest-" + randomUUID(), isAnonymous: true }, true, res);
+            : sessions.establish(null, { uid: "guest-" + randomUUID(), isAnonymous: true }, true, deliver);
           break;
         case "auth/exchange": {
           const googleLogin = body.google === true;
           const user = await verifyIdentity(body.token, googleLogin, googleLogin);
           if (current?.families.some(f => f.uid === user.uid)) {
             result = body.activate === false ? { user: current.user, families: current.families } : sessions.select(current, user.uid);
-          } else result = sessions.establish(current, user, body.activate !== false, res);
+          } else result = sessions.establish(current, user, body.activate !== false, deliver);
           break;
         }
         case "auth/select": result = sessions.select(current, body.uid); break;
@@ -92,14 +112,27 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           result = { ok: true };
           break;
         }
-        case "auth/logout": result = sessions.signOut(current, res); break;
+        case "auth/logout": result = sessions.signOut(current, deliver); break;
+        case "account/delete": {
+          const { uid, isAnonymous } = current.user;
+          // The request names its family, so a second tab cannot erase whichever one is open now.
+          if (body.uid !== uid) throw new RequestError(409, "conflict");
+          if (!isAnonymous && (await verifyIdentity(body.token, true, true)).uid !== uid) throw unauthorized();
+          atomic(db, () => { store.erase(uid); subscriptions.remove(uid); sessions.forget(uid); });
+          const rest = sessions.open(current.value);
+          if (rest) result = { user: rest.user, families: rest.families };
+          else result = sessions.signOut(null, deliver);
+          break;
+        }
+        case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;
+        case "subscription/sync": result = { record: await subscriptions.refresh(current.user.uid) }; break;
         case "transfer/issue": {
           const token = /^Bearer (\S{1,8192})$/.exec(req.headers.authorization || "")?.[1];
           const user = await verifyIdentity(token, false);
           result = sessions.issue(body.challenge, user);
           break;
         }
-        case "transfer/redeem": result = sessions.establish(current, sessions.redeem(body.ticket, body.verifier), true, res); break;
+        case "transfer/redeem": result = sessions.establish(current, sessions.redeem(body.ticket, body.verifier), true, deliver); break;
         case "checkpoint": saveCheckpoint(store, current.user.uid, body); result = { ok: true }; break;
         case "store": {
           const uid = current.user.uid;
@@ -111,7 +144,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         }
         default: throw new RequestError(404, "not-found");
       }
-      if (!res.destroyed) send(res, 200, result);
+      if (!res.destroyed) send(res, 200, reply(result));
     } catch (error) {
       if (res.destroyed) return;
       if (error instanceof RequestError) return send(res, error.status, { code: error.code });

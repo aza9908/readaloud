@@ -1,6 +1,8 @@
 import { bookserOrigin } from "./appAddress";
+import { sessionKey } from "./appSession";
 import { auth } from "./firebase";
 import { LOCAL_DATA } from "./localData";
+import { isNativeApp } from "./platform";
 import type { Language } from "./types";
 import type { RecordedSegment } from "./recordSegment";
 
@@ -28,12 +30,12 @@ export function narrationChunks(text: string): string[] {
 }
 
 async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak", data: object, signal: AbortSignal) {
-  const token = LOCAL_DATA ? undefined : await auth.currentUser?.getIdToken();
+  const token = LOCAL_DATA ? await sessionKey() : await auth.currentUser?.getIdToken();
   if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
   const response = await fetch(bookserOrigin + "/api/speech/" + route, {
     method: "POST", headers: { ...(token && { Authorization: "Bearer " + token }), "Content-Type": "application/json" },
     body: JSON.stringify(data), signal, cache: "no-store",
-    credentials: LOCAL_DATA ? "same-origin" : "omit", redirect: "error",
+    credentials: LOCAL_DATA && !isNativeApp ? "same-origin" : "omit", redirect: "error",
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
