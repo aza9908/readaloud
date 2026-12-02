@@ -1,7 +1,8 @@
 name: Free disk space on the VPS
 
-# One-off: removes only the backups made by the 2026-12-02 22:18 and 22:21 UTC deploys.
-# The complete server backup /opt/bookser-data/backup-20261202-221826 is kept.
+# Owner-approved (2026-12-03): remove old Bookser releases in /var/www/bookser-releases,
+# keeping the 3 newest and any release a symlink in /var/www or /etc/nginx points to,
+# and cap the systemd journal at 500 MB. Reports what uses the disk.
 on:
   push:
     branches: [deploy/vps-cleanup]
@@ -12,20 +13,29 @@ permissions:
 jobs:
   cleanup:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Remove this deploy's backups and report disk usage
+      - name: Clean old releases and logs
         env:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
         run: |
           sudo apt-get install -y -qq sshpass >/dev/null
           mkdir -p ~/.ssh && ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
-          sshpass -e ssh -o StrictHostKeyChecking=yes root@89.35.124.238 'set -x
-            df -h / | tail -1
-            rm -rf /var/www/readaloud.backup-20261202-221826 /var/www/readaloud.backup-20261202-222150
-            rm -rf /opt/bookser-data/backup-20261202-222150
-            rm -f /opt/bookser-speech/kazakhstan.js.backup-20261202-222150
-            rm -f /tmp/bookser-release.tar.gz
-            df -h / | tail -1
-            du -xsh /var/www/* /opt/* /var/lib/bookser-data /var/log 2>/dev/null | sort -h | tail -10
+          sshpass -e ssh -o StrictHostKeyChecking=yes root@89.35.124.238 'set -eu
+            echo "== before"; df -h / | tail -1
+            R=/var/www/bookser-releases
+            if [ -d "$R" ]; then
+              # Releases still in use by a symlink or an nginx root are never removed.
+              used=$( (find /var/www /opt -maxdepth 2 -type l -exec readlink -f {} \; ; grep -rhoE "root[[:space:]]+[^;]+" /etc/nginx 2>/dev/null | awk "{print \$2}") | sort -u)
+              echo "in use:"; echo "$used" | grep "^$R" || echo "  (none)"
+              ls -1dt "$R"/*/ 2>/dev/null | sed "s#/\$##" | tail -n +4 | while read -r d; do
+                if echo "$used" | grep -qx "$d"; then echo "keep (in use) $d"; else rm -rf "$d"; echo "removed $d"; fi
+              done
+            fi
+            journalctl --vacuum-size=500M 2>&1 | tail -1 || true
+            apt-get clean >/dev/null 2>&1 || true
+            echo "== after"; df -h / | tail -1
+            echo "== biggest top-level directories"
+            du -xh --max-depth=1 / 2>/dev/null | sort -h | tail -8
+            du -xh --max-depth=1 /var /var/lib /root /home 2>/dev/null | sort -h | tail -10
             systemctl is-active bookser-data bookser-speech nginx'
