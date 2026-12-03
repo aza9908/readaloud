@@ -115,28 +115,39 @@ export class VerifiedReadingCursor {
 
   /**
    * Read Along behaviour: when the word the cursor waits on has already failed once (misheard
-   * or mumbled) and the child has clearly read on, follow the child instead of freezing. The missed word is skipped, never credited.
-   * Evidence must be strong: the following page word heard exactly and either the word after it
-   * too, or a long word (5+ letters) that cannot match by chance. At most one word per gap.
+   * or mumbled) and the child has clearly read on, find where the child is (up to 6 words ahead)
+   * and follow, instead of freezing the page. Skipped words are never credited.
+   * Evidence must be strong: a page word heard exactly that is followed by the next page word
+   * also heard exactly, or a long word (5+ letters) that does not occur in the skipped stretch.
+   * One- and two-letter words («и», «в», «по», «на») may be passed even on the first attempt,
+   * because said on their own the recogniser often hears nothing at all.
    */
   private resync(heard: string[], offset: number, next: number) {
-    // Only the word the cursor is stuck on, and only after it has already failed once: a word
-    // skipped on the first try still stops the reader, so children do not learn to skip.
-    // One- and two-letter words («и», «в», «по», «на») are the exception: said on their own the
-    // recogniser often hears nothing at all, so the next word read exactly is enough.
-    const tiny = this.parts[next]?.join("").length <= 2;
-    if (next !== this.index || (this.misses < 1 && !tiny)) return undefined;
-    const after = this.nextWord(next + 1);
-    if (after >= this.parts.length) return undefined;
-    // For a tiny word only "heard nothing" counts; a wrong short sound («а» for «на») still holds.
-    for (const substitute of tiny && this.misses < 1 ? [0] : [0, 1]) {
-      const at = offset + substitute;
-      const width = this.wordWidth(after, heard, at);
-      if (!width) continue;
-      const following = this.nextWord(after + 1);
-      const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
-      const long = this.parts[after].join("").length >= 5;
-      if (confirmed || long) return { offset: at, word: after };
+    if (next !== this.index) return undefined;
+    const tiny = (index: number) => (this.parts[index]?.join("").length ?? 0) <= 2;
+    const failed = this.misses >= 1;
+    if (!failed && !tiny(next)) return undefined;
+    let target = next;
+    for (let step = 0; step < 6; step++) {
+      // Without a failed attempt only tiny words may be passed over.
+      if (!failed && !tiny(target)) return undefined;
+      target = this.nextWord(target + 1);
+      if (target >= this.parts.length) return undefined;
+      for (const substitute of failed ? [0, 1] : [0]) {
+        const at = offset + substitute;
+        const width = this.wordWidth(target, heard, at);
+        if (!width) continue;
+        const following = this.nextWord(target + 1);
+        const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
+        const word = this.parts[target].join("");
+        let unique = word.length >= 5;
+        for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
+        if (confirmed || unique) {
+          const skipped: number[] = [];
+          for (let i = next; i < target; i = this.nextWord(i + 1)) skipped.push(i);
+          return { offset: at, word: target, skipped };
+        }
+      }
     }
     return undefined;
   }
@@ -157,7 +168,7 @@ export class VerifiedReadingCursor {
       if (!width) {
         const jump = this.resync(heard, offset, next);
         if (!jump) break;
-        skipped.push(next);
+        skipped.push(...jump.skipped);
         next = jump.word;
         offset = jump.offset;
         continue;

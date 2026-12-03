@@ -52,6 +52,7 @@ export class ReadingAudio {
     this.lead = [];
     this.pending = [];
     this.current = undefined;
+    this.previousWord = undefined;
   }
 
   push(samples: Float32Array) {
@@ -68,6 +69,9 @@ export class ReadingAudio {
     const first = this.pending[0];
     return !first || this.clock - first.start - first.offset <= this.rate * MAX_PENDING_SECONDS;
   }
+
+  /** The end of the last word read, kept briefly so the next word is decoded with context. */
+  private previousWord?: { frames: Float32Array[]; until: number };
 
   private append(frame: Float32Array) {
     let energy = 0;
@@ -88,12 +92,18 @@ export class ReadingAudio {
         if (this.lead.length > 12) this.lead.shift();
         return;
       }
+      // A word read on its own is recognised far worse than with the word before it, so a child
+      // reading word by word gets the previous word prepended as context (never credited again).
+      const recent = this.previousWord && this.clock - this.previousWord.until < this.rate * 3 ? this.previousWord.frames : [];
+      const context = recent.length ? [...recent, ...Array.from({ length: 8 }, () => new Float32Array(this.frameSize))] : [];
+      const frames = [...context, ...this.lead];
+      const contextLength = context.length * this.frameSize;
       const leadLength = this.lead.length * this.frameSize;
       this.current = {
-        start: this.clock - frame.length - leadLength, frames: this.lead,
-        offset: 0, length: leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
-        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25),
-        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8 }),
+        start: this.clock - frame.length - leadLength - contextLength, frames,
+        offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
+        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25) + contextLength / this.rate,
+        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
       this.lead = [];
@@ -108,6 +118,11 @@ export class ReadingAudio {
       this.current = undefined;
       item.closed = true;
       item.forced = !quietEnd;
+      // Keep the last 0.8 s of speech (without the trailing pause) as context for the next word.
+      const voicedFrames = item.frames.length - Math.ceil(item.quiet / this.frameSize);
+      const keep = Math.round(0.8 * this.rate / this.frameSize);
+      this.previousWord = item.voiced >= this.rate * 0.15
+        ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
       if (item.voiced < this.rate * 0.095) this.pending.pop();
     }
   }

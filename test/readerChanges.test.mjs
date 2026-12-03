@@ -93,11 +93,15 @@ test("a revised native result list cannot replay its preceding confirmed words",
 test("restarting a line can repeat confirmed words without granting double credit or jumping forward", () => {
   const c = new VerifiedReadingCursor(); c.setPage(["в","лесу","—","под","елью","спал","ёж"]);
   assert.equal(c.confirm("в лесу елью спал ёж").matched,2);
-  assert.equal(c.confirm("в лесу спал ёж").matched,0);
   assert.equal(c.preview("в лесу под елью"),5); assert.equal(c.cursor,3);
-  assert.equal(c.confirm("в лесу под елью").matched,2);
+  assert.equal(c.confirm("в лесу под елью").matched,2, "the repeated «в лесу» is not credited again");
   assert.equal(c.confirm("елью").matched,0);
   assert.equal(c.confirm("елью спал ёж").matched,2);
+  // After a failed attempt the reader follows a child who reads on, crediting only what was heard.
+  const on = new VerifiedReadingCursor(); on.setPage(["в","лесу","—","под","елью","спал","ёж"]);
+  assert.equal(on.confirm("в лесу елью спал ёж").matched,2);
+  const followed = on.confirm("в лесу спал ёж");
+  assert.equal(followed.matched,2); assert.deepEqual(followed.skipped,[3,4]);
   c.setPage(["дом","кот","кит"]);c.confirm("дом");c.seek(2);
   assert.equal(c.confirm("кот кит").matched,0);
 });
@@ -287,4 +291,27 @@ test("a short chance match never skips a word", () => {
   const other = new VerifiedReadingCursor();
   other.setPage("Мама мыла раму".split(" "));
   assert.equal(other.confirm("кошка спит на окне", true).advanced, 0);
+});
+test("after a failed first word, the reader finds where the child is and follows", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Старуха наскребла муки, замесила тесто и испекла румяный колобок.".split(" "));
+  assert.equal(c.confirm("старува", true).advanced, 0);
+  assert.equal(c.confirm("москве была", true).advanced, 0);
+  const r = c.confirm("замесила", true);
+  assert.equal(c.wordAt(c.cursor), "тесто");
+  assert.deepEqual(r.skipped, [0, 1, 2]);
+  assert.equal(r.matched, 1);
+  // The same long word earlier in the skipped stretch is not evidence.
+  const twice = new VerifiedReadingCursor();
+  twice.setPage("колобок катится колобок поёт".split(" "));
+  twice.confirm("колобак", true);
+  assert.equal(twice.confirm("колобок", true).advanced, 1, "this is the first «колобок», read again");
+});
+test("an unheard «со» between two words is passed when the next word is heard", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Жили-были старик со старухой.".split(" "));
+  c.confirm("жили были старик", true);
+  const r = c.confirm("старухой", true);
+  assert.equal(c.isPageComplete, true);
+  assert.deepEqual(r.skipped, [2]);
 });

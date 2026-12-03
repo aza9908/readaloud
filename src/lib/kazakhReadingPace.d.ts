@@ -9,7 +9,7 @@ export class ReadingPace {
 }
 
 export class CtcReading {
-  constructor(pace: ReadingPace, options?: { leftContext?: number; rightContext?: number; minWindow?: number });
+  constructor(pace: ReadingPace, options?: { leftContext?: number; rightContext?: number; minWindow?: number; contextUntil?: number });
   closed: TimedWord[];
   read(result: TimedTranscript, offset: number, end: number, segmentStart: number, final: boolean): {
     text?: string;
