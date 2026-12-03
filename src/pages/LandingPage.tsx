@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, BookOpen, Headphones, Pause, Volume2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
 import { isNativeApp } from "@/lib/platform";
@@ -40,6 +40,30 @@ const labels = {
 };
 const introKey = "bookser.guide.intro";
 
+/** Shyraq's line cut into short phrases, so his speech bubble shows one thought at a time. */
+function bubblePhrases(text: string) {
+  const phrases: { word: string; index: number }[][] = [];
+  let current: { word: string; index: number }[] = [];
+  text.split(/\s+/).filter(Boolean).forEach((word, index) => {
+    current.push({ word, index });
+    if (/[.!?…]["»”]?$/u.test(word) && current.length >= 4) { phrases.push(current); current = []; }
+  });
+  if (current.length) {
+    if (phrases.length && current.length < 3) phrases[phrases.length - 1].push(...current);
+    else phrases.push(current);
+  }
+  return phrases;
+}
+
+// Little sparks around Shyraq: flat, original, decorative.
+function Sparks() {
+  return <svg className="guide-sparks" viewBox="0 0 200 160" aria-hidden="true" focusable="false">
+    <path d="M26 44c2 8 4 10 12 12-8 2-10 4-12 12-2-8-4-10-12-12 8-2 10-4 12-12Z" />
+    <path d="M176 22c1.5 6 3 7.5 9 9-6 1.5-7.5 3-9 9-1.5-6-3-7.5-9-9 6-1.5 7.5-3 9-9Z" />
+    <circle cx="168" cy="104" r="4.5" /><circle cx="40" cy="112" r="3" />
+  </svg>;
+}
+
 // Brand marks drawn to Apple's and Telegram's sign-in button guidelines.
 function AppleMark() {
   return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -79,8 +103,17 @@ export default function LandingPage() {
     box.querySelector(".word-narrated")?.classList.remove("word-narrated");
     box.querySelectorAll<HTMLElement>("[data-k]").forEach(span =>
       span.classList.toggle("word-said", index !== null && Number(span.dataset.k) < index));
-    if (index !== null) box.querySelector(`[data-k="${index}"]`)?.classList.add("word-narrated");
+    if (index === null) return;
+    const word = box.querySelector(`[data-k="${index}"]`);
+    word?.classList.add("word-narrated");
+    // Only the phrase being spoken is on screen, so the bubble stays short on a phone.
+    const phrase = word?.parentElement;
+    if (phrase && !phrase.hasAttribute("data-on")) {
+      box.querySelector("[data-on]")?.removeAttribute("data-on");
+      phrase.setAttribute("data-on", "");
+    }
   };
+  const phrases = useMemo(() => speaking ? bubblePhrases(lines[language][speaking]) : [], [language, speaking]);
   async function say(line: "intro" | "introHelp") {
     voice.activate();
     setUnavailable(false);
@@ -101,52 +134,51 @@ export default function LandingPage() {
         <BookserWordmark />
         <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
-      <main className="guide-landing" aria-labelledby="welcome-title" lang={language}>
+      <main className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
+        {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
+          {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
+            aria-pressed={language === option.value} onClick={() => {
+              voice.stop(); setSpeaking(null); setLanguage(option.value); setUnavailable(false); setAsked(false);
+            }}>
+            {option.label}
+          </button>)}
+        </div>}
         <div className="guide-landing-art" aria-hidden="true">
-          <span className="guide-orbit guide-orbit-one" />
-          <span className="guide-orbit guide-orbit-two" />
-          <BookOpen className="guide-art-book" size={40} strokeWidth={1.65} />
+          <Sparks />
           <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
-          <span className="guide-art-audio"><Headphones size={25} strokeWidth={1.8} /></span>
         </div>
         <section className="guide-landing-copy">
-          {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
-            {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
-              aria-pressed={language === option.value} onClick={() => {
-                voice.stop(); setSpeaking(null); setLanguage(option.value); setUnavailable(false); setAsked(false);
-              }}>
-              {option.label}
-            </button>)}
-          </div>}
-          <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
-          {!intro && <p>{isNativeApp ? c.appCopy : c.parentCopy}</p>}
+          {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}
+          <div className="guide-bubble" data-speaking={speaking ? "true" : undefined}>
+            <h1 id="welcome-title" className={intro && (speaking || asked) ? "sr-only" : undefined}>{intro ? c.hello : c.parent}</h1>
+            {!intro && <p>{isNativeApp ? c.appCopy : c.parentCopy}</p>}
+            {intro && speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
+              {phrases.map((phrase, order) => <span key={speaking + order} className="guide-phrase" data-on={order === 0 ? "" : undefined}>
+                {phrase.map(({ word, index }) => <span key={index} data-k={index}>{word} </span>)}
+              </span>)}
+            </p>}
+            {intro && asked && !speaking && <p className="shyraq-intro-answer" role="status">{lines[language].introHelp}</p>}
+          </div>
           {intro ? <>
             {/* The first thing a child sees: one big button to hear Shyraq. */}
             <button type="button" className="shyraq-listen-hero" data-playing={voice.playing} onClick={() => void listen()}>
               <span className="shyraq-listen-icon" aria-hidden="true">
-                {voice.playing ? <Pause size={30} strokeWidth={2.4} /> : <Volume2 size={30} strokeWidth={2.4} />}
+                {voice.playing ? <Pause size={30} strokeWidth={2.6} /> : <Volume2 size={30} strokeWidth={2.6} />}
               </span>
               <span>{voice.playing ? c.pause : c.listen}</span>
             </button>
-            <div className="guide-welcome-buttons">
-              <button type="button" className="world-primary" onClick={next}>{c.next}<ArrowRight size={18} aria-hidden="true" /></button>
-            </div>
-            <div className="shyraq-options">
+            <div className="guide-welcome-buttons shyraq-options">
               <button type="button" aria-pressed={asked} onClick={() => {
                 setAsked(true);
                 void say("introHelp");
               }}>{c.initialQuestion}</button>
+              <button type="button" className="guide-next" onClick={next}>{c.next}<ArrowRight size={20} strokeWidth={2.4} aria-hidden="true" /></button>
             </div>
-            {speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
-              {lines[language][speaking].split(/\s+/).filter(Boolean).map((word, index) =>
-                <span key={speaking + index} data-k={index}>{word} </span>)}
-            </p>}
-            {asked && !speaking && <p className="shyraq-intro-answer" role="status">{lines[language].introHelp}</p>}
+            {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
             <details className="guide-transcript">
               <summary>{c.transcript}</summary>
               <p>{lines[language].intro}</p>
             </details>
-            {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
           </> : <>
             <div className="guide-welcome-buttons" aria-busy={busy}>
               {/* Google блокирует свою страницу входа во встроенном WebView. */}

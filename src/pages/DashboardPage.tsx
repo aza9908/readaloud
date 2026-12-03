@@ -18,6 +18,7 @@ import { RewardsPanel } from "@/components/RewardsPanel";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingReport";
 import { WeeklyReport } from "@/components/WeeklyReport";
+import { PhoneticReport } from "@/components/PhoneticReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
@@ -136,7 +137,8 @@ export default function DashboardPage() {
 
           {history?.owner !== owner ? <p role="status">Загружаем отчёт о чтении…</p>
             : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
-            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} /></>}
+            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
+              <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />

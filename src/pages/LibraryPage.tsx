@@ -19,10 +19,10 @@ import {
 } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LibraryDock } from "@/components/LibraryDock";
-import { ReadingWorld } from "@/components/ReadingWorld";
+import { ShyraqSays } from "@/components/ShyraqSays";
 import { UploadBookDialog } from "@/components/UploadBookDialog";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, ChevronRight, ArrowRight, Library, Plus, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen } from "lucide-react";
+import { ChevronLeft, Play, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -205,8 +205,8 @@ export default function LibraryPage() {
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
     <main className="world-shell library-shell">
       <header className="world-bar library-bar">
-        <button className="bar-link" onClick={() => navigate("/profiles")}><ChevronLeft size={17} aria-hidden="true" />Читатели</button>
-        <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={30} /><span>{profile.name}</span></div>
+        <button className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={17} aria-hidden="true" /><span>Читатели</span></button>
+        <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={34} /><span>{profile.name}</span></div>
         <div className="bar-actions">
           <StreakBadge streak={profile.streak ?? 0} lastReadDay={profile.lastReadDay} />
           <GuideSettingsButton />
@@ -214,19 +214,16 @@ export default function LibraryPage() {
         </div>
       </header>
 
-      <ReadingWorld scene="observatory" labelledBy="library-title">
-        <p className="world-kicker"><Library size={16} aria-hidden="true" />Книжная полка</p>
-        <h1 id="library-title">Моя <br /><em>библиотека</em></h1>
+      <ShyraqSays id="library-title" title="Что будем читать?">
         <dl className="shelf-stats">
-          <div><dt>Прочитано книг</dt><dd>{profile.booksCompleted ?? 0}</dd></div>
-          <div><dt>Прочитано слов</dt><dd>{(profile.totalWords ?? 0).toLocaleString("ru")}</dd></div>
+          <div><dt>Прочитано книг</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
+          <div data-stat="coins"><dt>Монет</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString("ru")}</dd></div>
         </dl>
-        <button className="world-primary library-guide" onClick={() => setShowGuide(true)}>Подобрать книгу <ArrowRight size={17} aria-hidden="true" /></button>
-      </ReadingWorld>
+      </ShyraqSays>
 
       <section className="library-shelf" aria-labelledby="bookshelf">
         <div className="collection-heading">
-          <h2 id="bookshelf" tabIndex={-1}>Что будем читать?</h2>
+          <h2 id="bookshelf" tabIndex={-1} className="sr-only">Книжная полка</h2>
           <LibraryDock onProgress={() => setShowProgress(true)} activities={[
             { label: "Рейтинг", icon: Trophy, open: () => setShowRating(true) },
             { label: "Хотелки", icon: Gift, open: () => setShowRewards(true) },
@@ -235,11 +232,10 @@ export default function LibraryPage() {
             { label: "Отчёт для родителя", icon: LockKeyhole, open: () => navigate("/dashboard?profile="+encodeURIComponent(profile.id)) },
           ]} />
         </div>
-          <div className="shelf-filter" role="group" aria-label="Язык книг">
+          <div className="shelf-filter language-choices" role="group" aria-label="Язык книг">
             {LANGUAGES.map((l) => (
-              <button key={l.value} aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}
-                className={`chip shrink-0 ${language === l.value ? "chip-on" : "chip-off"}`}>
-                <LanguageMark language={l.value} /> {l.label}
+              <button key={l.value} type="button" lang={l.value} aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>
+                {l.label}
               </button>
             ))}
           </div>
@@ -320,80 +316,62 @@ export default function LibraryPage() {
                 }
                 navigate(`/read/${book.id}?profile=${profile.id}`);
               };
+              const featured = i === 0 && !block;
               return (
                 <div
                   key={book.id}
                   data-book-id={book.id}
-                  className={`book-tile card p-4 flex items-center gap-4 transition-all duration-200 animate-fade-up ${
-                    block ? "opacity-60" : "hover:-translate-y-0.5 hover:shadow-lift"
-                  } ${book.id === highlightId ? "ring-2 ring-brand-400 shadow-lift" : ""}`}
+                  data-featured={featured ? "true" : undefined}
+                  data-blocked={block ? "true" : undefined}
+                  data-new={book.id === highlightId ? "true" : undefined}
+                  className="book-tile card animate-fade-up"
                   style={{ animationDelay: `${Math.min(i, 5) * 35}ms` }}
                 >
-                  <button className="shelf-choice flex-1 min-w-0 text-left" onClick={openBook}>
-                    <BookJacket book={book} sizes="(min-width: 75rem) 350px, (min-width: 44rem) 38vw, 96px" />
-                    <div className="shelf-caption min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <p className="book-tile-title font-display font-bold text-ink dark:text-white">{book.title}</p>
-                        {book.id === highlightId && (
-                          <span className="shrink-0 rounded-full bg-brand-500 text-white text-[10px] font-extrabold px-2 py-0.5">
-                            НОВАЯ
-                          </span>
-                        )}
-                        {prog?.completed && <span role="img" aria-label="Прочитано"><BookserIcon value="star" size={19} /></span>}
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                  <button className="shelf-choice" onClick={openBook}>
+                    <BookJacket book={book} sizes="(min-width: 75rem) 350px, (min-width: 44rem) 38vw, 90vw" />
+                    <div className="shelf-caption">
+                      <p className="book-tile-title">
+                        {book.title}
+                        {prog?.completed && <span role="img" aria-label="Прочитано" className="shelf-done"><BookserIcon value="star" size={22} /></span>}
+                      </p>
+                      <p className="shelf-tags">
+                        {book.id === highlightId && <span data-tag="new">Новая</span>}
                         {/* Возрастная категория книги — считается из текста */}
-                        <span
-                          className={`rounded-full text-[10px] font-extrabold px-2 py-0.5 ${
-                            fit === "below"
-                              ? "bg-black/[0.06] dark:bg-white/10 text-ink-faint"
-                              : fit === "above"
-                                ? "bg-brand-500/12 text-brand-600 dark:text-brand-300"
-                                : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
-                          }`}
-                        >
-                          {shelfTopics.find(item => item.id === bookTopic)?.label}
+                        <span data-tag={fit}>{shelfTopics.find(item => item.id === bookTopic)?.label}</span>
+                        {fit === "above" && <span data-tag="challenge">вызов</span>}
+                        <span className="shelf-size">
+                          {book.totalWords} слов · {book.pages.length} стр.
+                          {book.readingCategory === "reference" ? " · справочный текст" : book.isCustom && " · своя"}
                         </span>
-                        {fit === "above" && (
-                          <span className="text-[10px] text-brand-500 font-bold">вызов</span>
-                        )}
-                      </div>
-                      <p className="text-xs text-ink-faint mt-0.5">
-                        {book.totalWords} слов · {book.pages.length} стр.
-                        {book.readingCategory === "reference" ? " · справочный текст" : book.isCustom && " · своя"}
                       </p>
                       {block && (
-                        <p className="text-[11px] text-ink-faint mt-1 leading-snug">
-                          <BookserIcon value="🔒" size={13} line /> Сначала прочитай книгу по возрасту
+                        <p className="shelf-locked">
+                          <BookserIcon value="🔒" size={16} line /> Сначала прочитай книгу по возрасту
                         </p>
                       )}
                       {pct > 0 && !prog?.completed && (
-                        <div className="mt-2 h-1.5 rounded-full bg-black/5 dark:bg-white/10 overflow-hidden">
-                          <div className="h-full bg-brand-500 rounded-full transition-all" style={{ width: `${pct}%` }} />
-                        </div>
+                        <span className="shelf-progress" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
                       )}
                       {!block && (
                         <span className="shelf-read-cue">
+                          <Play size={featured ? 20 : 16} strokeWidth={2.6} fill="currentColor" aria-hidden="true" />
                           {prog?.open ? "Продолжить" : prog?.completed ? "Перечитать" : "Читать"}
-                          <ChevronRight size={14} aria-hidden="true" />
                         </span>
                       )}
                     </div>
                   </button>
                   {book.isCustom && (
-                    <button className="book-delete text-ink-faint hover:text-red-500 shrink-0" onClick={() => void handleDelete(book)} aria-label="Удалить"><Trash2 className="w-4 h-4" strokeWidth={2.2} /></button>
+                    <button className="book-delete" onClick={() => void handleDelete(book)} aria-label="Удалить"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" /></button>
                   )}
                 </div>
               );
             })}
           </div>
 
-          <button
-            className="add-book"
-            onClick={() => setShowUpload(true)}
-          >
-            <Plus className="w-5 h-5 inline -mt-0.5 mr-1" strokeWidth={2.6} />Добавить свою книгу
-          </button>
+          <div className="shelf-more">
+            <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />Подобрать книгу</button>
+            <button className="btn-ghost add-book" onClick={() => setShowUpload(true)}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />Добавить свою книгу</button>
+          </div>
       </section>
 
       <CardCollection
