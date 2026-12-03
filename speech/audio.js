@@ -22,7 +22,34 @@ function readAudio(data) {
   return { bytes, format };
 }
 
+/**
+ * The reading client sends plain 16 kHz mono 16-bit WAV several times a second. Read it directly
+ * instead of starting ffmpeg for every request; anything else still goes through ffmpeg.
+ */
+function plainWave(bytes, maxSeconds) {
+  if (bytes.length < 44 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WAVE") return undefined;
+  let at = 12, fmt, data;
+  while (at + 8 <= bytes.length) {
+    const id = bytes.toString("ascii", at, at + 4), size = bytes.readUInt32LE(at + 4);
+    if (id === "fmt ") fmt = at + 8;
+    if (id === "data") { data = { start: at + 8, size: Math.min(size, bytes.length - at - 8) }; break; }
+    at += 8 + size + (size & 1);
+  }
+  if (!fmt || !data) return undefined;
+  if (bytes.readUInt16LE(fmt) !== 1 || bytes.readUInt16LE(fmt + 2) !== 1 ||
+      bytes.readUInt32LE(fmt + 4) !== SAMPLE_RATE || bytes.readUInt16LE(fmt + 14) !== 16) return undefined;
+  const count = Math.floor(data.size / 2);
+  if (!count || count > maxSeconds * SAMPLE_RATE) return undefined;
+  const samples = new Float32Array(count);
+  for (let i = 0; i < count; i++) samples[i] = bytes.readInt16LE(data.start + i * 2) / 32768;
+  return samples;
+}
+
 function decodeAudio({ bytes, format }, maxSeconds = MAX_SECONDS) {
+  if (format === "wav") {
+    const samples = plainWave(bytes, maxSeconds);
+    if (samples) return Promise.resolve(samples);
+  }
   return new Promise((resolve, reject) => {
     const proc = spawn(process.env.BOOKSER_FFMPEG || "ffmpeg", [
       "-nostdin", "-v", "error", "-protocol_whitelist", "pipe", "-threads", "1",

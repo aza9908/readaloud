@@ -18,8 +18,9 @@ const maxBody = 3 * 1024 * 1024;
 // charging the whole window used up an hour of budget in ~10 minutes of reading and then cut
 // recognition off mid-book.
 const monthlySeconds = 30 * 3600;
-const maxConcurrent = 2;
-const maxWaiting = 10;
+// Decodes run at once (each uses BOOKSER_DECODE_THREADS cores) and requests allowed to wait.
+const maxConcurrent = Number(process.env.BOOKSER_DECODE_CONCURRENCY) || 2;
+const maxWaiting = Number(process.env.BOOKSER_DECODE_WAITING) || 10;
 
 function problem(status, code) {
   return Object.assign(new Error(code), { status, code });

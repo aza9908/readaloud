@@ -25,7 +25,8 @@ function openRecognizer(directory = modelDir) {
       transducer: { encoder: file("encoder.int8.onnx"), decoder: file("decoder.onnx"), joiner: file("joiner.onnx") },
       // Use the cores the server has (2 to 4): decoding time is what a reader waits for.
       tokens: file("tokens.txt"), modelType: "nemo_transducer", provider: "cpu",
-      numThreads: Math.max(2, Math.min(4, (require("node:os").availableParallelism?.() ?? 2) - 1)),
+      numThreads: Number(process.env.BOOKSER_DECODE_THREADS) ||
+        Math.max(2, Math.min(4, (require("node:os").availableParallelism?.() ?? 2) - 1)),
     },
     decodingMethod: "greedy_search",
   });
