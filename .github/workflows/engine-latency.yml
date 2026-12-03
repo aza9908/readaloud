@@ -1,7 +1,8 @@
 name: Reading engine latency
 # Replays reading through the live-reading engine (speech/evaluation/engine-sim.mjs) and reports
-# how many words the cursor credits and how long after a word is finished it moves on.
+# how many words the cursor credits and how long after a word is finished the focus moves on.
 # Benchmark: sentences from Bookser's own books, spoken word by word (child-like pauses) and fluently.
+# Decode time is scaled to the production server (SIM_DECODE_SCALE), measured on the VPS.
 on:
   workflow_dispatch:
   push:
@@ -11,7 +12,7 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +43,6 @@ jobs:
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
       - name: Replay through the live engine (timing variants on the same machine)
         run: |
-          for tune in '{}' '{"firstProbe":0.55,"pauseProbe":0.24,"minVoiced":0.28}' \
-                      '{"firstProbe":0.55,"pauseProbe":0.24,"minVoiced":0.28,"minProbe":0.35,"minWindow":2.8}'; do
-            SIM_TUNE="$tune" node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          for tune in '{}' '{"minProbe":0.35,"paceShare":0.6}' '{"minProbe":0.25,"paceShare":0.45}'; do
+            SIM_DECODE_SCALE=0.4 SIM_TUNE="$tune" node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
           done

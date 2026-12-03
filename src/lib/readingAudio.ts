@@ -47,10 +47,11 @@ export class ReadingAudio {
   /** Timing of live reading, in seconds. Defaults are the measured production values. */
   static tuning = {
     firstProbe: 0.55,  // first look at a new phrase
-    minProbe: 0.5,     // fastest repeat of partial looks
+    minProbe: 0.35,    // fastest repeat of partial looks
     pauseProbe: 0.24,  // quiet before the one probe taken at a pause
     minVoiced: 0.28,   // speech needed before a partial look
     minWindow: 4.8,    // audio kept before credited words may be trimmed from the window
+    paceShare: 0.6,    // share of the reader's word interval between partial looks
   };
 
   constructor(private rate: number) {
@@ -206,7 +207,7 @@ export class ReadingAudio {
     }
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.
-    item.nextProbe = end + Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * 0.9, seconds * 1.15);
+    item.nextProbe = end + Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * ReadingAudio.tuning.paceShare, seconds * 1.15);
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
     this.onTentative?.(update.tail ?? []);
