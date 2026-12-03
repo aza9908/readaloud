@@ -556,3 +556,13 @@
   border-radius: .3em; transition: background-color .1s ease, color .1s ease;
 }
 .dark .reading-canvas .word-heard:not(.word-read) { color: #d8ffe4; background: #1f5a35; }
+
+/* Microphone meter next to «Слушаю»: five bars that rise with the child's voice. */
+.reader-mic-level { --mic: 0; display: inline-flex; align-items: flex-end; gap: 2px; height: .9em; margin-left: .45em; vertical-align: -0.05em; }
+.reader-mic-level i { width: 3px; border-radius: 2px; background: currentColor; opacity: .35; height: 20%; transition: height .08s linear, opacity .08s linear; }
+.reader-mic-level i:nth-child(1) { height: calc(20% + 50% * min(1, var(--mic) * 2.2)); }
+.reader-mic-level i:nth-child(2) { height: calc(20% + 80% * min(1, var(--mic) * 1.6)); }
+.reader-mic-level i:nth-child(3) { height: calc(20% + 80% * var(--mic)); }
+.reader-mic-level i:nth-child(4) { height: calc(20% + 70% * min(1, var(--mic) * 1.3)); }
+.reader-mic-level i:nth-child(5) { height: calc(20% + 40% * min(1, var(--mic) * 2)); }
+.reader-mic-level i { opacity: calc(.35 + .65 * min(1, var(--mic) * 2)); }

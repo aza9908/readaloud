@@ -30,7 +30,7 @@ import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
-import { streakLine, stuckLine } from "@/lib/shyraqLines";
+import { stuckLine } from "@/lib/shyraqLines";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
@@ -414,6 +414,9 @@ function ReadingSessionPage() {
 
   const playGuide = useCallback(async (parts: GuideAudio[]) => {
     if (!parts.length) return "stopped";
+    // Short sound effects (page turn, coins) never close the microphone: muting it there threw
+    // away the first words of every new page. Only Shyraq's spoken lines pause listening.
+    if (parts.every(part => "effect" in part)) return speakGuide(parts);
     const id = ++guideRun.current;
     voiceInUse.current = true;
     clearTimeout(releaseInput.current);
@@ -662,10 +665,8 @@ function ReadingSessionPage() {
   useEffect(() => {
     if (cheer === null) return;
     const timer = window.setTimeout(() => setCheer(null), 2800);
-    // From ten words on, Shyraq says it out loud. Short, so the child keeps the rhythm.
-    if (cheer >= 10 && guide.spoken && !guidePlaying && readerRef.current.isListening) {
-      void playGuide([{ language: guideLanguage, text: streakLine(guideLanguage, cheer) }]);
-    }
+    // The streak is celebrated on screen only. Saying it aloud closed the microphone in the middle
+    // of reading, so the words the child read meanwhile were lost.
     return () => clearTimeout(timer);
   }, [cheer]);
 
@@ -687,7 +688,9 @@ function ReadingSessionPage() {
         : [{ language: guideLanguage, line: "idle" }];
       if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });
       void playGuide(parts);
-    }, repeat ? 1150 : 9200);
+      // Wait until the child has stopped trying: each new attempt restarts this timer, so Shyraq
+      // never talks (and closes the microphone) while the child is still reading the word.
+    }, repeat ? 2800 : 9200);
     return () => clearTimeout(timer);
   }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guideLanguage,
     guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, retellFor, practiceIndex, book, words.length]);
@@ -874,7 +877,8 @@ function ReadingSessionPage() {
               <div className="reader-live-prompt">
                 <span className="reader-live-dot" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="eyebrow" role="status">{reader.engine === "device" ? "Слушаю на устройстве" : "Слушаю"}</p>
+                  <p className="eyebrow" role="status">{reader.engine === "device" ? "Слушаю на устройстве" : "Слушаю"}
+                    <span className="reader-mic-level" aria-hidden="true"><i /><i /><i /><i /><i /></span></p>
                   <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
                 </div>
               </div>

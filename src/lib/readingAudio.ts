@@ -97,6 +97,7 @@ export class ReadingAudio {
       this.roomNoise = levels[Math.floor(levels.length * 0.1)];
     }
     const speech = rms > Math.max(0.00018, Math.min(0.012, this.roomNoise * 2.5));
+    this.onLevel?.(rms, speech);
     this.clock += frame.length;
     if (!this.current) {
       if (!speech) {
@@ -137,6 +138,8 @@ export class ReadingAudio {
 
   /** Words heard but not yet verified, for instant on-screen feedback (no credit). */
   onTentative?: (words: string[]) => void;
+  /** Microphone level per 20 ms frame, for the on-screen meter. */
+  onLevel?: (rms: number, speech: boolean) => void;
   /** True once any frame has been loud enough to be speech. */
   heardVoice = false;
 

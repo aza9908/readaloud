@@ -92,7 +92,12 @@ export function useGuideVoice() {
             : null;
           const stored = key ? wordCache.current.get(key) : undefined;
           if (stored) return stored;
-          const bytes = await speakBookText(part.language, part.text, !!part.slow, signal);
+          // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
+          // server. After 5 s the line is skipped and listening resumes.
+          const limit = new AbortController();
+          const timer = setTimeout(() => limit.abort(), 5000);
+          signal.addEventListener("abort", () => limit.abort(), { once: true });
+          const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
           const decoded = await audio.decodeAudioData(bytes);
           if (key && !signal.aborted) {
             if (wordCache.current.size >= 24) {
