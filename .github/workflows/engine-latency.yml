@@ -1,0 +1,33 @@
+name: Reading engine latency
+# Replays FLEURS read speech through the live-reading engine (speech/evaluation/engine-sim.mjs)
+# and reports how long after a word is finished the cursor moves on, fluent and word by word.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/engine-latency]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Prepare FLEURS sample
+        run: python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs 24
+      - name: Replay through the live engine
+        run: node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 24

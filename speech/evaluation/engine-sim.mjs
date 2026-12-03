@@ -1,0 +1,159 @@
+// Replays real recordings through the exact live-reading engine the website runs
+// (ReadingAudio windows and probes → server GigaAM decode → CtcReading → VerifiedReadingCursor)
+// on a simulated clock, and measures what the child sees: how long after finishing a word the
+// cursor moves on. Decode time is real; network round trip is added.
+//
+// Two pacings per recording: "fluent" (the original audio) and "word" (a pause after every word,
+// like a 5-7 year old reading word by word, which is where a stuck cursor hurts most).
+//
+// Usage: node --import tsx speech/evaluation/engine-sim.mjs ru|kk DIR [LIMIT]
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { performance } from "node:perf_hooks";
+import { ReadingAudio } from "../../src/lib/readingAudio.ts";
+import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
+
+const require = createRequire(import.meta.url);
+const { recognizeReading } = require("../model.js");
+const [language, dir, limitArg] = process.argv.slice(2);
+const RATE = 16000;
+const CHUNK = 1024;          // what the audio worklet delivers, roughly
+const RTT = Number(process.env.SIM_RTT ?? 0.12);
+const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
+const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
+const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+
+let seed = 7;
+const noise = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed / 0x7fffffff - .5) * 0.004; };
+
+function load(path) {
+  const pcm = readFileSync(join(dir, path + ".s16"));
+  const samples = new Float32Array(pcm.length / 2);
+  for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
+  return samples;
+}
+
+/** Word spans [start, end] in seconds from a full decode (CTC token times). */
+function wordSpans(result, duration) {
+  // Same parsing as the engine (kazakhReadingPace timedWords): tokens, spaces between words.
+  const spans = [];
+  let current;
+  result.tokens.forEach((token, i) => {
+    if (!token.trim()) { if (current) spans.push(current); current = undefined; return; }
+    const time = result.timestamps[i];
+    if (!current) current = { start: time, end: time };
+    current.end = time + 0.04;
+  });
+  if (current) spans.push(current);
+  // A CTC token is emitted near the start of its sound; the word ends a little after the last one.
+  return spans.map((span, i) => ({ start: span.start,
+    end: Math.min(duration, spans[i + 1]?.start ?? duration, span.end + 0.12) }));
+}
+
+/** Insert a pause after every word; returns the new audio and when each word ends in it. */
+function wordByWord(samples, spans) {
+  const cuts = spans.map((span, i) => Math.round(RATE * (i + 1 < spans.length ? (span.end + spans[i + 1].start) / 2 : samples.length / RATE)));
+  const pieces = [], ends = [];
+  let from = 0, length = 0;
+  cuts.forEach((cut, i) => {
+    const piece = samples.subarray(from, Math.max(from, cut));
+    pieces.push(piece); length += piece.length;
+    ends.push((length - (cut / RATE - spans[i].end) * RATE) / RATE);
+    const pause = new Float32Array(Math.round(PAUSE * RATE));
+    pieces.push(pause); length += pause.length;
+    from = cut;
+  });
+  const out = new Float32Array(length);
+  let at = 0;
+  for (const piece of pieces) { out.set(piece, at); at += piece.length; }
+  return { audio: out, ends };
+}
+
+/** Which full-decode word finished each reference word (via the app's own cursor). */
+function referenceEnds(reference, heardText, ends) {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(words(reference));
+  const heard = heardText.split(/\s+/).filter(Boolean);
+  const at = [];
+  for (let n = 1; n <= heard.length; n++) {
+    const before = cursor.cursor;
+    cursor.confirm(heard.slice(0, n).join(" "), n === heard.length);
+    for (let w = before; w < cursor.cursor; w++) at[w] = ends[Math.min(n - 1, ends.length - 1)];
+  }
+  return at;
+}
+
+async function live(audio, reference) {
+  const engine = new ReadingAudio(RATE);
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(words(reference));
+  const credited = [];
+  let flight, requests = 0, decodeMs = 0;
+  const tail = new Float32Array(Math.round(RATE * 2.5));
+  const total = audio.length + tail.length;
+  for (let pos = 0; pos < total; pos += CHUNK) {
+    const chunk = new Float32Array(CHUNK);
+    for (let i = 0; i < CHUNK; i++) chunk[i] = (pos + i < audio.length ? audio[pos + i] : 0) + noise();
+    engine.push(chunk);
+    const now = (pos + CHUNK) / RATE;
+    if (flight && now >= flight.done) {
+      const { snapshot, result, seconds } = flight;
+      flight = undefined;
+      engine.accept(snapshot, result, seconds, (text, final) => {
+        const before = cursor.cursor;
+        const { accepted } = cursor.confirm(text, final);
+        for (let w = before; w < cursor.cursor; w++) credited[w] = now;
+        return accepted;
+      });
+    }
+    if (!flight) {
+      const snapshot = engine.snapshot();
+      if (snapshot) {
+        const started = performance.now();
+        const result = await recognizeReading(snapshot.samples, language);
+        const seconds = (performance.now() - started) / 1000;
+        requests++; decodeMs += seconds * 1000;
+        flight = { snapshot, result, seconds: seconds + RTT, done: now + seconds + RTT };
+      }
+    }
+  }
+  return { credited, requests, decodeMs, total: words(reference).length, finished: cursor.cursor };
+}
+
+const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
+for (const pacing of ["word", "fluent"]) {
+  const lags = [], stalls = [];
+  let creditedWords = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
+  for (const row of manifest) {
+    const samples = load(row.path);
+    const full = await recognizeReading(samples, language);
+    const spans = wordSpans(full, samples.length / RATE);
+    if (!spans.length) continue;
+    const { audio, ends } = pacing === "word" ? wordByWord(samples, spans) : { audio: samples, ends: spans.map(s => s.end) };
+    const truth = referenceEnds(row.reference, full.text, ends);
+    const run = await live(audio, row.reference);
+    requests += run.requests; decodeMs += run.decodeMs; audioSeconds += audio.length / RATE;
+    creditedWords += run.finished; totalWords += run.total;
+    if (run.finished >= run.total) pages++;
+    let worst = 0;
+    run.credited.forEach((time, w) => {
+      if (truth[w] === undefined || time === undefined) return;
+      const lag = time - truth[w];
+      lags.push(lag); worst = Math.max(worst, lag);
+    });
+    stalls.push(worst);
+  }
+  lags.sort((a, b) => a - b); stalls.sort((a, b) => a - b);
+  const report = {
+    language, pacing, recordings: manifest.length,
+    wordCredit: (100 * creditedWords / totalWords).toFixed(1) + "%",
+    pagesFinished: (100 * pages / manifest.length).toFixed(1) + "%",
+    lagMedianS: +quantile(lags, .5).toFixed(2), lagP90S: +quantile(lags, .9).toFixed(2),
+    over1sShare: (100 * lags.filter(l => l > 1).length / Math.max(1, lags.length)).toFixed(1) + "%",
+    worstStallMedianS: +quantile(stalls, .5).toFixed(2),
+    requestsPerAudioSecond: +(requests / audioSeconds).toFixed(2),
+    decodeMsMean: Math.round(decodeMs / Math.max(1, requests)),
+  };
+  console.log("ENGINE " + JSON.stringify(report));
+}
