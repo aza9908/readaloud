@@ -16,5 +16,6 @@ export class CtcReading {
     lostBoundary?: boolean;
     verified?: TimedWord[];
     cut?: number;
+    tail?: string[];
   };
 }

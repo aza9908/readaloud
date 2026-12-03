@@ -548,3 +548,11 @@
 .dark .guide-karaoke { background: color-mix(in srgb, var(--card, #1e1b16) 85%, #7a5a1d); }
 .dark .guide-karaoke .word-said { color: #fff5d6; }
 .dark .guide-karaoke .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }
+
+/* Heard just now (partial result, not yet credited): the word turns green at once,
+   so the child sees the reader keep up with every word. */
+.reading-canvas .word-heard:not(.word-read) {
+  color: #1d6b3a; background: color-mix(in srgb, #7fd99a, transparent 55%);
+  border-radius: .3em; transition: background-color .1s ease, color .1s ease;
+}
+.dark .reading-canvas .word-heard:not(.word-read) { color: #d8ffe4; background: #1f5a35; }

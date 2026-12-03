@@ -23,7 +23,7 @@ import { canRecordWave } from "@/lib/recordWave";
 import { ServerReading } from "@/lib/serverReading";
 import { LOCAL_DATA } from "@/lib/localData";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
-import { wordsPerMinute } from "@/lib/alignment";
+import { normalizeWord, wordsPerMinute } from "@/lib/alignment";
 
 import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/verifiedReading";
 
@@ -163,9 +163,29 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, []);
   const getCursor = useCallback(() => alignerRef.current.cursor, []);
 
+  // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
+  // at once from the partial result. Credit and coins still come only from verified words.
+  const heardRef = useRef<HTMLElement[]>([]);
+  const showHeard = useCallback((spoken: string[]) => {
+    for (const el of heardRef.current) el.classList.remove("word-heard");
+    heardRef.current = [];
+    let index = alignerRef.current.cursor;
+    for (const token of spoken) {
+      const said = normalizeWord(token);
+      if (!said || token === UNKNOWN_WORD) continue;
+      const target = normalizeWord(alignerRef.current.wordAt(index));
+      if (!target || said !== target) break;
+      const el = wordElsRef.current.get(index);
+      if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
+      index++;
+    }
+  }, []);
+
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     alignerRef.current.setPage(words, 0);
+    for (const el of heardRef.current) el.classList.remove("word-heard");
+    heardRef.current = [];
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
     setListeningHint(null);
     issueRef.current = null;
@@ -419,8 +439,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       setIsListening(false);
       setIsStarting(true);
       setDeviceStage("microphone");
+      // Microphone check: if no voice reaches us, say so instead of silently waiting.
+      let voiceHeard = false;
+      watchdog = window.setTimeout(() => {
+        if (active && wantListeningRef.current && !voiceHeard) setListeningHint("Пока не слышно голоса. Проверь, что микрофон подключён и выбран, и говори чуть громче.");
+      }, 6500);
       void server.start({
         ready,
+        voice: () => { voiceHeard = true; setListeningHint(null); },
+        tentative: words => { if (wantListeningRef.current && listeningRef.current) showHeard(words); },
         transcript: (text, final) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);
         },
@@ -580,7 +607,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor]);
+  }, [lang, language, supportsDevice, device, server, followCursor, showHeard]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);
