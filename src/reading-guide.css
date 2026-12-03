@@ -524,3 +524,14 @@
 .reader-paused-actions .reader-tile[data-tone="sounds"] { background: var(--guide-peach); border-color: #efc79e; color: #8a4b1c; }
 .dark .reader-paused-actions .reader-tile[data-tone="sounds"] { color: #ffd2a3; border-color: #6b4f37; }
 .tricky-actions button[data-attention="true"] { border-color: var(--guide-focus); box-shadow: 0 0 0 4px var(--guide-lilac); animation: bookser-warmup-glow 1.6s ease-in-out infinite; }
+/* The short "Ещё" label belongs to the action tiles only; elsewhere the settings button stays a round icon. */
+.guide-settings-label { display: none; }
+.reader-paused-actions .guide-settings-label { display: inline; }
+
+/* Karaoke while Shyraq reads the page aloud: the spoken word glows, then fades back. */
+.reading-canvas .word-narrated {
+  background: color-mix(in srgb, #ffd56b, transparent 30%); color: #3a2a00; border-radius: .3em;
+  box-shadow: 0 0 0 .12em color-mix(in srgb, #ffd56b, transparent 30%);
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+.dark .reading-canvas .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }

@@ -15,6 +15,8 @@ interface Utterance {
   closed: boolean;
   forced: boolean;
   nextProbe: number;
+  /** One probe is sent as soon as the child pauses, so a word read alone is credited quickly. */
+  pauseProbed?: boolean;
   cut?: number;
   reading: CtcReading;
 }
@@ -99,7 +101,7 @@ export class ReadingAudio {
     const item = this.current;
     item.frames.push(frame);
     item.length += frame.length;
-    if (speech) { item.voiced += frame.length; item.quiet = 0; }
+    if (speech) { item.voiced += frame.length; item.quiet = 0; item.pauseProbed = false; }
     else item.quiet += frame.length;
     const quietEnd = item.quiet >= this.rate * this.pace.waitForPause;
     if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
@@ -114,8 +116,11 @@ export class ReadingAudio {
     const utterance = this.pending[0];
     if (!utterance) return;
     const end = (utterance.offset + utterance.length) / this.rate;
-    if (!utterance.closed && (end < utterance.nextProbe || utterance.quiet >= this.rate * 0.16 ||
+    const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * 0.32 &&
+      utterance.voiced >= this.rate * 0.2;
+    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * 0.16 ||
         utterance.voiced < this.rate * 0.38)) return;
+    if (pauseProbe) utterance.pauseProbed = true;
     const samples = new Float32Array(utterance.length);
     let offset = 0;
     for (const frame of utterance.frames) {

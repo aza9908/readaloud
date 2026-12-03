@@ -188,11 +188,25 @@ test("Kazakh live reading trims credited audio and can revise an unaccepted hypo
   assert.equal(cursor.confirm(corrected.text,false).accepted,true);
   assert.ok(corrected.cut > 0);
   reading.closed = corrected.verified;
-  assert.equal(cursor.cursor,4);
-  // The repeated “бала” is new speech after the credited time, not the earlier word.
+  // The trailing “бала” is followed by 0.66 s of quiet in this window, so it is finished
+  // and credited now instead of waiting for the next word or the end of the phrase.
+  assert.equal(cursor.cursor,5);
   const completed = reading.read(result("іздеуге шығады бала үйіне келді"),1.6,6,0,true);
-  assert.equal(cursor.confirm(completed.text).matched,3);
+  assert.equal(cursor.confirm(completed.text).matched,2);
   assert.equal(cursor.isPageComplete,true);
+});
+test("the last word of a live window waits until the child has gone quiet after it", async () => {
+  const { ReadingPace, CtcReading } = await import("../src/lib/kazakhReadingPace.js");
+  const timed = (words, gap) => {
+    const tokens = [], timestamps = [];
+    words.forEach((word, w) => { if (w) { tokens.push(" "); timestamps.push(w * gap - .05); }
+      [...word].forEach((ch, i) => { tokens.push(ch); timestamps.push(w * gap + .035 * i); }); });
+    return { text: words.join(" "), tokens, timestamps };
+  };
+  const speaking = new CtcReading(new ReadingPace()).read(timed(["бала", "үйіне"], .8), 0, 1.0, 0, false);
+  assert.equal(speaking.verified?.map(w => w.text).join(" "), "бала", "«үйіне» is still being spoken");
+  const paused = new CtcReading(new ReadingPace()).read(timed(["бала", "үйіне"], .8), 0, 1.4, 0, false);
+  assert.equal(paused.verified.map(w => w.text).join(" "), "бала үйіне", "after a pause the last word is done");
 });
 test("ё written as е and numbers written as digits still verify the same word", () => {
   const c = new VerifiedReadingCursor(); c.setPage("Он пошёл к трём поросятам и нашёл ещё 2 яблока".split(" "));
