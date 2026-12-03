@@ -8,6 +8,10 @@ interface ReadingEvents {
   ready: () => void;
   transcript: (text: string, final: boolean) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
+  /** Words just heard, not yet verified: shown instantly, never credited. */
+  tentative?: (words: string[]) => void;
+  /** The microphone has picked up a voice at least once. */
+  voice?: () => void;
 }
 
 interface Capture {
@@ -44,6 +48,8 @@ export class ServerReading {
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
     const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0 };
+    run.audio.onTentative = words => { if (this.capture === run) events.tentative?.(words); };
+    let voiceReported = false;
     this.capture = run;
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
@@ -75,6 +81,7 @@ export class ServerReading {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
         }
+        if (!voiceReported && run.audio.heardVoice) { voiceReported = true; events.voice?.(); }
         void this.send(run, events);
       };
       const useProcessor = () => {

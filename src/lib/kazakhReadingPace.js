@@ -119,12 +119,14 @@ export class CtcReading {
       stable++;
     }
     this.previous = words;
-    if (stable <= this.closed.length) return {};
+    // Words heard after the verified ones: shown at once as "heard", never credited from here.
+    const tail = words.slice(stable).map(word => word.text);
+    if (stable <= this.closed.length) return {tail};
 
     const verified = words.slice(0,stable);
     const text = verified.map(word => word.text).join(" ");
     const boundary = verified.at(-1).start - this.leftContext;
     const cut = end - offset >= this.minWindow && boundary > offset + 0.55 ? boundary : undefined;
-    return {text, verified, cut};
+    return {text, verified, cut, tail};
   }
 }
