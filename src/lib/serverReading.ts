@@ -2,6 +2,7 @@ import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
+import { useForRecording } from "./audioSession";
 import type { Language } from "./types";
 
 interface ReadingEvents {
@@ -9,7 +10,7 @@ interface ReadingEvents {
   transcript: (text: string, final: boolean) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
   /** Words just heard, not yet verified: shown instantly, never credited. */
-  tentative?: (words: string[]) => void;
+  tentative?: (words: string[], settle?: boolean) => void;
   /** The microphone has picked up a voice at least once. */
   voice?: () => void;
   /** Live microphone level (0..1), for the on-screen meter. */
@@ -54,13 +55,14 @@ export class ServerReading {
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
     const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0,
       session: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("") };
-    run.audio.onTentative = words => { if (this.capture === run) events.tentative?.(words); };
+    run.audio.onTentative = (words, settle) => { if (this.capture === run) events.tentative?.(words, settle); };
     run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
     this.capture = run;
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
     try {
+      useForRecording(true);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
       if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
       run.stream = stream;
@@ -193,6 +195,7 @@ export class ServerReading {
     run.request?.abort();
     run.audio.reset();
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    useForRecording(false);
     this.disconnect(run);
     void run.context.close().catch(() => {});
   }

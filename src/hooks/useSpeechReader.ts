@@ -179,9 +179,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
   // at once from the partial result. Credit and coins still come only from verified words.
   const heardRef = useRef<HTMLElement[]>([]);
-  const showHeard = useCallback((spoken: string[]) => {
-    for (const el of heardRef.current) el.classList.remove("word-heard");
-    heardRef.current = [];
+  // Within a phrase the focus only moves forward: partial results of a long Kazakh word can
+  // differ from one look to the next, and the focus jumping back and forth looked broken.
+  // It settles on the verified cursor when the phrase is final (settle = true).
+  const focusAhead = useRef(0);
+  const showHeard = useCallback((spoken: string[], settle = false) => {
     const aligner = alignerRef.current;
     let index = aligner.cursor;
     for (const token of spoken) {
@@ -191,18 +193,25 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       while (index < words.length && !normalizeWord(aligner.wordAt(index))) index++;
       const target = normalizeWord(aligner.wordAt(index));
       if (!target || said !== target) break;
-      const el = wordElsRef.current.get(index);
-      if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
       index++;
     }
+    if (!settle) index = Math.max(index, Math.min(focusAhead.current, words.length));
+    focusAhead.current = settle ? aligner.cursor : index;
+    for (const el of heardRef.current) el.classList.remove("word-heard");
+    heardRef.current = [];
+    for (let i = aligner.cursor; i < index; i++) {
+      const el = wordElsRef.current.get(i);
+      if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
+    }
     // The purple focus moves on as soon as the word is heard, like Read Along; it is the only
-    // highlight. Credit still waits for verification, and the focus returns if a word is revised.
+    // highlight. Credit still waits for verification.
     if (index < words.length) { paintWord(index, "current"); followCursor(); }
   }, [words.length]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     alignerRef.current.setPage(words, 0);
+    focusAhead.current = 0;
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
@@ -469,7 +478,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       void server.start({
         ready,
         voice: () => { voiceHeard = true; setListeningHint(null); },
-        tentative: words => { if (wantListeningRef.current && listeningRef.current) showHeard(words); },
+        tentative: (words, settle) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle); },
         level: showLevel,
         transcript: (text, final) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);

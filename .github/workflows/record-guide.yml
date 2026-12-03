@@ -23,7 +23,7 @@ jobs:
       - name: Record
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
-          LANGS: ${{ inputs.languages || 'ru kk' }}
+          LANGS: ${{ inputs.languages || 'ru' }}
         run: node scripts/record-guide-intro.mjs --all $LANGS
       - name: Commit
         run: |

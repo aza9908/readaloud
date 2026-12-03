@@ -149,7 +149,7 @@ export class ReadingAudio {
   }
 
   /** Words heard but not yet verified, for instant on-screen feedback (no credit). */
-  onTentative?: (words: string[]) => void;
+  onTentative?: (words: string[], settle?: boolean) => void;
   /** Microphone level per 20 ms frame, for the on-screen meter. */
   onLevel?: (rms: number, speech: boolean) => void;
   /** True once any frame has been loud enough to be speech. */
@@ -189,7 +189,7 @@ export class ReadingAudio {
       if (!text.trim() && item.voiced >= this.rate * 0.3) text = UNKNOWN_WORD;
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
       deliver(text, true);
-      this.onTentative?.([]);
+      this.onTentative?.([], true);
       return;
     }
 
@@ -203,7 +203,7 @@ export class ReadingAudio {
         this.pending.shift();
         if (this.current === item) this.current = undefined;
         this.keepContext(item);
-        this.onTentative?.([]);
+        this.onTentative?.([], true);
         return;
       }
     }

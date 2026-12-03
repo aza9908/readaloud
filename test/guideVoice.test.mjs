@@ -16,7 +16,7 @@ assert.equal(cacheKey("ru", "Привет", false), cacheKey("ru", "Привет
 assert.notEqual(cacheKey("ru", "Привет", false), cacheKey("ru", "Привет", true));
 assert.notEqual(cacheKey("ru", "Привет", false), cacheKey("kk", "Привет", false));
 const sayRu = text => SAY_AS.ru.reduce((line, [p, s]) => line.replace(p, s), text);
-assert.equal(sayRu("огонёк из Буксера, я Шырақ"), "огонёк из Буксэра, я Шырак");
+assert.equal(sayRu("огонёк из Буксера, я Шырақ"), "огонёк из Бу\u0301ксера, я Шырак");
 
 // Without a key nothing is sent to ElevenLabs and Piper is used.
 delete process.env.ELEVENLABS_API_KEY;
