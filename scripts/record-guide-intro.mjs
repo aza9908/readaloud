@@ -2,8 +2,7 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 // Shyraq has one voice in every language, the same one the speech service uses at run time.
-const { SAY_AS } = createRequire(import.meta.url)("../speech/guide-voice.js");
-const SHYRAQ_VOICE = "Gvt0qzlFKLLx6pLJkZoi";
+const { SAY_AS, SHYRAQ_VOICES, elevenRequest } = createRequire(import.meta.url)("../speech/guide-voice.js");
 
 // Render only Bookser's published guide script. This tool never runs in the app or speech service.
 const lines = JSON.parse(await readFile(new URL("../src/lib/guideLines.json", import.meta.url), "utf8"));
@@ -11,7 +10,7 @@ const args = process.argv.slice(2);
 const selected = [...new Set(args.filter(arg => arg !== "--all"))];
 const languages = selected.length ? selected : ["ru"];
 const apiKey = process.env.ELEVENLABS_API_KEY;
-const voices = languages.map(language => process.env["ELEVENLABS_GUIDE_VOICE_" + language.toUpperCase()] || SHYRAQ_VOICE);
+const voices = languages.map(language => process.env["ELEVENLABS_GUIDE_VOICE_" + language.toUpperCase()] || SHYRAQ_VOICES[language]?.voice);
 if (!apiKey || languages.some((language, index) => !Object.hasOwn(lines, language) || !/^[A-Za-z0-9_-]{10,48}$/u.test(voices[index] ?? ""))) {
   throw new Error("Set ELEVENLABS_API_KEY and ELEVENLABS_GUIDE_VOICE_RU, _KK or _EN for the selected languages.");
 }
@@ -26,8 +25,7 @@ for (const [index, language] of languages.entries()) {
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         // Respell names (Шырақ, Буксер) so they are said the way we say them; word count stays the same.
-        text: SAY_AS[language].reduce((text, [pattern, spoken]) => text.replace(pattern, spoken), lines[language][line]),
-        model_id: "eleven_v3", language_code: language,
+        ...elevenRequest(language, SAY_AS[language].reduce((text, [pattern, spoken]) => text.replace(pattern, spoken), lines[language][line]), false),
       }),
       signal: AbortSignal.timeout(60000),
     });
