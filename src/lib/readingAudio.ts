@@ -79,7 +79,9 @@ export class ReadingAudio {
   private keepContext(item: Utterance) {
     const voicedFrames = item.frames.length - Math.ceil(item.quiet / this.frameSize);
     const keep = Math.round(0.8 * this.rate / this.frameSize);
-    this.previousWord = item.voiced >= this.rate * 0.15
+    // Only after a single word (a child reading word by word): after a whole phrase the next
+    // words already have their own context, and extra audio only invites a different decode.
+    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * 1.1
       ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 
