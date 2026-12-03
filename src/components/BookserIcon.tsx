@@ -6,8 +6,9 @@ import {
   LibraryBig, Lightbulb, LockKeyhole, Magnet, Mic, Moon, Orbit, Palette, PartyPopper, PawPrint,
   Pizza, Popcorn, Rabbit, Rainbow, Rocket, School, Search, ShieldPlus, Ship, Shirt, Smile, Smartphone,
   Sparkles, Speech, Square, Star, Sun, Swords, Ticket, Trash2, TreeDeciduous,
-  TriangleAlert, Trophy, Turtle, Upload, Users, Volleyball, Waves, Zap, type LucideIcon,
+  TriangleAlert, Trophy, Turtle, Upload, Users, Volleyball, Waves, Worm, Zap, type LucideIcon,
 } from "lucide-react";
+import { BookwormArt } from "./BookwormArt";
 import { Bear, Bee, Comet, Dombra, Dragon, Whale, Yurt } from "./StorySymbols";
 import { companions } from "@/lib/companions";
 import { LANGUAGES, type Language } from "@/lib/types";
@@ -67,6 +68,12 @@ export function BookserIcon({ value, size = 24, line = false, fallback = "book" 
   value?: string; size?: number; line?: boolean; fallback?: "book" | "gift";
 }) {
   const key = (value ?? "").replace(/\uFE0F/g, "");
+  // Original vector art: the worm in a book for the «Книжный червь» award.
+  if (key === "bookworm" || key === "🐛") {
+    return line
+      ? <span className="bookser-icon line-icon" style={{ width: size, height: size }} aria-hidden="true"><Worm size={size} strokeWidth={1.8} /></span>
+      : <BookwormArt size={size} className="bookser-icon object-art" />;
+  }
   const object = Object.prototype.hasOwnProperty.call(miniatures, key) ? key as ObjectName : objects.get(key);
   const companion = companions.find(c => c.value === key);
   const Glyph = (object && miniatures[object][1]) || symbols.get(key) || (companion ? PawPrint : undefined);
