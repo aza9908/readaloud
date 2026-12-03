@@ -475,7 +475,9 @@ async function check(engine) {
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-target-normal");
-    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
+    // Wait for the phrase to be verified (no word only "heard"), as a child pauses before repeating.
+    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3" &&
+      !document.querySelector(".word-heard"));
     await play(page,"kazakh-target-normal",0,.7);
     await page.getByText(/Қоржынға түсті\s*\+6/u).waitFor();
     assert.equal(await pageCoins.getAttribute("aria-valuenow"), "6");
