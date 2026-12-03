@@ -6,7 +6,9 @@ export class ReadingPace {
   secondsPerWord = 0.48;
   measuredThrough = -Infinity;
 
-  get waitForPause() { return clamp(0.23 + this.secondsPerWord * 0.72, 0.43, 0.99); }
+  // Close an utterance sooner for slow, word-by-word readers: a final decode credits the last word
+  // reliably, so a shorter wait is what keeps the cursor from sitting on a word already read.
+  get waitForPause() { return clamp(0.2 + this.secondsPerWord * 0.6, 0.4, 0.72); }
   get probeInterval() { return clamp(0.24 + this.secondsPerWord * 0.72, 0.44, 0.82); }
 
   observe(words, segmentStart, final = false) {
@@ -109,15 +111,8 @@ export class CtcReading {
     // The last word can be unfinished, even when the decoder prints a complete-looking spelling.
     const guard = clamp(this.pace.secondsPerWord * 0.45, 0.18, 0.34);
     let stable = this.closed.length;
-    while (stable < words.length) {
+    while (stable < words.length - 1) {
       const word = words[stable], next = words[stable + 1];
-      if (!next) {
-        // The last word is finished once the child has gone quiet after it: enough silence
-        // in this window proves the word is complete, so a word-by-word reader is not kept
-        // waiting for the next word or for the end of the phrase.
-        if (end - word.end >= Math.max(0.3, guard + 0.1)) stable++;
-        break;
-      }
       const repeated = sameWord(this.previous[stable], word);
       const rightContext = next.start >= word.end - 0.04 && next.end - word.end >= Math.max(this.rightContext, guard);
       if (word.end > end - guard || (!repeated && !rightContext)) break;
