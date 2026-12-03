@@ -8,7 +8,7 @@ export class ReadingPace {
 
   // Close an utterance sooner for slow, word-by-word readers: a final decode credits the last word
   // reliably, so a shorter wait is what keeps the cursor from sitting on a word already read.
-  get waitForPause() { return clamp(0.25 + this.secondsPerWord * 0.25, 0.42, 0.56); }
+  get waitForPause() { return clamp(0.22 + this.secondsPerWord * 0.3, 0.32, 0.56); }
   get probeInterval() { return clamp(0.24 + this.secondsPerWord * 0.72, 0.44, 0.82); }
 
   observe(words, segmentStart, final = false) {
