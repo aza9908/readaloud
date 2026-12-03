@@ -1,0 +1,43 @@
+name: Guide voice evaluation
+
+# Male voice candidates for Shyraq read real book sentences; GigaAM v2 transcribes them back.
+# Lower WER/CER = clearer speech. Listening samples are uploaded as an artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/voices]
+
+permissions:
+  contents: read
+
+jobs:
+  voices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      PIPER: ${{ github.workspace }}/piper/piper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install speech dependencies (GigaAM v2)
+        run: npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and the voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium \
+                   ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium ru/ru_RU/denis/medium/ru_RU-denis-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+          sha256sum *.onnx
+      - name: Read, transcribe and score
+        run: node speech/evaluation/voice-eval.cjs speech/evaluation/voice-candidates.json speech/evaluation/voice-sentences.json voice-samples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shyraq-voice-samples
+          path: voice-samples/

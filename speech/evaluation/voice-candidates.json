@@ -1,0 +1,8 @@
+[
+  { "name": "kk-F3-current", "language": "kk", "model": "voices/kk_KZ-issai-high.onnx", "speaker": 2, "speed": "0.98", "noise": "0.66", "rhythm": "0.8" },
+  { "name": "kk-M1-Iseke", "language": "kk", "model": "voices/kk_KZ-issai-high.onnx", "speaker": 1, "speed": "0.98", "noise": "0.66", "rhythm": "0.8" },
+  { "name": "kk-M2", "language": "kk", "model": "voices/kk_KZ-issai-high.onnx", "speaker": 0, "speed": "0.98", "noise": "0.66", "rhythm": "0.8" },
+  { "name": "ru-ruslan", "language": "ru", "model": "voices/ru_RU-ruslan-medium.onnx", "speed": "0.96", "noise": "0.68", "rhythm": "0.82" },
+  { "name": "ru-dmitri", "language": "ru", "model": "voices/ru_RU-dmitri-medium.onnx", "speed": "0.96", "noise": "0.68", "rhythm": "0.82" },
+  { "name": "ru-denis", "language": "ru", "model": "voices/ru_RU-denis-medium.onnx", "speed": "0.96", "noise": "0.68", "rhythm": "0.82" }
+]
