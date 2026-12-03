@@ -563,7 +563,8 @@ function ReadingSessionPage() {
   // A finished page turns by itself after the praise, and listening resumes on the next page.
   const autoResume = useRef(false);
   useEffect(() => {
-    if (!pageDone || finished) return;
+    // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
+    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || tricky) return;
     const page = pageIndexRef.current;
     const timer = window.setTimeout(() => {
       if (pageIndexRef.current !== page) return;
@@ -571,7 +572,7 @@ function ReadingSessionPage() {
       nextPage();
     }, 2400);
     return () => clearTimeout(timer);
-  }, [pageDone]);
+  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, tricky]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
