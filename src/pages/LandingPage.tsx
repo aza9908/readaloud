@@ -121,11 +121,14 @@ export default function LandingPage() {
           <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
           {!intro && <p>{isNativeApp ? c.appCopy : c.parentCopy}</p>}
           {intro ? <>
+            {/* The first thing a child sees: one big button to hear Shyraq. */}
+            <button type="button" className="shyraq-listen-hero" data-playing={voice.playing} onClick={() => void listen()}>
+              <span className="shyraq-listen-icon" aria-hidden="true">
+                {voice.playing ? <Pause size={30} strokeWidth={2.4} /> : <Volume2 size={30} strokeWidth={2.4} />}
+              </span>
+              <span>{voice.playing ? c.pause : c.listen}</span>
+            </button>
             <div className="guide-welcome-buttons">
-              <button type="button" className="world-secondary" onClick={() => void listen()}>
-                {voice.playing ? <Pause size={19} aria-hidden="true" /> : <Volume2 size={19} aria-hidden="true" />}
-                {voice.playing ? c.pause : c.listen}
-              </button>
               <button type="button" className="world-primary" onClick={next}>{c.next}<ArrowRight size={18} aria-hidden="true" /></button>
             </div>
             <div className="shyraq-options">

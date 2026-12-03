@@ -47,7 +47,9 @@ const SHYRAQ_VOICES = {
 };
 const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/voice-cache";
 // Respellings so the voice says names the way we say them.
-const SAY_AS = { ru: [[/Буксер/gu, "Буксэр"], [/Шырақ/gu, "Шырак"]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
+// «Бу́ксер»: stress on the first syllable and a soft «е» (a plain «Буксер» came out as «Буксиор»,
+// «Буксэр» sounded hard).
+const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
 
 function cacheKey(language, text, slow) {
   const { voice, model } = SHYRAQ_VOICES[language];
