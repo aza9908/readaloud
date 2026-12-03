@@ -24,6 +24,9 @@ const RTT = Number(process.env.SIM_RTT ?? 0.12);
 const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
 const DEBUG = process.env.SIM_DEBUG === "1";
+// SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app.
+if (process.env.SIM_TUNE) Object.assign(ReadingAudio.tuning, JSON.parse(process.env.SIM_TUNE));
+console.log("TUNING " + JSON.stringify(ReadingAudio.tuning));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;

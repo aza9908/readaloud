@@ -44,6 +44,15 @@ export class ReadingAudio {
   private pending: Utterance[] = [];
   private current?: Utterance;
 
+  /** Timing of live reading, in seconds. Defaults are the measured production values. */
+  static tuning = {
+    firstProbe: 0.9,   // first look at a new phrase
+    minProbe: 0.5,     // fastest repeat of partial looks
+    pauseProbe: 0.32,  // quiet before the one probe taken at a pause
+    minVoiced: 0.38,   // speech needed before a partial look
+    minWindow: 4.8,    // audio kept before credited words may be trimmed from the window
+  };
+
   constructor(private rate: number) {
     this.frameSize = Math.round(rate * 0.02);
     this.frame = new Float32Array(this.frameSize);
@@ -115,8 +124,8 @@ export class ReadingAudio {
       this.current = {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
-        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25) + contextLength / this.rate,
-        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8, contextUntil: contextLength / this.rate }),
+        nextProbe: Math.max(ReadingAudio.tuning.firstProbe, this.pace.probeInterval + 0.25) + contextLength / this.rate,
+        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
       this.lead = [];
@@ -147,10 +156,10 @@ export class ReadingAudio {
     const utterance = this.pending[0];
     if (!utterance) return;
     const end = (utterance.offset + utterance.length) / this.rate;
-    const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * 0.32 &&
+    const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
       utterance.voiced >= this.rate * 0.2;
     if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * 0.16 ||
-        utterance.voiced < this.rate * 0.38)) return;
+        utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
     if (pauseProbe) utterance.pauseProbed = true;
     const samples = new Float32Array(utterance.length);
     let offset = 0;
@@ -197,7 +206,7 @@ export class ReadingAudio {
     }
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.
-    item.nextProbe = end + Math.max(0.5, this.pace.probeInterval * 0.9, seconds * 1.15);
+    item.nextProbe = end + Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * 0.9, seconds * 1.15);
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
     this.onTentative?.(update.tail ?? []);
