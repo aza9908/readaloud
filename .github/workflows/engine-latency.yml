@@ -30,4 +30,8 @@ jobs:
       - name: Prepare FLEURS sample
         run: python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs 24
       - name: Replay through the live engine
-        run: node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 24
+        env:
+          SIM_DEBUG: ${{ vars.SIM_DEBUG }}
+        run: |
+          SIM_DEBUG=1 SIM_PACINGS=word node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 2 | head -150
+          node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 24

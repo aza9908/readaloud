@@ -22,6 +22,7 @@ const CHUNK = 1024;          // what the audio worklet delivers, roughly
 const RTT = Number(process.env.SIM_RTT ?? 0.12);
 const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
+const DEBUG = process.env.SIM_DEBUG === "1";
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;
@@ -102,7 +103,8 @@ async function live(audio, reference) {
       flight = undefined;
       engine.accept(snapshot, result, seconds, (text, final) => {
         const before = cursor.cursor;
-        const { accepted } = cursor.confirm(text, final);
+        const { accepted, mismatch } = cursor.confirm(text, final);
+        if (DEBUG) console.log(`  t=${now.toFixed(2)} deliver ${final ? "FINAL" : "part "} «${text}» accepted=${accepted} mismatch=«${mismatch}» cursor ${before}->${cursor.cursor} expect «${cursor.wordAt(cursor.cursor)}»`);
         for (let w = before; w < cursor.cursor; w++) credited[w] = now;
         return accepted;
       });
@@ -115,6 +117,7 @@ async function live(audio, reference) {
         const seconds = (performance.now() - started) / 1000;
         requests++; decodeMs += seconds * 1000;
         flight = { snapshot, result, seconds: seconds + RTT, done: now + seconds + RTT };
+        if (DEBUG) console.log(`  t=${now.toFixed(2)} probe ${snapshot.final ? "final" : "partial"} window=${(snapshot.samples.length / RATE).toFixed(2)}s heard «${result.text}»`);
       }
     }
   }
@@ -122,7 +125,7 @@ async function live(audio, reference) {
 }
 
 const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
-for (const pacing of ["word", "fluent"]) {
+for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   const lags = [], stalls = [];
   let creditedWords = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
   for (const row of manifest) {
@@ -132,6 +135,7 @@ for (const pacing of ["word", "fluent"]) {
     if (!spans.length) continue;
     const { audio, ends } = pacing === "word" ? wordByWord(samples, spans) : { audio: samples, ends: spans.map(s => s.end) };
     const truth = referenceEnds(row.reference, full.text, ends);
+    if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  full «${full.text}»\n  ends ${ends.map(e => e.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference);
     requests += run.requests; decodeMs += run.decodeMs; audioSeconds += audio.length / RATE;
     creditedWords += run.finished; totalWords += run.total;
