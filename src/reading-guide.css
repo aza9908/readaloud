@@ -407,7 +407,8 @@
 .reader-page-stars svg[data-lit="true"] { color: #e7a321; fill: #ffc94a; filter: drop-shadow(0 1px 2px #b1700f55); }
 @keyframes bookser-star-in { 0% { opacity: 0; transform: scale(.3) rotate(-30deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
 
-.reading-canvas .word-verified-pop { animation: bookser-word-pop .55s ease-out; border-radius: .3em; }
+/* No colour flash on verified words: purple is the only highlight while reading. */
+.reading-canvas .word-verified-pop { animation: none; }
 @keyframes bookser-word-pop {
   0% { background: #ffe7a3; box-shadow: 0 0 0 0 #ffcf5c; }
   60% { background: #fff2cc; box-shadow: 0 0 0 .22em #ffcf5c00; }
@@ -549,13 +550,12 @@
 .dark .guide-karaoke .word-said { color: #fff5d6; }
 .dark .guide-karaoke .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }
 
-/* Heard just now (partial result, not yet credited): the word turns green at once,
-   so the child sees the reader keep up with every word. */
-.reading-canvas .word-heard:not(.word-read) {
-  color: #1d6b3a; background: color-mix(in srgb, #7fd99a, transparent 55%);
-  border-radius: .3em; transition: background-color .1s ease, color .1s ease;
-}
-.dark .reading-canvas .word-heard:not(.word-read) { color: #d8ffe4; background: #1f5a35; }
+/* Heard just now, not yet verified: looks exactly like a read word. The only highlight on the
+   page is the purple focus on the word to read next. */
+.reading-canvas .word-heard:not(.word-current) { color: var(--accent-ink); background: none; }
+
+/* The focus glides from word to word instead of blinking. */
+.reader-shell .reading-canvas [data-word-index] { transition: color .12s ease, background-color .12s ease; }
 
 /* Microphone meter next to «Слушаю»: five bars that rise with the child's voice. */
 .reader-mic-level { --mic: 0; display: inline-flex; align-items: flex-end; gap: 2px; height: .9em; margin-left: .45em; vertical-align: -0.05em; }
