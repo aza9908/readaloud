@@ -463,7 +463,8 @@ async function check(engine) {
     }
     await play(page,"kazakh-target-normal");
     await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
-    assert.equal(await page.locator(".word-read").count(),3);
+    // The focus moves on as soon as a word is heard; credit follows verification.
+    await page.waitForFunction(() => document.querySelectorAll(".word-read").length === 3);
     const pageCoins = page.getByRole("progressbar", { name: "Беттегі сөздер" });
     assert.equal(await pageCoins.getAttribute("aria-valuenow"), "3");
     assert.equal(await page.evaluate(() => window.micTest.calls), beforeStart + 1);
@@ -474,7 +475,9 @@ async function check(engine) {
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-target-normal");
-    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3");
+    // Wait for the phrase to be verified (no word only "heard"), as a child pauses before repeating.
+    await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "3" &&
+      !document.querySelector(".word-heard"));
     await play(page,"kazakh-target-normal",0,.7);
     await page.getByText(/Қоржынға түсті\s*\+6/u).waitFor();
     assert.equal(await pageCoins.getAttribute("aria-valuenow"), "6");

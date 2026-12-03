@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import { ReadingAudio } from "../../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
+import { normalizeWord } from "../../src/lib/alignment.ts";
 
 const require = createRequire(import.meta.url);
 const { recognizeReading } = require("../model.js");
@@ -99,7 +100,21 @@ async function live(audio, reference) {
   const engine = new ReadingAudio(RATE);
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(words(reference));
-  const credited = [];
+  const credited = [], focused = [];
+  const page = words(reference);
+  let simNow = 0;
+  // What the child sees: the purple focus moves past a word as soon as a partial result hears it
+  // (same rule as showHeard in useSpeechReader).
+  engine.onTentative = spoken => {
+    let index = cursor.cursor;
+    for (const token of spoken) {
+      const said = normalizeWord(token);
+      if (!said || token === "[unk]") continue;
+      if (said !== normalizeWord(page[index] ?? "")) break;
+      if (focused[index] === undefined) focused[index] = simNow;
+      index++;
+    }
+  };
   let flight, requests = 0, decodeMs = 0, verified = 0, skippedWords = 0;
   const tail = new Float32Array(Math.round(RATE * 2.5));
   const total = audio.length + tail.length;
@@ -108,6 +123,7 @@ async function live(audio, reference) {
     for (let i = 0; i < CHUNK; i++) chunk[i] = (pos + i < audio.length ? audio[pos + i] : 0) + noise();
     engine.push(chunk);
     const now = (pos + CHUNK) / RATE;
+    simNow = now;
     if (flight && now >= flight.done) {
       const { snapshot, result, seconds } = flight;
       flight = undefined;
@@ -116,7 +132,7 @@ async function live(audio, reference) {
         const { accepted, mismatch, matched, skipped } = cursor.confirm(text, final);
         verified += matched; skippedWords += skipped?.length ?? 0;
         if (DEBUG) console.log(`  t=${now.toFixed(2)} deliver ${final ? "FINAL" : "part "} «${text}» accepted=${accepted} mismatch=«${mismatch}» cursor ${before}->${cursor.cursor} expect «${cursor.wordAt(cursor.cursor)}»`);
-        for (let w = before; w < cursor.cursor; w++) credited[w] = now;
+        for (let w = before; w < cursor.cursor; w++) { credited[w] = now; if (focused[w] === undefined) focused[w] = now; }
         return accepted;
       });
     }
@@ -132,7 +148,7 @@ async function live(audio, reference) {
       }
     }
   }
-  return { credited, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords };
+  return { credited, focused, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords };
 }
 
 // Hypothesis check: is a word said on its own recognised as well as with the previous word before it?
@@ -165,7 +181,7 @@ if (process.env.SIM_ISOLATED === "1") {
 
 const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
 for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
-  const lags = [], stalls = [];
+  const lags = [], stalls = [], focusLags = [];
   let creditedWords = 0, verifiedWords = 0, skippedTotal = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
   const prebuilt = manifest.some(row => row.pacing);
   for (const row of manifest) {
@@ -195,14 +211,16 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
       lags.push(lag); worst = Math.max(worst, lag);
     });
     stalls.push(worst);
+    run.focused.forEach((time, w) => { if (truth[w] !== undefined && time !== undefined) focusLags.push(time - truth[w]); });
   }
-  lags.sort((a, b) => a - b); stalls.sort((a, b) => a - b);
+  lags.sort((a, b) => a - b); stalls.sort((a, b) => a - b); focusLags.sort((a, b) => a - b);
   const report = {
     language, pacing, recordings: stalls.length,
     cursorReached: (100 * creditedWords / totalWords).toFixed(1) + "%",
     wordCredit: (100 * verifiedWords / totalWords).toFixed(1) + "%",
     skipped: (100 * skippedTotal / totalWords).toFixed(1) + "%",
     pagesFinished: (100 * pages / Math.max(1, stalls.length)).toFixed(1) + "%",
+    focusMoveMedianS: +quantile(focusLags, .5).toFixed(2), focusMoveP90S: +quantile(focusLags, .9).toFixed(2),
     lagMedianS: +quantile(lags, .5).toFixed(2), lagP90S: +quantile(lags, .9).toFixed(2),
     over1sShare: (100 * lags.filter(l => l > 1).length / Math.max(1, lags.length)).toFixed(1) + "%",
     worstStallMedianS: +quantile(stalls, .5).toFixed(2),

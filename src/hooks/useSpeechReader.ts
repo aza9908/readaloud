@@ -182,17 +182,23 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const showHeard = useCallback((spoken: string[]) => {
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
-    let index = alignerRef.current.cursor;
+    const aligner = alignerRef.current;
+    let index = aligner.cursor;
     for (const token of spoken) {
       const said = normalizeWord(token);
       if (!said || token === UNKNOWN_WORD) continue;
-      const target = normalizeWord(alignerRef.current.wordAt(index));
+      // Punctuation-only page tokens («—») are passed over, they are never spoken.
+      while (index < words.length && !normalizeWord(aligner.wordAt(index))) index++;
+      const target = normalizeWord(aligner.wordAt(index));
       if (!target || said !== target) break;
       const el = wordElsRef.current.get(index);
       if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
       index++;
     }
-  }, []);
+    // The purple focus moves on as soon as the word is heard, like Read Along; it is the only
+    // highlight. Credit still waits for verification, and the focus returns if a word is revised.
+    if (index < words.length) { paintWord(index, "current"); followCursor(); }
+  }, [words.length]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
