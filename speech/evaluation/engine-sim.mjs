@@ -134,6 +134,34 @@ async function live(audio, reference) {
   return { credited, requests, decodeMs, total: words(reference).length, finished: cursor.cursor };
 }
 
+// Hypothesis check: is a word said on its own recognised as well as with the previous word before it?
+if (process.env.SIM_ISOLATED === "1") {
+  const norm = w => (w ?? "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]/gu, "");
+  const pad = new Float32Array(Math.round(RATE * 0.3));
+  const join = (...parts) => { const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; };
+  let alone = 0, withContext = 0, total = 0;
+  for (const row of manifest) {
+    const samples = load(row.path);
+    const full = await recognizeReading(samples, language);
+    const spans = wordSpans(full, samples.length / RATE);
+    const said = full.text.split(/\s+/).filter(Boolean);
+    if (said.length !== spans.length) continue;
+    const { audio, ends } = wordByWord(samples, spans);
+    // Rebuild each word's piece from the word-by-word audio boundaries.
+    let start = 0;
+    const pieces = ends.map((end, i) => { const from = start; const to = Math.round((end + 0.02) * RATE); start = Math.round((end + PAUSE) * RATE) + (i + 1 < ends.length ? 0 : 0); return audio.subarray(from, Math.min(audio.length, to + Math.round(0.05 * RATE))); });
+    for (let i = 1; i < pieces.length; i++) {
+      total++;
+      const a = (await recognizeReading(join(pad, pieces[i], pad), language)).text.split(/\s+/).filter(Boolean);
+      if (norm(a.at(-1)) === norm(said[i])) alone++;
+      const c = (await recognizeReading(join(pad, pieces[i - 1], pad, pieces[i], pad), language)).text.split(/\s+/).filter(Boolean);
+      if (norm(c.at(-1)) === norm(said[i])) withContext++;
+    }
+  }
+  console.log("ISOLATED " + JSON.stringify({ language, words: total, alone: (100 * alone / total).toFixed(1) + "%", withPreviousWord: (100 * withContext / total).toFixed(1) + "%" }));
+  process.exit(0);
+}
+
 const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
 for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   const lags = [], stalls = [];

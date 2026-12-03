@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         language: [ru, kk]
-        engine: [new, release]
+        engine: [new]
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
@@ -39,4 +39,5 @@ jobs:
         env:
           SIM_DEBUG: ${{ vars.SIM_DEBUG }}
         run: |
+          SIM_ISOLATED=1 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 12
           node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 24
