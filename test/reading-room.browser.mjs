@@ -141,6 +141,13 @@ async function check(screen) {
     localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
   }, { firestore: new URL(base).host, auth });
   const page = await context.newPage();
+  // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
+  let warmups = 0;
+  await page.addLocatorHandler(page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ }), async dialog => {
+    warmups++;
+    await dialog.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
+  });
+  process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
   page.setDefaultTimeout(65000);
   await page.route("https://ru.wikisource.org/**", route => route.fulfill({
     json: { query: { search: [{ title: "Теремок", snippet: "Лесная сказка" }, { title: "Карта путешественника", snippet: "Атлас" }] } },

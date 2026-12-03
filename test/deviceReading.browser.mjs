@@ -193,6 +193,9 @@ async function check(engine) {
   await context.addInitScript(installTestAudio, { firestore, auth });
   await context.route("https://europe-west1-demo-bookser.cloudfunctions.net/evaluateRetell", route => route.abort());
   const page = await context.newPage();
+  // Shyraq opens a tricky-word warm-up before a new book; openStory closes it explicitly.
+  let warmups = 0;
+  process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
   const button = name => page.getByRole("button", { name, exact: true });
   const network = [];
   context.on("request", req => network.push(req.url()));
@@ -282,6 +285,14 @@ async function check(engine) {
       await page.getByRole("button", { name: /Тест чтения/ }).click();
       await languageGroups.getByRole("button", { name: names[lang] }).click();
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      // A fresh book opens with Shyraq's warm-up; while it is open the reader is hidden from
+      // assistive tech, so close it here rather than waiting for an action to trigger the handler.
+      const warmup = page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ });
+      if (await warmup.waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+        warmups++;
+        await warmup.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
+        await warmup.waitFor({ state: "hidden" });
+      }
     }
     const shortPrepositionBook = "russian-preposition-" + engine;
     const restored = profile.collection("sessions").doc("russian-second-page");

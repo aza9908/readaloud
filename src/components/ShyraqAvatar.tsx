@@ -16,16 +16,16 @@ const faceY = size * .63;
 // Eye styles: 0 open ovals, 1 happy arcs ^ ^, 2 closed sleepy arcs, 3 big round surprised eyes.
 // tilt > 0 lifts the inner brow ends (worried), tilt < 0 lowers them (determined).
 const poses = {
-  hello: { lift: 0, lean: 0, gazeX: 0, gazeY: 0, eyes: 1, brow: 0, tilt: 0, smile: 1, o: 0, glow: .25, style: 0 },
-  listen: { lift: 1, lean: -2, gazeX: -2, gazeY: 1, eyes: 1.12, brow: .5, tilt: .1, smile: .55, o: 0, glow: .55, style: 0 },
-  look: { lift: 1, lean: 4, gazeX: 8, gazeY: 2, eyes: 1.05, brow: .55, tilt: .15, smile: .6, o: 0, glow: .4, style: 0 },
-  think: { lift: -1, lean: 2.6, gazeX: 6, gazeY: -4, eyes: .85, brow: .82, tilt: -.25, smile: .15, o: 0, glow: .3, style: 0 },
-  encourage: { lift: -1, lean: -2.3, gazeX: -1, gazeY: .5, eyes: .95, brow: .5, tilt: .55, smile: .85, o: 0, glow: .35, style: 0 },
-  oops: { lift: -3, lean: -3, gazeX: -1, gazeY: 2, eyes: 1.12, brow: .9, tilt: 1, smile: -.35, o: 0, glow: .2, style: 0 },
-  surprised: { lift: 5, lean: 0, gazeX: 0, gazeY: -1, eyes: 1.25, brow: .9, tilt: .3, smile: 0, o: 1, glow: .7, style: 3 },
-  celebrate: { lift: 6, lean: 1.3, gazeX: 0, gazeY: -1.5, eyes: 1, brow: .45, tilt: .2, smile: 1.35, o: 0, glow: .8, style: 1 },
-  fire: { lift: 4, lean: 0, gazeX: 0, gazeY: 0, eyes: 1.08, brow: .9, tilt: -.55, smile: 1.15, o: 0, glow: 1, style: 0 },
-  sleep: { lift: -4, lean: -4, gazeX: 0, gazeY: 3, eyes: 1, brow: 0, tilt: 0, smile: .35, o: 0, glow: .05, style: 2 },
+  hello: { lift: 0, lean: 0, gazeX: 0, gazeY: 0, eyes: 1, brow: 0, tilt: 0, smile: 1, o: 0, glow: .25, style: 0, la: .85, lb: -.35, ra: 2.45, rb: 0.35, squash: 0, sway: 0 },
+  listen: { lift: 1, lean: -2, gazeX: -2, gazeY: 1, eyes: 1.12, brow: .5, tilt: .1, smile: .55, o: 0, glow: .55, style: 0, la: .85, lb: -.35, ra: 2.3, rb: 1.8, squash: 0.02, sway: -3 },
+  look: { lift: 1, lean: 4, gazeX: 8, gazeY: 2, eyes: 1.05, brow: .55, tilt: .15, smile: .6, o: 0, glow: .4, style: 0, la: .85, lb: -.35, ra: 1.5, rb: 0.05, squash: 0.01, sway: 4 },
+  think: { lift: -1, lean: 2.6, gazeX: 6, gazeY: -4, eyes: .85, brow: .82, tilt: -.25, smile: .15, o: 0, glow: .3, style: 0, la: .85, lb: -.35, ra: .95, rb: 2.65, squash: -0.04, sway: 8 },
+  encourage: { lift: -1, lean: -2.3, gazeX: -1, gazeY: .5, eyes: .95, brow: .5, tilt: .55, smile: .85, o: 0, glow: .35, style: 0, la: .85, lb: -.35, ra: 2.05, rb: .55, squash: 0.02, sway: -2 },
+  oops: { lift: -3, lean: -3, gazeX: -1, gazeY: 2, eyes: 1.12, brow: .9, tilt: 1, smile: -.35, o: 0, glow: .2, style: 0, la: 1.15, lb: 2.6, ra: 1.15, rb: 2.6, squash: -0.07, sway: 0 },
+  surprised: { lift: 5, lean: 0, gazeX: 0, gazeY: -1, eyes: 1.25, brow: .9, tilt: .3, smile: 0, o: 1, glow: .7, style: 3, la: 2.55, lb: -0.35, ra: 2.55, rb: -0.35, squash: 0.1, sway: 0 },
+  celebrate: { lift: 6, lean: 1.3, gazeX: 0, gazeY: -1.5, eyes: 1, brow: .45, tilt: .2, smile: 1.35, o: 0, glow: .8, style: 1, la: 2.75, lb: 0.15, ra: 2.75, rb: 0.15, squash: 0.06, sway: 0 },
+  fire: { lift: 4, lean: 0, gazeX: 0, gazeY: 0, eyes: 1.08, brow: .9, tilt: -.55, smile: 1.15, o: 0, glow: 1, style: 0, la: 2.15, lb: 0.7, ra: 2.15, rb: 0.7, squash: 0.04, sway: 0 },
+  sleep: { lift: -4, lean: -4, gazeX: 0, gazeY: 3, eyes: 1, brow: 0, tilt: 0, smile: .35, o: 0, glow: .05, style: 2, la: 0.15, lb: 0.55, ra: 0.15, rb: 0.55, squash: -0.06, sway: -4 },
 };
 
 type Pose = typeof poses.hello;
@@ -133,6 +133,37 @@ function drawMouth(ctx: CanvasRenderingContext2D, pose: Pose, jaw: number, shape
   ctx.globalAlpha = 1;
 }
 
+// Arms are part of the emotion: a wave hello, a hand cupped at the ear while listening,
+// pointing at the text, a hand on the chin, thumbs up, hands on cheeks for "oops", both
+// arms up to celebrate. Angles: 0 points straight down, PI/2 sideways out, PI straight up;
+// beyond PI the forearm turns in toward the face.
+function drawArm(ctx: CanvasRenderingContext2D, side: -1 | 1, upper: number, fore: number, thumb: boolean) {
+  const dir = (angle: number) => [side * Math.sin(angle), Math.cos(angle)] as const;
+  const sx = side * 76, sy = 30;
+  const [ux, uy] = dir(upper);
+  const ex = sx + ux * 40, ey = sy + uy * 40;
+  const [fx, fy] = dir(upper + fore);
+  const hx = ex + fx * 36, hy = ey + fy * 36;
+  const fill = ctx.createLinearGradient(sx, sy, hx, hy);
+  fill.addColorStop(0, "#ff8a2a");
+  fill.addColorStop(1, "#ffc94f");
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#c4561e";
+  ctx.lineWidth = 19;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
+  ctx.strokeStyle = fill;
+  ctx.lineWidth = 13.5;
+  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, hx, hy); ctx.stroke();
+  ctx.fillStyle = "#ffd36a";
+  ctx.strokeStyle = "#c4561e";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(hx, hy, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (thumb) {
+    ctx.beginPath(); ctx.ellipse(hx + side * 2, hy - 11, 3.6, 6.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+}
+
 type Spark = { x: number; y: number; vx: number; vy: number; life: number; hue: number };
 
 export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat }: {
@@ -220,8 +251,15 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
       const lift = reduce ? 0 : pose.lift + breathe + nod * 2.4 + hop;
       const lean = reduce ? 0 : (pose.lean + drift + nod * 1.3 + shake) * Math.PI / 180;
       // Squash and stretch: the body stretches as it speaks and squashes on a hop.
-      const stretch = reduce ? 0 : jaw * .06 + hop * .006 - (mood === "sleep" ? .02 : 0);
+      const stretch = (reduce ? 0 : jaw * .06 + hop * .006) + pose.squash;
       ctx.clearRect(0, 0, size, size);
+
+      // Ground shadow: shrinks and fades as Shyraq jumps, like the reference companion.
+      const height = Math.max(0, lift);
+      ctx.fillStyle = `rgba(90,60,40,${.16 - Math.min(.1, height * .008)})`;
+      ctx.beginPath();
+      ctx.ellipse(faceX, size * .93, 62 - Math.min(26, height * 2.2), 9 - Math.min(4, height * .3), 0, 0, Math.PI * 2);
+      ctx.fill();
 
       // Aura behind the flame. It breathes while listening and swells with voice and streaks.
       const glow = clamp(pose.glow + level * .5 + (mood === "listen" ? Math.sin(time * 3.2) * .12 : 0));
@@ -236,11 +274,21 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
       ctx.save();
       ctx.translate(faceX, faceY - lift);
-      ctx.rotate(lean);
+      ctx.rotate(lean + (reduce ? 0 : pose.sway * Math.PI / 180));
       ctx.scale(1 - stretch * .55, 1 + stretch);
+      // Arm motion on top of the pose: waving, fist pumps, gestures while talking.
+      const wave = mood === "hello" && !reduce ? Math.sin(time * 9) * .38 : 0;
+      const pump = mood === "fire" && !reduce ? Math.sin(time * 10) * .28 : 0;
+      const bounce = mood === "celebrate" && !reduce ? Math.sin(time * 7) * .12 : 0;
+      const talk = reduce ? 0 : jaw * .45;
+      const left: [number, number] = [pose.la + pump + bounce + talk * .3, pose.lb];
+      const right: [number, number] = [pose.ra - pump * .7 + bounce + talk, pose.rb + wave];
       if (mood === "sleep") ctx.filter = "saturate(.72) brightness(1.03)";
       ctx.drawImage(texture, -faceX, -faceY, size, size);
       ctx.filter = "none";
+      // Arms grow from the edge of the flame and are drawn in front, so every gesture reads.
+      drawArm(ctx, -1, ...left, false);
+      drawArm(ctx, 1, ...right, mood === "encourage");
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.scale(1.3, 1.3); // a bold, readable face, like the reference companion
