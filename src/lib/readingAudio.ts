@@ -115,8 +115,7 @@ export class ReadingAudio {
       this.current = {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
-        // First look at a new phrase early: the focus can then step on the first word quickly.
-        nextProbe: Math.max(0.6, this.pace.probeInterval) + contextLength / this.rate,
+        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25) + contextLength / this.rate,
         reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
