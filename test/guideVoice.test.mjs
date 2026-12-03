@@ -6,6 +6,6 @@ const { speakable, voiceStyle } = require("../speech/guide-voice.js");
 assert.equal(speakable("ru", "Привет,  я Шырақ!"), "Привет, я Шырак!");
 assert.equal(speakable("ru", "ӘЖЕ мен ата"), "АЖЕ мен ата");
 assert.equal(speakable("kk", "Сәлем, мен Шырақпын"), "Сәлем, мен Шырақпын");
-assert.equal(voiceStyle("ru", false).pitch, 1, "the male Russian voice keeps its natural pitch");
-assert.equal(voiceStyle("kk", false).pitch, 1, "the male Kazakh voice keeps its natural pitch");
+assert.ok(voiceStyle("ru", false).pitch < 1.05, "no cartoon pitch lift on the Russian voice");
+assert.ok(voiceStyle("kk", false).pitch < 1.05, "no cartoon pitch lift on the Kazakh voice");
 console.log("guide voice: ok");

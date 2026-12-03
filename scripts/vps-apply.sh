@@ -72,31 +72,15 @@ if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
   else cp -a "$CONF.backup-$STAMP" "$CONF"; echo "nginx: change rejected by nginx -t, left as it was" >&2; fi
 fi
 
-# Russian guide voice: clear male Ruslan (Piper, medium). Previous voice kept as a backup;
-# if the new one fails a test synthesis, the old one is put back.
+# Russian guide voice: back to the female voice. The deploy of 3 Dec installed male Ruslan and
+# kept the previous voice in ru.backup; put it back once, and keep Ruslan aside.
 VOICES="$SPEECH/guide-voices"; [ -d "$VOICES" ] || VOICES=/opt/bookser-speech/guide-voices
 RU="$VOICES/ru"
-if [ -d "$RU" ] && ! grep -q '"ruslan"\|ruslan' "$RU/voice.onnx.json" 2>/dev/null; then
-  HF=https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium
-  TMP="$(mktemp -d)"
-  if curl -fsSL --max-time 300 -o "$TMP/voice.onnx" "$HF/ru_RU-ruslan-medium.onnx" \
-     && curl -fsSL --max-time 60 -o "$TMP/voice.onnx.json" "$HF/ru_RU-ruslan-medium.onnx.json" \
-     && [ "$(stat -c %s "$TMP/voice.onnx")" -gt 10000000 ] \
-     && node -e 'JSON.parse(require("fs").readFileSync(process.argv[1]))' "$TMP/voice.onnx.json"; then
-    rm -rf "$VOICES/ru.backup" && cp -a "$RU" "$VOICES/ru.backup"
-    install -m 0644 "$TMP/voice.onnx" "$RU/voice.onnx"
-    install -m 0644 "$TMP/voice.onnx.json" "$RU/voice.onnx.json"
-    PIPER_BIN="${BOOKSER_GUIDE_PIPER:-$VOICES/piper/piper}"
-    echo "Привет! Я Шырақ." | "$PIPER_BIN" --model "$RU/voice.onnx" --output_raw > "$TMP/test.raw" 2>/dev/null || true
-    if [ "$(stat -c %s "$TMP/test.raw" 2>/dev/null || echo 0)" -gt 20000 ]; then
-      echo "Russian guide voice: Ruslan installed"
-    else
-      cp -a "$VOICES/ru.backup/." "$RU/"; echo "Russian guide voice: Ruslan failed a test synthesis, kept the old voice" >&2
-    fi
-  else
-    echo "Russian guide voice: download failed, kept the old voice" >&2
-  fi
-  rm -rf "$TMP"
+if [ -d "$VOICES/ru.backup" ] && grep -q ruslan "$RU/voice.onnx.json" 2>/dev/null \
+   && ! grep -q ruslan "$VOICES/ru.backup/voice.onnx.json" 2>/dev/null; then
+  rm -rf "$VOICES/ru.ruslan" && cp -a "$RU" "$VOICES/ru.ruslan"
+  cp -a "$VOICES/ru.backup/." "$RU/"
+  echo "Russian guide voice: female voice restored"
 fi
 
 systemctl daemon-reload

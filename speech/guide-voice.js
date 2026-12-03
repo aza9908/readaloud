@@ -14,9 +14,9 @@ const voices = process.env.BOOKSER_GUIDE_VOICES ||
  */
 function voiceStyle(language, slow) {
   if (slow) return { speed: language === "ru" ? "1.25" : language === "kk" ? "1.15" : "1.16", pause: "0.24", noise: "0.5", rhythm: "0.6", pitch: 1 };
-  // Male voices for ru/kk keep their natural pitch: a lift makes a male voice sound cartoonish.
-  if (language === "ru") return { speed: "0.98", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1 };
-  if (language === "kk") return { speed: "1.0", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1 };
+  // Female voices, clear and unhurried: lower noise keeps every syllable distinct.
+  if (language === "ru") return { speed: "0.98", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1.03 };
+  if (language === "kk") return { speed: "1.0", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1.03 };
   return { speed: "0.97", pause: "0.15", noise: "0.667", rhythm: "0.8", pitch: 1.04 };
 }
 
@@ -40,9 +40,8 @@ async function synthesizeVoice(language, text, slow, signal) {
   const rate = config.audio.sample_rate;
   if (![16000, 22050, 24000, 44100].includes(rate)) throw new Error("Unrecognized sample rate");
   const expressive = language === "ru" || language === "kk";
-  // Kazakh: the clearest male ISSAI speaker (M2 scored best in the round-trip eval), F3 as fallback.
-  const map = config.speaker_id_map ?? {};
-  const speaker = language === "kk" ? (map[Object.keys(map).find((name) => /_M2$/.test(name))] ?? map.ISSAI_KazakhTTS2_F3) : undefined;
+  // Kazakh: the female ISSAI speaker F3, the voice Shyraq has in every language.
+  const speaker = language === "kk" ? config.speaker_id_map?.ISSAI_KazakhTTS2_F3 : undefined;
   const style = voiceStyle(language, slow);
   // Pitch up without changing tempo: resample faster, then stretch back. Keeps phonemes intact.
   const lift = style.pitch !== 1
