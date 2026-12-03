@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Mic, Snail, Square, Volume2 } from "lucide-react";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { saidWord, type TrickyWord } from "@/lib/trickyWords";
-import { stuckLine } from "@/lib/shyraqLines";
+import { stuckLine, WARMUP_INTRO, YOUR_TURN } from "@/lib/shyraqLines";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 
@@ -29,7 +29,7 @@ const copy = {
  * The child hears each tricky word, sees it in syllables and says it; the server
  * transcribes the attempt and only an exact match turns the dot green.
  */
-export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false }: {
+export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false, autoSpeak = true }: {
   language: Language;
   guideLanguage: Language;
   words: TrickyWord[];
@@ -40,6 +40,8 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
   play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
   close: () => void;
   glossary?: boolean;
+  /** Off when the parent turned voice hints off: then the listen button glows instead. */
+  autoSpeak?: boolean;
 }) {
   const c = copy[guideLanguage];
   const [index, setIndex] = useState(0);
@@ -48,6 +50,21 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
   const [notice, setNotice] = useState("");
   const current = words[index];
   const allDone = done.size === words.length && words.length > 0;
+  const [needsTap, setNeedsTap] = useState(false);
+  const introduced = useRef(false);
+
+  // Shyraq leads: he introduces the warm-up, then says every word as it comes up.
+  useEffect(() => {
+    if (!current) return;
+    if (!autoSpeak) { setNeedsTap(true); return; }
+    const parts: GuideAudio[] = [];
+    if (!glossary && !introduced.current) parts.push({ language: guideLanguage, text: WARMUP_INTRO[guideLanguage] });
+    introduced.current = true;
+    parts.push({ language, text: current.word }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
+    let cancelled = false;
+    void play(parts).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });
+    return () => { cancelled = true; };
+  }, [index]);
 
   function succeed() {
     setDone(previous => new Set(previous).add(index));
@@ -77,7 +94,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
       <header className="sheet-heading"><h2>{glossary ? c.glossary : c.title}</h2><CloseButton label={c.close} onClick={close} /></header>
       <div className="tricky-guide">
         <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} />
-        <p role="status">{allDone ? c.finish : notice || c.intro}</p>
+        <p role="status">{allDone ? c.finish : notice || (index === 0 && !glossary && !done.size ? WARMUP_INTRO[guideLanguage] : c.intro)}</p>
       </div>
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
         <strong className="tricky-word">{current.word}</strong>
@@ -88,7 +105,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
       </div>
       <div className="tricky-actions">
-        <button type="button" disabled={playing} onClick={() => void play([{ language, text: current.word }])}>
+        <button type="button" disabled={playing} data-attention={needsTap} onClick={() => { setNeedsTap(false); void play([{ language, text: current.word }]); }}>
           <Volume2 size={18} aria-hidden="true" />{c.listen}</button>
         <button type="button" disabled={playing} onClick={() => void play([{ language, text: current.syllables.join(" "), slow: true }])}>
           <Snail size={18} aria-hidden="true" />{c.slow}</button>

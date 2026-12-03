@@ -509,3 +509,18 @@
 .dark .warmup-offer { background: linear-gradient(100deg, #4a3220, #5a3a22); color: #ffd9b0; border-color: #b86b2c; }
 @keyframes bookser-warmup-glow { 50% { box-shadow: 0 3px 0 #e48a3a55, 0 0 0 5px #ffb56b33; } }
 @media (prefers-reduced-motion: reduce) { .warmup-offer { animation: none; } }
+
+/* Action tiles for young readers: a big icon, one short word, a colour per job. Four always fit. */
+.reader-paused-actions { grid-auto-columns: minmax(0, 1fr); gap: .45rem; }
+.reader-paused-actions .reader-tile,
+.reader-paused-actions .guide-settings-button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .18rem;
+  width: auto; height: auto; min-height: 62px; padding: .45rem .2rem; border-radius: 1.05rem;
+  font-size: .8rem; font-weight: 750; line-height: 1.1; justify-self: stretch; white-space: nowrap;
+}
+.reader-paused-actions .guide-settings-label { font-size: .8rem; font-weight: 750; color: var(--accent-ink); }
+.reader-paused-actions .reader-tile span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.reader-paused-actions .reader-tile[data-tone="words"] { background: var(--guide-lilac); border-color: color-mix(in srgb, var(--guide-plum), transparent 75%); color: var(--guide-plum); }
+.reader-paused-actions .reader-tile[data-tone="sounds"] { background: var(--guide-peach); border-color: #efc79e; color: #8a4b1c; }
+.dark .reader-paused-actions .reader-tile[data-tone="sounds"] { color: #ffd2a3; border-color: #6b4f37; }
+.tricky-actions button[data-attention="true"] { border-color: var(--guide-focus); box-shadow: 0 0 0 4px var(--guide-lilac); animation: bookser-warmup-glow 1.6s ease-in-out infinite; }

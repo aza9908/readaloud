@@ -193,6 +193,13 @@ async function check(engine) {
   await context.addInitScript(installTestAudio, { firestore, auth });
   await context.route("https://europe-west1-demo-bookser.cloudfunctions.net/evaluateRetell", route => route.abort());
   const page = await context.newPage();
+  // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
+  let warmups = 0;
+  await page.addLocatorHandler(page.getByRole("dialog", { name: "Разминка: трудные слова" }), async dialog => {
+    warmups++;
+    await dialog.getByRole("button", { name: "Читать книгу", exact: true }).click();
+  });
+  process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
   const button = name => page.getByRole("button", { name, exact: true });
   const network = [];
   context.on("request", req => network.push(req.url()));

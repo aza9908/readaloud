@@ -50,3 +50,17 @@ export function pick(list: string[], seed: number): string {
 export function stuckLine(language: Language, attempts: number, wordIndex: number): string {
   return pick((attempts >= 3 ? DONT_GIVE_UP : TRY_AGAIN)[language], wordIndex + attempts);
 }
+
+/** Shyraq opens the warm-up himself, before any reading. */
+export const WARMUP_INTRO: Record<Language, string> = {
+  ru: "Привет! Сначала разомнёмся. Вот трудные слова из этой книги. Слушай и повторяй за мной!",
+  kk: "Сәлем! Алдымен жаттығып алайық. Мына кітаптағы қиын сөздер. Тыңда да, менен кейін қайтала!",
+  en: "Hi! Let's warm up first. Here are the tricky words from this book. Listen and say them after me!",
+};
+
+/** After Shyraq says a word: the child's turn. */
+export const YOUR_TURN: Record<Language, string> = {
+  ru: "Теперь ты!",
+  kk: "Енді сен!",
+  en: "Your turn!",
+};
