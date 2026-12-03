@@ -12,6 +12,8 @@ interface ReadingEvents {
   tentative?: (words: string[]) => void;
   /** The microphone has picked up a voice at least once. */
   voice?: () => void;
+  /** Live microphone level (0..1), for the on-screen meter. */
+  level?: (level: number) => void;
 }
 
 interface Capture {
@@ -49,6 +51,7 @@ export class ServerReading {
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
     const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0 };
     run.audio.onTentative = words => { if (this.capture === run) events.tentative?.(words); };
+    run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
     this.capture = run;
     const current = () => this.capture === run;

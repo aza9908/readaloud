@@ -163,6 +163,19 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, []);
   const getCursor = useCallback(() => alignerRef.current.cursor, []);
 
+  // ── Microphone meter: shows the child (and the parent) that the voice is reaching the reader.
+  // Written straight to a CSS variable once per frame, never through React state.
+  const levelFrame = useRef<number>();
+  const levelValue = useRef(0);
+  const showLevel = useCallback((level: number) => {
+    levelValue.current = Math.max(level, levelValue.current * 0.85);
+    if (levelFrame.current !== undefined) return;
+    levelFrame.current = requestAnimationFrame(() => {
+      levelFrame.current = undefined;
+      document.querySelector<HTMLElement>(".reader-mic-level")?.style.setProperty("--mic", levelValue.current.toFixed(2));
+    });
+  }, []);
+
   // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
   // at once from the partial result. Credit and coins still come only from verified words.
   const heardRef = useRef<HTMLElement[]>([]);
@@ -451,6 +464,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         ready,
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: words => { if (wantListeningRef.current && listeningRef.current) showHeard(words); },
+        level: showLevel,
         transcript: (text, final) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);
         },
@@ -570,11 +584,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if ((device || server) && mode === "browser" && wantListeningRef.current) recover("Не удалось распознать слова на странице.");
     };
     beginRef.current = () => {
-      if (wantListeningRef.current || guideSpeakingRef.current) return;
+      // Starting while Shyraq is still talking used to be ignored, so reading never began.
+      // Start now; the microphone stays paused until he finishes, then listening resumes.
+      if (wantListeningRef.current) return;
       wantListeningRef.current = true; retries = 0; stallCountRef.current = 0; setSpeechError(null);
       if (mode === "server") startServer();
       else if (mode === "device") startDevice();
       else { device?.prepare(); launchNative(); }
+      if (guideSpeakingRef.current) { device?.pauseInput(true); server?.pauseInput(true); }
     };
     pauseInputRef.current = paused => {
       if (guideSpeakingRef.current === paused) return;
@@ -610,7 +627,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor, showHeard]);
+  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);
