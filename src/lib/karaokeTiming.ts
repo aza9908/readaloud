@@ -66,11 +66,11 @@ export function wordAt(starts: number[], time: number): number {
 }
 
 /**
- * Word start times from per-character timings recorded with the clip, when the recorded
- * characters spell exactly the text on screen; otherwise undefined (fall back to the audio).
+ * Word start times from per-character timings recorded with the clip, when the recording has
+ * as many words as the text on screen; otherwise undefined (fall back to the audio).
  */
 export function alignedWordStarts(text: string, glyphs: readonly (readonly [string, number, number])[] | undefined): number[] | undefined {
-  if (!glyphs || glyphs.map(glyph => glyph[0]).join("") !== text) return undefined;
+  if (!glyphs?.length) return undefined;
   const starts: number[] = [];
   let inWord = false;
   glyphs.forEach(([character, start]) => {
@@ -78,5 +78,6 @@ export function alignedWordStarts(text: string, glyphs: readonly (readonly [stri
     if (!space && !inWord) starts.push(start);
     inWord = !space;
   });
-  return starts;
+  // A respelled name ("Шырак" for "Шырақ") changes letters, never the number of words.
+  return starts.length === text.split(/\s+/).filter(Boolean).length ? starts : undefined;
 }

@@ -237,3 +237,15 @@ test("a stray short sound between words does not stop the cursor, an omitted wor
   const wrong = new VerifiedReadingCursor(); wrong.setPage(["на", "столе"]);
   assert.equal(wrong.confirm("а столе").matched, 0, "«а» is not «на»");
 });
+test("words heard after the verified ones are reported as a tail for instant feedback", async () => {
+  const { ReadingPace, CtcReading } = await import("../src/lib/kazakhReadingPace.js");
+  const timed = (words, gap) => {
+    const tokens = [], timestamps = [];
+    words.forEach((word, w) => { if (w) { tokens.push(" "); timestamps.push(w * gap - .05); }
+      [...word].forEach((ch, i) => { tokens.push(ch); timestamps.push(w * gap + .035 * i); }); });
+    return { text: words.join(" "), tokens, timestamps };
+  };
+  const update = new CtcReading(new ReadingPace()).read(timed(["бала", "үйіне"], .8), 0, 1.0, 0, false);
+  assert.equal(update.verified?.map(w => w.text).join(" "), "бала");
+  assert.deepEqual(update.tail, ["үйіне"], "the word still being spoken is shown, not credited");
+});

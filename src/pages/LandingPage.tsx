@@ -15,7 +15,6 @@ import { APPLE_SIGN_IN, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 const labels = {
   ru: {
     hello: "Привет, я Шырақ!", initialQuestion: "Что мы будем делать?", listen: "Послушать Шырақа", pause: "Остановить озвучку", next: "Продолжить к входу",
-    description: "Читай вслух книги по своему возрасту. Я помогу с трудными словами и порадуюсь вместе с тобой, когда ты соберёшь монетки.",
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
@@ -24,7 +23,6 @@ const labels = {
   },
   kk: {
     hello: "Сәлем, мен Шырақпын!", initialQuestion: "Не істейміз?", listen: "Шырақты тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
-    description: "Жасыңа сай кітаптарды дауыстап оқы. Мен қиын сөздерді айтуға көмектесемін. Оқыған сөздерің үшін тиын жинайсың.",
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
@@ -33,7 +31,6 @@ const labels = {
   },
   en: {
     hello: "Meet Shyraq", initialQuestion: "What will we do?", listen: "Listen to Shyraq", pause: "Stop audio", next: "Continue to sign-in",
-    description: "Read books for your age aloud. I’ll help with tricky words and celebrate when you earn your coins.",
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
@@ -122,7 +119,7 @@ export default function LandingPage() {
             </button>)}
           </div>}
           <h1 id="welcome-title">{intro ? c.hello : c.parent}</h1>
-          <p>{intro ? c.description : isNativeApp ? c.appCopy : c.parentCopy}</p>
+          {!intro && <p>{isNativeApp ? c.appCopy : c.parentCopy}</p>}
           {intro ? <>
             <div className="guide-welcome-buttons">
               <button type="button" className="world-secondary" onClick={() => void listen()}>

@@ -1,0 +1,30 @@
+name: Import guide clips
+# Downloads the clips listed in scripts/guide-import.tsv (name<TAB>url) into src/assets/guide
+# and commits them to this branch, so recorded voice lines live in the repo permanently.
+on:
+  push:
+    branches: [assets/guide-clips]
+    paths: [scripts/guide-import.tsv]
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify
+        run: |
+          while IFS=$'\t' read -r name url; do
+            [ -z "$name" ] && continue
+            case "$name" in *[!A-Za-z0-9-]*) echo "bad name $name"; exit 1;; esac
+            curl -fsSL --max-time 60 -o "src/assets/guide/$name.mp3" "$url"
+            file "src/assets/guide/$name.mp3" | grep -qi "audio\|MPEG" || { echo "$name is not audio"; exit 1; }
+            ls -l "src/assets/guide/$name.mp3"
+          done < scripts/guide-import.tsv
+      - name: Commit
+        run: |
+          : > scripts/guide-import.tsv
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add src/assets/guide scripts/guide-import.tsv
+          git commit -m "Import recorded guide clips" && git push

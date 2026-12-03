@@ -101,7 +101,7 @@ export class ReadingAudio {
     const item = this.current;
     item.frames.push(frame);
     item.length += frame.length;
-    if (speech) { item.voiced += frame.length; item.quiet = 0; item.pauseProbed = false; }
+    if (speech) { this.heardVoice = true; item.voiced += frame.length; item.quiet = 0; item.pauseProbed = false; }
     else item.quiet += frame.length;
     const quietEnd = item.quiet >= this.rate * this.pace.waitForPause;
     if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
@@ -111,6 +111,11 @@ export class ReadingAudio {
       if (item.voiced < this.rate * 0.095) this.pending.pop();
     }
   }
+
+  /** Words heard but not yet verified, for instant on-screen feedback (no credit). */
+  onTentative?: (words: string[]) => void;
+  /** True once any frame has been loud enough to be speech. */
+  heardVoice = false;
 
   snapshot(): Snapshot | undefined {
     const utterance = this.pending[0];
@@ -142,12 +147,17 @@ export class ReadingAudio {
       if (text === undefined) text = item.reading.closed.map(word => word.text).join(" ");
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
       deliver(text, true);
+      this.onTentative?.([]);
       return;
     }
 
-    item.nextProbe = end + Math.max(0.72, this.pace.probeInterval * 1.25, seconds * 1.15);
-    if (!update.verified || !update.text || !deliver(update.text, false) || this.pending[0] !== item) return;
-    item.reading.closed = update.verified;
+    // Probe again soon: a fresh partial is what moves the highlight while the child reads.
+    item.nextProbe = end + Math.max(0.5, this.pace.probeInterval * 0.9, seconds * 1.15);
+    // Verified words go to the cursor first, then the words heard after them light up.
+    const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
+    this.onTentative?.(update.tail ?? []);
+    if (!accepted) return;
+    item.reading.closed = update.verified!;
     if (item.closed || update.cut === undefined) return;
     const drop = Math.max(0, Math.floor((update.cut * this.rate - item.offset) / this.frameSize));
     item.frames.splice(0, drop);

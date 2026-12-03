@@ -34,5 +34,6 @@ test("recorded character timings give exact word starts when they spell the show
   const glyphs = [["Я",0,.2],[" ",.2,.3],["Шырақ",.3,.9],["!",.9,1]].flatMap(([t,a,b]) =>
     [...t].map((ch, i, all) => [ch, a + (b - a) * i / all.length, a + (b - a) * (i + 1) / all.length]));
   assert.deepEqual(alignedWordStarts("Я Шырақ!", glyphs), [0, .3]);
-  assert.equal(alignedWordStarts("Я Шырак!", glyphs), undefined);
+  assert.deepEqual(alignedWordStarts("Я Шырак!", glyphs), [0, .3], "a respelled name keeps its timing");
+  assert.equal(alignedWordStarts("Я маленький Шырақ!", glyphs), undefined, "different words fall back to the audio");
 });
