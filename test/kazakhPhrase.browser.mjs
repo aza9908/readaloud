@@ -61,7 +61,7 @@ export async function checkKazakhPronunciation(page, base, inspect) {
     if (page.viewportSize().width < 500) assert.ok(width >= 180, "The iPhone title has its own row");
     await inspect("kazakh-reader");
   }
-  await page.getByRole("button", {name:"Проверить произношение слова"}).click();
+  await page.getByRole("button", { name: /^(Проверить произношение слова|Сөздің айтылуын тексеру)$/ }).click();
   const practice = page.getByRole("dialog", {name:"Произношение"});
   await page.evaluate(() => { window.__refuseTestMic = true; });
   await practice.getByRole("button", {name:"Произнести слово"}).click();
