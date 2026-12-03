@@ -166,14 +166,23 @@ const quantile = (values, q) => values.length ? values[Math.min(values.length - 
 for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   const lags = [], stalls = [];
   let creditedWords = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
+  const prebuilt = manifest.some(row => row.pacing);
   for (const row of manifest) {
+    if (prebuilt && row.pacing !== pacing) continue;
     const samples = load(row.path);
-    const full = await recognizeReading(samples, language);
-    const spans = wordSpans(full, samples.length / RATE);
-    if (!spans.length) continue;
-    const { audio, ends } = pacing === "word" ? wordByWord(samples, spans) : { audio: samples, ends: spans.map(s => s.end) };
-    const truth = referenceEnds(row.reference, full.text, ends);
-    if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  full «${full.text}»\n  ends ${ends.map(e => e.toFixed(2)).join(" ")}`);
+    let audio, truth;
+    if (prebuilt && row.ends) {
+      // Spoken word by word: the exact end of every page word is known.
+      audio = samples; truth = row.ends;
+    } else {
+      const full = await recognizeReading(samples, language);
+      const spans = wordSpans(full, samples.length / RATE);
+      if (!spans.length) continue;
+      const built = pacing === "word" && !prebuilt ? wordByWord(samples, spans) : { audio: samples, ends: spans.map(s => s.end) };
+      audio = built.audio;
+      truth = referenceEnds(row.reference, full.text, built.ends);
+    }
+    if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference);
     requests += run.requests; decodeMs += run.decodeMs; audioSeconds += audio.length / RATE;
     creditedWords += run.finished; totalWords += run.total;
@@ -188,9 +197,9 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   }
   lags.sort((a, b) => a - b); stalls.sort((a, b) => a - b);
   const report = {
-    language, pacing, recordings: manifest.length,
+    language, pacing, recordings: stalls.length,
     wordCredit: (100 * creditedWords / totalWords).toFixed(1) + "%",
-    pagesFinished: (100 * pages / manifest.length).toFixed(1) + "%",
+    pagesFinished: (100 * pages / Math.max(1, stalls.length)).toFixed(1) + "%",
     lagMedianS: +quantile(lags, .5).toFixed(2), lagP90S: +quantile(lags, .9).toFixed(2),
     over1sShare: (100 * lags.filter(l => l > 1).length / Math.max(1, lags.length)).toFixed(1) + "%",
     worstStallMedianS: +quantile(stalls, .5).toFixed(2),
