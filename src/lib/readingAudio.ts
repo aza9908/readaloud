@@ -26,6 +26,8 @@ interface Snapshot {
   samples: Float32Array;
   end: number;
   final: boolean;
+  /** utterance.offset when the snapshot was taken (samples at the capture rate). */
+  offset: number;
   /** Taken at a pause: if nothing was said since, the whole phrase can be finished right away. */
   pause?: { length: number; quiet: number };
 }
@@ -168,7 +170,7 @@ export class ReadingAudio {
       samples.set(frame, offset);
       offset += frame.length;
     }
-    return { utterance, samples, end, final: utterance.closed,
+    return { utterance, samples, end, final: utterance.closed, offset: utterance.offset,
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 

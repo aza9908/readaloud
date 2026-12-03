@@ -196,7 +196,14 @@ async function check(engine) {
   // Shyraq opens a tricky-word warm-up before a new book; openStory closes it explicitly.
   let warmups = 0;
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
-  const button = name => page.getByRole("button", { name, exact: true });
+  // Reading controls follow the book's language: Kazakh books show Kazakh labels.
+  const KAZAKH = { "Послушать страницу": "Бетті тыңдау", "Продолжить чтение": "Оқуды жалғастыру", "Читать вслух": "Дауыстап оқу",
+    "Пауза": "Үзіліс", "Следующая страница": "Келесі бет", "Предыдущая страница": "Алдыңғы бет", "Закончить книгу": "Кітапты аяқтау",
+    "Дальше без проверки": "Тексерусіз әрі қарай", "Пропустить": "Өткізу", "Остановиться и продолжить позже": "Тоқтап, кейін жалғастыру",
+    "Словарик трудных слов": "Қиын сөздер сөздігі", "Проверить произношение слова": "Сөздің айтылуын тексеру", "Отмена": "Болдырмау" };
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const button = name => page.getByRole("button", { name: KAZAKH[name]
+    ? new RegExp("^(?:" + escape(name) + "|" + escape(KAZAKH[name]) + ")$") : name, exact: !KAZAKH[name] });
   const network = [];
   context.on("request", req => network.push(req.url()));
   page.on("console", msg => {

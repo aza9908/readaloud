@@ -90,3 +90,26 @@ export function encodeWave(buffer: Float32Array, sampleRate: number): RecordedSe
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
   return { base64: btoa(binary), mimeType: "audio/wav", durationSec };
 }
+
+/** 16 kHz PCM16 samples of a window (same averaging resampler as encodeWave). */
+export function toPcm16(buffer: Float32Array, sampleRate: number): Int16Array {
+  const length = Math.floor(buffer.length / sampleRate * RATE);
+  const out = new Int16Array(length);
+  const ratio = sampleRate / RATE;
+  for (let i = 0; i < length; i++) {
+    const first = Math.floor(i * ratio);
+    const end = Math.min(buffer.length, Math.max(first + 1, Math.floor((i + 1) * ratio)));
+    let sum = 0;
+    for (let j = first; j < end; j++) sum += buffer[j];
+    const sample = Math.max(-1, Math.min(1, sum / (end - first)));
+    out[i] = Math.round(sample * (sample < 0 ? 32768 : 32767));
+  }
+  return out;
+}
+
+export function pcm16Base64(samples: Int16Array): string {
+  const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}

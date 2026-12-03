@@ -476,10 +476,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         },
         failed: (message, canFallback) => {
           if (!active || !wantListeningRef.current) return;
-          if (canFallback && device && !fellBackFromServer) {
+          // A network hiccup: reconnect to the server once. Falling back to the on-device model
+          // meant downloading the book's language (hundreds of MB) in the middle of reading.
+          if (canFallback && !fellBackFromServer) {
             fellBackFromServer = true;
             server.stop();
-            recover(message);
+            window.setTimeout(() => { if (active && wantListeningRef.current) startServer(); }, 800);
           } else fail(message);
         },
       });

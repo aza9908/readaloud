@@ -1,6 +1,6 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { ReadingAudio } from "./readingAudio";
-import { encodeWave, prepareWaveRecorder } from "./recordWave";
+import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
 import type { Language } from "./types";
 
@@ -17,6 +17,9 @@ interface ReadingEvents {
 }
 
 interface Capture {
+  /** What the server holds for this capture: the last window it decoded. */
+  sent?: { utterance: object; offset: number; pcm: Int16Array };
+  session: string;
   context: AudioContext;
   audio: ReadingAudio;
   stream?: MediaStream;
@@ -49,7 +52,8 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0 };
+    const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0,
+      session: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("") };
     run.audio.onTentative = words => { if (this.capture === run) events.tentative?.(words); };
     run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
@@ -130,7 +134,27 @@ export class ServerReading {
     const controller = run.request = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 9000);
     try {
-      const result = await transcribeReading(this.language, encodeWave(snapshot.samples, run.context.sampleRate), controller.signal);
+      const pcm = toPcm16(snapshot.samples, run.context.sampleRate);
+      const ask = (full: boolean) => {
+        const sent = run.sent;
+        // Same phrase as last time: the window only lost credited audio at the front and grew at the end.
+        const dropped = sent && sent.utterance === snapshot.utterance
+          ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
+        const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
+        const usable = keep > 0 && dropped >= 0;
+        return transcribeReading(this.language, {
+          session: run.session, prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
+          pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm),
+        }, controller.signal);
+      };
+      let result;
+      try { result = await ask(false); }
+      catch (error) {
+        // The server no longer holds the previous window (restart, another tab): send it whole.
+        if ((error as { code?: string } | null)?.code !== "resend") throw error;
+        result = await ask(true);
+      }
+      run.sent = { utterance: snapshot.utterance, offset: snapshot.offset, pcm };
       if (this.capture !== run) return;
       run.retries = 0;
       run.audio.accept(snapshot, result, (performance.now() - started) / 1000, events.transcript);

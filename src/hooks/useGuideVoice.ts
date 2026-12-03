@@ -95,7 +95,9 @@ export function useGuideVoice() {
           // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
           // server. After 5 s the line is skipped and listening resumes.
           const limit = new AbortController();
-          const timer = setTimeout(() => limit.abort(), 5000);
+          // Page narration (karaoke) may take a while the first time a page is spoken; it never
+          // runs while the microphone is listening, so it gets far longer than a hint.
+          const timer = setTimeout(() => limit.abort(), "follow" in part && part.follow ? 30000 : 5000);
           signal.addEventListener("abort", () => limit.abort(), { once: true });
           const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
           const decoded = await audio.decodeAudioData(bytes);

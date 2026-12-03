@@ -77,9 +77,39 @@ function usageLedger(file) {
   };
 }
 
+/**
+ * Live-reading windows by session. The app sends only audio that is new since its last look;
+ * the server joins it to the end of the previous window. A window is at most 7.5 s of 16 kHz audio.
+ */
+function readingWindows() {
+  const windows = new Map();
+  const maxSamples = Math.round(7.5 * SAMPLE_RATE);
+  return (uid, data) => {
+    const now = Date.now();
+    if (windows.size > 400) for (const [key, entry] of windows) if (now - entry.at > 120000) windows.delete(key);
+    if (typeof data.session !== "string" || !/^[a-f0-9]{16,64}$/.test(data.session) ||
+        !Number.isInteger(data.prevLength) || !Number.isInteger(data.keep) || typeof data.pcm !== "string" ||
+        data.keep < 0 || data.prevLength < 0 || data.keep > data.prevLength || data.pcm.length > 4 * Math.ceil(maxSamples * 2 / 3)) {
+      throw problem(400, "invalid-argument");
+    }
+    const key = uid + ":" + data.session;
+    const previous = windows.get(key);
+    if (data.prevLength > 0 && (!previous || previous.samples.length !== data.prevLength)) throw problem(409, "resend");
+    const bytes = Buffer.from(data.pcm, "base64");
+    if (bytes.length % 2) throw problem(400, "invalid-argument");
+    const kept = data.keep ? previous.samples.subarray(previous.samples.length - data.keep) : new Float32Array(0);
+    const samples = new Float32Array(Math.min(maxSamples, kept.length + bytes.length / 2));
+    samples.set(kept.subarray(0, samples.length));
+    for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
+    windows.set(key, { samples, at: now });
+    return samples;
+  };
+}
+
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice }) {
   const charge = usageLedger(usageFile);
+  const joinWindow = readingWindows();
   const families = new Map();
   const waiting = [];
   let running = 0;
@@ -154,7 +184,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
           (typeof data.word !== "string" || !/^[\p{L}\p{M}'’-]{1,64}$/u.test(data.word)))) {
         throw problem(400, sounds ? "failed-precondition" : "invalid-argument");
       }
-      const audio = readAudio(data);
+      // Live reading may send only the new audio of its window (see readingWindows).
+      const joined = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
+      const audio = joined ? undefined : readAudio(data);
       if (running < maxConcurrent) running++;
       else {
         if (waiting.length >= maxWaiting) throw problem(429, "busy");
@@ -163,7 +195,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       slot = true;
       if (res.destroyed) return;
 
-      const samples = await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
+      const samples = joined ?? await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
       if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
         return send(res, 200, reading ? { text: "", tokens: [], timestamps: [] } : { transcript: "" });
       }
