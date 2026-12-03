@@ -24,11 +24,11 @@ jobs:
       - name: Load
         run: |
           nproc
-          for cfg in "2 0" "1 0" "2 1" "4 1" "3 1"; do
+          for cfg in "4 1" "2 2" "1 4"; do
             set -- $cfg
-            for readers in 4 8 16; do
+            for readers in 1 4 8 12; do
               BOOKSER_DECODE_CONCURRENCY=$1 BOOKSER_DECODE_WAITING=40 \
-              BOOKSER_DECODE_THREADS=$([ "$2" = 0 ] && echo "" || echo $2) \
+              BOOKSER_DECODE_THREADS=$2 \
                 node speech/evaluation/load-test.cjs $readers 25 2>&1 | grep LOAD
             done
           done
