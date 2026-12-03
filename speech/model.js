@@ -23,10 +23,11 @@ function openRecognizer(directory = modelDir) {
     featConfig: { sampleRate: 16000, featureDim: 64 },
     modelConfig: {
       transducer: { encoder: file("encoder.int8.onnx"), decoder: file("decoder.onnx"), joiner: file("joiner.onnx") },
-      // Use the cores the server has (2 to 4): decoding time is what a reader waits for.
+      // One core per decode, several decodes side by side (BOOKSER_DECODE_CONCURRENCY). Measured with
+      // speech/evaluation/load-test.cjs on 4 cores: 4 decodes x 1 thread answer 4 readers in 0.38 s
+      // and 16 in 1.83 s, against 1.18 s and 4.65 s for 2 decodes x 3 threads that fight for cores.
       tokens: file("tokens.txt"), modelType: "nemo_transducer", provider: "cpu",
-      numThreads: Number(process.env.BOOKSER_DECODE_THREADS) ||
-        Math.max(2, Math.min(4, (require("node:os").availableParallelism?.() ?? 2) - 1)),
+      numThreads: Number(process.env.BOOKSER_DECODE_THREADS) || 1,
     },
     decodingMethod: "greedy_search",
   });

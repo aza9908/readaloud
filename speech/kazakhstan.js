@@ -1,3 +1,5 @@
+// Decodes run on libuv's thread pool (4 by default); leave room for file and network work.
+process.env.UV_THREADPOOL_SIZE ??= "12";
 const { createHash } = require("node:crypto");
 const { createServer } = require("node:http");
 const { DatabaseSync } = require("node:sqlite");
@@ -19,8 +21,9 @@ const maxBody = 3 * 1024 * 1024;
 // recognition off mid-book.
 const monthlySeconds = 30 * 3600;
 // Decodes run at once (each uses BOOKSER_DECODE_THREADS cores) and requests allowed to wait.
-const maxConcurrent = Number(process.env.BOOKSER_DECODE_CONCURRENCY) || 2;
-const maxWaiting = Number(process.env.BOOKSER_DECODE_WAITING) || 10;
+const maxConcurrent = Number(process.env.BOOKSER_DECODE_CONCURRENCY) ||
+  Math.max(2, Math.min(8, require("node:os").availableParallelism?.() ?? 2));
+const maxWaiting = Number(process.env.BOOKSER_DECODE_WAITING) || 40;
 
 function problem(status, code) {
   return Object.assign(new Error(code), { status, code });
