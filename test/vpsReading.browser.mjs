@@ -65,7 +65,7 @@ try {
   const resume = page.getByRole("dialog", { name: "Продолжить чтение?" });
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "2");
-  await page.getByRole("button", { name: "Дальше без проверки", exact: true }).click();
+  await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.goto(base + "/profiles");
   // A hard navigation can cancel ordinary requests in WebKit. The pagehide save
