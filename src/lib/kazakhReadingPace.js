@@ -57,8 +57,10 @@ function timedWords({tokens, timestamps}, offset) {
 
 /** Keep confirmed words fixed while measuring the new speech in each window. */
 export class CtcReading {
-  constructor(pace, { leftContext = 0.47, rightContext = 0.27, minWindow = 2.6 } = {}) {
+  constructor(pace, { leftContext = 0.47, rightContext = 0.27, minWindow = 2.6, contextUntil = 0 } = {}) {
     this.pace = pace;
+    // Audio before this time (seconds) is the previous word, sent only as context for the model.
+    this.contextUntil = contextUntil;
     this.leftContext = leftContext;
     this.rightContext = rightContext;
     this.minWindow = minWindow;
@@ -101,7 +103,7 @@ export class CtcReading {
   }
 
   read(result, offset, end, segmentStart, final) {
-    const heard = timedWords(result, offset);
+    const heard = timedWords(result, offset).filter(word => word.start >= this.contextUntil - 0.02);
     const next = this.continuation(heard, offset);
     if (!next) return {lostBoundary:true};
     const words = [...this.closed, ...next];

@@ -26,6 +26,8 @@ interface Snapshot {
   samples: Float32Array;
   end: number;
   final: boolean;
+  /** Taken at a pause: if nothing was said since, the whole phrase can be finished right away. */
+  pause?: { length: number; quiet: number };
 }
 
 /** Collect audio continuously and hand the decoder overlapping, ordered snapshots. */
@@ -52,6 +54,7 @@ export class ReadingAudio {
     this.lead = [];
     this.pending = [];
     this.current = undefined;
+    this.previousWord = undefined;
   }
 
   push(samples: Float32Array) {
@@ -67,6 +70,19 @@ export class ReadingAudio {
     }
     const first = this.pending[0];
     return !first || this.clock - first.start - first.offset <= this.rate * MAX_PENDING_SECONDS;
+  }
+
+  /** The end of the last word read, kept briefly so the next word is decoded with context. */
+  private previousWord?: { frames: Float32Array[]; until: number };
+
+  /** Keep the last 0.8 s of speech (without the trailing pause) as context for the next word. */
+  private keepContext(item: Utterance) {
+    const voicedFrames = item.frames.length - Math.ceil(item.quiet / this.frameSize);
+    const keep = Math.round(0.8 * this.rate / this.frameSize);
+    // Only after a single word (a child reading word by word): after a whole phrase the next
+    // words already have their own context, and extra audio only invites a different decode.
+    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * 1.1
+      ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 
   private append(frame: Float32Array) {
@@ -88,12 +104,18 @@ export class ReadingAudio {
         if (this.lead.length > 12) this.lead.shift();
         return;
       }
+      // A word read on its own is recognised far worse than with the word before it, so a child
+      // reading word by word gets the previous word prepended as context (never credited again).
+      const recent = this.previousWord && this.clock - this.previousWord.until < this.rate * 3 ? this.previousWord.frames : [];
+      const context = recent.length ? [...recent, ...Array.from({ length: 8 }, () => new Float32Array(this.frameSize))] : [];
+      const frames = [...context, ...this.lead];
+      const contextLength = context.length * this.frameSize;
       const leadLength = this.lead.length * this.frameSize;
       this.current = {
-        start: this.clock - frame.length - leadLength, frames: this.lead,
-        offset: 0, length: leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
-        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25),
-        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8 }),
+        start: this.clock - frame.length - leadLength - contextLength, frames,
+        offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
+        nextProbe: Math.max(0.9, this.pace.probeInterval + 0.25) + contextLength / this.rate,
+        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: 4.8, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
       this.lead = [];
@@ -108,6 +130,7 @@ export class ReadingAudio {
       this.current = undefined;
       item.closed = true;
       item.forced = !quietEnd;
+      this.keepContext(item);
       if (item.voiced < this.rate * 0.095) this.pending.pop();
     }
   }
@@ -132,7 +155,8 @@ export class ReadingAudio {
       samples.set(frame, offset);
       offset += frame.length;
     }
-    return { utterance, samples, end, final: utterance.closed };
+    return { utterance, samples, end, final: utterance.closed,
+      pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
@@ -145,10 +169,28 @@ export class ReadingAudio {
       let text = update.text;
       if (update.lostBoundary && item.offset === 0 && !item.forced) text = result.text;
       if (text === undefined) text = item.reading.closed.map(word => word.text).join(" ");
+      // The child clearly said something but nothing was recognised: count it as an attempt, so
+      // the reader can show the word and, after that, follow the child instead of freezing.
+      if (!text.trim() && item.voiced >= this.rate * 0.3) text = UNKNOWN_WORD;
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
       deliver(text, true);
       this.onTentative?.([]);
       return;
+    }
+
+    // Finish at the pause: the child is still quiet and every word heard, the last one included,
+    // matches the page exactly. No need to wait out the full pause before moving the cursor.
+    const { pause } = snapshot;
+    if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length && update.tail?.length) {
+      const said = [...(update.verified ?? item.reading.closed).map(word => word.text), ...update.tail].join(" ");
+      if (deliver(said, false) && this.pending[0] === item) {
+        deliver(said, true);
+        this.pending.shift();
+        if (this.current === item) this.current = undefined;
+        this.keepContext(item);
+        this.onTentative?.([]);
+        return;
+      }
     }
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.

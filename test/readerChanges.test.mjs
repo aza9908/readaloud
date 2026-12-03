@@ -93,26 +93,34 @@ test("a revised native result list cannot replay its preceding confirmed words",
 test("restarting a line can repeat confirmed words without granting double credit or jumping forward", () => {
   const c = new VerifiedReadingCursor(); c.setPage(["в","лесу","—","под","елью","спал","ёж"]);
   assert.equal(c.confirm("в лесу елью спал ёж").matched,2);
-  assert.equal(c.confirm("в лесу спал ёж").matched,0);
   assert.equal(c.preview("в лесу под елью"),5); assert.equal(c.cursor,3);
-  assert.equal(c.confirm("в лесу под елью").matched,2);
+  assert.equal(c.confirm("в лесу под елью").matched,2, "the repeated «в лесу» is not credited again");
   assert.equal(c.confirm("елью").matched,0);
   assert.equal(c.confirm("елью спал ёж").matched,2);
+  // After a failed attempt the reader follows a child who reads on, crediting only what was heard.
+  const on = new VerifiedReadingCursor(); on.setPage(["в","лесу","—","под","елью","спал","ёж"]);
+  assert.equal(on.confirm("в лесу елью спал ёж").matched,2);
+  const followed = on.confirm("в лесу спал ёж");
+  assert.equal(followed.matched,2); assert.deepEqual(followed.skipped,[3,4]);
   c.setPage(["дом","кот","кит"]);c.confirm("дом");c.seek(2);
   assert.equal(c.confirm("кот кит").matched,0);
 });
 
-test("confirmed words stream in order while a missing preposition blocks later occurrences", () => {
+test("a short word the recogniser did not hear does not stop the reader, and is never credited", () => {
+  // Said on their own, «на», «и», «в» often come back as nothing at all. Freezing on them stopped
+  // children mid-page, so the reader follows when the next word is heard exactly.
   const cursor = new VerifiedReadingCursor();
   cursor.setPage("Братья присели на корточки и посмотрели на ворота.".split(" "));
   assert.equal(cursor.confirm("братья присели",false).matched,2);
-  assert.equal(cursor.confirm("братья присели корточки и",false).matched,0);
-  assert.equal(cursor.confirm("братья присели корточки и посмотрели на ворота").matched,0);
-  assert.equal(cursor.cursor,2);
-  assert.equal(cursor.confirm("братья",false).matched,0);
-  assert.equal(cursor.confirm("братья присели на корточки",false).matched,2);
-  assert.equal(cursor.confirm("братья присели на корточки и посмотрели на ворота").matched,4);
+  const read = cursor.confirm("братья присели корточки и посмотрели на ворота");
   assert.equal(cursor.isPageComplete,true);
+  assert.deepEqual(read.skipped,[2], "«на» is skipped, not credited");
+  assert.equal(read.matched,5);
+  // A longer word that was not read still stops the reader.
+  const hold = new VerifiedReadingCursor();
+  hold.setPage("Братья присели на корточки и посмотрели".split(" "));
+  assert.equal(hold.confirm("братья присели на и посмотрели").matched,3);
+  assert.equal(hold.wordAt(hold.cursor),"корточки");
 });
 
 test("a cumulative stream adds words once and clears buffered speech at a new page", () => {
@@ -248,4 +256,67 @@ test("words heard after the verified ones are reported as a tail for instant fee
   const update = new CtcReading(new ReadingPace()).read(timed(["бала", "үйіне"], .8), 0, 1.0, 0, false);
   assert.equal(update.verified?.map(w => w.text).join(" "), "бала");
   assert.deepEqual(update.tail, ["үйіне"], "the word still being spoken is shown, not credited");
+});
+test("one misheard word does not freeze the page: the reader follows the child, without credit", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Интернет жалпы және адамдар арасындағы байланыс элементтерін біріктіреді".split(" "));
+  c.confirm("интернет жалпы және адамдар", true);
+  assert.equal(c.cursor, 4);
+  // «арасындағы» was heard as «басындағы»: no credit, cursor waits.
+  assert.equal(c.confirm("басындағы", true).advanced, 0);
+  // The child reads on: the next utterance starts with the following page words.
+  const next = c.confirm("байланыс элементтерін", true);
+  assert.equal(c.cursor, 7);
+  assert.deepEqual(next.skipped, [4], "«арасындағы» is skipped, not credited");
+  assert.equal(next.matched, 2, "only the words actually heard are credited");
+});
+test("a misread word is skipped only after it failed once and the child clearly reads on", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Дед посадил репку и стал её поливать".split(" "));
+  const first = c.confirm("дед посадил ретку и стал", true);
+  assert.equal(c.cursor, 2, "the first misread holds on «репку»");
+  assert.equal(first.matched, 2);
+  const r = c.confirm("ретку и стал её", true);
+  assert.equal(c.wordAt(c.cursor), "поливать");
+  assert.deepEqual(r.skipped, [2], "after a failed attempt the reader follows the child");
+  assert.equal(r.matched, 3, "«и стал её» credited, «репку» not");
+});
+test("a short chance match never skips a word", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Мама мыла раму и пела".split(" "));
+  const r = c.confirm("папа и", true);
+  assert.equal(c.cursor, 0, "«и» alone is not evidence that «Мама мыла» were read");
+  assert.equal(r.advanced, 0);
+  // Reading a different text entirely credits nothing.
+  const other = new VerifiedReadingCursor();
+  other.setPage("Мама мыла раму".split(" "));
+  assert.equal(other.confirm("кошка спит на окне", true).advanced, 0);
+});
+test("after a failed first word, the reader finds where the child is and follows", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Старуха наскребла муки, замесила тесто и испекла румяный колобок.".split(" "));
+  assert.equal(c.confirm("старува", true).advanced, 0);
+  assert.equal(c.confirm("москве была", true).advanced, 0);
+  const r = c.confirm("замесила", true);
+  assert.equal(c.wordAt(c.cursor), "тесто");
+  assert.deepEqual(r.skipped, [0, 1, 2]);
+  assert.equal(r.matched, 1);
+  // The same long word earlier in the skipped stretch is not evidence.
+  const twice = new VerifiedReadingCursor();
+  twice.setPage("колобок катится колобок поёт".split(" "));
+  twice.confirm("колобак", true);
+  assert.equal(twice.confirm("колобок", true).advanced, 1, "this is the first «колобок», read again");
+});
+test("an unheard «со» between two words is passed when the next word is heard", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Жили-были старик со старухой.".split(" "));
+  c.confirm("жили были старик", true);
+  const r = c.confirm("старухой", true);
+  assert.equal(c.isPageComplete, true);
+  assert.deepEqual(r.skipped, [2]);
+});
+test("in English an omitted short first word still holds the page", () => {
+  const c = new VerifiedReadingCursor(); c.setPage("We saw flowers.".split(" "));
+  assert.equal(c.confirm("saw flowers").advanced, 0);
+  assert.equal(c.confirm("we flowers").matched, 1);
 });

@@ -13,7 +13,11 @@ const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.ap
 const sessionKey = /^[a-f0-9]{64}$/;
 const languages = new Set(["kk", "ru", "en"]);
 const maxBody = 3 * 1024 * 1024;
-const monthlySeconds = 3600;
+// Monthly speech budget per family. Live reading re-sends a sliding window several times a
+// second, so it is charged per request (about real time), not per second of audio in the window:
+// charging the whole window used up an hour of budget in ~10 minutes of reading and then cut
+// recognition off mid-book.
+const monthlySeconds = 30 * 3600;
 const maxConcurrent = 2;
 const maxWaiting = 10;
 
@@ -159,7 +163,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
         return send(res, 200, reading ? { text: "", tokens: [], timestamps: [] } : { transcript: "" });
       }
-      const refund = charge(uid, Math.ceil(samples.length / SAMPLE_RATE));
+      const refund = charge(uid, reading ? 1 : Math.ceil(samples.length / SAMPLE_RATE));
       let answer;
       try {
         if (reading) answer = await readAloud(samples, data.language);
