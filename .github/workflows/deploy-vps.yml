@@ -8,6 +8,7 @@ name: Deploy Bookser to the VPS
 #   VPS_PASSWORD        root password of 89.35.124.238 (or VPS_SSH_KEY with a private key)
 #   GEMINI_API_KEY      optional, Shyraq's chat
 #   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
+#   ELEVENLABS_API_KEY  optional, Shyraq speaks every line in his recorded voice
 # Repository variables (optional): VITE_TELEGRAM_BOT_ID, VITE_APPLE_SIGN_IN
 
 # Deploy by pushing the release to the deploy/vps branch (works without touching main):
@@ -78,9 +79,10 @@ jobs:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
           $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
-          printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" > keys.env
+          printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q ELEVENLABS_API_KEY=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" "$ELEVENLABS_API_KEY" > keys.env
           $SCP -o StrictHostKeyChecking=yes keys.env "$VPS:/tmp/bookser-keys.env" && rm -f keys.env
           $SSH -o StrictHostKeyChecking=yes "$VPS" 'set -e
             umask 077

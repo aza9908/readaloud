@@ -63,6 +63,15 @@ for name in TELEGRAM_BOT_TOKEN GEMINI_API_KEY; do
   echo "Set $name"
 done
 
+# ElevenLabs key for the speech service (Shyraq's voice). Root-only file, loaded by a drop-in.
+if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
+  printf 'ELEVENLABS_API_KEY=%s\n' "$ELEVENLABS_API_KEY" > /etc/bookser-speech.env.next
+  install -m 600 -o root -g root /etc/bookser-speech.env.next /etc/bookser-speech.env && rm -f /etc/bookser-speech.env.next
+  mkdir -p /etc/systemd/system/bookser-speech.service.d
+  printf '[Service]\nEnvironmentFile=-/etc/bookser-speech.env\n' > /etc/systemd/system/bookser-speech.service.d/elevenlabs.conf
+  echo "Set ELEVENLABS_API_KEY"
+fi
+
 # Nginx: the iPhone app loads on-device speech models from /assets/speech/.
 CONF="$(grep -rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
 if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
