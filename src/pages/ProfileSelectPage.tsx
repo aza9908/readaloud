@@ -2,7 +2,7 @@ import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, ChevronRight, Coins, Library, LockKeyhole, LogOut, Plus, X } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronRight, Coins, LockKeyhole, LogOut, Plus, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { chooseLocalFamily } from "@/hooks/useLocalAuth";
 import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
@@ -14,7 +14,8 @@ import { LANGUAGES, type Language } from "@/lib/types";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CompanionPicker } from "@/components/CompanionPicker";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
-import { BookserWordmark, ReadingWorld } from "@/components/ReadingWorld";
+import { BookserWordmark } from "@/components/ReadingWorld";
+import { ShyraqSays } from "@/components/ShyraqSays";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
@@ -94,29 +95,24 @@ export default function ProfileSelectPage() {
           </div>
         )}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
-        <ReadingWorld scene="observatory" labelledBy="profiles-title">
-          <p className="world-kicker"><Library size={16} aria-hidden="true" />Семейная библиотека</p>
-          <h1 id="profiles-title">Кто читает <br /><em>сегодня?</em></h1>
-          <p className="world-description">{profiles?.length === 0 ? "Добавь свой первый профиль, чтобы открыть книжную полку." : "Выбери свой профиль, чтобы открыть книги и продолжить с того места, где остановился."}</p>
-        </ReadingWorld>
+        <ShyraqSays id="profiles-title" title="Кто читает сегодня?">
+          {profiles?.length === 0 && <p>Добавь свой первый профиль, чтобы открыть книжную полку.</p>}
+        </ShyraqSays>
 
         <section className="reader-collection" aria-labelledby="readers-title">
-          <div className="collection-heading">
-            <h2 id="readers-title">Читатели</h2>
-            <button className="bar-link" onClick={() => navigate("/dashboard")}><LockKeyhole size={16} aria-hidden="true" />Родителям <ChevronRight size={15} aria-hidden="true" /></button>
-          </div>
+          <h2 id="readers-title" className="sr-only">Читатели</h2>
           <div className="profile-grid">
             {profiles === null && <p className="profile-loading" role="status">Загружаем читателей…</p>}
             {profiles?.map(p => (
               <button key={p.id} className="reader-ticket" onClick={() => navigate(`/library?profile=${p.id}`)}>
-                <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={53} /></span>
+                <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={72} /></span>
                 <span className="ticket-info">
                   <strong>{p.name}</strong>
-                  <span className="ticket-meta"><span>{years.format(p.age)}</span><span><BookOpen size={13} aria-hidden="true" />{bookCount(p.booksCompleted ?? 0)}</span>
-                    {(p.coins ?? 0) > 0 && <span aria-label={`Монет: ${p.coins}`}><Coins size={13} aria-hidden="true" />{p.coins}</span>}
+                  <span className="ticket-meta"><span>{years.format(p.age)}</span><span><BookOpen size={16} aria-hidden="true" />{bookCount(p.booksCompleted ?? 0)}</span>
+                    {(p.coins ?? 0) > 0 && <span className="ticket-coins" aria-label={`Монет: ${p.coins}`}><Coins size={16} aria-hidden="true" />{p.coins}</span>}
                   </span>
                 </span>
-                <ChevronRight className="ticket-chevron" size={18} aria-hidden="true" />
+                <span className="ticket-go" aria-hidden="true"><ArrowRight size={22} strokeWidth={2.6} /></span>
               </button>
             ))}
             <Dialog.Root open={creating} onOpenChange={open => { setCreating(open); if (open) { setError(""); setChoice(null); } }}>
@@ -152,6 +148,7 @@ export default function ProfileSelectPage() {
               </Dialog.Portal>
             </Dialog.Root>
           </div>
+          <button className="bar-link reader-parents" onClick={() => navigate("/dashboard")}><LockKeyhole size={17} aria-hidden="true" />Родителям <ChevronRight size={15} aria-hidden="true" /></button>
         </section>
       </main>
     </div>
