@@ -1,0 +1,64 @@
+name: VPS reading diagnostics
+# Read-only: recent speech-service logs, status and timing of live-reading requests, CPU load,
+# and how long the installed model takes to decode a short test recording (copied to /tmp and
+# removed afterwards). Changes nothing on the server.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ops/vps-logs]
+permissions:
+  contents: read
+jobs:
+  logs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VPS: root@89.35.124.238
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$VPS_SSH_KEY" ]; then
+            printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_vps && chmod 600 ~/.ssh/id_vps
+            echo "SSH=ssh -i $HOME/.ssh/id_vps" >> "$GITHUB_ENV"; echo "SCP=scp -i $HOME/.ssh/id_vps" >> "$GITHUB_ENV"
+          else
+            sudo apt-get install -y -qq sshpass >/dev/null
+            echo "SSH=sshpass -e ssh" >> "$GITHUB_ENV"; echo "SCP=sshpass -e scp" >> "$GITHUB_ENV"
+          fi
+      - name: Read logs and time a decode
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          $SCP -o StrictHostKeyChecking=yes test/fixtures/device-speech/kazakh-target-normal.s16 "$VPS:/tmp/bookser-diag.s16"
+          $SSH -o StrictHostKeyChecking=yes "$VPS" 'bash -s' <<'REMOTE'
+          set +e
+          echo "== services"; systemctl is-active bookser-speech bookser-data nginx
+          echo "== cpu"; nproc; lscpu | grep -E "Model name|^CPU\(s\)"; uptime; free -m | head -2
+          echo "== speech service log (last 6 h, secrets filtered)"
+          journalctl -u bookser-speech --since "-6h" --no-pager | grep -viE "key|token|password|secret" | tail -80
+          LOGS=$(ls /var/log/nginx/*access*.log 2>/dev/null)
+          echo "== nginx log format"; grep -h "log_format" -A3 /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -8
+          echo "== speech requests by path and status (current access logs)"
+          cat $LOGS 2>/dev/null | grep '/api/speech' | awk '{print $7, $9}' | sed 's/?[^ ]*//' | sort | uniq -c | sort -rn | head -20
+          echo "== last 50 reading requests: time status bytes"
+          cat $LOGS 2>/dev/null | grep '/api/speech/reading' | tail -50 | awk '{print $4, $9, $10}'
+          echo "== nginx errors mentioning speech"
+          grep -h 'speech' /var/log/nginx/error.log 2>/dev/null | tail -15
+          echo "== decode timing on this server"
+          SPEECH=$(readlink -f /opt/bookser-speech/current)
+          cd "$SPEECH" && BOOKSER_ASR_MODEL_DIR=/opt/bookser-speech/speech-models node -e '
+            const fs=require("fs"); const {recognizeReading}=require("./model");
+            const pcm=fs.readFileSync("/tmp/bookser-diag.s16"); const all=new Float32Array(pcm.length/2);
+            for(let i=0;i<all.length;i++) all[i]=pcm.readInt16LE(2*i)/32768;
+            (async()=>{ for (const sec of [1,2,3,4.8]) { const s=all.subarray(0,Math.min(all.length,Math.round(sec*16000)));
+              await recognizeReading(s,"kk"); const runs=[]; for(let k=0;k<5;k++){const t=process.hrtime.bigint(); await recognizeReading(s,"kk"); runs.push(Number(process.hrtime.bigint()-t)/1e6);}
+              runs.sort((a,b)=>a-b); console.log("window", (s.length/16000).toFixed(1)+"s", "decode ms median", runs[2].toFixed(0), "min", runs[0].toFixed(0)); }
+              console.log("heard:", (await recognizeReading(all,"kk")).text); })().catch(e=>console.log("decode test failed:", e.message));' 2>&1 | tail -8
+          rm -f /tmp/bookser-diag.s16
+          echo "== service settings"; systemctl show bookser-speech -p CPUQuota -p MemoryMax -p Nice -p TasksMax 2>/dev/null
+          REMOTE
