@@ -108,7 +108,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   }
   assert.notEqual(turns[0], turns[1]);
   await inspect("imported-page-art");
-  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=*");
   await russian.click();
   await chooseBook.click();

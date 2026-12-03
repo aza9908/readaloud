@@ -81,7 +81,7 @@ try {
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=saved-reader");
   await page.locator(`[data-book-id="${story}"]`).waitFor();
   await page.goto(base + link);

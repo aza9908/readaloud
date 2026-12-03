@@ -53,7 +53,7 @@ export async function checkGuestTransfer({ base, db, auth, firestore }) {
     await resume.getByRole("button",{name:"Продолжить",exact:true}).click({timeout:50000});
     assert.equal(page.url(),origin+path);
     assert.match(await page.locator(".word-current").first().innerText(),/семь/i);
-    await page.getByRole("button",{name:"Остановиться и продолжить позже"}).click();
+    await page.getByRole("button",{ name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
     await page.goto(origin+"/profiles");
     await page.getByRole("button",{name:/Семья до переноса.*8 лет/}).waitFor();
     await page.getByRole("button",{name:"Семья на этом устройстве"}).click();

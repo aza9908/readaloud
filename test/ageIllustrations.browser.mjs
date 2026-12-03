@@ -23,7 +23,7 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
   let wrongRequests = 0;
   await page.route("**/unrelated-fossil.jpg", route => { wrongRequests++; return route.abort(); });
   const sources = [];
-  const bookmark = page.getByRole("button", { name: "Остановиться и продолжить позже" });
+  const bookmark = page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ });
   await bookmark.click();
   for (const [age, band] of cases) {
     await page.getByRole("button", { name: "Читатели", exact: true }).click();
