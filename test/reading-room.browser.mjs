@@ -143,9 +143,9 @@ async function check(screen) {
   const page = await context.newPage();
   // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
   let warmups = 0;
-  await page.addLocatorHandler(page.getByRole("dialog", { name: "Разминка: трудные слова" }), async dialog => {
+  await page.addLocatorHandler(page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ }), async dialog => {
     warmups++;
-    await dialog.getByRole("button", { name: "Читать книгу", exact: true }).click();
+    await dialog.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
   });
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
   page.setDefaultTimeout(65000);

@@ -195,9 +195,9 @@ async function check(engine) {
   const page = await context.newPage();
   // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
   let warmups = 0;
-  await page.addLocatorHandler(page.getByRole("dialog", { name: "Разминка: трудные слова" }), async dialog => {
+  await page.addLocatorHandler(page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ }), async dialog => {
     warmups++;
-    await dialog.getByRole("button", { name: "Читать книгу", exact: true }).click();
+    await dialog.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
   });
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
   const button = name => page.getByRole("button", { name, exact: true });
@@ -291,10 +291,10 @@ async function check(engine) {
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
       // A fresh book opens with Shyraq's warm-up; while it is open the reader is hidden from
       // assistive tech, so close it here rather than waiting for an action to trigger the handler.
-      const warmup = page.getByRole("dialog", { name: "Разминка: трудные слова" });
+      const warmup = page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ });
       if (await warmup.waitFor({ timeout: 4000 }).then(() => true, () => false)) {
         warmups++;
-        await warmup.getByRole("button", { name: "Читать книгу", exact: true }).click();
+        await warmup.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
         await warmup.waitFor({ state: "hidden" });
       }
     }
