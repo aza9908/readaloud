@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F5F5EF",
-  "theme_color": "#F5F5EF",
+  "background_color": "#FFF5E3",
+  "theme_color": "#FFF5E3",
   "lang": "ru",
   "categories": ["education", "kids"],
   "icons": [

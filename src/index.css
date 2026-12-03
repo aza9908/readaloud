@@ -5,26 +5,27 @@
 
 :root {
   color-scheme: light;
-  --ink: #192e36;
-  --muted: #53636a;
+  --ink: #24193f;
+  --muted: #5f5478;
+  /* --accent is the reading engine's fallback focus colour: keep its value. */
   --accent: #25586a;
-  --accent-ink: #25586a;
-  --accent-panel: #e0ecec;
-  --surface: #fffefa;
-  --edge: #d9dfdc;
+  --accent-ink: #4a3391;
+  --accent-panel: #eee6fb;
+  --surface: #fffdf8;
+  --edge: #ecdcbf;
   --font-system: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
-  --canvas: #f5f5ef;
+  --canvas: #fff5e3;
 }
 .dark {
   color-scheme: dark;
-  --ink: #edf2f4;
-  --muted: #b4c4cd;
+  --ink: #f7f0ff;
+  --muted: #c3b8dc;
   --accent: #346779;
-  --accent-ink: #aad9e2;
-  --accent-panel: #233b48;
-  --surface: #1e2c38;
-  --edge: #394957;
-  --canvas: #131e29;
+  --accent-ink: #cbb9f6;
+  --accent-panel: #33265a;
+  --surface: #241a40;
+  --edge: #3b2e63;
+  --canvas: #171029;
 }
 
 html { -webkit-text-size-adjust: 100%; }
@@ -37,65 +38,73 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3, .font-display, .font-sans {
-  font-family: var(--font-system);
-  letter-spacing: -0.01em;
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0;
 }
+.font-sans { font-family: var(--font-system); }
 
 @layer components {
-  /* ── Cards: soft, layered, book-like ── */
+  /* Cards that only hold content are flat; a solid bottom edge means "you can press this". */
   .card {
-    @apply rounded-3xl border;
+    border-radius: var(--radius-l);
+    border: 2px solid var(--edge);
     background: var(--surface);
-    border-color: var(--edge);
-    box-shadow: 0 3px 14px -9px rgb(42 31 47 / .15);
   }
 
-  /* ── Buttons ── */
+  /* Buttons: one flame primary per screen, quiet paper for the rest. */
   .btn-primary {
-    @apply rounded-2xl text-white font-display font-bold px-6 py-3.5
-           transition-colors disabled:opacity-45 disabled:pointer-events-none;
-    background-color: var(--accent);
-    min-height: 44px;
+    @apply font-display px-6 py-3 disabled:opacity-45 disabled:pointer-events-none;
+    border-radius: var(--radius-m);
+    background: var(--flame-fill);
+    color: var(--on-flame);
+    font-weight: 800;
+    min-height: var(--tap);
   }
-  .btn-primary:hover { filter: brightness(1.08); }
   .btn-ghost {
-    @apply rounded-2xl font-semibold px-5 py-3 border transition-colors;
+    @apply font-display px-5 py-3;
+    border-radius: var(--radius-m);
+    border: 2px solid var(--edge);
     background-color: var(--surface);
-    border-color: var(--edge);
     color: var(--ink);
-    min-height: 44px;
+    font-weight: 700;
+    min-height: var(--tap);
   }
-  .btn-ghost:hover { background-color: var(--accent-panel); }
 
   .chip {
-    @apply rounded-full px-4 py-2 text-sm font-bold transition-all duration-200 select-none;
+    @apply rounded-full px-4 py-2 font-display font-bold select-none;
+    font-size: 1rem;
   }
-  .chip-on { background-color: var(--accent); color: white; }
-  .chip-off { color: var(--muted); background-color: var(--surface); border: 1px solid var(--edge); }
-  .chip-off:hover { background-color: var(--accent-panel); }
+  .chip-on { background-color: var(--selected); color: var(--on-selected); }
+  .chip-off { color: var(--ink); background-color: var(--surface); border: 2px solid var(--edge); }
 
   .input {
-    @apply w-full rounded-2xl border-2 border-black/[0.06] bg-white px-4 py-3.5
-           text-ink outline-none transition-colors duration-200
-           focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10
-           placeholder:text-ink-faint;
+    @apply w-full px-4 py-3 outline-none placeholder:text-ink-faint;
+    min-height: var(--tap);
+    border-radius: var(--radius-m);
+    border: 2px solid var(--edge);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 1.0625rem;
   }
-  .dark .input { background-color: #211d2e; color: #ece9f5; @apply border-white/[0.08]; }
+  .input:focus { border-color: var(--accent-ink); box-shadow: 0 0 0 4px var(--accent-panel); }
 
   .eyebrow {
-    @apply text-xs font-bold tracking-wide;
+    @apply text-sm font-bold;
     color: var(--accent-ink);
   }
 
   /* Sheet / modal shell */
   .sheet {
-    @apply w-full rounded-t-3xl sm:rounded-3xl bg-white shadow-page
-           border border-black/[0.05] p-5 animate-fade-up;
+    @apply w-full p-5 animate-fade-up;
+    border-radius: var(--radius-l);
+    border: 2px solid var(--edge);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--float);
     max-height: calc(100dvh - env(safe-area-inset-top) - .75rem);
     overflow-y: auto;
   }
-  .dark .sheet { background-color: #211d2e; @apply border-white/[0.06]; }
 }
 
 /* The active word switches instantly. Only the text color fades. */
@@ -171,7 +180,7 @@ button, a, [role="button"], .chip, .card {
       палец успевает подняться; веб по умолчанию не отвечает вовсе.
       Пружинная кривая вместо линейной — так движение выглядит живым. */
 button, [role="button"], .chip, .card-tappable {
-  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1),
+  transition: transform 160ms var(--spring),
               box-shadow 140ms ease, background-color 140ms ease;
 }
 button:active, [role="button"]:active, .card-tappable:active {
@@ -302,19 +311,8 @@ html {
   font-weight: 600;
 }
 .bookser-loading img { border-radius: 1.3rem; }
-.theme-switch {
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  color: var(--ink);
-}
-.theme-switch:hover { background: var(--accent-panel); }
 .reader-toolbar { top: env(safe-area-inset-top); background: var(--canvas); border-bottom: 1px solid var(--edge); }
-.reader-toolbar button { min-width: 44px; min-height: 44px; }
+.reader-toolbar button { min-width: 48px; min-height: 48px; }
 .reader-page { width: min(100%, 45rem); margin-inline: auto; padding: 1.25rem 1rem 1rem; }
 .reader-controls {
   padding: .8rem max(1rem, env(safe-area-inset-right)) max(.8rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
