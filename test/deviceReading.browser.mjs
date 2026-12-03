@@ -196,7 +196,14 @@ async function check(engine) {
   // Shyraq opens a tricky-word warm-up before a new book; openStory closes it explicitly.
   let warmups = 0;
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
-  const button = name => page.getByRole("button", { name, exact: true });
+  // Reading controls follow the book's language: Kazakh books show Kazakh labels.
+  const KAZAKH = { "Послушать страницу": "Бетті тыңдау", "Продолжить чтение": "Оқуды жалғастыру", "Читать вслух": "Дауыстап оқу",
+    "Пауза": "Үзіліс", "Следующая страница": "Келесі бет", "Предыдущая страница": "Алдыңғы бет", "Закончить книгу": "Кітапты аяқтау",
+    "Дальше без проверки": "Тексерусіз әрі қарай", "Пропустить": "Өткізу", "Остановиться и продолжить позже": "Тоқтап, кейін жалғастыру",
+    "Словарик трудных слов": "Қиын сөздер сөздігі", "Проверить произношение слова": "Сөздің айтылуын тексеру", "Отмена": "Болдырмау" };
+  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const button = name => page.getByRole("button", { name: KAZAKH[name]
+    ? new RegExp("^(?:" + escape(name) + "|" + escape(KAZAKH[name]) + ")$") : name, exact: !KAZAKH[name] });
   const network = [];
   context.on("request", req => network.push(req.url()));
   page.on("console", msg => {
@@ -356,6 +363,7 @@ async function check(engine) {
     const speechHeaders = {"Access-Control-Allow-Origin":base, "Access-Control-Allow-Headers":"authorization,content-type",
       "Access-Control-Allow-Methods":"POST, OPTIONS"};
     let liveTranscript = "ағаларының іздеуге шығады";
+    const readingSessions = new Map();
     let delayReading;
     await context.route("https://bookser.airl.kz/api/speech/speak", async route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
@@ -373,12 +381,18 @@ async function check(engine) {
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       assert.equal(data.profileId, undefined);
       assert.equal(data.language,"kk");
-      assert.equal(data.mimeType,"audio/wav");
-      const audio = Buffer.from(data.audioBase64,"base64");
-      assert.equal(audio.toString("ascii",0,4),"RIFF");
-      assert.equal(audio.readUInt32LE(24),16000);
-      assert.ok(audio.subarray(44).some(byte=>byte!==0));
-      const seconds = (audio.length - 44) / 32000;
+      // Live reading sends only new 16 kHz PCM; the server joins it to the session's last window.
+      assert.match(data.session, /^[a-f0-9]{16,64}$/);
+      const previous = readingSessions.get(data.session) ?? 0;
+      if (data.prevLength && data.prevLength !== previous) {
+        return route.fulfill({status:409,json:{code:"resend"},headers:speechHeaders});
+      }
+      assert.ok(data.keep >= 0 && data.keep <= data.prevLength);
+      const tail = Buffer.from(data.pcm,"base64");
+      assert.ok(tail.length % 2 === 0);
+      readingSessions.set(data.session, data.keep + tail.length / 2);
+      assert.ok(data.keep > 0 || tail.some(byte=>byte!==0));
+      const seconds = (data.keep + tail.length / 2) / 16000;
       assert.ok(seconds <= 7.2);
       const words = liveTranscript.split(" ").slice(0, seconds > 1.6 ? 3 : seconds > 1.1 ? 2 : 1);
       const text = words.join(" ");

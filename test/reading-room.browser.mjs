@@ -98,7 +98,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
   const turns = [];
   for (const number of [2, 3]) {
-    await page.getByRole("button", { name: "Дальше без проверки", exact: true }).click();
+    await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
     await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
     const art = page.locator('.reader-illustration[data-kind="initial"]');
     const quote = art.locator(".initial-quote");
@@ -108,7 +108,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   }
   assert.notEqual(turns[0], turns[1]);
   await inspect("imported-page-art");
-  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=*");
   await russian.click();
   await chooseBook.click();

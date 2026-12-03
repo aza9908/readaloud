@@ -56,8 +56,17 @@ export async function speakBookText(language: Language, text: string, slow: bool
   return response.arrayBuffer();
 }
 
-export async function transcribeReading(language: Language, segment: RecordedSegment, signal: AbortSignal) {
-  const result = await requestSpeech<TimedTranscript>("reading", language, segment, signal);
+/**
+ * Live reading sends only the audio that is new since the previous look: the server keeps the
+ * last window of this session and joins `keep` samples from its end with the new tail.
+ * Re-sending the whole window two or three times a second was too much for mobile uploads.
+ */
+export interface ReadingDelta { session: string; prevLength: number; keep: number; pcm: string }
+
+export async function transcribeReading(language: Language, segment: RecordedSegment | ReadingDelta, signal: AbortSignal) {
+  const result = "session" in segment
+    ? await (await postSpeech("reading", { language, ...segment }, signal)).json() as TimedTranscript
+    : await requestSpeech<TimedTranscript>("reading", language, segment, signal);
   if (typeof result?.text !== "string" || !Array.isArray(result.tokens) ||
       !Array.isArray(result.timestamps) || result.tokens.length !== result.timestamps.length) {
     throw new Error("Invalid reading response");

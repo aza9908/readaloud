@@ -52,10 +52,11 @@ const copy = {
   en: { short: "More", title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book" },
 };
 
-export function GuideSettingsButton() {
+export function GuideSettingsButton({ language }: { language?: keyof typeof copy } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
-  const labels = copy[preferences.language];
+  // On the reading screen the menu follows the book's language.
+  const labels = copy[language ?? preferences.language];
   return <>
     <button type="button" className="round-control guide-settings-button" aria-label={labels.title} title={labels.title} onClick={() => setOpen(true)}>
       <Settings2 size={22} aria-hidden="true" /><span className="guide-settings-label">{labels.short}</span>

@@ -560,6 +560,26 @@ function ReadingSessionPage() {
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
+  // A finished page turns by itself after the praise, and listening resumes on the next page.
+  const autoResume = useRef(false);
+  useEffect(() => {
+    // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
+    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || tricky) return;
+    const page = pageIndexRef.current;
+    const timer = window.setTimeout(() => {
+      if (pageIndexRef.current !== page) return;
+      autoResume.current = page + 1 < pagesLenRef.current;
+      nextPage();
+    }, 2400);
+    return () => clearTimeout(timer);
+  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, tricky]);
+  useEffect(() => {
+    if (!autoResume.current) return;
+    autoResume.current = false;
+    const timer = window.setTimeout(() => { if (!readerRef.current.isListening) startReading(); }, 700);
+    return () => clearTimeout(timer);
+  }, [pageIndex]);
+
   function startReading() {
     activateGuide();
     stopGuide();
@@ -756,11 +776,27 @@ function ReadingSessionPage() {
     );
   }
 
+  // The reading controls speak the book's language: a Kazakh book gets a Kazakh menu.
+  const ui = book.language === "kk" ? {
+    continue: "Оқуды жалғастыру", read: "Дауыстап оқу", device: "Құрылғыда оқу", preparing: "Тіл дайындалуда…", mic: "Микрофон қосылуда…",
+    listen: "Бетті тыңдау", prev: "Алдыңғы бет", next: "Келесі бет", finish: "Кітапты аяқтау", unchecked: "Тексерусіз әрі қарай",
+    voiceDown: "Дыбыстау әзірге қолжетімсіз. Оқуды жалғастыра бер.", listening: "Тыңдап тұрмын", listeningDevice: "Құрылғыда тыңдап тұрмын",
+    skip: "Өткізу", pause: "Үзіліс", words: "Сөздер", wordsTitle: "Қиын сөздер сөздігі", sounds: "Дыбыстар",
+    soundsTitle: "Сөздің айтылуын тексеру", stop: "Кідіріс", stopTitle: "Тоқтап, кейін жалғастыру", cancel: "Болдырмау",
+    pages: "Кітап беттері", controls: "Оқуды басқару",
+  } : {
+    continue: "Продолжить чтение", read: "Читать вслух", device: "Читать на устройстве", preparing: "Готовим язык…", mic: "Включаем микрофон…",
+    listen: "Послушать страницу", prev: "Предыдущая страница", next: "Следующая страница", finish: "Закончить книгу", unchecked: "Дальше без проверки",
+    voiceDown: "Озвучка пока недоступна. Можно продолжить читать.", listening: "Слушаю", listeningDevice: "Слушаю на устройстве",
+    skip: "Пропустить", pause: "Пауза", words: "Слова", wordsTitle: "Словарик трудных слов", sounds: "Звуки",
+    soundsTitle: "Проверить произношение слова", stop: "Пауза", stopTitle: "Остановиться и продолжить позже", cancel: "Отмена",
+    pages: "Страницы книги", controls: "Управление чтением",
+  };
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
-  let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? "Продолжить чтение" : "Читать вслух";
-  if (reader.engine === "device") startLabel = "Читать на устройстве";
-  if (reader.isStarting) startLabel = reader.deviceStage === "model" ? "Готовим язык…" : "Включаем микрофон…";
-  const practiceLabel = "Проверить произношение слова";
+  let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? ui.continue : ui.read;
+  if (reader.engine === "device") startLabel = ui.device;
+  if (reader.isStarting) startLabel = reader.deviceStage === "model" ? ui.preparing : ui.mic;
+  const practiceLabel = ui.soundsTitle;
   const issueIndex = reader.issue?.index;
   const openPractice = () => setPracticeIndex(reader.getCursor());
 
@@ -843,7 +879,7 @@ function ReadingSessionPage() {
       </main>
 
       {/* Controls */}
-      {!finished && <footer className="reader-controls z-20" aria-label="Управление чтением"
+      {!finished && <footer className="reader-controls z-20" aria-label={ui.controls}
         data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
@@ -855,38 +891,38 @@ function ReadingSessionPage() {
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
           saving={pendingRewardPage === pageIndex} combo={combo}
           stars={stars?.page === pageIndex ? stars.count : null} />
-        <nav className="reader-page-nav" aria-label="Страницы книги">
+        <nav className="reader-page-nav" aria-label={ui.pages}>
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
-            aria-label="Предыдущая страница" title="Предыдущая страница" onClick={() => movePage(pageIndex - 1)}>
+            aria-label={ui.prev} title={ui.prev} onClick={() => movePage(pageIndex - 1)}>
             <ChevronLeft size={22} aria-hidden="true" />
           </button>
           <button type="button" className="reader-bookmark reader-listen-page"
             disabled={guidePlaying || !speechServiceEnabled} onClick={() => void listenToPage()}>
-            <Volume2 size={19} aria-hidden="true" />Послушать страницу
+            <Volume2 size={19} aria-hidden="true" />{ui.listen}
           </button>
           <button type="button" className="reader-bookmark reader-page-arrow" data-ready={pageDone}
-            aria-label={pageIndex === book.pages.length - 1 ? "Закончить книгу" : pageDone ? "Следующая страница" : "Дальше без проверки"}
-            title={pageDone ? "Следующая страница" : "Дальше без проверки"} onClick={forward}>
+            aria-label={pageIndex === book.pages.length - 1 ? ui.finish : pageDone ? ui.next : ui.unchecked}
+            title={pageDone ? ui.next : ui.unchecked} onClick={forward}>
             <ChevronRight size={22} aria-hidden="true" />
           </button>
         </nav>
-        {guideError && <p role="status" className="reader-compatibility">Озвучка пока недоступна. Можно продолжить читать.</p>}
+        {guideError && <p role="status" className="reader-compatibility">{ui.voiceDown}</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
           {reader.isListening ? (
             <div className="reader-live-row">
               <div className="reader-live-prompt">
                 <span className="reader-live-dot" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="eyebrow" role="status">{reader.engine === "device" ? "Слушаю на устройстве" : "Слушаю"}
+                  <p className="eyebrow" role="status">{reader.engine === "device" ? ui.listeningDevice : ui.listening}
                     <span className="reader-mic-level" aria-hidden="true"><i /><i /><i /><i /><i /></span></p>
                   <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
                 </div>
               </div>
               <div className="reader-live-actions">
                 <button className="btn-ghost reader-skip" onClick={reader.skipWord}>
-                  Пропустить <SkipForward size={16} strokeWidth={2.2} aria-hidden="true" />
+                  {ui.skip} <SkipForward size={16} strokeWidth={2.2} aria-hidden="true" />
                 </button>
-                <button className="reader-pause" aria-label="Пауза" title="Пауза" onClick={reader.pause}>
+                <button className="reader-pause" aria-label={ui.pause} title={ui.pause} onClick={reader.pause}>
                   <Pause size={18} strokeWidth={2.3} aria-hidden="true" />
                 </button>
               </div>
@@ -905,22 +941,22 @@ function ReadingSessionPage() {
           </>)}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
-          {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>Отмена</button>}
+          {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>{ui.cancel}</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
           </p>}
           {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
-            {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label="Словарик трудных слов" title="Словарик трудных слов"
+            {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
               onClick={() => { stopGuide(); setTricky("glossary"); }}>
-              <BookA size={24} aria-hidden="true" /><span>Слова</span>
+              <BookA size={24} aria-hidden="true" /><span>{ui.words}</span>
             </button>}
             {canRecordClips && !pageDone && <button className="reader-bookmark reader-tile" data-tone="sounds" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
-              <Ear size={24} aria-hidden="true" /><span>Звуки</span>
+              <Ear size={24} aria-hidden="true" /><span>{ui.sounds}</span>
             </button>}
-            <button className="reader-bookmark reader-tile" aria-label="Остановиться и продолжить позже" title="Остановиться и продолжить позже" onClick={stopAndExit} disabled={savingExit}>
-              <Bookmark size={24} aria-hidden="true" /><span>Пауза</span>
+            <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
+              <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
             </button>
-            <GuideSettingsButton />
+            <GuideSettingsButton language={book.language} />
           </div>}
 
           {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}

@@ -51,7 +51,7 @@ export async function checkKazakhPronunciation(page, base, inspect) {
   await page.getByRole("button", { name: /Қазақша/ }).first().click();
   await page.locator('[data-book-id="hare"] .shelf-choice').click();
   await page.evaluate(installMicrophone);
-  await page.getByRole("button", { name: "Читать вслух", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^(Читать вслух|Дауыстап оқу)$/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Читать фразу" }).count(), 0);
   assert.equal(await page.evaluate(() => window.__phraseTrack.readyState), "ended");
   assert.equal(await page.getByRole("button", { name: "Подключить чтение вслух" }).count(), 0);
@@ -61,7 +61,7 @@ export async function checkKazakhPronunciation(page, base, inspect) {
     if (page.viewportSize().width < 500) assert.ok(width >= 180, "The iPhone title has its own row");
     await inspect("kazakh-reader");
   }
-  await page.getByRole("button", {name:"Проверить произношение слова"}).click();
+  await page.getByRole("button", { name: /^(Проверить произношение слова|Сөздің айтылуын тексеру)$/ }).click();
   const practice = page.getByRole("dialog", {name:"Произношение"});
   await page.evaluate(() => { window.__refuseTestMic = true; });
   await practice.getByRole("button", {name:"Произнести слово"}).click();
@@ -75,6 +75,6 @@ export async function checkKazakhPronunciation(page, base, inspect) {
   await practice.getByRole("button", {name:"Закрыть"}).click();
   assert.equal(attempts, 2);
   assert.equal(await page.evaluate(() => window.__phraseTrack.readyState), "ended");
-  await page.getByRole("button", { name: "Остановиться и продолжить позже" }).click();
+  await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=*");
 }
