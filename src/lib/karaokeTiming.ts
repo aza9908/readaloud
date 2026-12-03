@@ -64,3 +64,19 @@ export function wordAt(starts: number[], time: number): number {
   }
   return found;
 }
+
+/**
+ * Word start times from per-character timings recorded with the clip, when the recorded
+ * characters spell exactly the text on screen; otherwise undefined (fall back to the audio).
+ */
+export function alignedWordStarts(text: string, glyphs: readonly (readonly [string, number, number])[] | undefined): number[] | undefined {
+  if (!glyphs || glyphs.map(glyph => glyph[0]).join("") !== text) return undefined;
+  const starts: number[] = [];
+  let inWord = false;
+  glyphs.forEach(([character, start]) => {
+    const space = /\s/u.test(character);
+    if (!space && !inWord) starts.push(start);
+    inWord = !space;
+  });
+  return starts;
+}
