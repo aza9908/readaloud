@@ -38,14 +38,31 @@ function speakable(language, text) {
  * voice as the recorded clips, so book pages and tricky words sound exactly like the intro.
  * Each distinct text is synthesised once and kept on disk; Piper is the fallback.
  */
-const ELEVEN_VOICE = process.env.BOOKSER_ELEVEN_VOICE || "Gvt0qzlFKLLx6pLJkZoi"; // Vexa
-const ELEVEN_MODEL = process.env.BOOKSER_ELEVEN_MODEL || "eleven_v3";
+// A native female speaker per language: an English voice reading Russian or Kazakh carried an
+// English accent and wrong stress. Russian uses Multilingual v2, which places Russian stress best.
+const SHYRAQ_VOICES = {
+  ru: { voice: process.env.BOOKSER_ELEVEN_VOICE_RU || "GN4wbsbejSnGSa1AzjH5", model: "eleven_multilingual_v2" }, // Ekaterina
+  kk: { voice: process.env.BOOKSER_ELEVEN_VOICE_KK || "biokABXKofsvZPlKbROC", model: "eleven_v3" },              // Azhar
+  en: { voice: process.env.BOOKSER_ELEVEN_VOICE_EN || "Gvt0qzlFKLLx6pLJkZoi", model: "eleven_v3" },              // Vexa
+};
 const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/voice-cache";
 // Respellings so the voice says names the way we say them.
 const SAY_AS = { ru: [[/Буксер/gu, "Буксэр"], [/Шырақ/gu, "Шырак"]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
 
 function cacheKey(language, text, slow) {
-  return createHash("sha256").update([ELEVEN_VOICE, ELEVEN_MODEL, language, slow ? "slow" : "normal", text].join("\u0000")).digest("hex");
+  const { voice, model } = SHYRAQ_VOICES[language];
+  return createHash("sha256").update([voice, model, language, slow ? "slow" : "normal", text].join("\u0000")).digest("hex");
+}
+
+/** Request body for ElevenLabs: the language is stated so the voice never guesses it. */
+function elevenRequest(language, text, slow) {
+  const { model } = SHYRAQ_VOICES[language];
+  return {
+    text, model_id: model,
+    // Multilingual v2 reads the language from the text; v3 takes it explicitly.
+    ...(model === "eleven_v3" ? { language_code: language } : {}),
+    ...(slow ? { voice_settings: { speed: 0.8 } } : {}),
+  };
 }
 
 async function elevenVoice(language, text, slow, signal) {
@@ -57,10 +74,10 @@ async function elevenVoice(language, text, slow, signal) {
   try { return readFileSync(file); } catch { /* Not spoken yet. */ }
   const said = SAY_AS[language].reduce((line, [pattern, spoken]) => line.replace(pattern, spoken), clean);
   const timeout = AbortSignal.timeout(15000);
-  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${ELEVEN_VOICE}?output_format=mp3_44100_64`, {
+  const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify({ text: said, model_id: ELEVEN_MODEL, ...(slow ? { voice_settings: { speed: 0.8 } } : {}) }),
+    body: JSON.stringify(elevenRequest(language, said, slow)),
     signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error("ElevenLabs " + response.status);
@@ -162,4 +179,4 @@ async function piperVoice(language, text, slow, signal) {
   });
 }
 
-module.exports = { synthesizeVoice, voiceStyle, speakable, cacheKey, SAY_AS };
+module.exports = { synthesizeVoice, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest };

@@ -21,3 +21,12 @@ assert.equal(sayRu("огонёк из Буксера, я Шырақ"), "огон
 // Without a key nothing is sent to ElevenLabs and Piper is used.
 delete process.env.ELEVENLABS_API_KEY;
 console.log("guide voice cache: ok");
+
+// Native voices per language; the language is stated to the model so it never reads Russian
+// or Kazakh with an English accent.
+const { SHYRAQ_VOICES, elevenRequest } = require("../speech/guide-voice.js");
+assert.notEqual(SHYRAQ_VOICES.ru.voice, SHYRAQ_VOICES.en.voice);
+assert.notEqual(SHYRAQ_VOICES.kk.voice, SHYRAQ_VOICES.en.voice);
+assert.equal(elevenRequest("kk", "Сәлем", false).language_code, "kk");
+assert.equal(elevenRequest("ru", "Привет", false).model_id, "eleven_multilingual_v2");
+console.log("native voices: ok");
