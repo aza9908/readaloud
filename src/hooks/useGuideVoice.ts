@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareWaveRecorder } from "@/lib/recordWave";
 import { speakBookText } from "@/lib/speechService";
-import { voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
+import { alignedWordStarts, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
 import type { Language } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
@@ -10,7 +10,7 @@ const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true,
 const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
 
 export type GuideLine = keyof typeof lines.ru;
-export type GuideAudio = { language: Language; line: GuideLine } |
+export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: number) => void } |
   { language: Language; text: string; slow?: boolean; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
@@ -132,8 +132,12 @@ export function useGuideVoice() {
           // Karaoke: light up each word of the page as Shyraq says it.
           if ("follow" in part && part.follow) {
             const follow = part.follow;
-            const [from, to] = voicedSpan(buffer.getChannelData(0), buffer.sampleRate);
-            const starts = wordStarts(part.text, from, to);
+            const said = "text" in part ? part.text : lines[part.language][part.line];
+            const recorded = "line" in part ? timings[`/src/assets/guide/${part.language}-${part.line}.timing.json`] : undefined;
+            const starts = alignedWordStarts(said, recorded) ?? (() => {
+              const [from, to] = voicedSpan(buffer.getChannelData(0), buffer.sampleRate);
+              return wordStarts(said, from, to);
+            })();
             let shown = -1;
             const tick = () => {
               if (active.current !== job) return;

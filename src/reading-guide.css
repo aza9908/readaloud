@@ -535,3 +535,16 @@
   transition: background-color .12s ease, box-shadow .12s ease;
 }
 .dark .reading-canvas .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }
+
+/* Karaoke caption on the welcome screen: Shyraq's words light up as he says them. */
+.guide-karaoke {
+  margin-top: .8rem; padding: .85rem 1rem; border-radius: 1.1rem;
+  background: color-mix(in srgb, var(--card, #fff) 88%, #ffd56b);
+  font-size: 1.18rem; line-height: 1.75; font-weight: 600; color: var(--muted);
+}
+.guide-karaoke span { border-radius: .35em; padding: .04em .08em; transition: color .15s ease, background-color .15s ease, box-shadow .15s ease; }
+.guide-karaoke .word-said { color: var(--foreground, #1f1a14); }
+.guide-karaoke .word-narrated { color: #3a2a00; background: #ffd56b; box-shadow: 0 0 0 .12em #ffd56b; }
+.dark .guide-karaoke { background: color-mix(in srgb, var(--card, #1e1b16) 85%, #7a5a1d); }
+.dark .guide-karaoke .word-said { color: #fff5d6; }
+.dark .guide-karaoke .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }

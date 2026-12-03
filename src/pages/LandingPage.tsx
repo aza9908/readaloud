@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, BookOpen, Headphones, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
@@ -72,11 +72,30 @@ export default function LandingPage() {
     setIntro(false);
     try { localStorage.setItem(introKey, "seen"); } catch { /* This visit can still continue. */ }
   }
-  async function listen(line: "intro" | "introHelp" = "intro") {
-    if (voice.playing) { voice.stop(); return; }
+  // Karaoke: the words light up one by one as Shyraq says them. Classes are toggled on the
+  // spans directly, so the page does not re-render for every word.
+  const caption = useRef<HTMLParagraphElement>(null);
+  const [speaking, setSpeaking] = useState<"intro" | "introHelp" | null>(null);
+  const showWord = (index: number | null) => {
+    const box = caption.current;
+    if (!box) return;
+    box.querySelector(".word-narrated")?.classList.remove("word-narrated");
+    box.querySelectorAll<HTMLElement>("[data-k]").forEach(span =>
+      span.classList.toggle("word-said", index !== null && Number(span.dataset.k) < index));
+    if (index !== null) box.querySelector(`[data-k="${index}"]`)?.classList.add("word-narrated");
+  };
+  async function say(line: "intro" | "introHelp") {
     voice.activate();
     setUnavailable(false);
-    setUnavailable(await voice.speak([{ language, line }]) === "unavailable");
+    setSpeaking(line);
+    const outcome = await voice.speak([{ language, line, follow: showWord }]);
+    showWord(null);
+    setSpeaking(current => current === line ? null : current);
+    setUnavailable(outcome === "unavailable");
+  }
+  async function listen() {
+    if (voice.playing) { voice.stop(); return; }
+    await say("intro");
   }
 
   return (
@@ -97,7 +116,7 @@ export default function LandingPage() {
           {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
             {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
               aria-pressed={language === option.value} onClick={() => {
-                voice.stop(); setLanguage(option.value); setUnavailable(false); setAsked(false);
+                voice.stop(); setSpeaking(null); setLanguage(option.value); setUnavailable(false); setAsked(false);
               }}>
               {option.label}
             </button>)}
@@ -115,12 +134,14 @@ export default function LandingPage() {
             <div className="shyraq-options">
               <button type="button" aria-pressed={asked} onClick={() => {
                 setAsked(true);
-                voice.activate();
-                setUnavailable(false);
-                void voice.speak([{ language, line: "introHelp" }]).then(status => setUnavailable(status === "unavailable"));
+                void say("introHelp");
               }}>{c.initialQuestion}</button>
             </div>
-            {asked && <p className="shyraq-intro-answer" role="status">{lines[language].introHelp}</p>}
+            {speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
+              {lines[language][speaking].split(/\s+/).filter(Boolean).map((word, index) =>
+                <span key={speaking + index} data-k={index}>{word} </span>)}
+            </p>}
+            {asked && !speaking && <p className="shyraq-intro-answer" role="status">{lines[language].introHelp}</p>}
             <details className="guide-transcript">
               <summary>{c.transcript}</summary>
               <p>{lines[language].intro}</p>

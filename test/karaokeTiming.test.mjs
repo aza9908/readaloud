@@ -28,3 +28,11 @@ test("the word under the playhead is found exactly", () => {
   assert.equal(wordAt(starts, .95), 2);
   assert.equal(wordAt(starts, 9), 3);
 });
+
+test("recorded character timings give exact word starts when they spell the shown text", async () => {
+  const { alignedWordStarts } = await import("../src/lib/karaokeTiming.ts");
+  const glyphs = [["Я",0,.2],[" ",.2,.3],["Шырақ",.3,.9],["!",.9,1]].flatMap(([t,a,b]) =>
+    [...t].map((ch, i, all) => [ch, a + (b - a) * i / all.length, a + (b - a) * (i + 1) / all.length]));
+  assert.deepEqual(alignedWordStarts("Я Шырақ!", glyphs), [0, .3]);
+  assert.equal(alignedWordStarts("Я Шырак!", glyphs), undefined);
+});
