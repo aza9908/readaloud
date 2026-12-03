@@ -43,6 +43,22 @@ isolated = json.loads((book_dir / "isolated.json").read_text())
 
 for name in models:
     started = time.time()
+    if name.startswith("production:"):
+        # Transcripts of the model the site runs today, made by production-transcribe.cjs.
+        saved = json.loads(Path(name.split(":", 1)[1]).read_text())
+        run = None
+        texts = saved["texts"]
+        fleurs_pairs = [(row["reference"], texts[str(fleurs_dir / row["path"])]) for row in fleurs]
+        book_pairs = [(row["reference"], texts[str(book_dir / row["path"])]) for row in book]
+        hits = sum(words(texts[str(book_dir / row["path"])]) == words(row["reference"]) for row in isolated)
+        print("ASR " + json.dumps({
+            "model": "production (gigaam-multilingual-v2 rnnt, sherpa-onnx)", "language": lang,
+            "fleursWER": wer(fleurs_pairs), "bookWER": wer(book_pairs),
+            "singleWordAccuracy": round(100 * hits / max(1, len(isolated)), 1), "singleWords": len(isolated),
+            "decode2sMs": round(statistics.median(saved["decode2sMs"])),
+            "examples": [h for _, h in book_pairs[:2]],
+        }, ensure_ascii=False), flush=True)
+        continue
     try:
         try:
             model = onnx_asr.load_model(name, quantization="int8")
