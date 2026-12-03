@@ -54,8 +54,17 @@ function wordSpans(result, duration) {
 
 /** Insert a pause after every word; returns the new audio and when each word ends in it. */
 function wordByWord(samples, spans) {
-  // CTC marks a word slightly after its sound begins: cut just before the next word's mark.
-  const cuts = spans.map((span, i) => Math.round(RATE * (i + 1 < spans.length ? Math.max(span.end, spans[i + 1].start - 0.1) : samples.length / RATE)));
+  // Cut in the quietest 10 ms between two words: CTC marks a word after its sound begins, so a
+  // cut at the marks would clip the next word's onset.
+  const hop = RATE / 100;
+  const energy = t => { let e = 0; const from = Math.max(0, Math.round(t * RATE)); for (let k = from; k < Math.min(samples.length, from + hop); k++) e += samples[k] ** 2; return e; };
+  const cuts = spans.map((span, i) => {
+    if (i + 1 >= spans.length) return samples.length;
+    const from = Math.max(span.start + 0.05, span.end - 0.1), to = Math.max(from + 0.01, spans[i + 1].start - 0.01);
+    let best = from, quietest = Infinity;
+    for (let t = from; t <= to; t += 0.01) { const e = energy(t); if (e < quietest) { quietest = e; best = t; } }
+    return Math.round(best * RATE);
+  });
   const pieces = [], ends = [];
   let from = 0, length = 0;
   cuts.forEach((cut, i) => {

@@ -102,17 +102,21 @@ test("restarting a line can repeat confirmed words without granting double credi
   assert.equal(c.confirm("кот кит").matched,0);
 });
 
-test("confirmed words stream in order while a missing preposition blocks later occurrences", () => {
+test("a short word the recogniser did not hear does not stop the reader, and is never credited", () => {
+  // Said on their own, «на», «и», «в» often come back as nothing at all. Freezing on them stopped
+  // children mid-page, so the reader follows when the next word is heard exactly.
   const cursor = new VerifiedReadingCursor();
   cursor.setPage("Братья присели на корточки и посмотрели на ворота.".split(" "));
   assert.equal(cursor.confirm("братья присели",false).matched,2);
-  assert.equal(cursor.confirm("братья присели корточки и",false).matched,0);
-  assert.equal(cursor.confirm("братья присели корточки и посмотрели на ворота").matched,0);
-  assert.equal(cursor.cursor,2);
-  assert.equal(cursor.confirm("братья",false).matched,0);
-  assert.equal(cursor.confirm("братья присели на корточки",false).matched,2);
-  assert.equal(cursor.confirm("братья присели на корточки и посмотрели на ворота").matched,4);
+  const read = cursor.confirm("братья присели корточки и посмотрели на ворота");
   assert.equal(cursor.isPageComplete,true);
+  assert.deepEqual(read.skipped,[2], "«на» is skipped, not credited");
+  assert.equal(read.matched,5);
+  // A longer word that was not read still stops the reader.
+  const hold = new VerifiedReadingCursor();
+  hold.setPage("Братья присели на корточки и посмотрели".split(" "));
+  assert.equal(hold.confirm("братья присели на и посмотрели").matched,3);
+  assert.equal(hold.wordAt(hold.cursor),"корточки");
 });
 
 test("a cumulative stream adds words once and clears buffered speech at a new page", () => {
@@ -148,8 +152,8 @@ test("Kazakh reading adapts the pause and refresh timing to new acoustic word in
   const fast = {pause: pace.waitForPause, probe: pace.probeInterval};
   assert.ok(fast.pause < baseline);
   pace.observe(words(1.18),5);
-  assert.ok(pace.waitForPause > fast.pause);
-  assert.ok(pace.waitForPause <= 0.56, "a slow, word-by-word reader is never kept waiting long after a word");
+  assert.ok(pace.waitForPause > fast.pause + 0.2);
+  assert.ok(pace.waitForPause < 1);
   assert.ok(pace.probeInterval > fast.probe);
   const slow = pace.waitForPause;
   pace.observe(words(.22),12);

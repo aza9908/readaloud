@@ -145,6 +145,9 @@ export class ReadingAudio {
       let text = update.text;
       if (update.lostBoundary && item.offset === 0 && !item.forced) text = result.text;
       if (text === undefined) text = item.reading.closed.map(word => word.text).join(" ");
+      // The child clearly said something but nothing was recognised: count it as an attempt, so
+      // the reader can show the word and, after that, follow the child instead of freezing.
+      if (!text.trim() && item.voiced >= this.rate * 0.3) text = UNKNOWN_WORD;
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
       deliver(text, true);
       this.onTentative?.([]);

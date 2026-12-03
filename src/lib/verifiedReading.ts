@@ -122,10 +122,14 @@ export class VerifiedReadingCursor {
   private resync(heard: string[], offset: number, next: number) {
     // Only the word the cursor is stuck on, and only after it has already failed once: a word
     // skipped on the first try still stops the reader, so children do not learn to skip.
-    if (next !== this.index || this.misses < 1) return undefined;
+    // One- and two-letter words («и», «в», «по», «на») are the exception: said on their own the
+    // recogniser often hears nothing at all, so the next word read exactly is enough.
+    const tiny = this.parts[next]?.join("").length <= 2;
+    if (next !== this.index || (this.misses < 1 && !tiny)) return undefined;
     const after = this.nextWord(next + 1);
     if (after >= this.parts.length) return undefined;
-    for (const substitute of [0, 1]) {
+    // For a tiny word only "heard nothing" counts; a wrong short sound («а» for «на») still holds.
+    for (const substitute of tiny && this.misses < 1 ? [0] : [0, 1]) {
       const at = offset + substitute;
       const width = this.wordWidth(after, heard, at);
       if (!width) continue;
