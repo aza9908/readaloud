@@ -289,6 +289,14 @@ async function check(engine) {
       await page.getByRole("button", { name: /Тест чтения/ }).click();
       await languageGroups.getByRole("button", { name: names[lang] }).click();
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      // A fresh book opens with Shyraq's warm-up; while it is open the reader is hidden from
+      // assistive tech, so close it here rather than waiting for an action to trigger the handler.
+      const warmup = page.getByRole("dialog", { name: "Разминка: трудные слова" });
+      if (await warmup.waitFor({ timeout: 4000 }).then(() => true, () => false)) {
+        warmups++;
+        await warmup.getByRole("button", { name: "Читать книгу", exact: true }).click();
+        await warmup.waitFor({ state: "hidden" });
+      }
     }
     const shortPrepositionBook = "russian-preposition-" + engine;
     const restored = profile.collection("sessions").doc("russian-second-page");
