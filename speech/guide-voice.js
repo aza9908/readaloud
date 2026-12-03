@@ -14,9 +14,22 @@ const voices = process.env.BOOKSER_GUIDE_VOICES ||
  */
 function voiceStyle(language, slow) {
   if (slow) return { speed: language === "ru" ? "1.25" : language === "kk" ? "1.15" : "1.16", pause: "0.24", noise: "0.5", rhythm: "0.6", pitch: 1 };
-  if (language === "ru") return { speed: "0.96", pause: "0.16", noise: "0.68", rhythm: "0.82", pitch: 1.07 };
-  if (language === "kk") return { speed: "0.98", pause: "0.17", noise: "0.66", rhythm: "0.8", pitch: 1.05 };
+  // Male voices for ru/kk keep their natural pitch: a lift makes a male voice sound cartoonish.
+  if (language === "ru") return { speed: "0.98", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1 };
+  if (language === "kk") return { speed: "1.0", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1 };
   return { speed: "0.97", pause: "0.15", noise: "0.667", rhythm: "0.8", pitch: 1.04 };
+}
+
+// The Russian voice has no Kazakh letters ("Шырақ" would be read with a gap), so fold them
+// to their Russian sounds; Kazakh and English text pass through unchanged.
+const KAZAKH_TO_RUSSIAN = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и" };
+function speakable(language, text) {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  if (language !== "ru") return clean;
+  return clean.replace(/[әғқңөұүһі]/giu, (letter) => {
+    const plain = KAZAKH_TO_RUSSIAN[letter.toLowerCase()];
+    return letter === letter.toLowerCase() ? plain : plain.toUpperCase();
+  });
 }
 
 async function synthesizeVoice(language, text, slow, signal) {
@@ -27,7 +40,9 @@ async function synthesizeVoice(language, text, slow, signal) {
   const rate = config.audio.sample_rate;
   if (![16000, 22050, 24000, 44100].includes(rate)) throw new Error("Unrecognized sample rate");
   const expressive = language === "ru" || language === "kk";
-  const speaker = language === "kk" ? config.speaker_id_map?.ISSAI_KazakhTTS2_F3 : undefined;
+  // Kazakh: the clearest male ISSAI speaker (M2 scored best in the round-trip eval), F3 as fallback.
+  const map = config.speaker_id_map ?? {};
+  const speaker = language === "kk" ? (map[Object.keys(map).find((name) => /_M2$/.test(name))] ?? map.ISSAI_KazakhTTS2_F3) : undefined;
   const style = voiceStyle(language, slow);
   // Pitch up without changing tempo: resample faster, then stretch back. Keeps phonemes intact.
   const lift = style.pitch !== 1
@@ -91,8 +106,8 @@ async function synthesizeVoice(language, text, slow, signal) {
       if (code !== 0) unavailable();
       else finish();
     });
-    voice.stdin.end(text.replace(/\s+/gu, " ").trim() + "\n");
+    voice.stdin.end(speakable(language, text) + "\n");
   });
 }
 
-module.exports = { synthesizeVoice, voiceStyle };
+module.exports = { synthesizeVoice, voiceStyle, speakable };

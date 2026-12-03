@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareWaveRecorder } from "@/lib/recordWave";
 import { speakBookText } from "@/lib/speechService";
+import { voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
 import type { Language } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
@@ -9,7 +10,8 @@ const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true,
 const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
 
 export type GuideLine = keyof typeof lines.ru;
-export type GuideAudio = { language: Language; line: GuideLine } | { language: Language; text: string; slow?: boolean } |
+export type GuideAudio = { language: Language; line: GuideLine } |
+  { language: Language; text: string; slow?: boolean; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
 export type { VoiceShape } from "@/lib/guideArticulation";
@@ -126,6 +128,21 @@ export function useGuideVoice() {
           source.buffer = buffer;
           let startsAt = 0;
           let frame = 0;
+          let karaoke = 0;
+          // Karaoke: light up each word of the page as Shyraq says it.
+          if ("follow" in part && part.follow) {
+            const follow = part.follow;
+            const [from, to] = voicedSpan(buffer.getChannelData(0), buffer.sampleRate);
+            const starts = wordStarts(part.text, from, to);
+            let shown = -1;
+            const tick = () => {
+              if (active.current !== job) return;
+              const word = wordAt(starts, audio.currentTime - startsAt);
+              if (word !== shown && word >= 0) { shown = word; follow(word); }
+              karaoke = requestAnimationFrame(tick);
+            };
+            karaoke = requestAnimationFrame(tick);
+          }
           let meter: AnalyserNode | undefined;
           if (!("effect" in part)) {
             const script = "text" in part ? part.text : lines[part.language][part.line];
@@ -172,6 +189,7 @@ export function useGuideVoice() {
           } else source.connect(audio.destination);
           source.onended = () => {
             cancelAnimationFrame(frame);
+            cancelAnimationFrame(karaoke);
             source.disconnect();
             meter?.disconnect();
             if (active.current === job) publishLevel(0);

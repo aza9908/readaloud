@@ -8,6 +8,7 @@ import "./index.css";
 import "./reading-room.css";
 import "./controls.css";
 import "./reading-guide.css";
+import { installTapSounds } from "./lib/tapSound";
 
 // Follow the device appearance until the reader chooses a theme.
 const appearance = window.matchMedia("(prefers-color-scheme: dark)");
@@ -17,6 +18,7 @@ function applyAppearance() {
   document.documentElement.classList.toggle("dark", saved === "dark" || (saved !== "light" && appearance.matches));
 }
 applyAppearance();
+installTapSounds();
 appearance.addEventListener("change", applyAppearance);
 window.addEventListener("storage", event => {
   if (event.key === "theme" || event.key === null) applyAppearance();

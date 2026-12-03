@@ -608,15 +608,33 @@ function ReadingSessionPage() {
     setShyraqOpen(open);
   }
 
+  // Karaoke while Shyraq reads the page: one word lit at a time, toggled on the DOM so the
+  // reading surface never re-renders.
+  const narrated = useRef<HTMLElement | null>(null);
+  const showNarrated = useCallback((index: number | null) => {
+    narrated.current?.classList.remove("word-narrated");
+    const el = index === null ? null : document.querySelector<HTMLElement>(`.reading-canvas [data-word-index="${index}"]`);
+    el?.classList.add("word-narrated");
+    narrated.current = el;
+    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+
   async function listenToPage() {
     if (!book) return;
     activateGuide();
     reader.pause();
     setGuideError(false);
+    let offset = 0;
+    const chunks = narrationChunks(pageContent).map(text => {
+      const first = offset;
+      offset += text.split(/\s+/).filter(Boolean).length;
+      return { language: book.language, text, follow: (word: number) => showNarrated(first + word) };
+    });
     const result = await playGuide([
-      ...narrationChunks(pageContent).map(text => ({ language: book.language, text })),
+      ...chunks,
       ...(guide.spoken ? [{ language: guideLanguage, line: "turn" } as const] : []),
     ]);
+    showNarrated(null);
     if (result === "unavailable") setGuideError(true);
     if (result === "played") {
       readerRef.current.seek(0);
