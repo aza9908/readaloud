@@ -47,11 +47,11 @@ export class ReadingAudio {
   /** Timing of live reading, in seconds. Defaults are the measured production values. */
   static tuning = {
     firstProbe: 0.55,  // first look at a new phrase
-    minProbe: 0.5,     // fastest repeat of partial looks
+    minProbe: 0.35,    // fastest repeat of partial looks
     pauseProbe: 0.24,  // quiet before the one probe taken at a pause
     minVoiced: 0.28,   // speech needed before a partial look
     minWindow: 4.8,    // audio kept before credited words may be trimmed from the window
-    paceShare: 0.9,    // share of the reader's word interval between partial looks
+    paceShare: 0.6,    // share of the reader's word interval between partial looks
   };
 
   constructor(private rate: number) {
