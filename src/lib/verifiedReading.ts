@@ -124,7 +124,8 @@ export class VerifiedReadingCursor {
    */
   private resync(heard: string[], offset: number, next: number) {
     if (next !== this.index) return undefined;
-    const tiny = (index: number) => (this.parts[index]?.join("").length ?? 0) <= 2;
+    // Russian and Kazakh only: there the recogniser drops short words said alone.
+    const tiny = (index: number) => { const word = this.parts[index]?.join("") ?? ""; return word.length <= 2 && /\p{Script=Cyrillic}/u.test(word); };
     const failed = this.misses >= 1;
     if (!failed && !tiny(next)) return undefined;
     let target = next;

@@ -315,3 +315,8 @@ test("an unheard «со» between two words is passed when the next word is hear
   assert.equal(c.isPageComplete, true);
   assert.deepEqual(r.skipped, [2]);
 });
+test("in English an omitted short first word still holds the page", () => {
+  const c = new VerifiedReadingCursor(); c.setPage("We saw flowers.".split(" "));
+  assert.equal(c.confirm("saw flowers").advanced, 0);
+  assert.equal(c.confirm("we flowers").matched, 1);
+});
