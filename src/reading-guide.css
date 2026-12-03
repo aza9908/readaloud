@@ -165,19 +165,19 @@
     radial-gradient(ellipse at 20% 9%, var(--guide-mint), transparent 55%), var(--guide-lilac);
 }
 .shelf-topics {
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .55rem; margin: .75rem 0 1rem;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; margin: .6rem 0 1rem;
 }
 .shelf-topics button {
-  display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 53px; min-width: 0; padding: .45rem;
-  border: 1px solid var(--edge); border-radius: 1rem; color: var(--ink); background: var(--surface);
-  font: 680 .95rem/1.15 var(--page-type); transition: background .18s ease, transform .18s ease;
+  display: flex; align-items: center; justify-content: center; gap: .45rem; min-height: var(--tap); min-width: 0; padding: .45rem .95rem;
+  border: 2px solid var(--edge); border-radius: var(--radius-m); color: var(--ink); background: var(--surface);
+  font: 700 1rem/1.15 var(--font-display); white-space: nowrap;
 }
+.shelf-topics button[data-topic] { border-color: transparent; }
 .shelf-topics button[data-topic="science"] { background: var(--guide-mint); }
 .shelf-topics button[data-topic="adventure"] { background: var(--guide-peach); }
 .shelf-topics button[data-topic="games"] { background: var(--guide-lilac); }
 .shelf-topics button[data-topic="tales"] { background: color-mix(in srgb, var(--guide-peach), var(--guide-lilac) 24%); }
-.shelf-topics button[aria-pressed="true"] { background: var(--guide-focus); border-color: var(--guide-focus); color: white; }
-.shelf-topics button:active { transform: scale(.97); }
+.shelf-topics button[aria-pressed="true"] { background: var(--selected); border-color: var(--selected); color: var(--on-selected); }
 .shelf-topics svg { flex: none; }
 
 .reader-shell { background: radial-gradient(ellipse at 84% 8%, var(--guide-lilac), transparent 43rem),
@@ -364,9 +364,13 @@
 
 @media (max-width: 47.99rem) {
   html:has(.reader-shell) { scroll-padding-block: min(8rem, 22dvh) min(14rem, 34dvh); }
-  .shelf-topics { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .4rem; }
-  .shelf-topics button:first-child { grid-column: 1/-1; }
-  .shelf-topics button { justify-content: flex-start; min-height: 45px; padding-inline: .63rem; }
+  /* Topics scroll sideways on a phone, so the first book stays on the first screen. */
+  .shelf-topics {
+    display: flex; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: clamp(1rem, 4vw, 3.25rem); scrollbar-width: none; gap: .45rem;
+    margin-inline: calc(-1 * clamp(1rem, 4vw, 3.25rem)); padding: 0 clamp(1rem, 4vw, 3.25rem) 2px;
+  }
+  .shelf-topics::-webkit-scrollbar { display: none; }
+  .shelf-topics button { flex: none; scroll-snap-align: start; }
   .reader-guide-copy p { font-size: .84rem; }
   .reader-guide { gap: .5rem; }
   .story-explorer { width: 100%; }
