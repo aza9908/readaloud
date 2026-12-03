@@ -148,8 +148,8 @@ test("Kazakh reading adapts the pause and refresh timing to new acoustic word in
   const fast = {pause: pace.waitForPause, probe: pace.probeInterval};
   assert.ok(fast.pause < baseline);
   pace.observe(words(1.18),5);
-  assert.ok(pace.waitForPause > fast.pause + 0.2);
-  assert.ok(pace.waitForPause < 1);
+  assert.ok(pace.waitForPause > fast.pause);
+  assert.ok(pace.waitForPause <= 0.56, "a slow, word-by-word reader is never kept waiting long after a word");
   assert.ok(pace.probeInterval > fast.probe);
   const slow = pace.waitForPause;
   pace.observe(words(.22),12);
@@ -248,4 +248,39 @@ test("words heard after the verified ones are reported as a tail for instant fee
   const update = new CtcReading(new ReadingPace()).read(timed(["бала", "үйіне"], .8), 0, 1.0, 0, false);
   assert.equal(update.verified?.map(w => w.text).join(" "), "бала");
   assert.deepEqual(update.tail, ["үйіне"], "the word still being spoken is shown, not credited");
+});
+test("one misheard word does not freeze the page: the reader follows the child, without credit", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Интернет жалпы және адамдар арасындағы байланыс элементтерін біріктіреді".split(" "));
+  c.confirm("интернет жалпы және адамдар", true);
+  assert.equal(c.cursor, 4);
+  // «арасындағы» was heard as «басындағы»: no credit, cursor waits.
+  assert.equal(c.confirm("басындағы", true).advanced, 0);
+  // The child reads on: the next utterance starts with the following page words.
+  const next = c.confirm("байланыс элементтерін", true);
+  assert.equal(c.cursor, 7);
+  assert.deepEqual(next.skipped, [4], "«арасындағы» is skipped, not credited");
+  assert.equal(next.matched, 2, "only the words actually heard are credited");
+});
+test("a misread word is skipped only after it failed once and the child clearly reads on", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Дед посадил репку и стал её поливать".split(" "));
+  const first = c.confirm("дед посадил ретку и стал", true);
+  assert.equal(c.cursor, 2, "the first misread holds on «репку»");
+  assert.equal(first.matched, 2);
+  const r = c.confirm("ретку и стал её", true);
+  assert.equal(c.wordAt(c.cursor), "поливать");
+  assert.deepEqual(r.skipped, [2], "after a failed attempt the reader follows the child");
+  assert.equal(r.matched, 3, "«и стал её» credited, «репку» not");
+});
+test("a short chance match never skips a word", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage("Мама мыла раму и пела".split(" "));
+  const r = c.confirm("папа и", true);
+  assert.equal(c.cursor, 0, "«и» alone is not evidence that «Мама мыла» were read");
+  assert.equal(r.advanced, 0);
+  // Reading a different text entirely credits nothing.
+  const other = new VerifiedReadingCursor();
+  other.setPage("Мама мыла раму".split(" "));
+  assert.equal(other.confirm("кошка спит на окне", true).advanced, 0);
 });

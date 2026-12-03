@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         language: [ru, kk]
+        engine: [new, release]
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
@@ -29,9 +30,13 @@ jobs:
           npm ci --no-audit --no-fund --prefix speech
       - name: Prepare FLEURS sample
         run: python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs 24
+      - name: Use the engine currently on the website
+        if: matrix.engine == 'release'
+        run: |
+          git fetch -q origin release/bookser-kazakh-speech
+          git checkout FETCH_HEAD -- src/lib
       - name: Replay through the live engine
         env:
           SIM_DEBUG: ${{ vars.SIM_DEBUG }}
         run: |
-          SIM_DEBUG=1 SIM_PACINGS=word node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 2 | head -150
           node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/fleurs 24

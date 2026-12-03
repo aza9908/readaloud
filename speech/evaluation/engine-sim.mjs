@@ -54,7 +54,8 @@ function wordSpans(result, duration) {
 
 /** Insert a pause after every word; returns the new audio and when each word ends in it. */
 function wordByWord(samples, spans) {
-  const cuts = spans.map((span, i) => Math.round(RATE * (i + 1 < spans.length ? (span.end + spans[i + 1].start) / 2 : samples.length / RATE)));
+  // CTC marks a word slightly after its sound begins: cut just before the next word's mark.
+  const cuts = spans.map((span, i) => Math.round(RATE * (i + 1 < spans.length ? Math.max(span.end, spans[i + 1].start - 0.1) : samples.length / RATE)));
   const pieces = [], ends = [];
   let from = 0, length = 0;
   cuts.forEach((cut, i) => {

@@ -113,8 +113,33 @@ export class VerifiedReadingCursor {
     return 0;
   }
 
+  /**
+   * Read Along behaviour: when the word the cursor waits on has already failed once (misheard
+   * or mumbled) and the child has clearly read on, follow the child instead of freezing. The missed word is skipped, never credited.
+   * Evidence must be strong: the following page word heard exactly and either the word after it
+   * too, or a long word (5+ letters) that cannot match by chance. At most one word per gap.
+   */
+  private resync(heard: string[], offset: number, next: number) {
+    // Only the word the cursor is stuck on, and only after it has already failed once: a word
+    // skipped on the first try still stops the reader, so children do not learn to skip.
+    if (next !== this.index || this.misses < 1) return undefined;
+    const after = this.nextWord(next + 1);
+    if (after >= this.parts.length) return undefined;
+    for (const substitute of [0, 1]) {
+      const at = offset + substitute;
+      const width = this.wordWidth(after, heard, at);
+      if (!width) continue;
+      const following = this.nextWord(after + 1);
+      const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
+      const long = this.parts[after].join("").length >= 5;
+      if (confirmed || long) return { offset: at, word: after };
+    }
+    return undefined;
+  }
+
   private compare(text: string, at = this.index) {
     const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
+    const skipped: number[] = [];
     let next = at, matched = 0, offset = this.repeatedPrefix(heard, at);
     while (offset < heard.length && next < this.parts.length) {
       let width = this.wordWidth(next, heard, offset);
@@ -125,13 +150,20 @@ export class VerifiedReadingCursor {
         const after = this.wordWidth(next, heard, offset + 1);
         if (after && !this.wordWidth(next, [heard[offset]], 0)) { offset++; width = after; }
       }
-      if (!width) break;
+      if (!width) {
+        const jump = this.resync(heard, offset, next);
+        if (!jump) break;
+        skipped.push(next);
+        next = jump.word;
+        offset = jump.offset;
+        continue;
+      }
       offset += width;
       matched++;
       next = this.nextWord(next+1);
     }
     const mismatch = offset < heard.length && next < this.parts.length ? heard[offset] : "";
-    return { next, matched, mismatch };
+    return { next, matched, mismatch, skipped };
   }
 
   preview(text: string) {
@@ -143,7 +175,7 @@ export class VerifiedReadingCursor {
   confirm(text: string, final = true) {
     const before = this.index;
     const phrase = this.phrase ?? {start: before, matched: 0};
-    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: ""} : this.compare(text, phrase.start);
+    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[]} : this.compare(text, phrase.start);
     const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
     const matched = advanced ? result.matched - phrase.matched : 0;
@@ -156,6 +188,7 @@ export class VerifiedReadingCursor {
       this.pending ||= !!text.trim();
       this.phrase = {start: phrase.start, matched: phrase.matched + matched};
     }
-    return {advanced, matched, mismatch, struggled, accepted};
+    const skipped = advanced ? result.skipped.filter(index => index >= before && index < this.index) : [];
+    return {advanced, matched, mismatch, struggled, accepted, skipped};
   }
 }

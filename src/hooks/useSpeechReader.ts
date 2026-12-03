@@ -287,26 +287,29 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   /** Repaint after the aligner moved the cursor forward. */
   const applyAdvance = useCallback(
-    (from: number, advanced: number, matched: number, skipped = 0) => {
+    (from: number, advanced: number, matched: number, skipped: number | number[] = 0) => {
       if (advanced <= 0) return;
       const to = from + advanced;
       // Paint the accepted phrase in this event. The cue and the page must always point at the same word.
       const verified: number[] = [];
+      // Words the engine skipped to follow the child: shown as skipped, never credited.
+      const passed = Array.isArray(skipped) ? new Set(skipped) : undefined;
       for (let i = from; i < to; i++) {
         paintWord(i, "read");
         const element = wordElsRef.current.get(i);
         element?.classList.remove("word-error", "word-skipped");
+        if (passed?.has(i)) { element?.classList.add("word-skipped"); continue; }
         if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
           element?.classList.add("word-verified");
           verified.push(i);
-        } else if (skipped > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+        } else if (!passed && (skipped as number) > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
           element?.classList.add("word-skipped");
         }
       }
       if (to < words.length) { paintWord(to, "current"); followCursor(); }
 
       if (verified.length) wordsReadRef.current += verifiedRef.current(verified);
-      skippedRef.current += skipped;
+      skippedRef.current += Array.isArray(skipped) ? skipped.length : skipped;
       notifyCursor(to); // immediate — the prompt must not wait for the tick
 
       if (to >= words.length && !pageDoneRef.current) {
@@ -336,11 +339,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const cursor = alignerRef.current;
       if (!final && !streaming) { cursor.preview(text); return; }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch, accepted } = cursor.confirm(text, final);
-      rememberStruggles(struggled);
+      const { advanced, matched, struggled, mismatch, accepted, skipped } = cursor.confirm(text, final);
+      rememberStruggles([...struggled, ...skipped]);
       if (advanced) {
         issueRef.current = null; setIssue(null);
-        applyAdvance(before, advanced, matched);
+        applyAdvance(before, advanced, matched, skipped);
         stallCountRef.current = 0;
         setListeningHint(null);
       }
