@@ -16,7 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         language: [ru, kk]
-        engine: [new, release]
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
       PIPER: ${{ github.workspace }}/piper/piper
@@ -41,11 +40,9 @@ jobs:
           done
       - name: Build the reading benchmark
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
-      - name: Use the engine currently on the website
-        if: matrix.engine == 'release'
+      - name: Replay through the live engine (timing variants on the same machine)
         run: |
-          git fetch -q origin release/bookser-kazakh-speech
-          git checkout FETCH_HEAD -- src/lib
-      - name: Replay through the live engine
-        run: |
-          node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          for tune in '{}' '{"firstProbe":0.55,"pauseProbe":0.24,"minVoiced":0.28}' \
+                      '{"firstProbe":0.55,"pauseProbe":0.24,"minVoiced":0.28,"minProbe":0.35,"minWindow":2.8}'; do
+            SIM_TUNE="$tune" node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          done
