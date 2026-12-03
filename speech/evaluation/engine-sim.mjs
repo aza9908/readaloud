@@ -144,7 +144,9 @@ async function live(audio, reference) {
       if (snapshot) {
         const started = performance.now();
         const result = await recognizeReading(snapshot.samples, language);
-        const seconds = (performance.now() - started) / 1000;
+        // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
+        // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).
+        const seconds = (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);
         requests++; decodeMs += seconds * 1000;
         flight = { snapshot, result, seconds: seconds + RTT, done: now + seconds + RTT };
         if (DEBUG) console.log(`  t=${now.toFixed(2)} probe ${snapshot.final ? "final" : "partial"} window=${(snapshot.samples.length / RATE).toFixed(2)}s heard «${result.text}»`);
