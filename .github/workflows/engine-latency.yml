@@ -48,5 +48,4 @@ jobs:
           git checkout FETCH_HEAD -- src/lib
       - name: Replay through the live engine
         run: |
-          SIM_DEBUG=1 SIM_PACINGS=word node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 4 | head -120
           node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48

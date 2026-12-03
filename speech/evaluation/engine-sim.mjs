@@ -100,7 +100,7 @@ async function live(audio, reference) {
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(words(reference));
   const credited = [];
-  let flight, requests = 0, decodeMs = 0;
+  let flight, requests = 0, decodeMs = 0, verified = 0, skippedWords = 0;
   const tail = new Float32Array(Math.round(RATE * 2.5));
   const total = audio.length + tail.length;
   for (let pos = 0; pos < total; pos += CHUNK) {
@@ -113,7 +113,8 @@ async function live(audio, reference) {
       flight = undefined;
       engine.accept(snapshot, result, seconds, (text, final) => {
         const before = cursor.cursor;
-        const { accepted, mismatch } = cursor.confirm(text, final);
+        const { accepted, mismatch, matched, skipped } = cursor.confirm(text, final);
+        verified += matched; skippedWords += skipped?.length ?? 0;
         if (DEBUG) console.log(`  t=${now.toFixed(2)} deliver ${final ? "FINAL" : "part "} «${text}» accepted=${accepted} mismatch=«${mismatch}» cursor ${before}->${cursor.cursor} expect «${cursor.wordAt(cursor.cursor)}»`);
         for (let w = before; w < cursor.cursor; w++) credited[w] = now;
         return accepted;
@@ -131,7 +132,7 @@ async function live(audio, reference) {
       }
     }
   }
-  return { credited, requests, decodeMs, total: words(reference).length, finished: cursor.cursor };
+  return { credited, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords };
 }
 
 // Hypothesis check: is a word said on its own recognised as well as with the previous word before it?
@@ -165,7 +166,7 @@ if (process.env.SIM_ISOLATED === "1") {
 const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
 for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   const lags = [], stalls = [];
-  let creditedWords = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
+  let creditedWords = 0, verifiedWords = 0, skippedTotal = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
   const prebuilt = manifest.some(row => row.pacing);
   for (const row of manifest) {
     if (prebuilt && row.pacing !== pacing) continue;
@@ -185,7 +186,7 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
     if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference);
     requests += run.requests; decodeMs += run.decodeMs; audioSeconds += audio.length / RATE;
-    creditedWords += run.finished; totalWords += run.total;
+    creditedWords += run.finished; totalWords += run.total; verifiedWords += run.verified; skippedTotal += run.skippedWords;
     if (run.finished >= run.total) pages++;
     let worst = 0;
     run.credited.forEach((time, w) => {
@@ -198,7 +199,9 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
   lags.sort((a, b) => a - b); stalls.sort((a, b) => a - b);
   const report = {
     language, pacing, recordings: stalls.length,
-    wordCredit: (100 * creditedWords / totalWords).toFixed(1) + "%",
+    cursorReached: (100 * creditedWords / totalWords).toFixed(1) + "%",
+    wordCredit: (100 * verifiedWords / totalWords).toFixed(1) + "%",
+    skipped: (100 * skippedTotal / totalWords).toFixed(1) + "%",
     pagesFinished: (100 * pages / Math.max(1, stalls.length)).toFixed(1) + "%",
     lagMedianS: +quantile(lags, .5).toFixed(2), lagP90S: +quantile(lags, .9).toFixed(2),
     over1sShare: (100 * lags.filter(l => l > 1).length / Math.max(1, lags.length)).toFixed(1) + "%",
