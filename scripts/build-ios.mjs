@@ -4,7 +4,9 @@ import { rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadEnv } from "vite";
 
-const env = { ...process.env, VITE_BOOKSER_LOCAL_DATA: "1", VITE_KAZAKH_ASR: "1" };
+// VITE_APPLE_SIGN_IN: в приложении есть вход через Google, поэтому по правилу 4.8 App Store
+// кнопка Apple обязательна. Провайдер Apple должен быть включён в Firebase Auth (docs/APP_STORE.md).
+const env = { ...process.env, VITE_BOOKSER_LOCAL_DATA: "1", VITE_KAZAKH_ASR: "1", VITE_APPLE_SIGN_IN: "1" };
 if (process.argv.includes("--test-store")) {
   const key = (loadEnv("production", process.cwd(), "VITE_").VITE_REVENUECAT_TEST_API_KEY ?? "").trim();
   if (!/^test_[A-Za-z0-9]+$/.test(key)) {

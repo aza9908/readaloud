@@ -49,5 +49,10 @@ export const googleProvider = new GoogleAuthProvider();
 
 export function googleSignInAuth() {
   const name = "bookser-google-sign-in";
-  return getAuth(getApps().find(candidate => candidate.name === name) ?? initializeApp(config, name));
+  const existing = getApps().find(candidate => candidate.name === name);
+  if (existing) return getAuth(existing);
+  const helper = initializeApp(config, name);
+  // Same reason as above: under capacitor:// the popup helper iframe never loads, and the
+  // helper app only ever holds a token for a moment (see parentSignIn.ts).
+  return isNativeApp ? initializeAuth(helper, { persistence: indexedDBLocalPersistence }) : getAuth(helper);
 }

@@ -181,9 +181,16 @@ export default function LandingPage() {
             </details>
           </> : <>
             <div className="guide-welcome-buttons" aria-busy={busy}>
-              {/* Google блокирует свою страницу входа во встроенном WebView. */}
+              {/* В приложении вход идёт через системные окна Apple и Google (parentSignIn.ts):
+                  попап Firebase во встроенном WebView не открывается. Кнопка Apple стоит первой и
+                  не меньше остальных, как требует правило 4.8 App Store. */}
               {isNativeApp
-                ? <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
+                ? <>
+                  {APPLE_SIGN_IN && <button className="world-primary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
+                    <AppleMark />{c.apple}</button>}
+                  <button className={APPLE_SIGN_IN ? "world-secondary" : "world-primary"} disabled={busy} onClick={() => void login("google")}>{c.google}</button>
+                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
+                </>
                 : <>
                   <button className="world-primary" disabled={busy} onClick={() => void login("google")}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
                   {APPLE_SIGN_IN && <button className="world-secondary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>

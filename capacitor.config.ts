@@ -15,6 +15,25 @@ const config: CapacitorConfig = {
     // Отступы под вырез и полоску «домой» уже считает CSS (env(safe-area-inset-*)).
     contentInset: "never",
   },
+  plugins: {
+    // Вход родителя в приложении: системные окна Apple и Google. Плагин отдаёт только
+    // токен провайдера (skipNativeAuth), пользователя Firebase создаёт JS SDK, как на сайте.
+    // Нужен GoogleService-Info.plist в ios/App/App (см. docs/APP_STORE.md).
+    FirebaseAuthentication: {
+      skipNativeAuth: true,
+      providers: ["apple.com", "google.com"],
+    },
+  },
+  experimental: {
+    ios: {
+      spm: {
+        // Трейты пакетов: без Facebook SDK (детское приложение, лишний трекер не нужен).
+        // Требует Capacitor CLI 8.3+ и Xcode 16.3+.
+        swiftToolsVersion: "6.1",
+        packageTraits: { "@capacitor-firebase/authentication": ["Google"] },
+      },
+    },
+  },
 };
 
 export default config;
