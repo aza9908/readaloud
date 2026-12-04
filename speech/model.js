@@ -21,10 +21,10 @@ const files = {
 // plain greedy decoder. The bonus is the total a fully matched word receives (see
 // speech/evaluation/README.md for the measurements behind the default).
 const textAware = process.env.BOOKSER_TEXT_AWARE !== "0";
-const hotwordScore = Number(process.env.BOOKSER_HOTWORD_SCORE) || 3;
+const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
 const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 4;
 
-function openRecognizer(directory = modelDir, { beam = textAware, numThreads } = {}) {
+function openRecognizer(directory = modelDir, { beam = textAware, numThreads, paths = beamPaths } = {}) {
   const { OfflineRecognizer } = require("sherpa-onnx-node");
   const file = name => path.join(directory, name);
   for (const name of Object.keys(files)) accessSync(file(name));
@@ -39,7 +39,7 @@ function openRecognizer(directory = modelDir, { beam = textAware, numThreads } =
       numThreads: numThreads ?? (Number(process.env.BOOKSER_DECODE_THREADS) || 1),
     },
     // Hotword phrases arrive pre-tokenised (tokens of tokens.txt), so no bpe.vocab is needed.
-    ...(beam ? { decodingMethod: "modified_beam_search", maxActivePaths: beamPaths, hotwordsScore: hotwordScore } : { decodingMethod: "greedy_search" }),
+    ...(beam ? { decodingMethod: "modified_beam_search", maxActivePaths: paths, hotwordsScore: hotwordScore } : { decodingMethod: "greedy_search" }),
   });
 }
 
@@ -49,7 +49,7 @@ let russian;
 
 /** sherpa-onnx hotwords for the expected page words, or "" when there is nothing to bias towards. */
 function readingHotwords(expect, score = hotwordScore, directory = modelDir) {
-  if (!textAware || !expect?.length) return "";
+  if (!textAware || !score || !expect?.length) return "";
   speller ??= HotwordSpeller.fromTokensFile(path.join(directory, "tokens.txt"));
   return speller.phrases(expect, score);
 }

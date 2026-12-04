@@ -16,7 +16,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 const { modelDir, openRecognizer, readingHotwords } = require("../model");
-const { normalizeExpected } = require("../hotwords");
+const { HotwordSpeller, normalizeExpected } = require("../hotwords");
 
 const [mode, language, dir, out, shardArg = "0/1", scoresArg = "1.5,3,4.5,6", everyArg = "1"] = process.argv.slice(2);
 const [shard, of] = shardArg.split("/").map(Number);
@@ -51,28 +51,50 @@ async function decode() {
   const vocabulary = [...new Set(cases.filter(row => row.cls === "pos").map(row => row.target))];
   const scores = scoresArg.split(",").map(Number).filter(Boolean);
   const greedy = openRecognizer(modelDir, { beam: false });
-  const beam = openRecognizer(modelDir, { beam: true });
+  const beam = openRecognizer(modelDir, { beam: true, paths: 4 });
+  const beam2 = openRecognizer(modelDir, { beam: true, paths: 2 });
   const tokens = fs.readFileSync(path.join(modelDir, "tokens.txt"), "utf8").split("\n").filter(Boolean).map(line => line.slice(0, line.lastIndexOf(" ")));
+  const speller = HotwordSpeller.fromTokensFile(path.join(modelDir, "tokens.txt"));
   const info = { tokens: tokens.length, head: tokens.slice(0, 24), tail: tokens.slice(-8), sample: readingHotwords(["кот", "бала"], 3) };
   console.log("HOTINFO " + JSON.stringify(info));
   const every = Number(everyArg);
   const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0).filter((_, i) => i % of === shard);
   const result = [];
-  let done = 0;
+  let done = 0, shown = 0, spelled = 0, spellable = 0;
   for (const row of mine) {
     const samples = load(path.join(dir, row.audio + ".s16"));
     const context = pageContext(row.target, vocabulary, row.said);
     const answer = { i: row.id, v: {} };
     answer.v.greedy = await decodeOnce(greedy, samples);
     answer.v.beam = await decodeOnce(beam, samples);
-    for (const score of scores) answer.v["hot:" + score] = await decodeOnce(beam, samples, readingHotwords(context, score));
+    answer.v.beam2 = await decodeOnce(beam2, samples);
+    for (const score of scores) {
+      answer.v["hot:" + score] = await decodeOnce(beam, samples, readingHotwords(context, score));
+      answer.v["hot2:" + score] = await decodeOnce(beam2, samples, readingHotwords(context, score));
+    }
+    // Upper bound: only the target word is biased (no page neighbours).
+    answer.v["only:" + scores[0]] = await decodeOnce(beam, samples, readingHotwords([row.target], scores[0]));
     result.push(answer);
+    // Diagnostics in the log: is the model's own spelling of a word among the spellings we bias?
+    if (row.cls === "pos") {
+      const heard = answer.v.greedy;
+      if (normalizeExpected(heard.t) === row.target) {
+        spellable++;
+        const own = heard.k.join(" ");
+        if (speller.segmentations(row.target).some(pieces => pieces.join(" ") === own)) spelled++;
+        else if (shown < 12) { shown++; console.log(`SPELLING ${row.target}: model ${JSON.stringify(heard.k)} ours ${JSON.stringify(speller.segmentations(row.target).map(p => p.join(" ")))}`); }
+      } else if (shown < 40) {
+        shown++;
+        console.log(`MISS ${row.target} (${row.voice} +${row.pitch}): greedy «${heard.t}» ${JSON.stringify(heard.k)} p=${JSON.stringify(heard.p)} | beam «${answer.v.beam.t}» | hot «${answer.v["hot:" + scores[0]].t}» ${JSON.stringify(answer.v["hot:" + scores[0]].k)} | only «${answer.v["only:" + scores[0]].t}»`);
+      }
+    }
     // Written as it goes, so a run cut short still leaves data to score.
     if (++done % 25 === 0 || done === mine.length) {
       fs.writeFileSync(out, JSON.stringify({ language, shard: shardArg, info, cases: result }));
       console.log(`decoded ${done}/${mine.length} (last ${Object.entries(answer.v).map(([k, v]) => k + " " + v.ms + "ms").join(", ")})`);
     }
   }
+  console.log(`SPELLED ${spelled}/${spellable} correctly heard words use one of our spellings`);
 }
 
 async function latency() {
@@ -82,8 +104,10 @@ async function latency() {
   const report = {};
   for (const threads of [1, 4]) {
     const greedy = openRecognizer(modelDir, { beam: false, numThreads: threads });
-    const beam = openRecognizer(modelDir, { beam: true, numThreads: threads });
-    const variants = { greedy: [greedy], beam: [beam], "hot:3": [beam, readingHotwords(context, 3)] };
+    const beam = openRecognizer(modelDir, { beam: true, numThreads: threads, paths: 4 });
+    const beam2 = openRecognizer(modelDir, { beam: true, numThreads: threads, paths: 2 });
+    const variants = { greedy: [greedy], beam: [beam], beam2: [beam2], "hot:3": [beam, readingHotwords(context, 3)], "hot2:3": [beam2, readingHotwords(context, 3)],
+      "hot2:1.5": [beam2, readingHotwords(context, 1.5)], "only2:3": [beam2, readingHotwords(["бала"], 3)] };
     for (const [name, [recognizer, hotwords]] of Object.entries(variants)) {
       for (const seconds of [1, 2, 4]) {
         const times = [];

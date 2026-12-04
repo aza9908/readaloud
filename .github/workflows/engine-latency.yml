@@ -41,8 +41,10 @@ jobs:
           done
       - name: Build the reading benchmark
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
-      - name: Replay through the live engine (plain decoder, then text-aware)
+      - name: Replay through the live engine (greedy; beam search alone; beam + page words; 2 and 4 paths)
         run: |
-          for aware in 0 1; do
-            BOOKSER_TEXT_AWARE=$aware SIM_DECODE_SCALE=0.4 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          for variant in "BOOKSER_TEXT_AWARE=0" "BOOKSER_HOTWORD_SCORE=0 BOOKSER_BEAM_PATHS=4" "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=4" \
+                         "BOOKSER_HOTWORD_SCORE=0 BOOKSER_BEAM_PATHS=2" "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2" "BOOKSER_HOTWORD_SCORE=1.5 BOOKSER_BEAM_PATHS=2"; do
+            echo "== $variant"
+            env $variant SIM_DECODE_SCALE=0.4 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
           done

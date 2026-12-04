@@ -27,7 +27,7 @@ const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).sl
 const DEBUG = process.env.SIM_DEBUG === "1";
 // SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app.
 if (process.env.SIM_TUNE) Object.assign(ReadingAudio.tuning, JSON.parse(process.env.SIM_TUNE));
-console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore }));
+console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4 }));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;
