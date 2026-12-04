@@ -17,12 +17,14 @@ cd "$(git rev-parse --show-toplevel)"
 git fetch -q origin "$BRANCH"
 SHA="$(git rev-parse --short "origin/$BRANCH")"
 ARCHIVE="$(mktemp -t bookser-XXXX).tar.gz"
-git archive --format=tar.gz -o "$ARCHIVE" "origin/$BRANCH" server speech/kazakhstan.js
+git archive --format=tar.gz -o "$ARCHIVE" "origin/$BRANCH" server $(git ls-tree --name-only "origin/$BRANCH" speech/ | grep -E '\.(js|mjs|d\.mts)$')
 echo "Shipping $BRANCH @ $SHA to $HOST"
 scp -q "$ARCHIVE" "$HOST:/tmp/bookser-release.tar.gz"
 rm -f "$ARCHIVE"
 
-ssh "$HOST" "TELEGRAM_BOT_TOKEN='${TELEGRAM_BOT_TOKEN:-}' GEMINI_API_KEY='${GEMINI_API_KEY:-}' SHA='$SHA' sudo -E bash -s" <<'REMOTE'
+# The keys travel inside the script on stdin, never on the ssh command line, where every local
+# user could read them from the process list.
+{ printf 'export TELEGRAM_BOT_TOKEN=%q GEMINI_API_KEY=%q SHA=%q\n' "${TELEGRAM_BOT_TOKEN:-}" "${GEMINI_API_KEY:-}" "$SHA"; cat <<'REMOTE'
 set -euo pipefail
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DATA="$(readlink -f /opt/bookser-data/current)"
@@ -32,12 +34,12 @@ tar -xzf /tmp/bookser-release.tar.gz -C "$WORK"
 
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
-cp -a "$SPEECH/kazakhstan.js" "/opt/bookser-speech/kazakhstan.js.backup-$STAMP"
+(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts)
 
 restore() {
   echo "Health check failed, restoring the backup" >&2
   rm -rf "$DATA" && cp -a "/opt/bookser-data/backup-$STAMP" "$DATA"
-  cp -a "/opt/bookser-speech/kazakhstan.js.backup-$STAMP" "$SPEECH/kazakhstan.js"
+  tar -xzf "/opt/bookser-speech/code-backup-$STAMP.tgz" -C "$SPEECH"
   systemctl restart bookser-data bookser-speech
   exit 1
 }
@@ -46,8 +48,8 @@ restore() {
 (cd "$WORK/server" && find . -path ./test -prune -o -type f -print | while read -r f; do
   install -D -m 0644 "$f" "$DATA/$f"; done)
 cp "$DATA/deploy/bookser-data.service" /etc/systemd/system/bookser-data.service
-# Speech: only the session check changed.
-install -m 0644 "$WORK/speech/kazakhstan.js" "$SPEECH/kazakhstan.js"
+# Speech: code files only; node_modules, models and voices stay as installed.
+for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do [ -f "$f" ] && install -m 0644 "$f" "$SPEECH/$(basename "$f")"; done
 
 # Optional keys. Existing values are replaced, nothing else in the file changes.
 ENV=/etc/bookser-data.env
@@ -82,3 +84,4 @@ curl -fsS http://127.0.0.1:8797/healthz >/dev/null || restore
 rm -rf "$WORK" /tmp/bookser-release.tar.gz
 echo "Bookser server and speech are up on $SHA"
 REMOTE
+} | ssh "$HOST" "sudo bash -s"

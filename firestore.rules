@@ -51,9 +51,13 @@ service cloud.firestore {
       allow read, write: if request.auth != null;
     }
 
+    // Запись в рейтинге принадлежит ребёнку: писать её может только семья,
+    // у которой есть профиль с этим id. Иначе любой вошедший мог бы
+    // переписать чужое имя и аватар, которые видят все дети.
     match /leaderboard/{profileId} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow write: if request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/profiles/$(profileId));
     }
   }
 }

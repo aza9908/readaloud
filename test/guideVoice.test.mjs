@@ -30,3 +30,36 @@ assert.notEqual(SHYRAQ_VOICES.kk.voice, SHYRAQ_VOICES.en.voice);
 assert.equal(elevenRequest("kk", "Сәлем", false).language_code, "kk");
 assert.equal(elevenRequest("ru", "Привет", false).model_id, "eleven_multilingual_v2");
 console.log("native voices: ok");
+
+// The character budget: a cache miss asks the ledger first, and a refusal never reaches ElevenLabs.
+// The fallback is Piper (absent on this machine, so the call fails after the budget check).
+{
+  const { synthesizeVoice } = require("../speech/guide-voice.js");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const cache = mkdtempSync(join(tmpdir(), "bookser-voice-"));
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  process.env.BOOKSER_VOICE_CACHE = cache;
+  process.env.BOOKSER_GUIDE_PIPER = join(cache, "no-piper");
+  const originalFetch = globalThis.fetch;
+  let sent = 0;
+  globalThis.fetch = async () => { sent++; throw new Error("blocked in test"); };
+  const asked = [];
+  try {
+    await synthesizeVoice("ru", "Новая строка для будущего", false, undefined, chars => { asked.push(chars); return false; })
+      .catch(error => assert.match(error.message, /Guide audio unavailable|ENOENT/));
+    assert.deepEqual(asked, ["Новая строка для будущего".length], "the ledger was asked for exactly the spoken characters");
+    assert.equal(sent, 0, "a refused budget sends nothing to ElevenLabs");
+    await synthesizeVoice("ru", "Новая строка для будущего", false, undefined, () => true)
+      .catch(error => assert.match(error.message, /Guide audio unavailable|ENOENT/));
+    assert.equal(sent, 1, "an allowed budget calls ElevenLabs once");
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.ELEVENLABS_API_KEY;
+    delete process.env.BOOKSER_VOICE_CACHE;
+    delete process.env.BOOKSER_GUIDE_PIPER;
+    rmSync(cache, { recursive: true, force: true });
+  }
+  console.log("voice budget: ok");
+}
