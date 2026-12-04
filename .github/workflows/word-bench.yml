@@ -11,6 +11,9 @@ on:
       words:
         description: Book words per language
         default: "200"
+      every:
+        description: Decode every N-th case (1 = all)
+        default: "1"
 permissions:
   contents: read
 jobs:
@@ -48,20 +51,23 @@ jobs:
           node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/book 24
           node speech/evaluation/word-cases.mjs ${{ matrix.language }} /tmp/words ${{ github.event.inputs.words || 200 }} /tmp/book
       - name: Decode (greedy, beam, hotwords)
-        run: node speech/evaluation/production-words.cjs decode ${{ matrix.language }} /tmp/words /tmp/decoded-${{ matrix.shard }}.json ${{ matrix.shard }}/4 "${{ github.event.inputs.scores || '1.5,3,4.5,6' }}"
+        timeout-minutes: 100
+        run: node speech/evaluation/production-words.cjs decode ${{ matrix.language }} /tmp/words /tmp/decoded-${{ matrix.shard }}.json ${{ matrix.shard }}/4 "${{ github.event.inputs.scores || '1.5,3,4.5,6' }}" "${{ github.event.inputs.every || 1 }}"
       - name: Latency per window length, 1 and 4 threads
         if: matrix.shard == 0
         run: node speech/evaluation/production-words.cjs latency ${{ matrix.language }} /tmp/book /tmp/latency.json
       - name: Score this shard
+        if: always()
         run: node speech/evaluation/word-score.mjs /tmp/words /tmp/decoded-${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: words-${{ matrix.language }}-${{ matrix.shard }}
           path: |
             /tmp/decoded-${{ matrix.shard }}.json
             /tmp/latency.json
             /tmp/words/cases.json
-          if-no-files-found: error
+          if-no-files-found: warn
   score:
     needs: decode
     runs-on: ubuntu-24.04

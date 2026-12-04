@@ -67,9 +67,12 @@ async function decode() {
     answer.v.beam = await decodeOnce(beam, samples);
     for (const score of scores) answer.v["hot:" + score] = await decodeOnce(beam, samples, readingHotwords(context, score));
     result.push(answer);
-    if (++done % 100 === 0) console.log(`decoded ${done}/${mine.length}`);
+    // Written as it goes, so a run cut short still leaves data to score.
+    if (++done % 25 === 0 || done === mine.length) {
+      fs.writeFileSync(out, JSON.stringify({ language, shard: shardArg, info, cases: result }));
+      console.log(`decoded ${done}/${mine.length} (last ${Object.entries(answer.v).map(([k, v]) => k + " " + v.ms + "ms").join(", ")})`);
+    }
   }
-  fs.writeFileSync(out, JSON.stringify({ language, shard: shardArg, info, cases: result }));
 }
 
 async function latency() {
