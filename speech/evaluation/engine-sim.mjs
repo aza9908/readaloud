@@ -14,9 +14,10 @@ import { performance } from "node:perf_hooks";
 import { ReadingAudio } from "../../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
 import { normalizeWord } from "../../src/lib/alignment.ts";
+import { EXPECTED_WORDS, expectedWords } from "../../src/lib/expectedWords.ts";
 
 const require = createRequire(import.meta.url);
-const { recognizeReading } = require("../model.js");
+const { recognizeReading, textAware, hotwordScore } = require("../model.js");
 const [language, dir, limitArg] = process.argv.slice(2);
 const RATE = 16000;
 const CHUNK = 1024;          // what the audio worklet delivers, roughly
@@ -26,7 +27,7 @@ const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).sl
 const DEBUG = process.env.SIM_DEBUG === "1";
 // SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app.
 if (process.env.SIM_TUNE) Object.assign(ReadingAudio.tuning, JSON.parse(process.env.SIM_TUNE));
-console.log("TUNING " + JSON.stringify(ReadingAudio.tuning));
+console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4 }));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;
@@ -143,7 +144,10 @@ async function live(audio, reference) {
       const snapshot = engine.snapshot();
       if (snapshot) {
         const started = performance.now();
-        const result = await recognizeReading(snapshot.samples, language);
+        // The same page context the app sends: the word before the cursor and the next few.
+        const from = Math.max(0, cursor.cursor - 1);
+        const expect = expectedWords(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)));
+        const result = await recognizeReading(snapshot.samples, language, expect);
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
         // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).
         const seconds = (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);

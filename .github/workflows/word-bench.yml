@@ -1,0 +1,90 @@
+name: Text-aware word benchmark
+# Does telling the decoder the page words help? Single words said alone (how young children read),
+# wrong words, truncated words and noise, decoded by the production speech code (speech/model.js)
+# as greedy search, beam search, and beam search with the expected words as hotwords.
+on:
+  workflow_dispatch:
+    inputs:
+      scores:
+        description: Total hotword bonus per word, comma-separated
+        default: "1.5,3,4.5,6"
+      words:
+        description: Book words per language
+        default: "200"
+      every:
+        description: Decode every N-th case (1 = all)
+        default: "1"
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk]
+        shard: [0, 1, 2, 3]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      BOOKSER_DECODE_THREADS: "4"
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Speech server dependencies (downloads GigaAM)
+        run: npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+      - name: Build the word benchmark
+        run: |
+          node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/book 24
+          node speech/evaluation/word-cases.mjs ${{ matrix.language }} /tmp/words ${{ github.event.inputs.words || 200 }} /tmp/book
+      - name: Decode (greedy, beam, hotwords)
+        timeout-minutes: 100
+        run: node speech/evaluation/production-words.cjs decode ${{ matrix.language }} /tmp/words /tmp/decoded-${{ matrix.shard }}.json ${{ matrix.shard }}/4 "${{ github.event.inputs.scores || '1.5,3,4.5,6' }}" "${{ github.event.inputs.every || 1 }}"
+      - name: Latency per window length, 1 and 4 threads
+        if: matrix.shard == 0
+        run: node speech/evaluation/production-words.cjs latency ${{ matrix.language }} /tmp/book /tmp/latency.json
+      - name: Score this shard
+        if: always()
+        run: node speech/evaluation/word-score.mjs /tmp/words /tmp/decoded-${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: words-${{ matrix.language }}-${{ matrix.shard }}
+          path: |
+            /tmp/decoded-${{ matrix.shard }}.json
+            /tmp/latency.json
+            /tmp/words/cases.json
+          if-no-files-found: warn
+  score:
+    needs: decode
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        language: [ru, kk]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: words-${{ matrix.language }}-*
+          path: /tmp/parts
+      - name: Score all shards
+        run: |
+          mkdir -p /tmp/words && cp /tmp/parts/words-${{ matrix.language }}-0/words/cases.json /tmp/words/
+          node speech/evaluation/word-score.mjs /tmp/words /tmp/parts/words-${{ matrix.language }}-*/decoded-*.json
+          cat /tmp/parts/words-${{ matrix.language }}-0/latency.json; echo

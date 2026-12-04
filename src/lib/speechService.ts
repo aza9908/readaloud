@@ -61,7 +61,11 @@ export async function speakBookText(language: Language, text: string, slow: bool
  * last window of this session and joins `keep` samples from its end with the new tail.
  * Re-sending the whole window two or three times a second was too much for mobile uploads.
  */
-export interface ReadingDelta { session: string; prevLength: number; keep: number; pcm: string }
+export interface ReadingDelta {
+  session: string; prevLength: number; keep: number; pcm: string;
+  /** Page words around the cursor; a text-aware server biases its decoder towards them, older servers ignore the field. */
+  expect?: string[];
+}
 
 export async function transcribeReading(language: Language, segment: RecordedSegment | ReadingDelta, signal: AbortSignal) {
   const result = "session" in segment

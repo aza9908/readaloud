@@ -1,4 +1,5 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
+import { expectedWords } from "./expectedWords";
 import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
@@ -15,6 +16,8 @@ interface ReadingEvents {
   voice?: () => void;
   /** Live microphone level (0..1), for the on-screen meter. */
   level?: (level: number) => void;
+  /** The page words around the cursor right now (the previous one and the next few), sent with each request. */
+  expected?: () => string[];
 }
 
 interface Capture {
@@ -144,9 +147,10 @@ export class ServerReading {
           ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
         const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
         const usable = keep > 0 && dropped >= 0;
+        const expect = expectedWords(events.expected?.() ?? []);
         return transcribeReading(this.language, {
           session: run.session, prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
-          pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm),
+          pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm), ...(expect.length ? { expect } : {}),
         }, controller.signal);
       };
       let result;

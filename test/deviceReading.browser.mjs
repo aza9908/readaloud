@@ -388,6 +388,9 @@ async function check(engine) {
         return route.fulfill({status:409,json:{code:"resend"},headers:speechHeaders});
       }
       assert.ok(data.keep >= 0 && data.keep <= data.prevLength);
+      // Text-aware decoding: the page words around the cursor, plain lowercase, at most twelve.
+      assert.ok(Array.isArray(data.expect) && data.expect.length >= 1 && data.expect.length <= 12, "expected words travel with the window");
+      for (const word of data.expect) assert.match(word, /^[\p{L}\p{M}\p{N}]+$/u);
       const tail = Buffer.from(data.pcm,"base64");
       assert.ok(tail.length % 2 === 0);
       readingSessions.set(data.session, data.keep + tail.length / 2);

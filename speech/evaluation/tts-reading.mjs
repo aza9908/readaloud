@@ -56,6 +56,9 @@ for (const book of books) for (const sentence of book.text.split(/(?<=[.!?…])\
 const picked = sentences.filter((_, i) => i % Math.max(1, Math.floor(sentences.length / count)) === 0).slice(0, count);
 const speakers = language === "kk" ? [config.speaker_id_map?.ISSAI_KazakhTTS2_F3 ?? 2, config.speaker_id_map?.ISSAI_KazakhTTS2_M1_Iseke ?? 1] : [undefined];
 const manifest = [];
+// Each word on its own as well: a 5-7 year old reads word by word, so a model must recognise a
+// single word said alone, not only fluent sentences.
+const isolated = [];
 picked.forEach((sentence, s) => {
   const speaker = speakers[s % speakers.length];
   const words = sentence.split(/\s+/).filter(Boolean);
@@ -67,6 +70,9 @@ picked.forEach((sentence, s) => {
     if (!/[\p{L}\p{N}]/u.test(clean)) continue;
     const audio = speak(clean, speaker);
     parts.push(audio); at += audio.length; ends.push(at / RATE);
+    const name = `iso-${s}-${isolated.length}`;
+    save(name, [new Float32Array(RATE * 0.3), audio, new Float32Array(RATE * 0.3)]);
+    isolated.push({ path: name, reference: clean });
     const pause = new Float32Array(Math.round(RATE * (0.35 + 0.75 * random())));
     parts.push(pause); at += pause.length;
   }
@@ -77,4 +83,5 @@ picked.forEach((sentence, s) => {
   manifest.push({ path: `fluent-${s}`, reference: sentence, pacing: "fluent" });
 });
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 1));
+writeFileSync(join(out, "isolated.json"), JSON.stringify(isolated, null, 1));
 console.log(`built ${manifest.length} ${language} recordings from ${picked.length} sentences`);
