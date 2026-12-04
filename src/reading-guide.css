@@ -394,6 +394,13 @@
   min-height: 3.65rem; padding: .8rem 1rem; border-radius: 1rem;
   background: var(--guide-peach); color: var(--ink); line-height: 1.45; overflow-wrap: anywhere;
 }
+/* The microphone button glows with the child's own voice (--voice-level is set on the element, not through React). */
+.shyraq-mic[data-stage="recording"] {
+  border-color: var(--outline);
+  box-shadow: 0 0 0 calc(var(--voice-level, 0) * 12px) color-mix(in srgb, var(--guide-peach) 70%, transparent);
+  transition: box-shadow .08s linear;
+}
+.shyraq-listening { margin: -.25rem 0 0; text-align: center; font-size: .9rem; color: var(--ink-soft, var(--ink)); }
 .shyraq-options { display: flex; align-items: stretch; flex-wrap: wrap; gap: .5rem; }
 .shyraq-options button {
   min-height: 44px; padding: .52rem .82rem; border: 1px solid var(--edge); border-radius: .9rem;

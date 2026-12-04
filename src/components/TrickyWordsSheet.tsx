@@ -4,7 +4,7 @@ import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
-import { saidWord, type TrickyWord } from "@/lib/trickyWords";
+import { hearWord, type TrickyWord } from "@/lib/trickyWords";
 import { stuckLine, WARMUP_INTRO, YOUR_TURN } from "@/lib/shyraqLines";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
@@ -13,21 +13,26 @@ const copy = {
   ru: { title: "Разминка: трудные слова", glossary: "Словарик трудных слов", intro: "Послушай слово, потом скажи его сам.",
     listen: "Послушать", slow: "Медленно", say: "Скажи сам", stop: "Готово", checking: "Слушаю…", yes: "Отлично! Слово твоё.",
     read: "Я прочитал", start: "Читать книгу", close: "Закрыть", practised: "уже было трудным", prev: "Назад", next: "Дальше",
-    done: (n: number, total: number) => `Готово ${n} из ${total}`, finish: "Разминка пройдена! Теперь эти слова тебе знакомы." },
+    done: (n: number, total: number) => `Готово ${n} из ${total}`, finish: "Разминка пройдена! Теперь эти слова тебе знакомы.",
+    silent: "Я ничего не услышал. Нажми на микрофон и скажи слово погромче.", heard: (said: string) => `Я услышал «${said}». Попробуй ещё раз.` },
   kk: { title: "Жаттығу: қиын сөздер", glossary: "Қиын сөздер сөздігі", intro: "Сөзді тыңда, сосын өзің айт.",
     listen: "Тыңдау", slow: "Баяу", say: "Өзің айт", stop: "Дайын", checking: "Тыңдап тұрмын…", yes: "Керемет! Сөз сенікі.",
     read: "Оқыдым", start: "Кітапты оқу", close: "Жабу", practised: "бұрын қиын болған", prev: "Артқа", next: "Әрі қарай",
-    done: (n: number, total: number) => `${total} сөздің ${n}-і дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс." },
+    done: (n: number, total: number) => `${total} сөздің ${n}-і дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс.",
+    silent: "Мен ештеңе естімедім. Микрофонды басып, сөзді қаттырақ айт.", heard: (said: string) => `Мен «${said}» деп естідім. Тағы бір рет байқап көр.` },
   en: { title: "Warm-up: tricky words", glossary: "Tricky words glossary", intro: "Listen to the word, then say it yourself.",
     listen: "Listen", slow: "Slowly", say: "Say it", stop: "Done", checking: "Listening…", yes: "Great! That word is yours.",
     read: "I read it", start: "Read the book", close: "Close", practised: "was tricky before", prev: "Back", next: "Next",
-    done: (n: number, total: number) => `${n} of ${total} done`, finish: "Warm-up done! Now these words are your friends." },
+    done: (n: number, total: number) => `${n} of ${total} done`, finish: "Warm-up done! Now these words are your friends.",
+    silent: "I didn't hear anything. Tap the microphone and say the word a little louder.", heard: (said: string) => `I heard "${said}". Try once more.` },
 };
 
 /**
  * Bookbot-style warm-up before a book, and the pronunciation glossary during it.
- * The child hears each tricky word, sees it in syllables and says it; the server
- * transcribes the attempt and only an exact match turns the dot green.
+ * The child hears each tricky word, sees it in syllables and says it; the microphone closes on
+ * its own when they stop, the server transcribes the attempt and hearWord (trickyWords.ts)
+ * decides: said, a different word, or silence. Each answer gets its own hint, so a child is
+ * never left with a silent failure.
  */
 export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false, autoSpeak = true }: {
   language: Language;
@@ -73,17 +78,27 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
     if (index + 1 < words.length) window.setTimeout(() => { setIndex(i => Math.min(i + 1, words.length - 1)); setNotice(""); }, 1300);
   }
 
-  const clip = useRecordedPhrase(canRecord, profileId, "tricky/" + current?.key, 4,
+  /** Seconds of quiet that end the recording; a second tap on the button still ends it at once. */
+  const END_SILENCE = 0.8;
+  const clip = useRecordedPhrase(canRecord, profileId, "tricky/" + current?.key, 5,
     (segment, signal) => transcribePhrase(language, segment, signal),
     transcript => {
-      if (saidWord(transcript, current.word)) { succeed(); return; }
+      const hearing = hearWord(transcript, current.word);
+      if (hearing === "said") { succeed(); return; }
+      if (hearing === "silent") {
+        // Nothing reached the recogniser: a technical hint, not a miss against the child.
+        setNotice(c.silent);
+        void play([{ language: guideLanguage, text: c.silent }]);
+        return;
+      }
       const attempts = misses + 1;
       setMisses(attempts);
+      const said = transcript.replace(/\[unk\]/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
       const line = stuckLine(guideLanguage, attempts + 1, index);
-      setNotice(line);
+      setNotice(said && attempts === 1 ? c.heard(said) + " " + line : line);
       void play([{ language: guideLanguage, text: line }, { language, text: current.word, slow: true }]);
     },
-    message => setNotice(message));
+    message => setNotice(message), { endSilence: END_SILENCE });
 
   if (!current) return null;
   const mood: ShyraqMood = clip.stage === "recording" ? "listen" : clip.stage === "transcribing" ? "think"
