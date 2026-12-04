@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { localRequest } from "@/lib/localData";
-import { decideAccess, isRecordActive, SUBSCRIPTION_CACHE_KEY, type Access, type EntitlementRecord } from "@/lib/billing";
+import { decideAccess, isPilotActive, isRecordActive, SUBSCRIPTION_CACHE_KEY, type Access, type EntitlementRecord } from "@/lib/billing";
+import { PILOT_UNTIL } from "@/lib/subscriptionOffer";
 import { billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, type SubscriptionStatus } from "@/lib/purchases";
 
 /**
@@ -113,6 +114,7 @@ export function useSubscription(uid: string | null) {
         store,
         serverActive: server?.uid === uid && isRecordActive(server.record, now),
         cachedActive: isRecordActive(cached, now),
+        pilotActive: isPilotActive(PILOT_UNTIL, now),
       });
 
   // Перепроверяем при возвращении в приложение:

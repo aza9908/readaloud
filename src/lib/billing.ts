@@ -53,11 +53,13 @@ export interface Plan extends PlanInput {
  * open        — платежи не настроены: приложение работает как раньше;
  * checking    — ещё спрашиваем магазин, показывать нечего;
  * subscribed  — подписка есть, пускаем;
+ * pilot       — подписки нет, но идёт бесплатный пилот: пускаем, в кабинете
+ *               пишем, до какого числа;
  * locked      — подписки нет: пейвол;
  * unreachable — магазин не ответил, а подтверждённой подписки нет: пейвол
  *               с кнопкой «повторить».
  */
-export type Access = "open" | "checking" | "subscribed" | "locked" | "unreachable";
+export type Access = "open" | "checking" | "subscribed" | "pilot" | "locked" | "unreachable";
 
 export interface AccessInput {
   /** Задан ли ключ RevenueCat. Без него пейвола нет вовсе. */
@@ -68,6 +70,8 @@ export interface AccessInput {
   serverActive: boolean;
   /** Подписка была подтверждена раньше и по сохранённой дате ещё действует. */
   cachedActive: boolean;
+  /** Идёт бесплатный пилот (VITE_PILOT_FREE_UNTIL ещё не наступила). */
+  pilotActive?: boolean;
 }
 
 /**
@@ -79,6 +83,9 @@ export interface AccessInput {
 export function decideAccess(i: AccessInput): Access {
   if (!i.billingEnabled) return "open";
   if (i.store === "active" || i.serverActive) return "subscribed";
+  // Пилотные семьи читают бесплатно до даты, даже если магазин молчит. Настоящая
+  // подписка важнее: подписчик в пилоте остаётся подписчиком.
+  if (i.pilotActive) return "pilot";
   if (i.store === "pending") return i.cachedActive ? "subscribed" : "checking";
   if (i.store === "error") return i.cachedActive ? "subscribed" : "unreachable";
   return "locked";
@@ -353,4 +360,100 @@ export function choosePaywall(
 ): "native" | "custom" {
   if (nativeFailed) return "custom";
   return metadata?.paywall === "custom" ? "custom" : "native";
+}
+
+// ───────────────────── Карточка подписки в кабинете ─────────────────────
+
+/**
+ * Пилот: "2027-01-31" → конец этого дня по местному времени, мс. Пустая или
+ * кривая строка — пилота нет (null). Дата без времени, чтобы семья из любого
+ * часового пояса Казахстана успела дочитать день.
+ */
+export function parsePilotUntil(value: string | null | undefined): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value ?? "").trim());
+  if (!m) return null;
+  const t = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59, 999).getTime();
+  return Number.isFinite(t) ? t : null;
+}
+
+export function isPilotActive(pilotUntil: number | null, now: number): boolean {
+  return pilotUntil !== null && pilotUntil > now;
+}
+
+export interface SubscriptionCardInput {
+  /** Где показываем: iOS-приложение или сайт. */
+  platform: "ios" | "web";
+  /** Задан ли ключ RevenueCat (только в iOS-приложении бывает true). */
+  billingEnabled: boolean;
+  /** Что известно о подписке от магазина; null — ещё не спрашивали или не настроено. */
+  status: { active: boolean; expiresAt: number | null; willRenew: boolean; isTrial: boolean } | null;
+  /** Магазин не ответил. */
+  storeFailed: boolean;
+  /** Конец пилота, мс; null — пилота нет. */
+  pilotUntil: number | null;
+  /** Цена из настроек, тенге в месяц. Пока магазин не ответил, показываем её. */
+  priceKzt: number;
+  now: number;
+}
+
+export type SubscriptionCardAction =
+  | "subscribe"   // iOS: открыть пейвол RevenueCat
+  | "manage"      // iOS: нативный экран управления подпиской
+  | "web-howto"   // сайт: объяснить, что подписка оформляется в приложении (ссылка, если есть)
+  | "none";       // iOS без ключа RevenueCat: нечего нажимать
+
+export interface SubscriptionCardText {
+  plan: string;
+  price: string;
+  status: string;
+  action: SubscriptionCardAction;
+  actionLabel: string | null;
+}
+
+const ruDate = (ms: number) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * Что написать на карточке подписки в кабинете родителя. Карточка видна всегда:
+ * и до настройки RevenueCat, и на сайте — иначе родитель не понимает, платное ли
+ * приложение и сколько стоит. Логика чистая, покрыта test/billing.test.mjs.
+ */
+export function describeSubscriptionCard(i: SubscriptionCardInput): SubscriptionCardText {
+  const plan = "Bookser Pro";
+  const price = `${formatMoney(i.priceKzt * 1_000_000, "KZT")} в месяц`;
+  const pilot = isPilotActive(i.pilotUntil, i.now);
+  const active = i.status?.active === true;
+
+  if (active && i.status) {
+    const until = i.status.expiresAt ? ruDate(i.status.expiresAt) : null;
+    const status = !until ? "Бессрочный доступ"
+      : i.status.isTrial ? `Пробный период до ${until}`
+      : i.status.willRenew ? `Подписка действует, продлится ${until}`
+      : `Подписка действует до ${until}, не продлится`;
+    return { plan, price, status, action: i.platform === "ios" ? "manage" : "web-howto",
+      actionLabel: i.platform === "ios" ? "Управлять подпиской" : null };
+  }
+
+  if (pilot) {
+    const status = `Пилот: бесплатно до ${ruDate(i.pilotUntil as number)}`;
+    if (i.platform === "ios") {
+      return { plan, price, status, action: i.billingEnabled ? "subscribe" : "none",
+        actionLabel: i.billingEnabled ? "Оформить подписку заранее" : null };
+    }
+    return { plan, price, status, action: "web-howto", actionLabel: "Как оформить подписку" };
+  }
+
+  if (i.platform === "web") {
+    return { plan, price, status: "Подписка оформляется в приложении Bookser для iPhone и iPad",
+      action: "web-howto", actionLabel: "Как оформить подписку" };
+  }
+  if (!i.billingEnabled) {
+    return { plan, price, status: "Оплата через App Store пока не подключена", action: "none", actionLabel: null };
+  }
+  if (i.storeFailed) {
+    return { plan, price, status: "Не удалось проверить подписку", action: "subscribe", actionLabel: "Повторить" };
+  }
+  if (!i.status) {
+    return { plan, price, status: "Проверяю подписку…", action: "none", actionLabel: null };
+  }
+  return { plan, price, status: "Подписка не активна", action: "subscribe", actionLabel: "Оформить подписку" };
 }
