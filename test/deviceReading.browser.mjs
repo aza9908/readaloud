@@ -489,7 +489,7 @@ async function check(engine) {
     await page.getByText("Енді сенің кезегің", { exact: false }).waitFor();
     assert.equal(narrated.at(-1).text,kazakhPages[0] + " " + kazakhPages[0]);
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
-    await button("Продолжить чтение").click();
+    // The microphone was already allowed in this session, so listening resumes by itself after "your turn".
     await button("Пауза").waitFor();
     await play(page,"kazakh-target-normal");
     // Wait for the phrase to be verified (no word only "heard"), as a child pauses before repeating.

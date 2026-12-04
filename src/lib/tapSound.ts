@@ -13,6 +13,8 @@ let context: AudioContext | null = null;
 let last = 0;
 
 type Kind = "start" | "page" | "tile" | "back" | "listen" | "toggle" | "pop";
+/** Sounds played by the app itself, not by a tap: coins landing in the wallet. */
+export type EffectKind = "coins";
 
 function effectsOn(): boolean {
   try { return JSON.parse(localStorage.getItem(PREFERENCES) || "{}").effects !== false; }
@@ -59,6 +61,33 @@ function whoosh(ctx: AudioContext, at: number) {
   gain.gain.value = .12;
   source.connect(filter).connect(gain).connect(ctx.destination);
   source.start(at);
+}
+
+/**
+ * Coins collected: a bright four-note sparkle (C6 E6 G6 C7, bell-like partials) with a soft
+ * jingle underneath, about 0.75 s in all. Triangle for the body, a quiet sine an octave up for shine.
+ */
+function coins(ctx: AudioContext, at: number) {
+  const steps = [1046.5, 1318.5, 1568, 2093];
+  steps.forEach((f, i) => {
+    const t = at + i * .075;
+    note(ctx, t, f, f * 1.004, .32, .11, "triangle");
+    note(ctx, t + .004, f * 2, f * 2.01, .16, .035);
+  });
+  // Two little chimes as the coins settle.
+  note(ctx, at + .36, 2637, 2620, .28, .05);
+  note(ctx, at + .46, 3136, 3110, .3, .04);
+}
+
+const EFFECTS: Record<EffectKind, (ctx: AudioContext, at: number) => void> = { coins };
+
+/** Play one of the app's own effects (not tied to a tap). Silent when effects are off. */
+export function playEffect(kind: EffectKind) {
+  if (!effectsOn()) return;
+  try {
+    const ctx = audio();
+    if (ctx) EFFECTS[kind](ctx, ctx.currentTime);
+  } catch { /* Sound is a nicety. */ }
 }
 
 const SOUNDS: Record<Kind, (ctx: AudioContext, at: number) => void> = {

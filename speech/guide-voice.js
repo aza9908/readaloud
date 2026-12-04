@@ -67,13 +67,16 @@ function elevenRequest(language, text, slow) {
   };
 }
 
-async function elevenVoice(language, text, slow, signal) {
+async function elevenVoice(language, text, slow, signal, reserve) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return undefined;
   const clean = text.replace(/\s+/gu, " ").trim();
   if (!clean || clean.length > 1200) return undefined;
   const file = path.join(voiceCache, language, cacheKey(language, clean, slow) + ".mp3");
   try { return readFileSync(file); } catch { /* Not spoken yet. */ }
+  // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
+  // still spend them this month; when it refuses, the line is spoken by Piper instead.
+  if (reserve && !reserve(clean.length)) return undefined;
   const said = SAY_AS[language].reduce((line, [pattern, spoken]) => line.replace(pattern, spoken), clean);
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
@@ -93,10 +96,10 @@ async function elevenVoice(language, text, slow, signal) {
   return audio;
 }
 
-async function synthesizeVoice(language, text, slow, signal) {
+async function synthesizeVoice(language, text, slow, signal, reserve) {
   if (!["ru", "kk", "en"].includes(language)) throw new Error("Unknown voice");
   try {
-    const audio = await elevenVoice(language, text, slow, signal);
+    const audio = await elevenVoice(language, text, slow, signal, reserve);
     if (audio) return audio;
   } catch (error) {
     if (signal?.aborted) throw error;

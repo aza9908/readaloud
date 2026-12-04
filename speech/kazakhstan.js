@@ -1,8 +1,6 @@
 // Decodes run on libuv's thread pool (4 by default); leave room for file and network work.
 process.env.UV_THREADPOOL_SIZE ??= "12";
-const { createHash } = require("node:crypto");
 const { createServer } = require("node:http");
-const { DatabaseSync } = require("node:sqlite");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
@@ -10,17 +8,13 @@ const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
+const { usageLedger } = require("./usage");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
 // A Bookser session key from the iPhone app. Firebase ID tokens have three dotted parts.
 const sessionKey = /^[a-f0-9]{64}$/;
 const languages = new Set(["kk", "ru", "en"]);
 const maxBody = 3 * 1024 * 1024;
-// Monthly speech budget per family. Live reading re-sends a sliding window several times a
-// second, so it is charged per request (about real time), not per second of audio in the window:
-// charging the whole window used up an hour of budget in ~10 minutes of reading and then cut
-// recognition off mid-book.
-const monthlySeconds = 30 * 3600;
 // Decodes run at once (each uses BOOKSER_DECODE_THREADS cores) and requests allowed to wait.
 const maxConcurrent = Number(process.env.BOOKSER_DECODE_CONCURRENCY) ||
   Math.max(2, Math.min(8, require("node:os").availableParallelism?.() ?? 2));
@@ -33,6 +27,7 @@ function problem(status, code) {
 function send(res, status, body) {
   res.statusCode = status;
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   if (body === undefined) return res.end();
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   return res.end(JSON.stringify(body));
@@ -52,30 +47,6 @@ async function readRequest(req, limit = maxBody) {
   }
   try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
   catch { throw problem(400, "invalid-argument"); }
-}
-
-function usageLedger(file) {
-  const db = new DatabaseSync(file);
-  db.exec(`CREATE TABLE IF NOT EXISTS speech_usage (
-    month TEXT NOT NULL, family TEXT NOT NULL, seconds INTEGER NOT NULL,
-    PRIMARY KEY (month, family)
-  ) STRICT`);
-  const prune = db.prepare("DELETE FROM speech_usage WHERE month < ?");
-  const reserve = db.prepare(`INSERT INTO speech_usage VALUES (?, ?, ?) ON CONFLICT (month, family)
-    DO UPDATE SET seconds = speech_usage.seconds + excluded.seconds
-    WHERE speech_usage.seconds + excluded.seconds <= ?`);
-  const refund = db.prepare("UPDATE speech_usage SET seconds = seconds - ? WHERE month = ? AND family = ?");
-  let currentMonth;
-  return (uid, seconds) => {
-    const month = new Date().toISOString().slice(0, 7);
-    if (currentMonth !== month) {
-      prune.run(month);
-      currentMonth = month;
-    }
-    const family = createHash("sha256").update(uid).digest("hex");
-    if (!reserve.run(month, family, seconds, monthlySeconds).changes) throw problem(429, "resource-exhausted");
-    return () => refund.run(seconds, month, family);
-  };
 }
 
 /**
@@ -109,7 +80,7 @@ function readingWindows() {
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice }) {
-  const charge = usageLedger(usageFile);
+  const { charge, voice: reserveVoice } = usageLedger(usageFile);
   const joinWindow = readingWindows();
   const families = new Map();
   const waiting = [];
@@ -164,10 +135,11 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         if (res.destroyed) return;
         const controller = new AbortController();
         res.once("close", () => controller.abort());
-        const audio = await synthesize(data.language, text, data.slow === true, controller.signal);
+        const audio = await synthesize(data.language, text, data.slow === true, controller.signal, chars => reserveVoice(uid, chars));
         if (!res.destroyed) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "no-store");
+          res.setHeader("X-Content-Type-Options", "nosniff");
           res.end(audio);
         }
         return;

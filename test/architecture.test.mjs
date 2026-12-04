@@ -135,12 +135,26 @@ console.log("\n── 4. Секреты не попадают в клиент �
   }
   check("в клиентском коде нет серверных секретов", leaked.length === 0, leaked.join("\n         "));
 
+  // Весь import.meta.env целиком тянет в бандл всё из .env.local, включая тестовый ключ RevenueCat.
+  const wholeEnv = [...sources.entries()]
+    .filter(([, src]) => /import\.meta\.env(?![.\w])/.test(src))
+    .map(([f]) => f);
+  check("import.meta.env не используется целиком", wholeEnv.length === 0, wholeEnv.join(", "));
+
+  // Имена переменных, которые живут только в /etc/bookser-*.env на VPS и в секретах Actions.
+  const serverOnly = /GEMINI_API_KEY|TELEGRAM_BOT_TOKEN|ELEVENLABS_API_KEY|REVENUECAT_WEBHOOK_AUTH|VITE_REVENUECAT_TEST_API_KEY|VPS_PASSWORD|VPS_SSH_KEY|xi-api-key/;
+  const serverOnlyInClient = [...sources.entries()].filter(([, src]) => serverOnly.test(src)).map(([f]) => f);
+  check("серверные переменные окружения не упоминаются в клиенте", serverOnlyInClient.length === 0, serverOnlyInClient.join(", "));
+
   // И в собранном бандле, если он есть
   if (existsSync("dist/assets")) {
     const bundles = readdirSync("dist/assets").filter((f) => f.endsWith(".js"));
+    // Формы настоящих ключей: Telegram-бот, ElevenLabs/RevenueCat secret, Anthropic, приватные ключи
+    // сервисных аккаунтов. Публичные ключи Firebase (AIza…) и RevenueCat (appl_…) допустимы по замыслу.
+    const keyShapes = /\b\d{8,10}:AA[0-9A-Za-z_-]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY|\bsk_[A-Za-z0-9_]{20,}|sk-ant-|\btest_[A-Za-z0-9]{24,}|\bgoog_[A-Za-z0-9]{20,}/;
     const dirty = bundles.filter((b) => {
       const c = readFileSync(join("dist/assets", b), "utf8");
-      return /FREEDOM_STT_KEY|sk-ant-|proxy\.runpod\.net|REVENUECAT_SECRET_API_KEY|\bsk_[A-Za-z0-9_]{20,}/.test(c);
+      return /FREEDOM_STT_KEY|proxy\.runpod\.net|REVENUECAT_SECRET_API_KEY/.test(c) || serverOnly.test(c) || keyShapes.test(c);
     });
     check("в собранном бандле нет секретов", dirty.length === 0, dirty.join(", "));
   }

@@ -5,7 +5,11 @@ name: Deploy Bookser to the VPS
 # which backs up first and rolls back if a health check fails.
 #
 # Repository secrets (Settings → Secrets and variables → Actions):
-#   VPS_PASSWORD        root password of 89.35.124.238 (or VPS_SSH_KEY with a private key)
+#   VPS_SSH_KEY         private key of a deploy user on 89.35.124.238 (preferred)
+#   VPS_PASSWORD        root password, only until VPS_SSH_KEY is set up
+#   VPS_HOST_KEY        the server's public host key line (from `ssh-keyscan -t ed25519 89.35.124.238`);
+#                       with it the deploy refuses a server whose key changed instead of trusting
+#                       whatever answers at deploy time
 #   GEMINI_API_KEY      optional, Shyraq's chat
 #   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
 #   ELEVENLABS_API_KEY  optional, Shyraq speaks every line in his recorded voice
@@ -54,17 +58,25 @@ jobs:
           rsync -a --exclude test server release/
           cp speech/*.js speech/*.mjs speech/*.d.mts release/speech/
           cp scripts/vps-apply.sh release/
+          mkdir -p release/deploy && cp deploy/bookser-security-headers.conf release/deploy/
           tar -czf bookser-release.tar.gz -C release .
       - name: Prepare SSH
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
           VPS_PASSWORD: ${{ secrets.VPS_PASSWORD }}
+          VPS_HOST_KEY: ${{ secrets.VPS_HOST_KEY }}
         run: |
           if [ -z "$VPS_SSH_KEY" ] && [ -z "$VPS_PASSWORD" ]; then
-            echo "::error::Add the VPS_PASSWORD (or VPS_SSH_KEY) repository secret first."; exit 1
+            echo "::error::Add the VPS_SSH_KEY (or VPS_PASSWORD) repository secret first."; exit 1
           fi
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
+          if [ -n "$VPS_HOST_KEY" ]; then
+            printf '%s\n' "$VPS_HOST_KEY" > ~/.ssh/known_hosts
+          else
+            echo "::warning::VPS_HOST_KEY is not set; trusting the host key the server presents now."
+            ssh-keyscan -T 15 89.35.124.238 >> ~/.ssh/known_hosts 2>/dev/null
+          fi
+          chmod 600 ~/.ssh/known_hosts
           if [ -n "$VPS_SSH_KEY" ]; then
             printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_vps && chmod 600 ~/.ssh/id_vps
             echo "SSH=ssh -i $HOME/.ssh/id_vps" >> "$GITHUB_ENV"
@@ -82,7 +94,7 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
           $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
-          printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q ELEVENLABS_API_KEY=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" "$ELEVENLABS_API_KEY" > keys.env
+          (umask 077 && printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q ELEVENLABS_API_KEY=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" "$ELEVENLABS_API_KEY" > keys.env)
           $SCP -o StrictHostKeyChecking=yes keys.env "$VPS:/tmp/bookser-keys.env" && rm -f keys.env
           $SSH -o StrictHostKeyChecking=yes "$VPS" 'set -e
             umask 077

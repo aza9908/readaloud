@@ -254,7 +254,6 @@
 .reader-page .reading-canvas { position: relative; background: #fffcf4; color: #222e34; border: 1px solid #dadbd0; border-radius: 1.25rem; box-shadow: inset .28rem 0 #eadfca, 0 9px 28px -19px rgb(34 24 43 / .42); padding: clamp(1.25rem, 3.2vw, 2.8rem); }
 .dark .reader-page .reading-canvas { background: #202d37; color: #f3eee1; border-color: #364650; box-shadow: inset .32rem 0 #47575c; }
 .reader-controls { position: sticky; flex: none; width: min(calc(100% - 1.25rem), 42.5rem); margin: .8rem auto; bottom: max(.65rem, env(safe-area-inset-bottom)); padding: .65rem; border: 1px solid var(--edge); border-radius: 1.6rem; background: var(--glass); box-shadow: 0 12px 32px -12px rgb(10 27 35 / .30), inset 0 1px var(--rim); }
-.reader-controls .btn-primary { background: var(--stage-button); color: var(--stage-button-ink); }
 .reader-controls button { min-height: 44px; }
 .reader-live { display: grid; gap: .35rem; }
 .reader-live-row, .reader-live-prompt, .reader-live-actions { display: flex; align-items: center; }

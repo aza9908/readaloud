@@ -10,9 +10,22 @@
  * a button that cannot work:
  *   VITE_APPLE_SIGN_IN=1     — Apple provider enabled in Firebase Auth
  *   VITE_TELEGRAM_BOT_ID=123 — numeric id of the bot whose domain is set in BotFather
+ *
+ * Inside the iPhone app (Capacitor, page served from capacitor://localhost) neither
+ * signInWithPopup nor signInWithRedirect works: WKWebView has no popup, Google refuses
+ * its sign-in page in embedded web views, and the redirect never returns to a
+ * capacitor:// origin. There the native sheets do the work through
+ * @capacitor-firebase/authentication with `skipNativeAuth`: the plugin returns the
+ * provider's ID token and nonce, and the Firebase JS SDK turns them into the same
+ * Firebase user with signInWithCredential. The server sees no difference.
+ * Requirements on the Apple side are listed in docs/APP_STORE.md (Sign in with Apple).
  */
-import { browserPopupRedirectResolver, GoogleAuthProvider, OAuthProvider, signInWithPopup, signOut, type User } from "firebase/auth";
+import {
+  browserPopupRedirectResolver, GoogleAuthProvider, OAuthProvider, signInWithCredential, signInWithPopup, signOut,
+  type Auth, type AuthProvider, type User, type UserCredential,
+} from "firebase/auth";
 import { googleSignInAuth } from "./firebase";
+import { isNativeApp } from "./platform";
 
 export type AccountProvider = "google" | "apple" | "telegram";
 export type TelegramProof = { id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; auth_date: number; hash: string };
@@ -46,10 +59,35 @@ export function firebaseProvider(provider: "google" | "apple", chooseAccount = f
   return google;
 }
 
+/** Native Apple / Google sheet → Firebase credential → Firebase user in `providerAuth`. iPhone app only. */
+async function nativeSignIn(providerAuth: Auth, provider: "google" | "apple"): Promise<UserCredential> {
+  // Loaded only in the app: the web bundle never needs the plugin.
+  const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
+  const result = provider === "apple"
+    ? await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true, scopes: ["email", "name"] })
+    : await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
+  const idToken = result.credential?.idToken;
+  if (!idToken) throw Object.assign(new Error("native-sign-in-no-token"), { code: "auth/no-credential" });
+  const credential = provider === "apple"
+    ? new OAuthProvider("apple.com").credential({ idToken, rawNonce: result.credential?.nonce })
+    : GoogleAuthProvider.credential(idToken, result.credential?.accessToken);
+  return signInWithCredential(providerAuth, credential);
+}
+
+/**
+ * One sign-in in the helper app instance, whichever way works where we run: the browser
+ * popup on the website, the native sheet in the iPhone app. Throws Firebase-style errors
+ * (`code`), so callers keep one error path.
+ */
+export function firebaseSignIn(providerAuth: Auth, provider: "google" | "apple", authProvider: AuthProvider): Promise<UserCredential> {
+  if (isNativeApp) return nativeSignIn(providerAuth, provider);
+  return signInWithPopup(providerAuth, authProvider, browserPopupRedirectResolver);
+}
+
 /** A fresh Firebase sign-in in the helper app instance. Call `done()` once the token has been used. */
 export async function firebaseProof(provider: "google" | "apple"): Promise<{ user: User; token: string; done: () => void }> {
   const providerAuth = googleSignInAuth();
-  const { user } = await signInWithPopup(providerAuth, firebaseProvider(provider, true), browserPopupRedirectResolver);
+  const { user } = await firebaseSignIn(providerAuth, provider, firebaseProvider(provider, true));
   return { user, token: await user.getIdToken(), done: () => void signOut(providerAuth).catch(() => {}) };
 }
 

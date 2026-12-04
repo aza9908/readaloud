@@ -83,3 +83,24 @@ export function PageCoins({ origins, event }: { origins: CoinOrigin[]; event: nu
       } as CSSProperties}><Sparkle size={15} strokeWidth={2.35} /></span>)}
     </div>, document.body) : null;
 }
+
+/**
+ * A short burst of coins (under a second): at the wallet when a page pays out, or inline on the
+ * finish sheet. `event` restarts it; reduced motion shows nothing, the sound and the number remain.
+ */
+export function CoinBurst({ event, inline = false }: { event: number; inline?: boolean }) {
+  if (!event || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  const pieces = Array.from({ length: 9 }, (_, i) => {
+    const angle = -Math.PI * (.14 + .72 * i / 8);
+    const reach = 42 + (i % 3) * 13;
+    return { dx: Math.cos(angle) * reach, dy: Math.sin(angle) * reach, delay: i * 18 };
+  });
+  const coins = pieces.map(({ dx, dy, delay }, i) => <span key={i} style={{
+    "--burst-x": dx + "px", "--burst-y": dy + "px", "--burst-delay": delay + "ms",
+  } as CSSProperties}><Sparkle size={12} strokeWidth={2.4} /></span>);
+  if (inline) return <span className="coin-burst" data-inline aria-hidden="true" key={event}>{coins}</span>;
+  const wallet = document.querySelector("[data-coin-target]")?.getBoundingClientRect();
+  if (!wallet) return null;
+  return createPortal(<div className="coin-burst" aria-hidden="true" key={event}
+    style={{ left: wallet.left + wallet.width / 2, top: wallet.top + wallet.height / 2 }}>{coins}</div>, document.body);
+}

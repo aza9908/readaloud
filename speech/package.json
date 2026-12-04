@@ -18,5 +18,8 @@
     "firebase-functions": "7.4.0",
     "onnxruntime-node": "1.17.3",
     "sherpa-onnx-node": "2.0.3"
+  },
+  "overrides": {
+    "tar": "^8.1.2"
   }
 }
