@@ -6,7 +6,7 @@ name: Reading engine latency
 on:
   workflow_dispatch:
   push:
-    branches: [eval/engine-latency]
+    branches: [eval/engine-latency, eval/text-aware]
 permissions:
   contents: read
 jobs:
@@ -41,8 +41,8 @@ jobs:
           done
       - name: Build the reading benchmark
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
-      - name: Replay through the live engine (timing variants on the same machine)
+      - name: Replay through the live engine (plain decoder, then text-aware)
         run: |
-          for tune in '{}' '{"minProbe":0.35,"paceShare":0.6}' '{"minProbe":0.25,"paceShare":0.45}'; do
-            SIM_DECODE_SCALE=0.4 SIM_TUNE="$tune" node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          for aware in 0 1; do
+            BOOKSER_TEXT_AWARE=$aware SIM_DECODE_SCALE=0.4 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
           done
