@@ -32,7 +32,9 @@ import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
 import { stuckLine } from "@/lib/shyraqLines";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
-import { PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
+import { CoinBurst, PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
+import { playEffect } from "@/lib/tapSound";
+import guideLines from "@/lib/guideLines.json";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
@@ -166,6 +168,10 @@ function ReadingSessionPage() {
   const [tricky, setTricky] = useState<"warmup" | "glossary" | null>(null);
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
+  /** What Shyraq is saying right now, shown in his speech bubble phrase by phrase. */
+  const [saying, setSaying] = useState<{ phrases: string[]; language: Language; key: number } | null>(null);
+  /** A burst of coins at the wallet (page) or on the finish sheet (book); the number restarts it. */
+  const [coinBurst, setCoinBurst] = useState(0);
   const [sceneOpen, setSceneOpen] = useState(false);
   const [shyraqOpen, setShyraqOpen] = useState(false);
   const guide = useGuidePreferences();
@@ -354,6 +360,7 @@ function ReadingSessionPage() {
       setCompletionSave("idle");
       setFinished(true);
       setAwardInfo(award);
+      if (award.coins > 0) { if (guideRef.current.effects) playEffect("coins"); setCoinBurst(Date.now()); }
       const before = profileBeforeRef.current ?? profile;
       setCoins((c) => c + award.coins);
       // Обновляем серию и копилку трудных слов — результат покажем на итоге.
@@ -409,8 +416,27 @@ function ReadingSessionPage() {
     clearTimeout(releaseInput.current);
     stopGuideAudio();
     setSpokenWord(null);
+    setSaying(null);
     readerRef.current?.pauseForGuide(false);
   }, [stopGuideAudio]);
+
+  // Karaoke inside Shyraq's bubble: the word he is saying lights up, said words settle, and only
+  // the phrase being spoken is on screen. Classes toggle on the DOM so the page never re-renders.
+  const showSaid = useCallback((index: number | null) => {
+    const box = document.querySelector<HTMLElement>(".reader-guide .guide-karaoke");
+    if (!box) return;
+    box.querySelector(".word-narrated")?.classList.remove("word-narrated");
+    box.querySelectorAll<HTMLElement>("[data-k]").forEach(span =>
+      span.classList.toggle("word-said", index !== null && Number(span.dataset.k) < index));
+    if (index === null) return;
+    const word = box.querySelector(`[data-k="${index}"]`);
+    word?.classList.add("word-narrated");
+    const phrase = word?.parentElement;
+    if (phrase && !phrase.hasAttribute("data-on")) {
+      box.querySelector("[data-on]")?.removeAttribute("data-on");
+      phrase.setAttribute("data-on", "");
+    }
+  }, []);
 
   const playGuide = useCallback(async (parts: GuideAudio[]) => {
     if (!parts.length) return "stopped";
@@ -421,14 +447,30 @@ function ReadingSessionPage() {
     voiceInUse.current = true;
     clearTimeout(releaseInput.current);
     readerRef.current.pauseForGuide(true);
-    const status = await speakGuide(parts);
+    // Everything Shyraq says appears in his bubble, lit word by word as he says it.
+    const phrases: string[] = [];
+    let offset = 0;
+    let language: Language | null = null;
+    const spoken = parts.map(part => {
+      if ("effect" in part) return part;
+      const text = "text" in part ? part.text : guideLines[part.language][part.line];
+      const first = offset;
+      offset += text.split(/\s+/).filter(Boolean).length;
+      phrases.push(text);
+      language ??= part.language;
+      const inner = part.follow;
+      return { ...part, follow: (word: number) => { inner?.(word); showSaid(first + word); } };
+    });
+    if (phrases.length && language) setSaying({ phrases, language, key: id });
+    const status = await speakGuide(spoken);
     if (guideRun.current !== id) return "stopped";
+    setSaying(null);
     releaseInput.current = window.setTimeout(() => {
       voiceInUse.current = false;
       readerRef.current.pauseForGuide(false);
     }, 160);
     return status;
-  }, [speakGuide]);
+  }, [speakGuide, showSaid]);
 
   const movePage = useCallback((next: number) => {
     const current = pageIndexRef.current;
@@ -509,7 +551,7 @@ function ReadingSessionPage() {
           setCoins(total => total + result.coins);
           if (pageIndexRef.current === page) {
             setPageAward({ page, coins: result.coins, origins: result.credited.flatMap(index => origins[index] ? [origins[index]] : []), event: Date.now() });
-            if (celebrate) successFeedback();
+            if (celebrate) { successFeedback(); if (guide.effects) playEffect("coins"); setCoinBurst(Date.now()); }
           }
         }
         return result.coins;
@@ -520,10 +562,11 @@ function ReadingSessionPage() {
     const guideBeforeSave = guideRun.current;
     void note().then(earned => {
       if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) return;
-      const sound: GuideAudio[] = [];
-      if (earned && guide.effects) sound.push({ effect: "coins" });
-      if (completed && guide.spoken) sound.push({ language: guideLanguage, line: "praise" });
-      void playGuide(sound);
+      if (!completed || !guide.spoken) return;
+      // The coin sound has played at the moment the coins landed; the praise follows it.
+      window.setTimeout(() => {
+        if (pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, line: "praise" }]);
+      }, earned ? 650 : 0);
     }).catch(() => toast({ title: "Не удалось сохранить награду за страницу" }));
     if (manually) nextPage();
   }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
@@ -579,6 +622,10 @@ function ReadingSessionPage() {
     const timer = window.setTimeout(() => { if (!readerRef.current.isListening) startReading(); }, 700);
     return () => clearTimeout(timer);
   }, [pageIndex]);
+
+  // The microphone has been allowed once this session: later starts need no tap.
+  const micGranted = useRef(false);
+  useEffect(() => { if (reader.isListening) micGranted.current = true; }, [reader.isListening]);
 
   function startReading() {
     activateGuide();
@@ -651,7 +698,7 @@ function ReadingSessionPage() {
     const chunks = narrationChunks(pageContent).map(text => {
       const first = offset;
       offset += text.split(/\s+/).filter(Boolean).length;
-      return { language: book.language, text, follow: (word: number) => showNarrated(first + word) };
+      return { language: book.language, text, patient: true, follow: (word: number) => showNarrated(first + word) };
     });
     const result = await playGuide([
       ...chunks,
@@ -664,6 +711,9 @@ function ReadingSessionPage() {
       setPageDone(false);
       setGuideMessage("turn");
       window.scrollTo({ top: 0, behavior: "instant" });
+      // "Your turn": the microphone opens by itself once it has been allowed in this session,
+      // so a child never has to find the button again after listening.
+      if (micGranted.current) startReading();
     }
   }
 
@@ -784,6 +834,9 @@ function ReadingSessionPage() {
     skip: "Өткізу", pause: "Үзіліс", words: "Сөздер", wordsTitle: "Қиын сөздер сөздігі", sounds: "Дыбыстар",
     soundsTitle: "Сөздің айтылуын тексеру", stop: "Кідіріс", stopTitle: "Тоқтап, кейін жалғастыру", cancel: "Болдырмау",
     pages: "Кітап беттері", controls: "Оқуды басқару",
+    go: "Әрі қарай", wellDone: "Жарайсың", bookRead: "оқылды", wordsRead: "сөз", coins: "тиын", pace: "сөз/мин", stars: "жұлдыз",
+    streak: "күн қатарынан", quizAll: "Барлық жауап дұрыс", quiz: "Сұрақтар", practise: "Осы сөздерді жаттықтыр", clean: "Бірде-бір қиын сөз жоқ. Сен нағыз чемпионсың!",
+    share: "Бөлісу", review: "Оқуды талдау", result: "Оқу нәтижесі",
   } : {
     continue: "Продолжить чтение", read: "Читать вслух", device: "Читать на устройстве", preparing: "Готовим язык…", mic: "Включаем микрофон…",
     listen: "Послушать страницу", prev: "Предыдущая страница", next: "Следующая страница", finish: "Закончить книгу", unchecked: "Дальше без проверки",
@@ -791,6 +844,9 @@ function ReadingSessionPage() {
     skip: "Пропустить", pause: "Пауза", words: "Слова", wordsTitle: "Словарик трудных слов", sounds: "Звуки",
     soundsTitle: "Проверить произношение слова", stop: "Пауза", stopTitle: "Остановиться и продолжить позже", cancel: "Отмена",
     pages: "Страницы книги", controls: "Управление чтением",
+    go: "Дальше", wellDone: "Молодец", bookRead: "прочитана", wordsRead: "слов", coins: "монет", pace: "слов/мин", stars: "звёзд",
+    streak: "подряд", quizAll: "Все ответы верные", quiz: "Вопросы", practise: "Потренируй эти слова", clean: "Ни одного трудного слова. Ты читаешь как настоящий чемпион!",
+    share: "Поделиться", review: "Разбор чтения", result: "Результат чтения",
   };
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
   let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? ui.continue : ui.read;
@@ -883,7 +939,7 @@ function ReadingSessionPage() {
         data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
-          spokenWord={spokenWord} subscribeVoiceLevel={subscribeVoiceLevel}
+          spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
           stop={stopGuide} />
@@ -927,17 +983,22 @@ function ReadingSessionPage() {
                 </button>
               </div>
             </div>
-          ) : !pageDone && (<>
+          ) : pageDone ? (
+            // The page is done: one big button to go on (it also turns by itself after the praise).
+            <button type="button" className="btn-primary reader-go" onClick={forward}>
+              {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+          ) : (<>
+            <button className="btn-primary reader-go" onClick={startReading}
+              disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
+              <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
+            </button>
             {pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
               onClick={() => { stopGuide(); setTricky("warmup"); }}>
-              <Flame size={20} aria-hidden="true" />
+              <Flame size={18} aria-hidden="true" />
               <span><strong>{guideLanguage === "kk" ? "Жаттығу" : guideLanguage === "en" ? "Warm-up" : "Разминка"}</strong>
                 {guideLanguage === "kk" ? `: ${Math.min(5, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(5, trickyWords.length)} tricky words` : `: ${Math.min(5, trickyWords.length)} трудных слов`}</span>
             </button>}
-            <button className="btn-primary w-full !py-4" onClick={startReading}
-              disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
-              <Mic className="w-5 h-5 inline -mt-1 mr-2" strokeWidth={2.4} aria-hidden="true" />{startLabel}
-            </button>
           </>)}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
@@ -1058,6 +1119,7 @@ function ReadingSessionPage() {
       </RoomSheet>}
 
       {pageAward?.page === pageIndex && <PageCoins origins={pageAward.origins} event={pageAward.event} />}
+      {!finished && <CoinBurst event={coinBurst} />}
 
       <CardReveal
         card={wonCard}
@@ -1068,105 +1130,56 @@ function ReadingSessionPage() {
       {finished && !wonCard && (
         <>
           <Fireworks />
-          <RoomSheet title={`Молодец, ${profile.name}!`} className="small-sheet finish-sheet text-center space-y-3">
-              <div className="text-6xl animate-float"><BookserIcon value="cup" size={78} /></div>
-              <h2 className="font-display font-extrabold text-3xl text-ink dark:text-white">Молодец, {profile.name}!</h2>
-              <p className="text-ink-soft dark:text-ink-faint">
-                Книга «{book.title}» прочитана — {savedWordsRef.current} слов!
-              </p>
-
-              {/* Серия дней — показываем, только когда она сегодня выросла */}
-              {streakInfo && streakInfo.grew && streakInfo.streak > 1 && (
-                <div className="inline-flex items-center gap-2 rounded-2xl bg-orange-400/15 border border-orange-400/30 px-4 py-2">
-                  <span className="text-2xl"><BookserIcon value="🔥" size={27} /></span>
-                  <span className="font-display font-extrabold text-lg text-orange-600 dark:text-orange-400">
-                    {streakInfo.streak} {streakPlural(streakInfo.streak)} подряд!
-                  </span>
-                </div>
-              )}
-
-              {/* Результат вопросов — теперь он ЧАСТЬ итога, а не приходит
-                  после награды, как было раньше. */}
-              {quizResult && (
-                <div className={`rounded-2xl px-4 py-2.5 border ${
-                  quizResult.correct === quizResult.total
-                    ? "bg-emerald-500/12 border-emerald-500/30"
-                    : "bg-brand-500/8 border-brand-500/20"
-                }`}>
-                  <p className="text-sm font-bold text-ink dark:text-white">
-                    {quizResult.correct === quizResult.total
-                      ? `Все ответы верные — ${quizResult.correct} из ${quizResult.total}!`
-                      : `Вопросы: ${quizResult.correct} из ${quizResult.total}`}
-                  </p>
-                </div>
-              )}
-
-              {/* Итоговые показатели */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-2xl bg-amber-400/15 border border-amber-400/30 px-3 py-2.5">
-                  <div className="text-2xl"><BookserIcon value="coins" size={36} /></div>
-                  <div className="font-display font-extrabold text-lg text-amber-600 dark:text-amber-400">
-                    +{awardInfo?.coins ?? 0}
-                  </div>
-                  <div className="text-[11px] text-ink-faint">монет</div>
-                </div>
-                <div className="rounded-2xl bg-brand-500/10 border border-brand-500/25 px-3 py-2.5">
-                  <div className="text-2xl"><BookserIcon value="pace" size={36} /></div>
-                  <div className="font-display font-extrabold text-lg text-brand-600 dark:text-brand-300">
-                    {reader.wpm || latestSnapRef.current.wpm || "—"}
-                  </div>
-                  <div className="text-[11px] text-ink-faint">слов/мин</div>
-                </div>
+          <RoomSheet title={`${ui.wellDone}, ${profile.name}!`} className="small-sheet finish-sheet">
+            {/* Shyraq says it himself, in his bubble; the coins are the big number; one button to go on. */}
+            <section className="shyraq-says finish-says" aria-label={ui.result}>
+              <span className="shyraq-says-art" aria-hidden="true">
+                <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+              </span>
+              <div className="shyraq-says-bubble">
+                <h2 lang={book.language}>{ui.wellDone}, {profile.name}!</h2>
+                <p lang={book.language}>«{book.title}» {ui.bookRead}: {savedWordsRef.current} {ui.wordsRead}</p>
               </div>
+            </section>
 
-              {/* Разбор чтения: звёзды, лучшая серия и слова, которые стоит повторить. */}
-              <section className="finish-review" aria-label="Разбор чтения">
-                <div className="finish-review-hero">
-                  <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
-                  <div>
-                    <p className="finish-review-stars" aria-label={"Звёзды: " + [...bookStars.current.values()].reduce((a, b) => a + b, 0) + " из " + book.pages.length * 3}>
-                      <Star size={20} aria-hidden="true" />{[...bookStars.current.values()].reduce((a, b) => a + b, 0)}
-                      <small> / {book.pages.length * 3}</small>
-                    </p>
-                    <p className="finish-review-streak"><Flame size={17} aria-hidden="true" />Лучшая серия: {combo.best()} {combo.best() % 10 === 1 && combo.best() % 100 !== 11 ? "слово" : [2,3,4].includes(combo.best() % 10) && ![12,13,14].includes(combo.best() % 100) ? "слова" : "слов"} подряд</p>
-                  </div>
-                </div>
-                {latestSnapRef.current.struggledWords.length > 0 ? <div className="finish-review-words">
-                  <strong>Потренируй эти слова</strong>
-                  <div>{latestSnapRef.current.struggledWords.slice(0, 6).map(word => (
-                    <button key={word} type="button" lang={book.language} disabled={!speechServiceEnabled || guidePlaying}
-                      onClick={() => { activateGuide(); void playGuide([{ language: book.language, text: word, slow: true }]); }}>
-                      <Volume2 size={14} aria-hidden="true" />{word}
-                    </button>))}
-                  </div>
-                </div> : <p className="finish-review-clean">Ни одного трудного слова. Ты читаешь как настоящий чемпион!</p>}
-              </section>
+            <div className="finish-coins" role="status">
+              <CoinBurst event={coinBurst} inline />
+              <BookserIcon value="coins" size={44} />
+              <strong>+{awardInfo?.coins ?? 0}</strong>
+              <span>{ui.coins}</span>
+            </div>
 
-              {/* Если награду срезали — честно объясняем ребёнку почему,
-                  иначе он решит, что приложение сломалось. */}
-              {awardInfo && awardInfo.reason !== "full" && awardInfo.reason !== "none" && (
-                <div className="rounded-2xl bg-brand-500/8 border border-brand-500/20 px-3 py-2.5 text-left">
-                  <p className="text-xs text-ink-soft dark:text-ink-faint leading-relaxed">
-                    {AWARD_EXPLANATION[awardInfo.reason][
-                      (book?.language ?? "ru") as "ru" | "kk" | "en"
-                    ]}
-                  </p>
-                </div>
-              )}
+            <ul className="finish-chips" aria-label={ui.review}>
+              <li><Star size={18} aria-hidden="true" /><b>{[...bookStars.current.values()].reduce((a, b) => a + b, 0)}</b> / {book.pages.length * 3} {ui.stars}</li>
+              <li><BookserIcon value="pace" size={20} /><b>{reader.wpm || latestSnapRef.current.wpm || "—"}</b> {ui.pace}</li>
+              {streakInfo && streakInfo.grew && streakInfo.streak > 1 &&
+                <li data-tone="flame"><BookserIcon value="🔥" size={20} /><b>{streakInfo.streak}</b> {book.language === "kk" ? ui.streak : `${streakPlural(streakInfo.streak)} ${ui.streak}`}</li>}
+              {quizResult && <li data-tone={quizResult.correct === quizResult.total ? "good" : undefined}>
+                {quizResult.correct === quizResult.total ? ui.quizAll : ui.quiz}: <b>{quizResult.correct}</b> / {quizResult.total}
+              </li>}
+            </ul>
 
-              <p className="text-xs text-ink-faint leading-relaxed px-2">
-                Монеты можно потратить в магазине героев или обменять у родителей
-                на настоящий приз.
-              </p>
-
-              <div className="flex gap-2">
-                <button className="btn-ghost flex-1 !py-2.5" onClick={() => void shareResult()}>
-                  <Share2 className="w-4 h-4 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Поделиться
-                </button>
-                <button className="btn-primary flex-1 !py-2.5" onClick={() => navigate(`/library?profile=${profileId}`)}>
-                  К сказкам <ChevronRight size={16} aria-hidden="true" />
-                </button>
+            {latestSnapRef.current.struggledWords.length > 0 && <div className="finish-review-words">
+              <strong>{ui.practise}</strong>
+              <div>{latestSnapRef.current.struggledWords.slice(0, 6).map(word => (
+                <button key={word} type="button" lang={book.language} disabled={!speechServiceEnabled || guidePlaying}
+                  onClick={() => { activateGuide(); void playGuide([{ language: book.language, text: word, slow: true }]); }}>
+                  <Volume2 size={14} aria-hidden="true" />{word}
+                </button>))}
               </div>
+            </div>}
+
+            {/* If the award was reduced, the child is told why; otherwise it looks like a bug. */}
+            {awardInfo && awardInfo.reason !== "full" && awardInfo.reason !== "none" && (
+              <p className="finish-note">{AWARD_EXPLANATION[awardInfo.reason][(book?.language ?? "ru") as "ru" | "kk" | "en"]}</p>
+            )}
+
+            <button className="btn-primary reader-go finish-go" onClick={() => navigate(`/library?profile=${profileId}`)}>
+              {ui.go} <ChevronRight size={26} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+            <button type="button" className="bar-link finish-share" onClick={() => void shareResult()}>
+              <Share2 size={16} strokeWidth={2.4} aria-hidden="true" />{ui.share}
+            </button>
           </RoomSheet>
         </>
       )}

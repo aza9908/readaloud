@@ -182,19 +182,23 @@
 
 .reader-shell { background: radial-gradient(ellipse at 84% 8%, var(--guide-lilac), transparent 43rem),
   radial-gradient(ellipse at 3% 27%, color-mix(in srgb, var(--guide-peach), var(--canvas) 44%), transparent 34rem), var(--canvas); }
+/* Shyraq and his speech bubble (the same disc and bubble as ShyraqSays), sized for the bottom bar. */
 .reader-guide {
-  min-width: 0; min-height: 58px; display: flex; align-items: center; gap: .68rem;
-  margin-bottom: .45rem; padding: .32rem .58rem;
+  min-width: 0; display: flex; align-items: center; gap: .55rem;
+  margin: .1rem 0 .55rem; padding: 0 .1rem;
   color: var(--ink);
-  background: radial-gradient(ellipse at 5% 98%, var(--guide-peach), transparent 49%), var(--surface);
-  border: 1px solid var(--edge); border-radius: 1.08rem;
 }
-.reader-guide .shyraq-avatar { width: clamp(4.1rem, 8vw, 5.5rem); margin-block: -.62rem -.25rem; }
-.reader-guide[data-speaking="true"] { border-color: color-mix(in srgb, var(--guide-focus), var(--edge) 68%); }
-.reader-guide[data-retry="true"] { background: var(--guide-error-paper); }
-.reader-guide-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.reader-guide-copy strong { display: block; color: var(--guide-plum); font-size: .8rem; font-weight: 730; line-height: 1.2; }
-.reader-guide-copy p { margin: 0; color: var(--ink); font-size: .9rem; line-height: 1.2; }
+.reader-guide .shyraq-says-art { width: 3.9rem; margin: .35rem .3rem .35rem .3rem; box-shadow: 0 0 0 .32rem var(--glow); }
+.dark .reader-guide .shyraq-says-art { box-shadow: 0 0 0 .32rem #251a45; }
+.reader-guide .shyraq-says-art .shyraq-avatar { width: 4.9rem; margin: -.95rem -.6rem -.3rem; }
+.reader-guide .shyraq-says-bubble { flex: 1; min-width: 0; min-height: 3.6rem; gap: .12rem; padding: .5rem .8rem .55rem; overflow-wrap: anywhere; transition: border-color .2s ease, background-color .2s ease; }
+.reader-guide .shyraq-says-bubble::before { left: -.56rem; }
+.reader-guide[data-speaking="true"] .shyraq-says-bubble { border-color: var(--flame); }
+.reader-guide[data-speaking="true"] .shyraq-says-bubble::before { border-color: var(--flame); }
+.reader-guide[data-retry="true"] .shyraq-says-bubble, .reader-guide[data-retry="true"] .shyraq-says-bubble::before { background: var(--guide-error-paper); }
+.reader-guide-copy strong { display: block; color: var(--guide-plum); font-size: .78rem; font-weight: 730; line-height: 1.2; }
+.reader-guide-copy p { margin: 0; color: var(--ink); font: 650 1rem/1.3 var(--font-display); }
+.reader-guide-copy .guide-karaoke { font-size: 1.05rem; font-weight: 700; line-height: 1.4; color: var(--text-soft); }
 .reader-guide[data-retry="true"] :is(p, strong) { color: var(--guide-error); }
 .reader-page-nav { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; gap: .4rem; margin-bottom: .45rem; }
 .reader-page-nav .reader-bookmark { min-width: 0; padding-inline: .3rem; }
@@ -371,8 +375,7 @@
   }
   .shelf-topics::-webkit-scrollbar { display: none; }
   .shelf-topics button { flex: none; scroll-snap-align: start; }
-  .reader-guide-copy p { font-size: .84rem; }
-  .reader-guide { gap: .5rem; }
+  .reader-guide { gap: .45rem; }
   .story-explorer { width: 100%; }
   .room-sheet.scene-sheet { width: 100%; padding: .75rem max(.85rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(.85rem, env(safe-area-inset-left)); }
   .scene-spread { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
@@ -381,7 +384,9 @@
 }
 @media (max-width: 24rem) {
   .reader-page-nav { grid-template-columns: 44px minmax(0,1fr) 44px; }
-  .reader-guide { padding-inline: .36rem; }
+  .reader-guide { padding-inline: 0; }
+  .reader-guide .shyraq-says-art { width: 3.4rem; }
+  .reader-guide .shyraq-says-art .shyraq-avatar { width: 4.3rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .scene-viewer-glow, .reader-coin-flight span { animation: none !important; }
@@ -415,6 +420,7 @@
 }
 
 .reader-guide .shyraq-chat-trigger { flex: none; background: var(--guide-peach); }
+.reader-guide-tools { flex: none; display: flex; flex-direction: column; gap: .3rem; }
 
 /* Reading layout. On phones the controls stay a bottom bar. Wherever there is room, Shyraq and the
    controls move into a left column so the bar never covers the words or the picture. */
@@ -438,11 +444,12 @@
   }
   .reader-body > .reader-page:only-child { grid-column: 1 / -1; }
   .reader-body > .reader-page > figure { position: static; margin-top: 0; }
-  .reader-body .reader-guide { padding: .45rem .7rem .45rem .4rem; min-height: 5.6rem; }
-  .reader-body .reader-guide .shyraq-avatar { width: clamp(4.9rem, 6.4vw, 6.4rem); margin-block: -.85rem -.4rem; }
+  .reader-body .reader-guide { min-height: 5.6rem; }
+  .reader-body .reader-guide .shyraq-says-art { width: 4.6rem; }
+  .reader-body .reader-guide .shyraq-says-art .shyraq-avatar { width: 5.8rem; }
   .reader-body .reader-guide-copy { overflow-wrap: break-word; hyphens: auto; }
   .reader-body .reader-guide-copy strong { font-size: .86rem; }
-  .reader-body .reader-guide-copy p { font-size: .98rem; line-height: 1.3; }
+  .reader-body .reader-guide-copy p { font-size: 1.04rem; }
   .reader-body .reader-live-row { flex-wrap: wrap; }
   .reader-body .reader-page-nav .reader-listen-page { white-space: nowrap; }
   .reader-body .reader-live-actions { margin-inline-start: auto; }
@@ -469,11 +476,11 @@
 .reader-guide[data-heat="3"] .shyraq-avatar::before { transform: scale(1.38); filter: saturate(1.8) brightness(1.08); }
 .reader-guide[data-heat="3"] .shyraq-avatar { animation: bookser-shyraq-blaze 1.6s ease-in-out infinite; }
 @keyframes bookser-shyraq-blaze { 50% { transform: translateY(-2px) scale(1.04); } }
-.reader-guide[data-cheer="true"] {
-  border-color: #f0b46c; background: radial-gradient(ellipse at 8% 95%, #ffd9a6, transparent 60%), var(--surface);
+.reader-guide[data-cheer="true"] .shyraq-says-bubble {
+  border-color: var(--flame); background: var(--glow);
   animation: bookser-guide-cheer .6s cubic-bezier(.34,1.56,.64,1);
 }
-.dark .reader-guide[data-cheer="true"] { background: radial-gradient(ellipse at 8% 95%, #6b4426, transparent 60%), var(--surface); }
+.reader-guide[data-cheer="true"] .shyraq-says-bubble::before { border-color: var(--flame); background: var(--glow); }
 @keyframes bookser-guide-cheer { 40% { transform: scale(1.025); } }
 .reader-guide-streak {
   display: inline-flex; align-items: center; gap: .15rem; margin-inline-start: .45rem; padding: 0 .38rem;
@@ -495,7 +502,7 @@
 .dark .reading-canvas .word-verified-pop { animation-name: bookser-word-pop-dark; }
 @keyframes bookser-word-pop-dark { 0% { background: #7a5a1d; } 100% { background: transparent; } }
 @media (prefers-reduced-motion: reduce) {
-  .reader-streak, .reader-guide[data-cheer="true"], .reader-guide[data-heat="3"] .shyraq-avatar,
+  .reader-streak, .reader-guide[data-cheer="true"] .shyraq-says-bubble, .reader-guide[data-heat="3"] .shyraq-avatar,
   .reader-page-stars svg, .reading-canvas .word-verified-pop { animation: none; }
 }
 .reader-guide-status {
@@ -506,7 +513,7 @@
   background: #e2553b; vertical-align: .05em; animation: bookser-rec 1.2s ease-in-out infinite;
 }
 @keyframes bookser-rec { 50% { opacity: .35; } }
-.reader-guide[data-mood="sleep"] { background: var(--surface); }
+.reader-guide[data-mood="sleep"] .shyraq-says-bubble { color: var(--text-soft); }
 .reader-guide[data-mood="oops"] .shyraq-avatar { animation: none; }
 @media (prefers-reduced-motion: reduce) { .reader-guide-status::before { animation: none !important; } }
 
@@ -578,13 +585,12 @@
 }
 @media (prefers-reduced-motion: reduce) { .tricky-check, .tricky-actions .tricky-say { animation: none !important; } }
 .warmup-offer {
-  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 50px;
-  padding: .55rem .9rem; border-radius: 1rem; border: 2px solid #f0a34e; color: #7a3a0c; font-size: .98rem;
-  background: linear-gradient(100deg, #fff1d6, #ffe0b8); box-shadow: 0 3px 0 #e48a3a55;
-  animation: bookser-warmup-glow 2.4s ease-in-out infinite;
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px;
+  padding: .45rem .9rem; border-radius: var(--radius-m); border: 2px solid var(--line); color: var(--text-soft);
+  background: var(--paper-raised); font: 650 .95rem/1.2 var(--font-display); box-shadow: var(--lift);
 }
-.warmup-offer svg { color: #e2661f; flex: none; }
-.dark .warmup-offer { background: linear-gradient(100deg, #4a3220, #5a3a22); color: #ffd9b0; border-color: #b86b2c; }
+.warmup-offer strong { color: var(--text); }
+.warmup-offer svg { color: var(--flame); flex: none; }
 @keyframes bookser-warmup-glow { 50% { box-shadow: 0 3px 0 #e48a3a55, 0 0 0 5px #ffb56b33; } }
 @media (prefers-reduced-motion: reduce) { .warmup-offer { animation: none; } }
 
@@ -616,7 +622,7 @@
 
 /* Heard just now, not yet verified: looks exactly like a read word. The only highlight on the
    page is the purple focus on the word to read next. */
-.reading-canvas .word-heard:not(.word-current) { color: var(--accent-ink); background: none; }
+.reading-canvas .word-heard:not(.word-current) { color: var(--accent-ink); }
 
 /* The focus glides from word to word instead of blinking. */
 .reader-shell .reading-canvas [data-word-index] { transition: color .12s ease, background-color .12s ease; }
@@ -631,13 +637,72 @@
 .reader-mic-level i:nth-child(5) { height: calc(20% + 40% * min(1, var(--mic) * 2)); }
 .reader-mic-level i { opacity: calc(.35 + .65 * min(1, var(--mic) * 2)); }
 
-/* Words already read take a soft tint of the focus colour, so the child sees the trail behind
-   the purple focus; the focus itself marks the word to read right now. */
+/* Words already read: the focus colour on a calm lilac band, so the trail behind the purple focus
+   is obvious at arm's length yet never competes with it. The focus (solid purple, white text)
+   still marks the one word to read right now. Never green or yellow here. */
 .reader-shell .reading-canvas .word-read:not(.word-current),
 .reader-shell .reading-canvas .word-heard:not(.word-current) {
-  color: color-mix(in srgb, var(--guide-focus) 62%, #6b5f80);
+  color: var(--guide-focus); background: var(--guide-lilac); box-shadow: 0 0 0 .04em var(--guide-lilac);
 }
 .dark .reader-shell .reading-canvas .word-read:not(.word-current),
 .dark .reader-shell .reading-canvas .word-heard:not(.word-current) {
-  color: color-mix(in srgb, var(--guide-focus) 45%, #d9d2e8);
+  color: #e6daff; background: color-mix(in srgb, var(--guide-focus) 42%, transparent); box-shadow: 0 0 0 .04em color-mix(in srgb, var(--guide-focus) 42%, transparent);
 }
+.reader-shell .reading-canvas .word-skipped { background: none; box-shadow: none; }
+
+/* One big flame button for the child: start, go on, finish. Everything else is quiet paper. */
+.reader-controls .reader-go, .finish-sheet .reader-go {
+  grid-column: 1 / -1; width: 100%; min-height: 4rem; gap: .6rem; padding: .6rem 1rem;
+  border-radius: var(--radius-l); font-size: 1.25rem; font-weight: 800; box-shadow: 0 6px 0 var(--ember);
+}
+.reader-controls .reader-go:active:enabled, .finish-sheet .reader-go:active:enabled { transform: translateY(4px); box-shadow: 0 2px 0 var(--ember); }
+.reader-controls .reader-go > svg { flex: none; }
+/* Secondary rows step back: small paper tiles, 48 px as service controls. */
+.reader-paused-actions .reader-tile, .reader-paused-actions .guide-settings-button { min-height: 52px; font-size: .76rem; opacity: .92; }
+.reader-live-actions .reader-pause { width: 48px; min-height: 48px; }
+
+/* Coins landing: a short burst at the wallet or on the finish sheet. */
+.coin-burst { position: fixed; z-index: 86; width: 0; height: 0; pointer-events: none; }
+.coin-burst[data-inline] { position: absolute; left: 50%; top: 46%; z-index: 1; }
+.coin-burst span {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 1.2rem; height: 1.2rem; border-radius: 50%;
+  color: #7d480f; background: radial-gradient(circle at 33% 22%, #fff8cb 12%, #fbd582 51%, #edac45 92%);
+  border: 1px solid #bf7b29; box-shadow: inset 0 0 0 2px #fff1b6b0, 0 3px 8px #81551f55;
+  opacity: 0; animation: bookser-coin-burst .82s var(--burst-delay) cubic-bezier(.2, .7, .3, 1) both;
+}
+@keyframes bookser-coin-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); }
+  16% { opacity: 1; transform: translate(calc(-50% + var(--burst-x) * .35), calc(-50% + var(--burst-y) * .35)) scale(1.15); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--burst-x)), calc(-50% + var(--burst-y) + 26px)) scale(.55) rotate(150deg); }
+}
+@media (prefers-reduced-motion: reduce) { .coin-burst { display: none; } }
+
+/* Finish sheet: Shyraq's bubble, the coins, a few chips, one button. */
+.finish-sheet { display: grid; gap: .8rem; text-align: center; }
+.finish-sheet .finish-says { margin: .2rem 0 0; gap: .6rem; text-align: start; }
+.finish-sheet .finish-says .shyraq-says-art { width: 4.4rem; }
+.finish-sheet .finish-says .shyraq-says-art .shyraq-avatar { width: 5.6rem; margin: -1rem -.6rem -.35rem; }
+.finish-sheet .finish-says .shyraq-says-bubble { gap: .25rem; padding: .7rem .9rem; }
+.finish-sheet .finish-says h2 { font: 800 clamp(1.25rem, 5.4vw, 1.6rem)/1.15 var(--font-display); color: var(--text); text-wrap: balance; }
+.finish-sheet .finish-says p { font: 600 .95rem/1.35 var(--font-display); color: var(--text-soft); }
+.finish-coins {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 4.6rem;
+  padding: .5rem 1rem; border-radius: var(--radius-l); background: var(--glow); color: var(--flame-text);
+  font: 800 1.1rem/1 var(--font-display);
+}
+.finish-coins strong { font-size: 2.4rem; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.finish-coins span { align-self: flex-end; padding-bottom: .55rem; font-size: 1rem; }
+.finish-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.finish-chips li {
+  display: inline-flex; align-items: center; gap: .3rem; min-height: 2.1rem; padding: .25rem .75rem; border-radius: var(--radius-pill);
+  background: var(--lilac); color: var(--text); font: 650 .92rem/1.2 var(--font-display);
+}
+.finish-chips li b { font-weight: 800; }
+.finish-chips li svg { color: #e7a321; fill: #ffc94a; }
+.finish-chips li[data-tone="flame"] { background: var(--glow); color: var(--flame-text); }
+.finish-chips li[data-tone="good"] { background: var(--good-panel); color: var(--good); }
+.finish-sheet .finish-review-words { text-align: start; }
+.finish-sheet .finish-review-words > div { justify-content: center; }
+.finish-note { padding: .3rem .5rem; color: var(--text-soft); font-size: .84rem; line-height: 1.4; }
+.finish-sheet .finish-go { margin-top: .2rem; }
+.finish-sheet .finish-share { justify-self: center; display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--text-soft); font-weight: 650; }
