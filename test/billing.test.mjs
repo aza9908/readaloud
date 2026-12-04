@@ -7,7 +7,7 @@ const m = await import("data:text/javascript;base64," + Buffer.from(code).toStri
 const { decideAccess, isRecordActive, buildPlans, pickDefaultPlan, monthsIn, pluralRu,
         durationNominative, durationAccusative, perPeriod, planTitle, formatMoney,
         monthlyHint, describeOffer, parseIsoPeriod, planInputFromStoreProduct,
-        isTrialEligible, choosePaywall } = m;
+        isTrialEligible, choosePaywall, parsePilotUntil, isPilotActive, describeSubscriptionCard } = m;
 
 // Серверная функция живёт отдельно (server/), но правила у неё те же.
 const { entitlementFromSubscriber } = await import("../server/entitlement.mjs");
@@ -231,6 +231,52 @@ eq("по умолчанию — нативный RevenueCat", choosePaywall({}, 
 eq("без метаданных — нативный", choosePaywall(null, false), "native");
 eq("нативный не открылся — наш экран", choosePaywall({}, true), "custom");
 eq("переключили в панели RevenueCat — наш экран", choosePaywall({ paywall: "custom" }, false), "custom");
+
+
+console.log("\n── доступ: бесплатный пилот ──");
+eq("пилот идёт, подписки нет — пускаем как пилот", decideAccess({ ...base, pilotActive: true }), "pilot");
+eq("пилот идёт, магазин молчит — всё равно пускаем", decideAccess({ ...base, store: "error", pilotActive: true }), "pilot");
+eq("пилот идёт, но подписка есть — это подписчик", decideAccess({ ...base, store: "active", pilotActive: true }), "subscribed");
+eq("пилот кончился — пейвол", decideAccess({ ...base, pilotActive: false }), "locked");
+eq("без ключа пилот ничего не меняет", decideAccess({ ...base, billingEnabled: false, pilotActive: true }), "open");
+
+console.log("\n── пилот: дата из настроек ──");
+{
+  const end = parsePilotUntil("2027-01-31");
+  const endOfDay = new Date(2027, 0, 31, 23, 59, 59, 999).getTime();
+  eq("дата → конец дня по местному времени", end, endOfDay);
+  eq("пусто — пилота нет", parsePilotUntil(""), null);
+  eq("мусор — пилота нет", parsePilotUntil("скоро"), null);
+  eq("до даты — активен", isPilotActive(end, endOfDay - 1), true);
+  eq("после даты — нет", isPilotActive(end, endOfDay + 1), false);
+  eq("без даты — нет", isPilotActive(null, 0), false);
+}
+
+console.log("\n── карточка подписки в кабинете ──");
+{
+  const t0 = new Date(2026, 11, 4).getTime();
+  const pilotEnd = parsePilotUntil("2027-01-31");
+  const card = (o) => describeSubscriptionCard({ platform: "ios", billingEnabled: true, status: null, storeFailed: false,
+    pilotUntil: null, priceKzt: 2990, now: t0, ...o });
+  eq("цена из настроек в тенге", plain(card({}).price), "2 990 ₸ в месяц");
+  eq("пилот: текст с датой", card({ pilotUntil: pilotEnd }).status, "Пилот: бесплатно до 31 января 2027 г.");
+  eq("пилот на iOS с ключом — можно оформить заранее", card({ pilotUntil: pilotEnd }).action, "subscribe");
+  eq("пилот на iOS без ключа — кнопки нет", card({ pilotUntil: pilotEnd, billingEnabled: false }).action, "none");
+  eq("пилот на сайте — объяснение", card({ pilotUntil: pilotEnd, platform: "web", billingEnabled: false }).action, "web-howto");
+  eq("пилот кончился, сайт — объяснение", card({ pilotUntil: pilotEnd, platform: "web", billingEnabled: false, now: pilotEnd + 1 }).status,
+     "Подписка оформляется в приложении Bookser для iPhone и iPad");
+  eq("iOS без ключа RevenueCat", card({ billingEnabled: false }).status, "Оплата через App Store пока не подключена");
+  eq("iOS, магазин ещё отвечает", card({}).status, "Проверяю подписку…");
+  eq("iOS, магазин не ответил — повторить", card({ storeFailed: true }).action, "subscribe");
+  eq("iOS, подписки нет — оформить", card({ status: { active: false, expiresAt: null, willRenew: false, isTrial: false } }),
+     { plan: "Bookser Pro", price: card({}).price, status: "Подписка не активна", action: "subscribe", actionLabel: "Оформить подписку" });
+  const sub = { active: true, expiresAt: new Date(2027, 0, 4).getTime(), willRenew: true, isTrial: false };
+  eq("подписчик — продлится, управлять", card({ status: sub }), { plan: "Bookser Pro", price: card({}).price,
+     status: "Подписка действует, продлится 4 января 2027 г.", action: "manage", actionLabel: "Управлять подпиской" });
+  eq("подписчик важнее пилота", card({ status: sub, pilotUntil: pilotEnd }).action, "manage");
+  eq("пробный период", card({ status: { ...sub, isTrial: true } }).status, "Пробный период до 4 января 2027 г.");
+  eq("отменённая, но действующая", card({ status: { ...sub, willRenew: false } }).status, "Подписка действует до 4 января 2027 г., не продлится");
+}
 
 console.log(`\n${pass} прошло, ${fail} упало\n`);
 if (fail) process.exit(1);
