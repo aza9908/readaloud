@@ -38,6 +38,10 @@ jobs:
           $SSH -o StrictHostKeyChecking=yes "$VPS" 'bash -s' <<'REMOTE'
           set +e
           echo "== services"; systemctl is-active bookser-speech bookser-data nginx
+          echo "== nginx config files"; ls -la /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/snippets 2>/dev/null
+          echo "== server_name lines"; grep -rn "server_name" /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/nginx/nginx.conf 2>/dev/null
+          echo "== bookser site (structure only)"; for f in $(grep -rl "airl.kz" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null); do echo "--- $f"; grep -nE "server \{|server_name|listen|location|add_header|include|ssl_certificate_key|\}" "$f"; done
+          echo "== live headers"; curl -sI https://bookser.airl.kz/ | grep -iE "^(content-security|strict-transport|x-frame|x-content|server):"
           echo "== cpu"; nproc; lscpu | grep -E "Model name|^CPU\(s\)"; uptime; free -m | head -2
           echo "== speech service log (last 6 h, secrets filtered)"
           journalctl -u bookser-speech --since "-6h" --no-pager | grep -viE "key|token|password|secret" | tail -80
