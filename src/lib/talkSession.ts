@@ -58,7 +58,7 @@ export const HISTORY_TURNS = 6;
 /** Listens with nothing said before Shyraq says goodbye. */
 export const SILENT_LISTENS = 2;
 /** Quiet after speech that ends a turn, the longest wait for a first word, and the longest turn, in seconds. */
-export const LISTEN_LIMITS = { endSilence: 0.9, waitForSpeech: 8, maxSeconds: 8 } as const;
+export const LISTEN_LIMITS = { endSilence: 0.8, waitForSpeech: 8, maxSeconds: 8 } as const;
 
 export const talkLines: Record<Language, {
   title: string; start: string; stop: string; listening: string; thinking: string; speaking: string; tapHint: string;

@@ -20,9 +20,15 @@ import {
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LibraryDock } from "@/components/LibraryDock";
 import { ShyraqSays } from "@/components/ShyraqSays";
+import { ShyraqTalk } from "@/components/ShyraqTalk";
+import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { phraseRecordingAvailable } from "@/hooks/useRecordedPhrase";
+import { SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
+import { talkLines } from "@/lib/talkSession";
+import { VoiceCapture } from "@/lib/voiceCapture";
 import { UploadBookDialog } from "@/components/UploadBookDialog";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, Play, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins } from "lucide-react";
+import { ChevronLeft, Play, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -76,6 +82,10 @@ export default function LibraryPage() {
   const [showRating, setShowRating] = useState(false);
   const [showCards, setShowCards] = useState(false);
   const [topic, setTopic] = useState<ShelfTopic | "all">("all");
+  /** Speech to speech with Shyraq, in the shelf language; the microphone is created inside the tap. */
+  const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
+  const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel } = useGuideVoice();
+  const canTalk = SPEECH_SERVICE_ENABLED && !!user && phraseRecordingAvailable();
 
   const reload = useCallback(async () => {
     if (!user) return;
@@ -219,7 +229,14 @@ export default function LibraryPage() {
           <div><dt>Прочитано книг</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
           <div data-stat="coins"><dt>Монет</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString("ru")}</dd></div>
         </dl>
+        {canTalk && <button type="button" className="world-secondary library-talk"
+          onClick={() => { activateVoice(); setTalk({ capture: VoiceCapture.begin() }); }}>
+          <Mic size={20} aria-hidden="true" />{talkLines.ru.title}
+        </button>}
       </ShyraqSays>
+      {talk && <ShyraqTalk language={language} capture={talk.capture}
+        voice={{ activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel }}
+        close={() => { stopVoice(); setTalk(null); }} />}
 
       <section className="library-shelf" aria-labelledby="bookshelf">
         <div className="collection-heading">

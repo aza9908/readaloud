@@ -32,6 +32,9 @@ import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
 import { stuckLine } from "@/lib/shyraqLines";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
+import { ShyraqTalk } from "@/components/ShyraqTalk";
+import { VoiceCapture } from "@/lib/voiceCapture";
+import { talkLines } from "@/lib/talkSession";
 import { CoinBurst, PageCoins, PageRewards, coinOrigins, type CoinOrigin } from "@/components/PageCoins";
 import { playEffect } from "@/lib/tapSound";
 import guideLines from "@/lib/guideLines.json";
@@ -174,11 +177,13 @@ function ReadingSessionPage() {
   const [coinBurst, setCoinBurst] = useState(0);
   const [sceneOpen, setSceneOpen] = useState(false);
   const [shyraqOpen, setShyraqOpen] = useState(false);
+  /** The hands-free talk with Shyraq; the microphone is created inside the tap that opens it. */
+  const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
   const guide = useGuidePreferences();
   const guideRef = useRef(guide);
   guideRef.current = guide;
   const guideLanguage = book && book.language !== "en" ? book.language : guide.language;
-  const { activate: activateGuide, isReady: audioReady, speak: speakGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
+  const { activate: activateGuide, isReady: audioReady, speak: speakGuide, prepare: prepareGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
   const voiceInUse = useRef(false);
   const guideRun = useRef(0);
   const releaseInput = useRef<number>();
@@ -607,7 +612,7 @@ function ReadingSessionPage() {
   const autoResume = useRef(false);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || tricky) return;
+    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || talk || tricky) return;
     const page = pageIndexRef.current;
     const timer = window.setTimeout(() => {
       if (pageIndexRef.current !== page) return;
@@ -615,7 +620,7 @@ function ReadingSessionPage() {
       nextPage();
     }, 2400);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, tricky]);
+  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, talk, tricky]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -685,6 +690,23 @@ function ReadingSessionPage() {
     setShyraqOpen(open);
   }
 
+  /**
+   * Speech to speech: the bubble button opens the hands-free talk where the device can record,
+   * the typed sheet elsewhere. The microphone is created here, inside the tap (Safari).
+   */
+  function openShyraq() {
+    if (!canRecordClips) { showShyraq(true); return; }
+    activateGuide();
+    reader.pause();
+    stopGuide();
+    setTalk({ capture: VoiceCapture.begin() });
+  }
+
+  function closeTalk() {
+    stopGuide();
+    setTalk(null);
+  }
+
   // Karaoke while Shyraq reads the page: one word lit at a time, toggled on the DOM so the
   // reading surface never re-renders.
   const narrated = useRef<HTMLElement | null>(null);
@@ -749,7 +771,7 @@ function ReadingSessionPage() {
   }, [cheer]);
 
   useEffect(() => {
-    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || retellFor || practiceIndex !== null) return;
+    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || talk || retellFor || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
     // Shyraq speaks again at the third attempt with "don't give up", not only once per word.
@@ -771,7 +793,7 @@ function ReadingSessionPage() {
     }, repeat ? 2800 : 9200);
     return () => clearTimeout(timer);
   }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guideLanguage,
-    guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, retellFor, practiceIndex, book, words.length]);
+    guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, talk, retellFor, practiceIndex, book, words.length]);
 
   useEffect(() => {
     return () => {
@@ -936,7 +958,7 @@ function ReadingSessionPage() {
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
-          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !retellFor && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
+          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
@@ -949,7 +971,7 @@ function ReadingSessionPage() {
           issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
-          chat={speechServiceEnabled ? { label: shyraqCopy[book.language].open, open: () => showShyraq(true) } : undefined}
+          chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[book.language].title : shyraqCopy[book.language].open, open: openShyraq } : undefined}
           stop={stopGuide} />
         <PageRewards language={book.language} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
@@ -1046,6 +1068,13 @@ function ReadingSessionPage() {
         words={tricky === "warmup" ? trickyWords.slice(0, 5) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={parts => { activateGuide(); return playGuide(parts); }} close={() => { stopGuide(); setTricky(null); }} />}
+
+      {talk && <ShyraqTalk language={book.language} capture={talk.capture}
+        voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
+        context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]),
+          scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
+            ? illustrations[pageIndex].art.alt : undefined }}
+        readPage={() => { closeTalk(); void listenToPage(); }} close={closeTalk} />}
 
       {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
         title={book.title} page={pageContent}
