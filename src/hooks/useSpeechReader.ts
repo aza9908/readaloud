@@ -20,7 +20,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { canRecordWave } from "@/lib/recordWave";
-import { EXPECTED_WORDS, ServerReading } from "@/lib/serverReading";
+import { EXPECTED_WORDS } from "@/lib/expectedWords";
+import { ServerReading } from "@/lib/serverReading";
 import { LOCAL_DATA } from "@/lib/localData";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { normalizeWord, wordsPerMinute } from "@/lib/alignment";

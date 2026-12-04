@@ -11,8 +11,6 @@ on:
       words:
         description: Book words per language
         default: "200"
-  push:
-    branches: [eval/text-aware]
 permissions:
   contents: read
 jobs:

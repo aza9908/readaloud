@@ -1,4 +1,5 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
+import { expectedWords } from "./expectedWords";
 import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
@@ -33,20 +34,6 @@ interface Capture {
   retryAt: number;
   retries: number;
   inputPaused?: boolean;
-}
-
-/** How many page words are sent as the decoder's context: the word before the cursor and the next eleven. */
-export const EXPECTED_WORDS = 12;
-
-/** Plain lowercase words for the server's hotwords; punctuation-only tokens and duplicates are dropped. */
-export function expectedWords(words: string[]) {
-  const seen: string[] = [];
-  for (const raw of words) {
-    const word = raw.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-    if (word && !seen.includes(word)) seen.push(word);
-    if (seen.length >= EXPECTED_WORDS) break;
-  }
-  return seen;
 }
 
 /** A single microphone capture feeds the server until the child pauses. */

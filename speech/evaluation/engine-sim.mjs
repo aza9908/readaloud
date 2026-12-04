@@ -14,7 +14,7 @@ import { performance } from "node:perf_hooks";
 import { ReadingAudio } from "../../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
 import { normalizeWord } from "../../src/lib/alignment.ts";
-import { EXPECTED_WORDS, expectedWords } from "../../src/lib/serverReading.ts";
+import { EXPECTED_WORDS, expectedWords } from "../../src/lib/expectedWords.ts";
 
 const require = createRequire(import.meta.url);
 const { recognizeReading, textAware, hotwordScore } = require("../model.js");
