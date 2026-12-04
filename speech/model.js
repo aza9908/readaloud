@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { accessSync, existsSync } = require("node:fs");
 const { setImmediate: yieldToServer } = require("node:timers/promises");
+const { HotwordSpeller } = require("./hotwords");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
@@ -15,7 +16,15 @@ const files = {
   "tokens.txt": [19337, "8e05edeb24ce4146c7d922dc99897acc46f31be5e869206c6af85bafdc5f4577"],
 };
 
-function openRecognizer(directory = modelDir) {
+// Text-aware reading: the page words around the cursor are passed to the decoder as hotwords
+// (speech/hotwords.js), which needs modified_beam_search. BOOKSER_TEXT_AWARE=0 restores the
+// plain greedy decoder. The bonus is the total a fully matched word receives (see
+// speech/evaluation/README.md for the measurements behind the default).
+const textAware = process.env.BOOKSER_TEXT_AWARE !== "0";
+const hotwordScore = Number(process.env.BOOKSER_HOTWORD_SCORE) || 3;
+const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 4;
+
+function openRecognizer(directory = modelDir, { beam = textAware, numThreads } = {}) {
   const { OfflineRecognizer } = require("sherpa-onnx-node");
   const file = name => path.join(directory, name);
   for (const name of Object.keys(files)) accessSync(file(name));
@@ -27,14 +36,23 @@ function openRecognizer(directory = modelDir) {
       // speech/evaluation/load-test.cjs on 4 cores: 4 decodes x 1 thread answer 4 readers in 0.38 s
       // and 16 in 1.83 s, against 1.18 s and 4.65 s for 2 decodes x 3 threads that fight for cores.
       tokens: file("tokens.txt"), modelType: "nemo_transducer", provider: "cpu",
-      numThreads: Number(process.env.BOOKSER_DECODE_THREADS) || 1,
+      numThreads: numThreads ?? (Number(process.env.BOOKSER_DECODE_THREADS) || 1),
     },
-    decodingMethod: "greedy_search",
+    // Hotword phrases arrive pre-tokenised (tokens of tokens.txt), so no bpe.vocab is needed.
+    ...(beam ? { decodingMethod: "modified_beam_search", maxActivePaths: beamPaths, hotwordsScore: hotwordScore } : { decodingMethod: "greedy_search" }),
   });
 }
 
 let recognizer;
+let speller;
 let russian;
+
+/** sherpa-onnx hotwords for the expected page words, or "" when there is nothing to bias towards. */
+function readingHotwords(expect, score = hotwordScore, directory = modelDir) {
+  if (!textAware || !expect?.length) return "";
+  speller ??= HotwordSpeller.fromTokensFile(path.join(directory, "tokens.txt"));
+  return speller.phrases(expect, score);
+}
 
 async function recognizeRussian(samples, checkConfidence) {
   if (!hasRussianModel) throw new Error("Russian speech model unavailable");
@@ -100,10 +118,15 @@ async function recognizeRussian(samples, checkConfidence) {
 // restores the small streaming model.
 const russianReadingModel = process.env.BOOKSER_RU_READING === "zipformer" ? "zipformer" : "giga";
 
-async function recognizeReading(samples, language) {
+/**
+ * Recognises a live-reading window. `expect` holds the page words around the cursor (already
+ * validated by expectedWords); with them the decoder is biased towards the text being read.
+ */
+async function recognizeReading(samples, language, expect = []) {
   if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
   recognizer ??= openRecognizer();
-  const stream = recognizer.createStream();
+  const hotwords = readingHotwords(expect);
+  const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
   const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
   return { text: text.trim(), tokens, timestamps };
@@ -114,4 +137,4 @@ async function recognize(samples, language) {
   return (await recognizeReading(samples)).text;
 }
 
-module.exports = { baseUrl, files, modelDir, hasRussianModel, openRecognizer, recognize, recognizeReading };
+module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };

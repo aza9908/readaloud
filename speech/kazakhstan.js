@@ -7,6 +7,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading, hasRussianModel } = require("./model");
+const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
 
@@ -202,7 +203,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       const refund = charge(uid, reading ? 1 : Math.ceil(samples.length / SAMPLE_RATE));
       let answer;
       try {
-        if (reading) answer = await readAloud(samples, data.language);
+        // The page words around the cursor (optional, older apps send none): the decoder is biased towards them.
+        if (reading) answer = await readAloud(samples, data.language, expectedWords(data.expect));
         else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: await transcribe(samples, data.language) };
       } catch (error) {
