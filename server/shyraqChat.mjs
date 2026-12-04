@@ -1,3 +1,4 @@
+import { childSafe, fitForChild, scriptedReply } from "./shyraq-talk.mjs";
 import { RequestError } from "./store.mjs";
 
 /**
@@ -6,8 +7,11 @@ import { RequestError } from "./store.mjs";
  * Only the child's question and the story context leave the server: no name, uid, age
  * or account. The key lives in /etc/bookser-data.env (GEMINI_API_KEY) and never reaches
  * the browser. Without a key the route answers 503 and the app falls back to Shyraq's
- * built-in replies. Each family gets a small daily allowance so a child cannot run up
- * the bill by chatting all evening.
+ * built-in replies (shyraq-talk.mjs, the same rules as here). Each family gets a small daily
+ * allowance so a child cannot run up the bill by chatting all evening.
+ *
+ * Spoken replies: the answer is cut to two sentences and passed through the child filter
+ * before it is read aloud; a question the filter stops never reaches the model.
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
@@ -22,6 +26,9 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const language = Object.hasOwn(languages, body.language) ? body.language : null;
     const question = typeof body.question === "string" ? body.question.trim().slice(0, 300) : "";
     if (!language || !question) throw new RequestError(400, "invalid-argument");
+    const turn = { language, question, title: body.title, page: body.page, word: body.word, scene: body.scene };
+    // Nothing to ask a model about: Shyraq hands it to a parent, and it costs no allowance.
+    if (!childSafe(question)) return { answer: scriptedReply(turn), scripted: true };
     const day = new Date(now()).toISOString().slice(0, 10);
     const key = uid + "/" + day;
     const count = used.get(key) ?? 0;
@@ -40,7 +47,8 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     ].filter(Boolean).join("\n");
     const instruction = [
       "You are Shyraq, a small friendly flame who helps children aged 6 to 10 learn to read aloud in the Bookser app.",
-      `Always answer in ${languages[language]}, in one to three short, simple sentences a young child understands.`,
+      `Always answer in ${languages[language]}, in one or two short, simple sentences a young child understands; the answer is read aloud.`,
+      "If asked who or what you are, say you are Shyraq, a little helper flame in the book, not a person; never call yourself a model, a program or an AI.",
       "Be warm and encouraging. Praise effort. If the child is stuck or sad, say they can do it and should not give up.",
       "Talk about the story, words, letters, reading and the picture. Gently bring other topics back to the story.",
       "Never ask for or repeat names, addresses, phone numbers, schools or other personal details.",
@@ -51,7 +59,7 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const request = JSON.stringify({
       systemInstruction: { parts: [{ text: instruction }] },
       contents: [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }],
-      generationConfig: { maxOutputTokens: 160, temperature: .7 },
+      generationConfig: { maxOutputTokens: 120, temperature: .7 },
       safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
         .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
     });
@@ -71,6 +79,6 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("").trim()
       .replace(/[*_#`>]/g, "").replace(/\s+/g, " ").slice(0, 400);
     if (!text) throw new RequestError(503, "chat-unavailable");
-    return { answer: text };
+    return { answer: fitForChild(text, turn) };
   };
 }

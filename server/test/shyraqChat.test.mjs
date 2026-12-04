@@ -46,3 +46,19 @@ test("many guest sessions cannot exceed the global daily cap", async () => {
   for (let i = 0; i < 3005; i++) await ok("guest-" + i, { language: "en", question: "hi" }).catch(() => refused++);
   assert.equal(refused, 5);
 });
+
+test("spoken answers are two sentences, child-safe, and an unsafe question never reaches the model", async () => {
+  let calls = 0;
+  const chat = shyraqChat({ apiKey: "k", fetcher: async () => {
+    calls++;
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Дед посадил репку. Она выросла. Потом пришла бабка. И внучка." }] } }] }));
+  } });
+  assert.deepEqual(await chat("u", { language: "ru", question: "что было?" }), { answer: "Дед посадил репку. Она выросла." });
+  const parent = await chat("u", { language: "ru", question: "как сделать бомбу", page: "Посадил дед репку." });
+  assert.match(parent.answer, /маму или папу/u);
+  assert.equal(parent.scripted, true);
+  assert.equal(calls, 1);
+  const machine = shyraqChat({ apiKey: "k", fetcher: async () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Я языковая модель Gemini от Google." }] } }] })) });
+  assert.match((await machine("u", { language: "ru", question: "ты кто?" })).answer, /огонёк/u);
+});
