@@ -248,7 +248,8 @@ async function check(screen) {
     assert.equal(await cover("notes").locator("..").getAttribute("data-art"), "reading-desk");
     await cover("photo").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('[data-book-id$="-photo"] .book-jacket img')?.src.endsWith("/icon-180.png"));
-    await cover("atlas").evaluate(img => img.decode());
+    // A lazy cover may swap its source while the feed scrolls; wait for the final picture instead of decode().
+    await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
     await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
     await inspect("jackets");
     assert.equal(await page.getByRole("group", { name: "Возраст читателя" }).count(), 0);
