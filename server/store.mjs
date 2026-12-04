@@ -156,6 +156,8 @@ export function createStore(db) {
         authorize(parts, uid);
         const row = read.get(path);
         if (parts[0] === "books" && row && (row.owner !== uid || kind !== "delete")) throw denied();
+        // A leaderboard row is one child's public name, picture and coins: only that child's family may write it.
+        if (parts[0] === "leaderboard" && !read.get(`users/${uid}/profiles/${parts[1]}`)) throw denied();
         if (kind === "delete") { remove.run(path); continue; }
         if (!object(data) || (kind !== "set" && kind !== "update")) throw bad();
         if (!row && kind === "update") throw new RequestError(404, "not-found");

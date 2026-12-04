@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Applies an unpacked Bookser release on the VPS: website, data server and speech session check.
+# Applies an unpacked Bookser release on the VPS: website, data server, speech service and nginx headers.
 # Backs everything up first and restores the backup if a health check fails.
 # Optional: TELEGRAM_BOT_TOKEN=… GEMINI_API_KEY=… bash vps-apply.sh DIR
 set -euo pipefail
@@ -79,6 +79,38 @@ if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
   sed -i '/location \/assets\/speech\/ *{/a\        add_header Access-Control-Allow-Origin "capacitor://localhost";' "$CONF"
   if nginx -t 2>/dev/null; then systemctl reload nginx; echo "nginx: added the capacitor header"
   else cp -a "$CONF.backup-$STAMP" "$CONF"; echo "nginx: change rejected by nginx -t, left as it was" >&2; fi
+fi
+
+# Nginx: HSTS, CSP and the other security headers for the site (deploy/bookser-security-headers.conf).
+# The snippet is installed every time; the include lines are added once, after the TLS key line of
+# the server block and inside every location that has its own add_header (nginx drops inherited
+# add_header directives there). Any change is validated with nginx -t and undone if it fails.
+if [ -f "$WORK/deploy/bookser-security-headers.conf" ]; then
+  mkdir -p /etc/nginx/snippets
+  install -m 0644 "$WORK/deploy/bookser-security-headers.conf" /etc/nginx/snippets/bookser-security-headers.conf
+  SITE="$(grep -rl 'server_name bookser.airl.kz' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
+  if [ -n "$SITE" ] && ! grep -q 'bookser-security-headers.conf' "$SITE"; then
+    cp -a "$SITE" "$SITE.backup-$STAMP"
+    awk '
+      {
+        line = $0
+        # A one-line location with its own add_header: put the include before the closing brace.
+        if (line ~ /^[[:space:]]*location/ && line ~ /add_header/ && line ~ /\}[[:space:]]*$/) {
+          sub(/\}[[:space:]]*$/, "include snippets/bookser-security-headers.conf; }", line); print line; next
+        }
+        print line
+        if (line ~ /^[[:space:]]*ssl_certificate_key[[:space:]]/) print "    include snippets/bookser-security-headers.conf;"
+        n = gsub(/\{/, "{", line); for (i = 0; i < n; i++) { depth++; done[depth] = 0 }
+        depth -= gsub(/\}/, "}", line)
+        if (line ~ /^[[:space:]]*add_header[[:space:]]/ && depth > 1 && !done[depth]) {
+          print "        include snippets/bookser-security-headers.conf;"; done[depth] = 1
+        }
+      }
+    ' "$SITE.backup-$STAMP" > "$SITE"
+    if nginx -t 2>/dev/null; then echo "nginx: security headers enabled in $SITE"
+    else cp -a "$SITE.backup-$STAMP" "$SITE"; echo "nginx: security headers rejected by nginx -t, left as it was" >&2; fi
+  fi
+  nginx -t 2>/dev/null && systemctl reload nginx
 fi
 
 # Russian guide voice: back to the female voice. The deploy of 3 Dec installed male Ruslan and

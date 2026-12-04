@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ArrowUp, Mic, Pause } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { ArrowUp, Mic, Square } from "lucide-react";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
@@ -7,13 +7,14 @@ import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar } from "./ShyraqAvatar";
+import { scriptedReply } from "../../server/shyraq-talk.mjs";
 
 export const shyraqCopy = {
   ru: {
     open: "Спросить Шырақа", close: "Закрыть", hello: "Помочь со словом или прочитать тебе всю страницу?",
     word: "Как звучит слово?", page: "Прочитай страницу", story: "Что на картинке?",
     placeholder: "Спроси о слове, странице или картинке", send: "Спросить",
-    mic: "Спросить голосом", stopMic: "Готово", wait: "Разбираю вопрос…",
+    mic: "Спросить голосом", stopMic: "Готово", listening: "Говори, я слушаю…", wait: "Разбираю вопрос…",
     unknown: "Я помогу с выделенным словом, прочитаю страницу или расскажу о картинке. Что выбираешь?",
     noWord: "На этой странице больше нет выделенных слов.", noArt: "Давай представим сцену по тому, что прочитали.",
     wordReply: "Послушай, как звучит", audioError: "Давай ещё раз или выбери вопрос ниже.",
@@ -22,7 +23,7 @@ export const shyraqCopy = {
     open: "Шырақтан сұра", close: "Жабу", hello: "Сөзді айтып берейін бе, әлде бүкіл бетті оқып берейін бе?",
     word: "Сөз қалай айтылады?", page: "Бетті оқып бер", story: "Суретте не бар?",
     placeholder: "Сөз, бет немесе сурет туралы сұра", send: "Сұрау",
-    mic: "Дауыстап сұрау", stopMic: "Дайын", wait: "Сұрағыңды тыңдап жатырмын…",
+    mic: "Дауыстап сұрау", stopMic: "Дайын", listening: "Айта бер, тыңдап тұрмын…", wait: "Сұрағыңды тыңдап жатырмын…",
     unknown: "Белгіленген сөзді айта аламын, бетті оқып беремін немесе сурет туралы айтып беремін. Қайсысын таңдайсың?",
     noWord: "Бұл бетте белгіленген сөз қалмады.", noArt: "Оқығанымызды көз алдымызға елестетейік.",
     wordReply: "Қалай айтылатынын тыңдап көр", audioError: "Қайта сұрап көр немесе төменнен сұрақ таңда.",
@@ -31,7 +32,7 @@ export const shyraqCopy = {
     open: "Ask Shyraq", close: "Close", hello: "Would you like to hear a word or the whole page?",
     word: "How do I say this word?", page: "Read the page", story: "What’s in the picture?",
     placeholder: "Ask about the word, page, or picture", send: "Ask",
-    mic: "Ask by voice", stopMic: "Done", wait: "Listening to your question…",
+    mic: "Ask by voice", stopMic: "Done", listening: "Go on, I'm listening…", wait: "Listening to your question…",
     unknown: "I can say the highlighted word, read the page, or tell you about the picture. Which one?",
     noWord: "There are no more highlighted words on this page.", noArt: "Let’s picture the scene from the words we’ve read.",
     wordReply: "Listen to the word", audioError: "Try again or choose a question below.",
@@ -83,31 +84,52 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   }
 
   const [thinking, setThinking] = useState(false);
+  const micButton = useRef<HTMLButtonElement>(null);
 
-  /** A free question goes to Gemini through the Bookser server; any failure falls back to the built-in reply. */
+  /**
+   * A free question: Gemini through the Bookser server where it runs (the VPS), otherwise, and on
+   * any failure, Shyraq's own scripted reply about this book (shyraq-talk.mjs). Either way the
+   * reply is at most two sentences and is spoken with Shyraq's voice.
+   */
   async function converse(question: string) {
     setNotice("");
     setSelected(undefined);
     setThinking(true);
     setAnswer(c.wait);
+    const turn = { language, question, title, page, word, scene };
+    let text: string;
     try {
-      const { answer: text } = await localRequest<{ answer: string }>("shyraq/chat", { language, question, title, page, word, scene });
-      setAnswer(text);
-      void play([{ language, text }]);
-    } catch { reply(); }
-    finally { setThinking(false); }
+      if (!LOCAL_DATA) throw new Error("no server chat");
+      text = (await localRequest<{ answer: string }>("shyraq/chat", turn)).answer;
+      if (!text) throw new Error("empty");
+    } catch { text = scriptedReply(turn); }
+    setThinking(false);
+    setAnswer(text);
+    void play([{ language, text }]);
   }
 
   function recognize(text: string) {
-    if (!text.trim()) { setNotice(c.audioError); return; }
-    const input = text.toLocaleLowerCase(language);
+    const question = text.trim();
+    if (!question) {
+      // Nothing heard: a hint in Shyraq's voice, never a silent failure.
+      const unheard = scriptedReply({ language, question: "" });
+      setNotice(unheard);
+      void play([{ language, text: unheard }]);
+      return;
+    }
+    const input = question.toLocaleLowerCase(language);
     const intent = intents.find(intent => commands[language][intent].test(input));
-    if (!intent && LOCAL_DATA) { void converse(text.trim()); return; }
-    reply(intent);
+    if (intent) { reply(intent); return; }
+    void converse(question);
   }
 
-  const clip = useRecordedPhrase(!!profileId, profileId, language, 5,
-    (segment, signal) => transcribePhrase(language, segment, signal), recognize, () => setNotice(c.audioError));
+  // Speech to speech: one tap opens the microphone, it closes by itself when the child stops
+  // talking (a second tap closes it at once), the question is transcribed on the server and
+  // the reply comes back in Shyraq's voice.
+  const clip = useRecordedPhrase(!!profileId, profileId, language, 6,
+    (segment, signal) => transcribePhrase(language, segment, signal), recognize,
+    message => setNotice(message),
+    { endSilence: 0.9, onLevel: level => micButton.current?.style.setProperty("--voice-level", level.toFixed(2)) });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -133,12 +155,13 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
           <ArrowUp size={20} aria-hidden="true" />
         </button>
       </form>
-      {profileId && <button type="button" className="world-secondary w-full"
-        disabled={playing || clip.stage === "requesting" || clip.stage === "transcribing"}
+      {profileId && <button ref={micButton} type="button" className="world-secondary w-full shyraq-mic" data-stage={clip.stage}
+        disabled={playing || clip.stage === "requesting" || clip.stage === "transcribing" || thinking}
         onClick={() => { setNotice(""); void clip.toggle(); }}>
-        {clip.stage === "recording" ? <Pause size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+        {clip.stage === "recording" ? <Square size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
         {clip.stage === "recording" ? c.stopMic : clip.stage === "idle" ? c.mic : c.wait}
       </button>}
+      {clip.stage === "recording" && <p role="status" className="shyraq-listening">{c.listening}</p>}
       {notice && <p role="status">{notice}</p>}
     </div>
   </RoomSheet>;

@@ -9,6 +9,7 @@
  *
  * Pure and deterministic: the same book always gives the same list.
  */
+import { normalizeWord } from "./alignment";
 import type { Language } from "./types";
 
 const VOWELS: Record<Language, string> = {
@@ -123,8 +124,71 @@ export function pickTrickyWords(pages: string[], language: Language, hardWords: 
     .map(([key, { word, practised }]) => ({ word, key, syllables: syllables(word, language), practised }));
 }
 
-/** Did the child say this word? Exact, like reading credit: a near miss is a reason to try again. */
+/**
+ * The warm-up check. It is practice, not coins, so it is more forgiving than reading credit:
+ * a recogniser writes a word said alone exactly only about two times in three
+ * («старуха» comes back as «старува»), and an exact match kept refusing correct readings.
+ */
+
+/** The form compared: ё/е and Kazakh look-alike letters folded (as in alignment.ts), ь/ъ and doubled letters dropped. */
+function heardForm(raw: string): string {
+  return normalizeWord(raw).replace(/[ьъ]/gu, "").replace(/(.)\1+/gu, "$1");
+}
+
+/** Letters that may differ between the word and what was heard: none in a short word, one from five letters, two from nine. */
+export function lettersForgiven(length: number): number {
+  return length >= 9 ? 2 : length >= 5 ? 1 : 0;
+}
+
+/** Edit distance (insert, delete, replace), stopping early once it is above `limit`. */
+function lettersApart(a: string, b: string, limit: number): number {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (row[j] < best) best = row[j];
+    }
+    if (best > limit) return limit + 1;
+    previous = row;
+  }
+  return previous[b.length];
+}
+
+/** "said": the word was heard. "other": something else was heard. "silent": nothing was heard. */
+export type WordHearing = "said" | "other" | "silent";
+
+/**
+ * Compare what the recogniser heard with the word on the card.
+ *
+ * The word counts as said when it is among the heard words: exactly, or starting with the
+ * same letter and differing by the few letters lettersForgiven allows, also when the
+ * recogniser split it into up to three pieces («пре большая», «кое как»). Anything else is
+ * "other" and silence is "silent": neither is ever praised as correct.
+ */
+export function hearWord(transcript: string, word: string): WordHearing {
+  const heard = transcript.split(/\s+/u).filter(token => token !== "[unk]").map(heardForm).filter(Boolean).slice(0, 24);
+  if (!heard.length) return "silent";
+  const target = heardForm(word);
+  if (!target) return "other";
+  const forgiven = lettersForgiven(target.length);
+  for (let first = 0; first < heard.length; first++) {
+    let joined = "";
+    for (let last = first; last < heard.length && last < first + 3; last++) {
+      joined += heard[last];
+      if (joined === target) return "said";
+      // The first letter is never forgiven: «ложка» for «кошка» is a different word, not a near miss.
+      if (forgiven > 0 && joined[0] === target[0] && lettersApart(joined, target, forgiven) <= forgiven) return "said";
+    }
+    // Two words run together by the recogniser («нупребольшая»).
+    if (target.length >= 6 && heard[first].includes(target)) return "said";
+  }
+  return "other";
+}
+
+/** Did the child say this word? See hearWord for the rule. */
 export function saidWord(transcript: string, word: string): boolean {
-  const target = plainWord(word);
-  return transcript.split(/\s+/).some(token => plainWord(token) === target);
+  return hearWord(transcript, word) === "said";
 }

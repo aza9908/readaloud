@@ -24,8 +24,7 @@ import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
-import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
-import { isNativeApp } from "@/lib/platform";
+import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -223,10 +222,13 @@ export default function DashboardPage() {
 
       <SubscriptionCard uid={user.uid} />
       <DeleteAccountCard user={user} />
-      {isNativeApp && <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
+      {/* Ссылки видны и на сайте, и в приложении; кабинет уже за родительским кодом,
+          так что внешние страницы открывает взрослый (правила App Store для детских приложений). */}
+      <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
         <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
         <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
-      </nav>}
+        <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">Поддержка</a>
+      </nav>
     </main>
   );
 }

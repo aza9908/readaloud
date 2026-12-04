@@ -1,9 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { browserPopupRedirectResolver, getAuth, getRedirectResult, signInWithPopup, signInWithRedirect, signOut } from "firebase/auth";
+import { getAuth, getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
 import { app, auth, familyApp, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
 import { isNativeApp } from "@/lib/platform";
-import { firebaseProvider, rememberProvider, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
+import { firebaseProvider, firebaseSignIn, rememberProvider, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
 
 export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
@@ -65,7 +65,11 @@ async function boot() {
   } finally { update({ loading: false }); }
 }
 
-const failure: Record<AccountProvider, string> = {
+const failure: Record<AccountProvider, string> = isNativeApp ? {
+  google: "Не удалось войти через Google. Попробуйте ещё раз или войдите через Apple.",
+  apple: "Не удалось войти через Apple. Проверьте, что на iPhone выполнен вход в Apple ID, и попробуйте ещё раз.",
+  telegram: "Вход через Telegram доступен на сайте bookser.airl.kz.",
+} : {
   google: "Не удалось войти через Google. Повторите попытку в Safari или Chrome.",
   apple: "Не удалось войти через Apple. Повторите попытку в Safari.",
   telegram: "Не удалось войти через Telegram. Проверьте, что вход подтверждён в Telegram, и попробуйте ещё раз.",
@@ -86,23 +90,26 @@ async function login(provider: AccountProvider = "google") {
   const providerAuth = googleSignInAuth();
   const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
   try {
-    const result = await signInWithPopup(providerAuth, authProvider, browserPopupRedirectResolver);
+    // In the iPhone app this is the native Apple / Google sheet; on the website, the popup.
+    const result = await firebaseSignIn(providerAuth, provider, authProvider);
     const session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
     if (session.user) rememberProvider(session.user.uid, provider);
     update(session);
     void signOut(providerAuth).catch(() => {});
   } catch (error) {
     const code = (error as { code?: string }).code;
-    if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+    if (!isNativeApp && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
       try {
         storageSet("sessionStorage", redirectKey, "1");
         await signInWithRedirect(providerAuth, authProvider);
         return;
       } catch { storageSet("sessionStorage", redirectKey, null); }
     }
-    if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") {
-      update({ error: failure[provider] });
-    }
+    // The native sheet reports a parent who changed their mind as a plain error with code 1001 (Apple) or "canceled".
+    const message = String((error as { message?: string }).message ?? "");
+    const cancelled = code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request"
+      || /cancel/i.test(message) || /\b1001\b/.test(message);
+    if (!cancelled) update({ error: failure[provider] });
   } finally { update({ busy: false }); }
 }
 

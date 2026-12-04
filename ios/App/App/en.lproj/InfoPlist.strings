@@ -1,0 +1,3 @@
+/* English: system permission prompts. */
+"NSMicrophoneUsageDescription" = "Bookser listens while your child reads aloud and highlights the words they read.";
+"NSSpeechRecognitionUsageDescription" = "Speech recognition is needed to follow which word your child is reading right now.";
