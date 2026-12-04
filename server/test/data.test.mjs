@@ -144,3 +144,20 @@ test("a Telegram parent signs in, re-proves the account for sensitive actions an
   assert.equal((await parent.post("auth/confirm", { telegram: { id: 8, hash: "signed", age: 5 } })).status, 401);
   assert.deepEqual((await parent.post("auth/confirm", { telegram: { id: 7, hash: "signed", age: 5 } })).data, { ok: true });
 });
+
+test("a family writes only its own child's leaderboard row", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "bookser-data-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const db = openDatabase(join(dir, "store.sqlite"));
+  const tree = createStore(db);
+  tree.commit(user, [], [{ kind: "set", path: profile, data: { name: "Test reader" } }]);
+  const row = { name: "Test reader", avatar: "av:fox", coins: 10 };
+  tree.commit(user, [], [{ kind: "set", path: "leaderboard/saved-profile", data: row }]);
+  assert.equal(tree.document("other-family", "leaderboard/saved-profile").data.coins, 10);
+  assert.throws(() => tree.commit("other-family", [], [{ kind: "set", path: "leaderboard/saved-profile", data: { ...row, name: "Hacked" } }]),
+    error => error.status === 403);
+  assert.throws(() => tree.commit("other-family", [], [{ kind: "delete", path: "leaderboard/saved-profile" }]), error => error.status === 403);
+  assert.throws(() => tree.commit(user, [], [{ kind: "set", path: "leaderboard/unknown-profile", data: row }]), error => error.status === 403);
+  assert.equal(tree.document(user, "leaderboard/saved-profile").data.name, "Test reader");
+  db.close();
+});

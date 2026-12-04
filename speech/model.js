@@ -109,8 +109,13 @@ async function recognizeReading(samples, language) {
   return { text: text.trim(), tokens, timestamps };
 }
 
+// Clips (a warm-up word, a question to Shyraq, a retelling) use the same model as live reading.
+// Russian clips used to go to the small Zipformer whenever it was installed; it hears a word said
+// alone far too rarely, so the warm-up almost never accepted a correctly said word.
 async function recognize(samples, language) {
-  if (language === "ru" && hasRussianModel) return (await recognizeRussian(samples, false)).text.trim();
+  if (language === "ru" && hasRussianModel && russianReadingModel === "zipformer") {
+    return (await recognizeRussian(samples, false)).text.trim();
+  }
   return (await recognizeReading(samples)).text;
 }
 

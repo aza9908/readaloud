@@ -625,6 +625,13 @@ function ReadingSessionPage() {
     return playGuide(parts);
   }, [activateGuide, playGuide]);
 
+  /** The word sheet records the child's voice itself: live reading lets go of the microphone first. */
+  function openTricky(kind: "warmup" | "glossary") {
+    reader.pause();
+    stopGuide();
+    setTricky(kind);
+  }
+
   function showShyraq(open: boolean) {
     if (open) { activateGuide(); reader.pause(); }
     stopGuide();
@@ -929,7 +936,7 @@ function ReadingSessionPage() {
             </div>
           ) : !pageDone && (<>
             {pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
-              onClick={() => { stopGuide(); setTricky("warmup"); }}>
+              onClick={() => { openTricky("warmup"); }}>
               <Flame size={20} aria-hidden="true" />
               <span><strong>{guideLanguage === "kk" ? "Жаттығу" : guideLanguage === "en" ? "Warm-up" : "Разминка"}</strong>
                 {guideLanguage === "kk" ? `: ${Math.min(5, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(5, trickyWords.length)} tricky words` : `: ${Math.min(5, trickyWords.length)} трудных слов`}</span>
@@ -947,7 +954,7 @@ function ReadingSessionPage() {
           </p>}
           {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
             {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
-              onClick={() => { stopGuide(); setTricky("glossary"); }}>
+              onClick={() => { openTricky("glossary"); }}>
               <BookA size={24} aria-hidden="true" /><span>{ui.words}</span>
             </button>}
             {canRecordClips && !pageDone && <button className="reader-bookmark reader-tile" data-tone="sounds" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>

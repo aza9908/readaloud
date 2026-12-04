@@ -40,6 +40,16 @@ if (!/com\.apple\.SignInWithApple\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project))
   errors.push("Xcode: включите Sign in with Apple в Signing & Capabilities (правило 4.8).");
 }
 
+// Privacy strings for every permission the WebView can ask for (a missing one crashes the app
+// at the prompt), and App Transport Security left at Apple's defaults: HTTPS only.
+const plist = readFileSync("ios/App/App/Info.plist", "utf8");
+for (const name of ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription", "NSCameraUsageDescription", "NSPhotoLibraryUsageDescription"]) {
+  if (!new RegExp(`<key>${name}</key>\\s*<string>[^<]{10,}</string>`).test(plist)) errors.push(`Info.plist: нет текста ${name}.`);
+}
+if (/NSAllowsArbitraryLoads<\/key>\s*<true\/>|NSAllowsArbitraryLoadsInWebContent<\/key>\s*<true\/>/.test(plist)) {
+  errors.push("Info.plist: App Transport Security отключён (NSAllowsArbitraryLoads).");
+}
+
 if (errors.length) {
   console.error("Сборка для App Store ещё не настроена:\n" + errors.map((e) => `  • ${e}`).join("\n"));
   process.exitCode = 1;
