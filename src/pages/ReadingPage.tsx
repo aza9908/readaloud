@@ -716,11 +716,12 @@ function ReadingSessionPage() {
     if (result === "played") {
       readerRef.current.seek(0);
       setPageDone(false);
-      setGuideMessage("turn");
       window.scrollTo({ top: 0, behavior: "instant" });
       // "Your turn": the microphone opens by itself once it has been allowed in this session,
-      // so a child never has to find the button again after listening.
+      // so a child never has to find the button again after listening. The line is set after
+      // startReading, which clears the previous message, so the child still sees it while listening.
       if (micGranted.current) startReading();
+      setGuideMessage("turn");
     }
   }
 
