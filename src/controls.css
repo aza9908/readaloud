@@ -186,13 +186,11 @@ button[aria-label="Удалить"], button[aria-label="Выдать"], button[a
   .language-caption { flex-direction: column; }
 }
 
+/* The one flame button of a book card: «Читать» / «Оқу» / «Read». */
 .shelf-read-cue {
-  display: inline-flex; align-items: center; gap: .4rem; min-height: 2.4rem; padding: .3rem .95rem .3rem .8rem;
-  border-radius: var(--radius-pill); background: var(--accent-panel); color: var(--ink); font: 800 1rem/1.2 var(--font-display);
-}
-.book-tile[data-featured] .shelf-read-cue {
-  justify-content: center; min-height: var(--tap); margin-bottom: 5px; border-radius: var(--radius-m);
-  background: var(--flame-fill); color: var(--on-flame); box-shadow: 0 5px 0 var(--ember); font-size: 1.2rem;
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: var(--tap); margin-top: .35rem; margin-bottom: 5px;
+  padding: .3rem 1rem; border-radius: var(--radius-m); background: var(--flame-fill); color: var(--on-flame); box-shadow: 0 5px 0 var(--ember);
+  font: 800 1.25rem/1.2 var(--font-display); letter-spacing: 0;
 }
 .content-sheet .sheet-toolbar {
   display: flex; align-items: center; justify-content: space-between; gap: .7rem; position: sticky; top: calc(0px - var(--sheet-pad)); z-index: 2;

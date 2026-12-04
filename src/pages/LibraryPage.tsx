@@ -5,6 +5,7 @@ import { resumeWord } from "@/lib/readingEdition";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import starterBooks from "@/lib/starterBooks.json";
 import { BookJacket, JacketPreview } from "@/components/BookJacket";
+import { BookCard, BookFeed, feedLabels, type FeedEntry } from "@/components/BookFeed";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { CloseButton, RoomSheet } from "@/components/RoomControls";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,7 +29,7 @@ import { talkLines } from "@/lib/talkSession";
 import { VoiceCapture } from "@/lib/voiceCapture";
 import { UploadBookDialog } from "@/components/UploadBookDialog";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, Play, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { ChevronLeft, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -43,6 +44,7 @@ import {
 import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
 import { GuideSettingsButton } from "@/components/GuidePreferences";
 import { topicForBook, type ShelfTopic } from "@/lib/shelfTopics";
+import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 
 const shelfTopics = [
   { id: "science", label: "Наука", icon: FlaskConical },
@@ -86,6 +88,9 @@ export default function LibraryPage() {
   const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
   const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel } = useGuideVoice();
   const canTalk = SPEECH_SERVICE_ENABLED && !!user && phraseRecordingAvailable();
+  /** Parent-only list of the family's own books (delete lives here, not on a card). */
+  const [showOwn, setShowOwn] = useState(false);
+  const wide = useIsWideScreen();
 
   const reload = useCallback(async () => {
     if (!user) return;
@@ -179,6 +184,33 @@ export default function LibraryPage() {
     return selected.filter(entry => entry.book.isCustom || progressByBook.get(entry.book.id)?.open ||
       distance(entry.band) === closest || (profile.age >= 13 && entry.book.ageMin >= 13)).sort(compare);
   }, [decorated, profile, topic, progressByBook]);
+  /**
+   * Лента полок. «Моя полка» идёт первой и держит книги, которые ребёнок уже начал
+   * (и только что добавленную), остальные расходятся по темам. Каждая книга встречается
+   * на экране один раз, поэтому data-book-id остаётся уникальным.
+   */
+  const shelves = useMemo(() => {
+    if (!visible) return null;
+    const t = feedLabels[language] ?? feedLabels.ru;
+    const entries: FeedEntry[] = visible.map(({ book, band, fit, block }) => {
+      const progress = progressByBook.get(book.id);
+      const percent = progress?.open
+        ? positionPercent(pageWordOffsets(book.pages), progress.open.currentPage, resumeWord(book, progress.open)) : 0;
+      return { book, band, fit, block, progress, percent };
+    });
+    if (highlightId) entries.sort((a, b) => a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0);
+    const topicName = (id: ShelfTopic) => t[id];
+    if (topic !== "all") return [{ id: topic, heading: topicName(topic), entries }];
+    const mine = entries.filter(entry => entry.progress?.open || entry.book.id === highlightId);
+    const rest = entries.filter(entry => !mine.includes(entry));
+    const order: ShelfTopic[] = ["tales", "adventure", "science", "games"];
+    return [
+      ...(mine.length ? [{ id: "mine", heading: t.shelf, entries: mine }] : []),
+      ...order.map(id => ({ id, heading: topicName(id), entries: rest.filter(entry => topicForBook(entry.book) === id) }))
+        .filter(shelf => shelf.entries.length > 0),
+    ];
+  }, [visible, progressByBook, highlightId, topic, language]);
+  const ownBooks = (books ?? []).filter(book => book.isCustom);
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
@@ -209,6 +241,14 @@ export default function LibraryPage() {
     await deleteCustomBook(book.id);
     toast({ icon: "🗑️", title: "Книга удалена" });
     reload();
+  };
+
+  const openBook = ({ book, block }: FeedEntry) => {
+    if (block) {
+      toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[block].ru });
+      return;
+    }
+    navigate(`/read/${book.id}?profile=${profile.id}`);
   };
 
   return (
@@ -263,20 +303,22 @@ export default function LibraryPage() {
               aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{label}</button>)}
           </div>
 
-          <div className="shelf-books grid gap-4">
+          <div className="shelf-books" data-layout={wide ? "grid" : "feed"}>
             {booksUnavailable && <div className="card p-5" role="status">
               Не удалось загрузить книги. <button className="bar-link underline" onClick={() => void reload()}>Повторить</button>
             </div>}
             {books === null && !booksUnavailable && (
-              Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="card p-4 flex gap-4 animate-pulse">
-                  <div className="w-20 h-20 rounded-2xl bg-black/5 dark:bg-white/5" />
-                  <div className="flex-1 space-y-2 py-2">
-                    <div className="h-4 w-2/3 rounded bg-black/5 dark:bg-white/5" />
-                    <div className="h-3 w-1/2 rounded bg-black/5 dark:bg-white/5" />
+              <div className="book-feed" aria-hidden="true">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="feed-card book-tile feed-card-placeholder animate-pulse">
+                    <div className="feed-cover" />
+                    <div className="shelf-caption">
+                      <div className="h-6 w-2/3 rounded bg-black/5 dark:bg-white/5" />
+                      <div className="h-4 w-1/2 rounded bg-black/5 dark:bg-white/5" />
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
             {books && books.length > 0 && visible && visible.length === 0 && (
               <div className="card p-8 text-center col-span-full space-y-4">
@@ -319,75 +361,22 @@ export default function LibraryPage() {
                 <p className="text-xs text-ink-faint">или добавь свою книгу кнопкой ниже</p>
               </div>
             )}
-            {(highlightId && visible
-                ? [...visible].sort((a, b) =>
-                    a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0)
-                : visible
-              )?.map(({ book, fit, block, topic: bookTopic }, i) => {
-              const prog = progressByBook.get(book.id);
-              const pct = prog?.open ? positionPercent(pageWordOffsets(book.pages), prog.open.currentPage, resumeWord(book, prog.open)) : 0;
-              const openBook = () => {
-                if (block) {
-                  toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[block].ru });
-                  return;
-                }
-                navigate(`/read/${book.id}?profile=${profile.id}`);
-              };
-              const featured = i === 0 && !block;
-              return (
-                <div
-                  key={book.id}
-                  data-book-id={book.id}
-                  data-featured={featured ? "true" : undefined}
-                  data-blocked={block ? "true" : undefined}
-                  data-new={book.id === highlightId ? "true" : undefined}
-                  className="book-tile card animate-fade-up"
-                  style={{ animationDelay: `${Math.min(i, 5) * 35}ms` }}
-                >
-                  <button className="shelf-choice" onClick={openBook}>
-                    <BookJacket book={book} sizes="(min-width: 75rem) 350px, (min-width: 44rem) 38vw, 90vw" />
-                    <div className="shelf-caption">
-                      <p className="book-tile-title">
-                        {book.title}
-                        {prog?.completed && <span role="img" aria-label="Прочитано" className="shelf-done"><BookserIcon value="star" size={22} /></span>}
-                      </p>
-                      <p className="shelf-tags">
-                        {book.id === highlightId && <span data-tag="new">Новая</span>}
-                        {/* Возрастная категория книги — считается из текста */}
-                        <span data-tag={fit}>{shelfTopics.find(item => item.id === bookTopic)?.label}</span>
-                        {fit === "above" && <span data-tag="challenge">вызов</span>}
-                        <span className="shelf-size">
-                          {book.totalWords} слов · {book.pages.length} стр.
-                          {book.readingCategory === "reference" ? " · справочный текст" : book.isCustom && " · своя"}
-                        </span>
-                      </p>
-                      {block && (
-                        <p className="shelf-locked">
-                          <BookserIcon value="🔒" size={16} line /> Сначала прочитай книгу по возрасту
-                        </p>
-                      )}
-                      {pct > 0 && !prog?.completed && (
-                        <span className="shelf-progress" aria-hidden="true"><span style={{ width: `${pct}%` }} /></span>
-                      )}
-                      {!block && (
-                        <span className="shelf-read-cue">
-                          <Play size={featured ? 20 : 16} strokeWidth={2.6} fill="currentColor" aria-hidden="true" />
-                          {prog?.open ? "Продолжить" : prog?.completed ? "Перечитать" : "Читать"}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                  {book.isCustom && (
-                    <button className="book-delete" onClick={() => void handleDelete(book)} aria-label="Удалить"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" /></button>
-                  )}
-                </div>
-              );
-            })}
+            {shelves?.map(shelf => wide
+              ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
+                  <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
+                  <div className="book-grid" role="list">
+                    {shelf.entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={openBook}
+                      fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
+                  </div>
+                </section>
+              : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
+                  language={language} highlightId={highlightId} onOpen={openBook} />)}
           </div>
 
           <div className="shelf-more">
             <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />Подобрать книгу</button>
             <button className="btn-ghost add-book" onClick={() => setShowUpload(true)}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />Добавить свою книгу</button>
+            {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />Свои книги: управление</button>}
           </div>
       </section>
 
@@ -457,11 +446,28 @@ export default function LibraryPage() {
             requestAnimationFrame(() => {
               document
                 .querySelector(`[data-book-id="${bookId}"]`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
             });
             window.setTimeout(() => setHighlightId(null), 6000);
           }}
         />
+      )}
+
+      {showOwn && (
+        <RoomSheet returnFocus=".own-books" title="Свои книги" onClose={() => setShowOwn(false)} className="own-books-sheet space-y-4">
+          <div className="sheet-toolbar">
+            <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">Свои книги</h2>
+            <CloseButton onClick={() => setShowOwn(false)} />
+          </div>
+          <p className="text-sm text-ink-faint">Для родителей. Удалённую книгу вернуть нельзя.</p>
+          <ul className="own-books-list">
+            {ownBooks.map(book => <li key={book.id}>
+              <BookJacket book={book} sizes="56px" />
+              <span className="own-book-title">{book.title}<small>{book.totalWords} слов · {book.pages.length} стр.</small></span>
+              <button className="book-delete" onClick={() => void handleDelete(book)} aria-label="Удалить"><Trash2 size={20} strokeWidth={2.2} aria-hidden="true" /></button>
+            </li>)}
+          </ul>
+        </RoomSheet>
       )}
 
       {showProgress && (

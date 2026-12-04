@@ -1,0 +1,168 @@
+import { useEffect, useRef, type ReactNode } from "react";
+import { Play } from "lucide-react";
+import { BookJacket } from "./BookJacket";
+import { BookserIcon } from "./BookserIcon";
+import type { Book, Language, ReadingSession } from "@/lib/types";
+import type { AgeBand, LevelFit, PickBlock } from "@/lib/readingLevel";
+
+/**
+ * BookFeed: one shelf as a horizontal feed a child swipes through.
+ * One book per card, the card snaps to the centre and its neighbours peek at the edges.
+ * Scrolling is native (CSS scroll-snap); React never re-renders on scroll. The card in the
+ * middle is marked with IntersectionObserver by setting attributes on the DOM directly.
+ */
+
+export interface FeedEntry {
+  book: Book;
+  band: AgeBand;
+  fit: LevelFit;
+  block: PickBlock;
+  progress?: { completed: boolean; open?: ReadingSession };
+  /** 0..100, where the open session stopped. */
+  percent: number;
+}
+
+/** Card labels follow the language of the book, so a Kazakh tale speaks Kazakh. */
+export const feedLabels: Record<Language, {
+  read: string; resume: string; again: string; done: string; fresh: string; challenge: string; mine: string;
+  reference: string; locked: string; pages: (n: number) => string; ages: (band: AgeBand) => string;
+  shelf: string; tales: string; adventure: string; science: string; games: string; position: (i: number, n: number) => string;
+}> = {
+  ru: {
+    read: "Читать", resume: "Продолжить", again: "Перечитать", done: "Прочитано", fresh: "Новая", challenge: "вызов", mine: "своя",
+    reference: "справочный текст", locked: "Сначала прочитай книгу по возрасту",
+    pages: n => `${n} стр.`, ages: band => `${band.replace("-", "–")} лет`,
+    shelf: "Моя полка", tales: "Сказки", adventure: "Приключения", science: "Наука", games: "Книги-игры",
+    position: (i, n) => `Книга ${i} из ${n}`,
+  },
+  kk: {
+    read: "Оқу", resume: "Жалғастыру", again: "Қайта оқу", done: "Оқылды", fresh: "Жаңа", challenge: "сын", mine: "өз кітабың",
+    reference: "анықтамалық мәтін", locked: "Алдымен жасыңа лайық кітапты оқы",
+    pages: n => `${n} бет`, ages: band => `${band.replace("-", "–")} жас`,
+    shelf: "Менің сөрем", tales: "Ертегілер", adventure: "Шытырман оқиғалар", science: "Ғылым", games: "Ойын-кітаптар",
+    position: (i, n) => `${n} кітаптың ${i}-сі`,
+  },
+  en: {
+    read: "Read", resume: "Continue", again: "Read again", done: "Finished", fresh: "New", challenge: "challenge", mine: "yours",
+    reference: "reference text", locked: "Read a book for your age first",
+    pages: n => `${n} ${n === 1 ? "page" : "pages"}`, ages: band => `ages ${band.replace("-", "–")}`,
+    shelf: "My shelf", tales: "Tales", adventure: "Adventures", science: "Science", games: "Game books",
+    position: (i, n) => `Book ${i} of ${n}`,
+  },
+};
+
+const BLURB_MAX = 88;
+
+/** The first sentence of a book, short enough for one line under the title. */
+export function blurbFor(book: Pick<Book, "pages">): string {
+  const text = (book.pages[0] ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const sentence = text.match(/^.*?[.!?…](?=\s|$)/u)?.[0] ?? text;
+  if (sentence.length <= BLURB_MAX) return sentence;
+  const cut = sentence.slice(0, BLURB_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).replace(/[,;:\s]+$/u, "")}…`;
+}
+
+const RING_RADIUS = 17;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** Reading progress as a small flame ring on the cover. */
+function ProgressRing({ percent, label }: { percent: number; label: string }) {
+  const shown = Math.max(3, Math.min(100, percent));
+  return <span className="feed-ring" role="img" aria-label={label}>
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle className="feed-ring-track" cx="20" cy="20" r={RING_RADIUS} />
+      <circle className="feed-ring-fill" cx="20" cy="20" r={RING_RADIUS}
+        strokeDasharray={`${(RING_LENGTH * shown) / 100} ${RING_LENGTH}`} />
+    </svg>
+    <span>{Math.round(percent)}%</span>
+  </span>;
+}
+
+export function BookCard({ entry, fresh, index, sizes, onOpen }: {
+  entry: FeedEntry; fresh?: boolean; index: number; sizes: string; onOpen: (entry: FeedEntry) => void;
+}) {
+  const { book, band, fit, block, progress, percent } = entry;
+  const t = feedLabels[book.language] ?? feedLabels.ru;
+  const started = percent > 0 && !progress?.completed;
+  const action = progress?.open ? t.resume : progress?.completed ? t.again : t.read;
+  const titleId = `feed-title-${book.id}`;
+  const cueId = `feed-cue-${book.id}`;
+  return (
+    <article className="feed-card book-tile" role="listitem" lang={book.language} data-index={index}
+      data-book-id={book.id} data-blocked={block ? "true" : undefined} data-new={fresh ? "true" : undefined}>
+      <button className="shelf-choice" onClick={() => onOpen(entry)} aria-labelledby={`${titleId} ${cueId}`}>
+        <span className="feed-cover">
+          <BookJacket book={book} sizes={sizes} />
+          {started && <ProgressRing percent={percent} label={`${Math.round(percent)}%`} />}
+          {progress?.completed && <span role="img" aria-label={t.done} className="shelf-done"><BookserIcon value="star" size={26} /></span>}
+        </span>
+        <span className="shelf-caption">
+          <span className="book-tile-title" id={titleId}>{book.title}</span>
+          <span className="feed-blurb">{blurbFor(book)}</span>
+          <span className="shelf-tags">
+            {fresh && <span data-tag="new">{t.fresh}</span>}
+            <span data-tag={fit}>{t.ages(band)}</span>
+            <span className="shelf-size">{t.pages(book.pages.length)}</span>
+            {fit === "above" && <span data-tag="challenge">{t.challenge}</span>}
+            {book.readingCategory === "reference" ? <span className="shelf-size">{t.reference}</span>
+              : book.isCustom ? <span className="shelf-size">{t.mine}</span> : null}
+          </span>
+          {block
+            ? <span className="shelf-locked" id={cueId}><BookserIcon value="🔒" size={18} line /> {t.locked}</span>
+            : <span className="shelf-read-cue" id={cueId}>
+                <Play size={22} strokeWidth={2.6} fill="currentColor" aria-hidden="true" />{action}
+              </span>}
+        </span>
+      </button>
+    </article>
+  );
+}
+
+const MAX_DOTS = 10;
+
+export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children }: {
+  id: string; heading: string; entries: FeedEntry[]; language: Language; highlightId?: string | null;
+  onOpen: (entry: FeedEntry) => void; children?: ReactNode;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const dots = useRef<HTMLOListElement>(null);
+  const counter = useRef<HTMLOutputElement>(null);
+  const t = feedLabels[language] ?? feedLabels.ru;
+  const count = entries.length;
+
+  // The card in the middle is marked on the DOM; no React state changes while the child swipes.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const cards = Array.from(root.querySelectorAll<HTMLElement>(".feed-card"));
+    if (cards.length === 0) return;
+    const observer = new IntersectionObserver(items => {
+      for (const item of items) {
+        const card = item.target as HTMLElement;
+        const index = Number(card.dataset.index);
+        const active = item.intersectionRatio >= 0.6;
+        if (active) card.dataset.active = "true"; else delete card.dataset.active;
+        const dot = dots.current?.children[index] as HTMLElement | undefined;
+        if (dot) { if (active) dot.dataset.active = "true"; else delete dot.dataset.active; }
+        if (active && counter.current) counter.current.textContent = t.position(index + 1, cards.length);
+      }
+    }, { root, threshold: [0.6] });
+    cards.forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, [count, t]);
+
+  return (
+    <section className="book-feed-section" aria-labelledby={id}>
+      <h3 id={id} className="book-feed-heading">{heading}</h3>
+      <div className="book-feed" ref={scroller} role="list">
+        {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen}
+          fresh={entry.book.id === highlightId} sizes="(min-width: 64rem) 22rem, (min-width: 44rem) 34rem, 76vw" />)}
+        {children}
+      </div>
+      {count > 1 && (count <= MAX_DOTS
+        ? <ol className="feed-dots" ref={dots} aria-hidden="true">{entries.map(entry => <li key={entry.book.id} />)}</ol>
+        : <output className="feed-counter" ref={counter} aria-live="off">{t.position(1, count)}</output>)}
+    </section>
+  );
+}
