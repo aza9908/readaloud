@@ -1,5 +1,5 @@
 import { loadEnv } from "vite";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 // Use Vite's precedence, including .env.production.local and shell overrides.
 // Never print API keys or other environment values.
@@ -31,6 +31,13 @@ for (const name of [
 const project = readFileSync("ios/App/App.xcodeproj/project.pbxproj", "utf8");
 if (!/com\.apple\.InAppPurchase\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project)) {
   errors.push("Xcode: включите In-App Purchase в Signing & Capabilities.");
+}
+
+if (!existsSync("ios/App/App/GoogleService-Info.plist")) {
+  errors.push("ios/App/App/GoogleService-Info.plist: скачайте из Firebase (iOS-приложение kz.bookser.app), иначе вход через Apple и Google в приложении не работает. См. docs/APP_STORE.md, раздел 7.");
+}
+if (!/com\.apple\.SignInWithApple\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project)) {
+  errors.push("Xcode: включите Sign in with Apple в Signing & Capabilities (правило 4.8).");
 }
 
 if (errors.length) {
