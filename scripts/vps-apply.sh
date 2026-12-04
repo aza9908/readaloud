@@ -73,7 +73,9 @@ if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
 fi
 
 # Nginx: the iPhone app loads on-device speech models from /assets/speech/.
-CONF="$(grep -rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
+# sites-enabled holds symlinks: -R follows them, and readlink edits the real file so the backup is a copy, not a link.
+CONF="$(grep -Rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
+[ -n "$CONF" ] && CONF="$(readlink -f "$CONF")"
 if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
   cp -a "$CONF" "$CONF.backup-$STAMP"
   sed -i '/location \/assets\/speech\/ *{/a\        add_header Access-Control-Allow-Origin "capacitor://localhost";' "$CONF"
@@ -88,7 +90,8 @@ fi
 if [ -f "$WORK/deploy/bookser-security-headers.conf" ]; then
   mkdir -p /etc/nginx/snippets
   install -m 0644 "$WORK/deploy/bookser-security-headers.conf" /etc/nginx/snippets/bookser-security-headers.conf
-  SITE="$(grep -rl 'server_name bookser.airl.kz' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
+  SITE="$(grep -Rl 'server_name bookser.airl.kz' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
+  [ -n "$SITE" ] && SITE="$(readlink -f "$SITE")"
   if [ -n "$SITE" ] && ! grep -q 'bookser-security-headers.conf' "$SITE"; then
     cp -a "$SITE" "$SITE.backup-$STAMP"
     awk '
