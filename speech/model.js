@@ -22,7 +22,8 @@ const files = {
 // speech/evaluation/README.md for the measurements behind the default).
 const textAware = process.env.BOOKSER_TEXT_AWARE !== "0";
 const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
-const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 4;
+// Two paths: four cost twice the decoder work for the same credit (speech/evaluation/README.md).
+const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 2;
 
 function openRecognizer(directory = modelDir, { beam = textAware, numThreads, paths = beamPaths } = {}) {
   const { OfflineRecognizer } = require("sherpa-onnx-node");

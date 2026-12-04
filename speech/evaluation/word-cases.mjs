@@ -268,6 +268,26 @@ for (const word of words) voices.forEach((voice, v) => {
   }
 });
 
+// ── the same words after the previous page word, as the app sends them (readingAudio keepContext
+//    prepends the last 0.8 s of the previous word to a word read alone) ──
+const contextWord = word => words[(hash("prev:" + word) % (words.length - 1) + 1 + Math.max(0, words.indexOf(word))) % words.length];
+const gap = new Float32Array(Math.round(RATE * 0.16));
+function withContext(previous, samples) {
+  const keep = Math.min(previous.length, Math.round(RATE * 0.8));
+  const lead = previous.slice(previous.length - keep);
+  const whole = new Float32Array(lead.length + gap.length + samples.length);
+  whole.set(lead, 0); whole.set(samples, lead.length + gap.length);
+  return whole;
+}
+for (const word of words) voices.forEach((voice, v) => {
+  const previous = contextWord(word);
+  const before = spoken[v].get(previous);
+  if (!before || previous === word) return;
+  const audio = withContext(before, clean.get(word + "|" + v));
+  const path = save(hash("cp:" + word) % 2 ? shift(audio, 4) : audio, { said: previous + " " + word, voice: voice.name, pitch: hash("cp:" + word) % 2 ? 4 : 0 });
+  cases.push({ cls: "pos", sub: "context", target: word, said: word, context: previous, audio: path, voice: voice.name, pitch: hash("cp:" + word) % 2 ? 4 : 0, split: split(word) });
+});
+
 // ── near words ──
 nearPlan.forEach((row, i) => {
   const v = i % voices.length;
@@ -275,6 +295,14 @@ nearPlan.forEach((row, i) => {
   const pitch = i % 4 >= 2 ? 4 : 0;
   const path = save(pitch ? shift(audio, pitch) : audio, { said: row.said, voice: voices[v].name, pitch });
   cases.push({ cls: "near", sub: row.sub, target: row.target, said: row.said, audio: path, voice: voices[v].name, pitch, split: split(row.target) });
+  // The same wrong word after a page word: false acceptance where the bias can act.
+  if (row.sub === "hand" || row.sub === "book") {
+    const previous = contextWord(row.target);
+    const before = spoken[v].get(previous);
+    if (!before || previous === row.said) return;
+    const ctx = save(withContext(before, audio), { said: previous + " " + row.said, voice: voices[v].name, pitch: 0 });
+    cases.push({ cls: "near", sub: "context", target: row.target, said: row.said, context: previous, audio: ctx, voice: voices[v].name, pitch: 0, split: split(row.target) });
+  }
 });
 
 // ── a different word of similar length (reuses the positive recordings) ──

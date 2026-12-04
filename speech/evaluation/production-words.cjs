@@ -24,8 +24,9 @@ const load = file => { const pcm = fs.readFileSync(file); const s = new Float32A
 const hash = text => { let h = 2166136261; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
 
 /** Page context for a target word: ten page words with the target among them, deterministic per target. */
-function pageContext(target, vocabulary, exclude) {
+function pageContext(target, vocabulary, exclude, previous) {
   const words = [target];
+  if (previous && previous !== target) words.push(previous);
   let n = hash("ctx:" + target);
   while (words.length < 10) {
     const word = vocabulary[n % vocabulary.length];
@@ -35,6 +36,8 @@ function pageContext(target, vocabulary, exclude) {
   // The target sits second, like a word the cursor waits on after the previous one.
   const at = 1 + (hash("at:" + target) % 3);
   words.splice(at, 0, words.shift());
+  // The previous page word comes first, as the client sends it.
+  if (previous && previous !== target) { words.splice(words.indexOf(previous), 1); words.unshift(previous); }
   return words.map(normalizeExpected);
 }
 
@@ -51,7 +54,7 @@ async function decode() {
   const vocabulary = [...new Set(cases.filter(row => row.cls === "pos").map(row => row.target))];
   const scores = scoresArg.split(",").map(Number).filter(Boolean);
   const greedy = openRecognizer(modelDir, { beam: false });
-  const beam = openRecognizer(modelDir, { beam: true, paths: 4 });
+  const beam = process.env.BENCH_FOUR_PATHS === "1" ? openRecognizer(modelDir, { beam: true, paths: 4 }) : undefined;
   const beam2 = openRecognizer(modelDir, { beam: true, paths: 2 });
   const tokens = fs.readFileSync(path.join(modelDir, "tokens.txt"), "utf8").split("\n").filter(Boolean).map(line => line.slice(0, line.lastIndexOf(" ")));
   const speller = HotwordSpeller.fromTokensFile(path.join(modelDir, "tokens.txt"));
@@ -63,29 +66,29 @@ async function decode() {
   let done = 0, shown = 0, spelled = 0, spellable = 0;
   for (const row of mine) {
     const samples = load(path.join(dir, row.audio + ".s16"));
-    const context = pageContext(row.target, vocabulary, row.said);
+    const context = pageContext(row.target, vocabulary, row.said, row.context);
     const answer = { i: row.id, v: {} };
     answer.v.greedy = await decodeOnce(greedy, samples);
-    answer.v.beam = await decodeOnce(beam, samples);
     answer.v.beam2 = await decodeOnce(beam2, samples);
-    for (const score of scores) {
-      answer.v["hot:" + score] = await decodeOnce(beam, samples, readingHotwords(context, score));
-      answer.v["hot2:" + score] = await decodeOnce(beam2, samples, readingHotwords(context, score));
+    for (const score of scores) answer.v["hot2:" + score] = await decodeOnce(beam2, samples, readingHotwords(context, score));
+    if (process.env.BENCH_FOUR_PATHS === "1") {
+      answer.v.beam = await decodeOnce(beam, samples);
+      for (const score of scores) answer.v["hot:" + score] = await decodeOnce(beam, samples, readingHotwords(context, score));
     }
-    // Upper bound: only the target word is biased (no page neighbours).
-    answer.v["only:" + scores[0]] = await decodeOnce(beam, samples, readingHotwords([row.target], scores[0]));
+    // Upper bound: only the target word (and the word before it) is biased, no page neighbours.
+    answer.v["only:" + scores[0]] = await decodeOnce(beam2, samples, readingHotwords(row.context ? [row.context, row.target] : [row.target], scores[0]));
     result.push(answer);
     // Diagnostics in the log: is the model's own spelling of a word among the spellings we bias?
     if (row.cls === "pos") {
       const heard = answer.v.greedy;
-      if (normalizeExpected(heard.t) === row.target) {
+      if (!row.context && normalizeExpected(heard.t) === row.target) {
         spellable++;
         const own = heard.k.join(" ");
         if (speller.segmentations(row.target).some(pieces => pieces.join(" ") === own)) spelled++;
         else if (shown < 12) { shown++; console.log(`SPELLING ${row.target}: model ${JSON.stringify(heard.k)} ours ${JSON.stringify(speller.segmentations(row.target).map(p => p.join(" ")))}`); }
-      } else if (shown < 40) {
+      } else if (!row.context && normalizeExpected(heard.t) !== row.target && shown < 40) {
         shown++;
-        console.log(`MISS ${row.target} (${row.voice} +${row.pitch}): greedy «${heard.t}» ${JSON.stringify(heard.k)} p=${JSON.stringify(heard.p)} | beam «${answer.v.beam.t}» | hot «${answer.v["hot:" + scores[0]].t}» ${JSON.stringify(answer.v["hot:" + scores[0]].k)} | only «${answer.v["only:" + scores[0]].t}»`);
+        console.log(`MISS ${row.target} (${row.voice} +${row.pitch}): greedy «${heard.t}» ${JSON.stringify(heard.k)} p=${JSON.stringify(heard.p)} | beam2 «${answer.v.beam2.t}» | hot2 «${answer.v["hot2:" + scores[0]].t}» | only «${answer.v["only:" + scores[0]].t}»`);
       }
     }
     // Written as it goes, so a run cut short still leaves data to score.
