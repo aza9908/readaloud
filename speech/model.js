@@ -18,9 +18,11 @@ const files = {
 
 // Text-aware reading: the page words around the cursor are passed to the decoder as hotwords
 // (speech/hotwords.js), which needs modified_beam_search. BOOKSER_TEXT_AWARE=0 restores the
-// plain greedy decoder. The bonus is the total a fully matched word receives (see
-// speech/evaluation/README.md for the measurements behind the default).
+// plain greedy decoder; BOOKSER_TEXT_AWARE_LANGUAGES (default "kk,ru") limits the hotwords to
+// some languages. The bonus is the total a fully matched word receives (see
+// speech/evaluation/README.md for the measurements behind the defaults).
 const textAware = process.env.BOOKSER_TEXT_AWARE !== "0";
+const textAwareLanguages = new Set((process.env.BOOKSER_TEXT_AWARE_LANGUAGES || "kk,ru").split(",").map(item => item.trim()).filter(Boolean));
 const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
 // Two paths: four cost twice the decoder work for the same credit (speech/evaluation/README.md).
 const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 2;
@@ -126,7 +128,7 @@ const russianReadingModel = process.env.BOOKSER_RU_READING === "zipformer" ? "zi
 async function recognizeReading(samples, language, expect = []) {
   if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
   recognizer ??= openRecognizer();
-  const hotwords = readingHotwords(expect);
+  const hotwords = textAwareLanguages.has(language) ? readingHotwords(expect) : "";
   const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples });
   const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
