@@ -49,7 +49,7 @@ test("native result lists emit final utterances once and tolerate a renewed list
   assert.deepEqual(read(0,item("and blue",true)),{utterances:["and blue"],interim:""});
 });
 
-import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
+import { VerifiedReadingCursor, UNKNOWN_WORD } from "../src/lib/verifiedReading.ts";
 test("reading holds on omissions, sound substitutions and guesses in all three languages", () => {
   for (const [reference, heard] of [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["всё","все"],["осёл","осел"],["нёбо","небо"],["bird","birds"],["кітап","кіта"]]) {
     const c = new VerifiedReadingCursor(); c.setPage([reference, heard]);
@@ -143,8 +143,32 @@ test("Kazakh ASR word breaks preserve full words and case endings", () => {
   assert.equal(wrong.matched,3);
   assert.equal(wrong.accepted,false);
   assert.equal(c.wordAt(c.cursor),"ағаларын");
-  assert.equal(c.confirm("аға ларын").matched,0);
-  assert.equal(c.confirm("ағаларын іздеуге шығады").matched,3);
+  const second = c.confirm("аға ларын");
+  assert.equal(second.matched,0);
+  // A word that failed twice is left behind, remembered as a struggle and never credited.
+  assert.deepEqual(second.skipped,[3]);
+  assert.deepEqual(second.struggled,[3]);
+  assert.equal(second.advanced,1);
+  assert.equal(c.wordAt(c.cursor),"іздеуге");
+  assert.equal(c.confirm("іздеуге шығады").matched,2);
+  assert.equal(c.isPageComplete,true);
+});
+test("a word that fails twice is passed over so the page keeps moving, in every language", () => {
+  const en = new VerifiedReadingCursor(); en.setPage("The squirrel gathered acorns.".split(" "));
+  assert.equal(en.confirm("the").advanced, 1);
+  assert.equal(en.confirm("skewer").advanced, 0, "first miss: the child tries again");
+  const pass = en.confirm("squeal");
+  assert.equal(pass.advanced, 1);
+  assert.deepEqual(pass.skipped, [1]);
+  assert.equal(pass.mismatch, "", "no retry hint once the word is left behind");
+  assert.equal(en.wordAt(en.cursor), "gathered");
+  assert.equal(en.confirm("gathered acorns").matched, 2);
+  // Silence or an unrecognisable sound is not an attempt.
+  const kk = new VerifiedReadingCursor(); kk.setPage("Бүркіт биік ұшады.".split(" "));
+  kk.confirm("бүркіш"); kk.confirm(UNKNOWN_WORD); kk.confirm(UNKNOWN_WORD);
+  assert.equal(kk.wordAt(kk.cursor), "Бүркіт");
+  assert.equal(kk.confirm("бүркім").advanced, 1);
+  assert.equal(kk.wordAt(kk.cursor), "биік");
 });
 
 test("Kazakh reading adapts the pause and refresh timing to new acoustic word intervals", async () => {
@@ -296,7 +320,6 @@ test("after a failed first word, the reader finds where the child is and follows
   const c = new VerifiedReadingCursor();
   c.setPage("Старуха наскребла муки, замесила тесто и испекла румяный колобок.".split(" "));
   assert.equal(c.confirm("старува", true).advanced, 0);
-  assert.equal(c.confirm("москве была", true).advanced, 0);
   const r = c.confirm("замесила", true);
   assert.equal(c.wordAt(c.cursor), "тесто");
   assert.deepEqual(r.skipped, [0, 1, 2]);
