@@ -15,6 +15,31 @@ import { RequestError } from "./store.mjs";
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
+/** Earlier turns of this talk the model may see; the app sends at most this many. */
+export const HISTORY_TURNS = 6;
+const HISTORY_CHARS = 300;
+
+/**
+ * The earlier turns of a voice conversation, as Gemini contents: the last HISTORY_TURNS, each cut
+ * to HISTORY_CHARS, child-safe only, and alternating child/model so the thread stays valid.
+ * Anything malformed is dropped rather than refused: memory is a comfort, not a requirement.
+ */
+export function conversationHistory(history) {
+  if (!Array.isArray(history)) return [];
+  const turns = [];
+  for (const turn of history.slice(-HISTORY_TURNS)) {
+    const role = turn?.role === "child" ? "user" : turn?.role === "shyraq" ? "model" : null;
+    const text = typeof turn?.text === "string" ? turn.text.replace(/\s+/gu, " ").trim().slice(0, HISTORY_CHARS) : "";
+    if (!role || !text || !childSafe(text)) continue;
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) last.parts[0].text += " " + text;
+    else turns.push({ role, parts: [{ text }] });
+  }
+  // The thread must start with the child and end with Shyraq, since the question follows.
+  while (turns.length && turns[0].role !== "user") turns.shift();
+  while (turns.length && turns[turns.length - 1].role !== "model") turns.pop();
+  return turns;
+}
 // Guest sessions are free to create, so a per-family limit alone could be farmed to burn the key.
 const GLOBAL_DAILY_LIMIT = Number(process.env.SHYRAQ_CHAT_DAILY_LIMIT) || 3000;
 
@@ -54,11 +79,19 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       "Never ask for or repeat names, addresses, phone numbers, schools or other personal details.",
       "Never discuss violence, scary, adult or unsafe topics; suggest asking a parent instead.",
       "Use plain text only, no emoji, lists or markdown.",
+      "This is a spoken conversation: the earlier turns are given, so answer the latest question in its context and do not repeat your greeting.",
     ].join(" ");
 
+    // The story context travels with the first message of the thread, so the model reads it before
+    // the earlier turns; the latest question is the last message.
+    const earlier = conversationHistory(body.history);
+    const contents = earlier.length
+      ? [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + earlier[0].parts[0].text }] }, ...earlier.slice(1),
+        { role: "user", parts: [{ text: "Child: " + question }] }]
+      : [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }];
     const request = JSON.stringify({
       systemInstruction: { parts: [{ text: instruction }] },
-      contents: [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }],
+      contents,
       generationConfig: { maxOutputTokens: 120, temperature: .7 },
       safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
         .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
