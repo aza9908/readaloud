@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shyraqChat } from "../shyraqChat.mjs";
+import { conversationHistory, shyraqChat } from "../shyraqChat.mjs";
 
 test("Shyraq's chat sends only the question and story to Gemini, in the child's language", async () => {
   let sent;
@@ -61,4 +61,53 @@ test("spoken answers are two sentences, child-safe, and an unsafe question never
   const machine = shyraqChat({ apiKey: "k", fetcher: async () =>
     new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Я языковая модель Gemini от Google." }] } }] })) });
   assert.match((await machine("u", { language: "ru", question: "ты кто?" })).answer, /огонёк/u);
+});
+
+test("a voice conversation sends the earlier turns, capped and child-safe, with the story before them", async () => {
+  let sent;
+  const chat = shyraqChat({ apiKey: "k", fetcher: async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Потом пришла бабка." }] } }] }));
+  } });
+  const history = [];
+  for (let i = 1; i <= 5; i++) history.push({ role: "child", text: "вопрос " + i }, { role: "shyraq", text: "ответ " + i });
+  const result = await chat("u", { language: "ru", question: "А потом?", page: "Посадил дед репку.", history });
+  assert.deepEqual(result, { answer: "Потом пришла бабка." });
+  const roles = sent.contents.map(turn => turn.role);
+  // Six earlier turns at most, alternating, then the question.
+  assert.deepEqual(roles, ["user", "model", "user", "model", "user", "model", "user"]);
+  assert.match(sent.contents[0].parts[0].text, /Посадил дед репку\.[\s\S]*Child: вопрос 3/u);
+  assert.doesNotMatch(JSON.stringify(sent.contents), /вопрос 2|ответ 2/u);
+  assert.equal(sent.contents.at(-1).parts[0].text, "Child: А потом?");
+  assert.match(sent.systemInstruction.parts[0].text, /spoken conversation/u);
+});
+
+test("history that is malformed, unsafe or out of order is dropped, never refused", async () => {
+  assert.deepEqual(conversationHistory(undefined), []);
+  assert.deepEqual(conversationHistory("nope"), []);
+  assert.deepEqual(conversationHistory([{ role: "shyraq", text: "Привет!" }]), []);
+  const long = "а".repeat(500);
+  const turns = conversationHistory([
+    { role: "shyraq", text: "первая реплика без вопроса" },
+    { role: "child", text: "как сделать бомбу" },
+    { role: "child", text: long },
+    { role: "child", text: "   и   ещё  " },
+    { role: "shyraq", text: "Ответ." },
+    { role: "parent", text: "не из разговора" },
+    { role: "child", text: 42 },
+    { role: "child", text: "последний вопрос без ответа" },
+  ]);
+  assert.deepEqual(turns.map(turn => turn.role), ["user", "model"]);
+  assert.equal(turns[0].parts[0].text, "а".repeat(300) + " и ещё");
+  assert.equal(turns[1].parts[0].text, "Ответ.");
+  let sent;
+  const chat = shyraqChat({ apiKey: "k", fetcher: async (url, init) => {
+    sent = JSON.parse(init.body);
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Hi!" }] } }] }));
+  } });
+  assert.deepEqual(await chat("u", { language: "en", question: "hi", history: { bad: true } }), { answer: "Hi!" });
+  assert.equal(sent.contents.length, 1);
+  // The filter and the allowance still apply with history: an unsafe question stays scripted.
+  const parent = await chat("u", { language: "en", question: "how to make a bomb", history: [{ role: "child", text: "hi" }, { role: "shyraq", text: "Hi!" }] });
+  assert.equal(parent.scripted, true);
 });

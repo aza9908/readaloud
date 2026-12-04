@@ -30,6 +30,13 @@ function bandAverage(bins: Uint8Array, binHz: number, low: number, high: number)
 
 const unit = (value: number) => Math.min(1, Math.max(0, value));
 
+/** Cache key of a spoken text, or null when the line is too long to keep (a page sentence). */
+function textKey(part: GuideAudio) {
+  if (!("text" in part)) return null;
+  const short = part.slow ? part.text.length <= 80 && !/\s/u.test(part.text) : part.text.length <= 160;
+  return short ? [part.language, part.slow ? "slow" : "normal", part.text].join(":") : null;
+}
+
 interface Playback {
   cancel: AbortController;
   node?: AudioBufferSourceNode;
@@ -71,6 +78,60 @@ export function useGuideVoice() {
     setPlaying(false);
   }, [publishLevel]);
 
+  /**
+   * One part as decoded audio. Short lines (a taught word, a fixed phrase of a conversation) are
+   * kept, so a line said twice costs one synthesis and the second time starts at once.
+   */
+  const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal) => {
+    if ("text" in part) {
+      const key = textKey(part);
+      const stored = key ? wordCache.current.get(key) : undefined;
+      if (stored) return stored;
+      // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
+      // server. After 5 s the line is skipped and listening resumes.
+      const limit = new AbortController();
+      // Page narration may take a while the first time a page is spoken; it never runs while
+      // the microphone is listening, so it gets far longer than a hint.
+      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : 5000);
+      signal.addEventListener("abort", () => limit.abort(), { once: true });
+      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
+      const decoded = await audio.decodeAudioData(bytes);
+      if (key && !signal.aborted) {
+        if (wordCache.current.size >= 40) {
+          const oldest = wordCache.current.keys().next().value;
+          if (oldest) wordCache.current.delete(oldest);
+        }
+        wordCache.current.set(key, decoded);
+      }
+      return decoded;
+    }
+    const clip = "effect" in part ? part.effect : part.language + "-" + part.line;
+    const existing = cache.current.get(clip);
+    if (existing) return existing;
+    const url = clips["/src/assets/guide/" + clip + ".mp3"];
+    if (!url) throw new Error("Guide clip unavailable");
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error("Guide clip unavailable");
+    const decoded = await audio.decodeAudioData(await response.arrayBuffer());
+    cache.current.set(clip, decoded);
+    return decoded;
+  }, []);
+
+  /**
+   * Synthesise lines ahead of time, so that when they are spoken they start from memory: the
+   * greeting and goodbye of a conversation, "I didn't catch that". Quiet on any failure; it only
+   * warms the cache. Call after activate().
+   */
+  const prepare = useCallback(async (parts: GuideAudio[]) => {
+    const audio = context.current;
+    if (!audio) return;
+    const signal = new AbortController().signal;
+    for (const part of parts) {
+      if (!("text" in part) || !textKey(part) || wordCache.current.has(textKey(part)!)) continue;
+      await loadPart(audio, part, signal).catch(() => undefined);
+    }
+  }, [loadPart]);
+
   const speak = useCallback(async (parts: GuideAudio[]): Promise<VoiceOutcome> => {
     stop();
     const audio = context.current;
@@ -89,42 +150,7 @@ export function useGuideVoice() {
       } finally { clearTimeout(timer); }
       if (signal.aborted) return "stopped";
       if (audio.state !== "running") return "unavailable";
-      const loadBuffer = async (part: GuideAudio) => {
-        if ("text" in part) {
-          const key = part.slow && part.text.length <= 80 && !/\s/u.test(part.text)
-            ? part.language + ":" + part.text
-            : null;
-          const stored = key ? wordCache.current.get(key) : undefined;
-          if (stored) return stored;
-          // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
-          // server. After 5 s the line is skipped and listening resumes.
-          const limit = new AbortController();
-          // Page narration may take a while the first time a page is spoken; it never runs while
-          // the microphone is listening, so it gets far longer than a hint.
-          const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : 5000);
-          signal.addEventListener("abort", () => limit.abort(), { once: true });
-          const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
-          const decoded = await audio.decodeAudioData(bytes);
-          if (key && !signal.aborted) {
-            if (wordCache.current.size >= 24) {
-              const oldest = wordCache.current.keys().next().value;
-              if (oldest) wordCache.current.delete(oldest);
-            }
-            wordCache.current.set(key, decoded);
-          }
-          return decoded;
-        }
-        const clip = "effect" in part ? part.effect : part.language + "-" + part.line;
-        const existing = cache.current.get(clip);
-        if (existing) return existing;
-        const url = clips["/src/assets/guide/" + clip + ".mp3"];
-        if (!url) throw new Error("Guide clip unavailable");
-        const response = await fetch(url, { signal });
-        if (!response.ok) throw new Error("Guide clip unavailable");
-        const decoded = await audio.decodeAudioData(await response.arrayBuffer());
-        cache.current.set(clip, decoded);
-        return decoded;
-      };
+      const loadBuffer = (part: GuideAudio) => loadPart(audio, part, signal);
       // Prepare the next sentence during the current one to limit gaps on long pages.
       let nextBuffer = parts[0] ? loadBuffer(parts[0]).catch(() => null) : undefined;
       for (const [index, part] of parts.entries()) {
@@ -220,7 +246,7 @@ export function useGuideVoice() {
     } finally {
       if (active.current === job) { active.current = undefined; setPlaying(false); }
     }
-  }, [publishLevel, stop]);
+  }, [loadPart, publishLevel, stop]);
 
   useEffect(() => {
     const onVisibility = () => { if (document.hidden) stop(); };
@@ -233,5 +259,5 @@ export function useGuideVoice() {
     };
   }, [stop]);
 
-  return { activate, isReady, speak, stop, playing, subscribeVoiceLevel };
+  return { activate, isReady, speak, prepare, stop, playing, subscribeVoiceLevel };
 }

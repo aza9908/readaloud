@@ -713,3 +713,54 @@
 .finish-note { padding: .3rem .5rem; color: var(--text-soft); font-size: .84rem; line-height: 1.4; }
 .finish-sheet .finish-go { margin-top: .2rem; }
 .finish-sheet .finish-share { justify-self: center; display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--text-soft); font-weight: 650; }
+
+/* Talk with Shyraq: a whole screen, one flame, no buttons between turns. The listening glow
+   follows the child's voice through --voice-level set on the root (never React state per frame). */
+.shyraq-talk {
+  --shyraq: clamp(10rem, 30dvh, 15rem);
+  --voice-level: 0;
+  position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: auto auto auto; align-content: space-evenly; align-items: center; justify-items: center;
+  gap: .9rem; padding: calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 1rem);
+  background: var(--paper); color: var(--text); font-family: var(--font-display); overflow: hidden;
+}
+.shyraq-talk-stage { display: grid; justify-items: center; align-content: center; gap: .6rem; width: 100%; align-self: center; }
+.shyraq-talk-art {
+  position: relative; isolation: isolate; display: grid; place-items: center; width: calc(var(--shyraq) + 2rem); height: calc(var(--shyraq) + 2rem);
+  padding: 0; border: 0; background: transparent; border-radius: 50%; cursor: pointer;
+}
+/* The sun disc; while he listens, a ring breathes out with the voice. */
+.shyraq-talk-art::before {
+  content: ""; position: absolute; z-index: -2; left: 50%; top: 53%; width: calc(var(--shyraq) * .88); aspect-ratio: 1;
+  border-radius: 50%; transform: translate(-50%, -50%); background: var(--sun); box-shadow: 0 0 0 .85rem var(--glow);
+  transition: box-shadow .09s linear;
+}
+.dark .shyraq-talk-art::before { background: #3a2866; box-shadow: 0 0 0 .85rem #251a45; }
+.shyraq-talk[data-state="listening"] .shyraq-talk-art::before {
+  box-shadow: 0 0 0 calc(.85rem + var(--voice-level) * 2.4rem) var(--glow), 0 0 0 calc(.85rem + var(--voice-level) * 4rem) color-mix(in srgb, var(--sun) 35%, transparent);
+}
+.dark .shyraq-talk[data-state="listening"] .shyraq-talk-art::before {
+  box-shadow: 0 0 0 calc(.85rem + var(--voice-level) * 2.4rem) #3b2a16, 0 0 0 calc(.85rem + var(--voice-level) * 4rem) rgb(255 201 51 / .22);
+}
+.shyraq-talk-art .shyraq-avatar { width: var(--shyraq); }
+.shyraq-talk-art:focus-visible { outline: 3px solid var(--accent-ink, var(--outline)); outline-offset: 4px; }
+.shyraq-talk-status {
+  display: inline-flex; align-items: center; gap: .5rem; min-height: 2.6rem; padding: .35rem 1.1rem; border-radius: var(--radius-pill);
+  background: var(--lilac); color: var(--text); font: 800 1.125rem/1.1 var(--font-display);
+}
+.shyraq-talk-status[data-state="listening"] { background: var(--sun); color: var(--on-flame); }
+.shyraq-talk-status[data-state="thinking"] { background: var(--lilac); }
+.shyraq-talk-dots { display: inline-flex; gap: .25rem; }
+.shyraq-talk-dots i { width: .45rem; height: .45rem; border-radius: 50%; background: currentColor; animation: shyraq-think 1s ease-in-out infinite; }
+.shyraq-talk-dots i:nth-child(2) { animation-delay: .15s; }
+.shyraq-talk-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes shyraq-think { 0%, 100% { opacity: .35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-.2rem); } }
+.shyraq-talk-bubble { width: min(100%, 30rem); min-height: 7.2rem; }
+.shyraq-talk-bubble .guide-karaoke { font-size: 1.35rem; }
+.shyraq-talk-bubble [role="status"] { color: var(--text-soft); }
+.shyraq-talk-hint { margin: 0; font: 600 .9375rem/1.3 var(--font-display); color: var(--text-soft); text-align: center; }
+.shyraq-talk-words { display: grid; gap: .6rem; width: min(100%, 30rem); justify-items: center; }
+.shyraq-talk-exit { width: min(100%, 30rem); min-height: var(--tap); font-size: 1.15rem; }
+@media (prefers-reduced-motion: reduce) {
+  .shyraq-talk-dots i { animation: none; opacity: .8; }
+  .shyraq-talk-art::before { transition: none; }
+}
