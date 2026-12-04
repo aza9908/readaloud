@@ -197,14 +197,26 @@ export class VerifiedReadingCursor {
     const matched = advanced ? result.matched - phrase.matched : 0;
     this.index += advanced;
     if (matched) this.misses = 0;
-    const mismatch = final && result.next >= this.index ? result.mismatch : "";
-    const struggled = mismatch && mismatch !== UNKNOWN_WORD && ++this.misses === 2 ? [this.index] : [];
+    let mismatch = final && result.next >= this.index ? result.mismatch : "";
+    const struggled: number[] = [];
+    const passed: number[] = [];
+    if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= 2) {
+      // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
+      // It is remembered as a struggle and shown as skipped, never credited.
+      struggled.push(this.index);
+      passed.push(this.index);
+      this.index = this.nextWord(this.index + 1);
+      this.verifiedSince = this.index;
+      this.misses = 0;
+      mismatch = "";
+    }
     if (final) this.beginRecognition();
     else {
       this.pending ||= !!text.trim();
       this.phrase = {start: phrase.start, matched: phrase.matched + matched};
     }
-    const skipped = advanced ? result.skipped.filter(index => index >= before && index < this.index) : [];
-    return {advanced, matched, mismatch, struggled, accepted, skipped};
+    const total = this.index - before;
+    const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
+    return {advanced: total, matched, mismatch, struggled, accepted, skipped};
   }
 }
