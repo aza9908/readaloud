@@ -64,3 +64,21 @@ export const YOUR_TURN: Record<Language, string> = {
   kk: "Енді сен!",
   en: "Your turn!",
 };
+
+/**
+ * Shyraq's words cut into short phrases, so his speech bubble shows one thought at a time.
+ * `from` lets several texts share one running word index (karaoke across parts).
+ */
+export function bubblePhrases(text: string, from = 0) {
+  const phrases: { word: string; index: number }[][] = [];
+  let current: { word: string; index: number }[] = [];
+  text.split(/\s+/).filter(Boolean).forEach((word, offset) => {
+    current.push({ word, index: from + offset });
+    if (/[.!?…]["»”]?$/u.test(word) && current.length >= 4) { phrases.push(current); current = []; }
+  });
+  if (current.length) {
+    if (phrases.length && current.length < 3) phrases[phrases.length - 1].push(...current);
+    else phrases.push(current);
+  }
+  return phrases;
+}

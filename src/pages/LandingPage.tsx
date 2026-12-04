@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
+import { bubblePhrases } from "@/lib/shyraqLines";
 import { APPLE_SIGN_IN, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 
 const labels = {
@@ -40,20 +41,6 @@ const labels = {
 };
 const introKey = "bookser.guide.intro";
 
-/** Shyraq's line cut into short phrases, so his speech bubble shows one thought at a time. */
-function bubblePhrases(text: string) {
-  const phrases: { word: string; index: number }[][] = [];
-  let current: { word: string; index: number }[] = [];
-  text.split(/\s+/).filter(Boolean).forEach((word, index) => {
-    current.push({ word, index });
-    if (/[.!?…]["»”]?$/u.test(word) && current.length >= 4) { phrases.push(current); current = []; }
-  });
-  if (current.length) {
-    if (phrases.length && current.length < 3) phrases[phrases.length - 1].push(...current);
-    else phrases.push(current);
-  }
-  return phrases;
-}
 
 // Little sparks around Shyraq: flat, original, decorative.
 function Sparks() {

@@ -12,7 +12,8 @@ const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json
 
 export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: number) => void } |
-  { language: Language; text: string; slow?: boolean; follow?: (word: number) => void } |
+  /** `patient`: a whole page sentence, allowed a long first synthesis; hints stay on a short leash. */
+  { language: Language; text: string; slow?: boolean; patient?: boolean; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
 export type { VoiceShape } from "@/lib/guideArticulation";
@@ -98,9 +99,9 @@ export function useGuideVoice() {
           // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
           // server. After 5 s the line is skipped and listening resumes.
           const limit = new AbortController();
-          // Page narration (karaoke) may take a while the first time a page is spoken; it never
-          // runs while the microphone is listening, so it gets far longer than a hint.
-          const timer = setTimeout(() => limit.abort(), "follow" in part && part.follow ? 30000 : 5000);
+          // Page narration may take a while the first time a page is spoken; it never runs while
+          // the microphone is listening, so it gets far longer than a hint.
+          const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : 5000);
           signal.addEventListener("abort", () => limit.abort(), { once: true });
           const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
           const decoded = await audio.decodeAudioData(bytes);
