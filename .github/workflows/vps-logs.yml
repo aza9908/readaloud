@@ -30,6 +30,13 @@ jobs:
             sudo apt-get install -y -qq sshpass >/dev/null
             echo "SSH=sshpass -e ssh" >> "$GITHUB_ENV"; echo "SCP=sshpass -e scp" >> "$GITHUB_ENV"
           fi
+      - name: Smoke test Shyraq chat from the runner (guest session, no secrets)
+        run: |
+          set +e
+          J=$(mktemp)
+          curl -s -c "$J" -o /dev/null -w "guest %{http_code}\n" -X POST -H "Origin: https://bookser.airl.kz" -H "Content-Type: application/json" -d '{}' https://bookser.airl.kz/api/bookser/auth/guest
+          curl -s -b "$J" -w "\nchat %{http_code} %{time_total}s\n" -X POST -H "Origin: https://bookser.airl.kz" -H "Content-Type: application/json" -d '{"question":"Кто такая Маша и почему она пошла в лес?","language":"ru","title":"Маша и медведь","page":"Жила-была девочка Маша. Пошла она в лес за ягодами и заблудилась."}' https://bookser.airl.kz/api/bookser/shyraq/chat | cut -c1-400
+          curl -s -b "$J" -w "\nchat-kk %{http_code} %{time_total}s\n" -X POST -H "Origin: https://bookser.airl.kz" -H "Content-Type: application/json" -d '{"question":"Аю неге ашуланды?","language":"kk","title":"Маша мен аю","page":"Маша орманда адасып кетті."}' https://bookser.airl.kz/api/bookser/shyraq/chat | cut -c1-400
       - name: Read logs and time a decode
         env:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
