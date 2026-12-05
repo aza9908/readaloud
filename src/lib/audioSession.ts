@@ -13,7 +13,8 @@
  */
 type Session = { type: string };
 let live = 0;        // microphone streams currently open
-let held = false;    // a caller asked for recording explicitly (useForRecording)
+/** Callers that asked for recording explicitly (useForRecording), by name: one cannot release another's hold. */
+const holders = new Set<string>();
 let installed = false;
 
 function session(): Session | undefined {
@@ -23,15 +24,25 @@ function session(): Session | undefined {
 function apply() {
   const audio = session();
   if (!audio) return;
-  const type = live > 0 || held ? "play-and-record" : "playback";
+  const type = live > 0 || holders.size > 0 ? "play-and-record" : "playback";
   if (audio.type !== type) try { audio.type = type; } catch { /* Older Safari. */ }
 }
 
 /** Call before playing sound from a tap: declares media playback unless the microphone is open. */
 export function useForPlayback() { apply(); }
 
-/** Hold the recording session open explicitly (the microphone wrapper already covers streams). */
-export function useForRecording(on: boolean) { held = on; apply(); }
+/**
+ * Hold the recording session open explicitly (the microphone wrapper already covers streams).
+ * Each caller holds under its own name, so live reading stopping cannot drop the session the
+ * talk with Shyraq still needs, and the talk holds it from its first tap to its last word.
+ */
+export function useForRecording(on: boolean, holder = "default") {
+  if (on) holders.add(holder); else holders.delete(holder);
+  apply();
+}
+
+/** Re-declare the session (after the page comes back from the background, where iOS may reset it). */
+export function reapplyAudioSession() { apply(); }
 
 /** Install once at startup. Safe everywhere: does nothing where the API is missing. */
 export function installAudioSession() {
