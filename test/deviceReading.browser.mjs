@@ -65,6 +65,8 @@ async function play(page, file, startSeconds = 0, gain = 1) {
 function installTestAudio({ firestore, auth }) {
   window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth } };
   localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
+  // The sign-up path below goes straight to the shelf: the first-run intro has its own harness.
+  localStorage.setItem("bookser.onboarding", "off");
   window.micTest = { attempts: 0, tracks: [], calls: 0, processors: 0, nativeError: "network" };
   const state = window.micTest;
   const createProcessor = AudioContext.prototype.createScriptProcessor;
