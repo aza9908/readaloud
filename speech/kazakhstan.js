@@ -7,7 +7,7 @@ const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
-const { synthesizeVoice } = require("./guide-voice");
+const { synthesizeVoice, synthesizeSyllables } = require("./guide-voice");
 const { usageLedger } = require("./usage");
 const { cleanPhrase, cleanReading } = require("./clean-transcript");
 
@@ -80,7 +80,7 @@ function readingWindows() {
 }
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
-    synthesize = synthesizeVoice }) {
+    synthesize = synthesizeVoice, synthesizeParts = synthesizeSyllables }) {
   const { charge, voice: reserveVoice } = usageLedger(usageFile);
   const joinWindow = readingWindows();
   const families = new Map();
@@ -130,13 +130,21 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         const text = typeof data?.text === "string" ? data.text.replace(/\s+/gu, " ").trim() : "";
         if (!languages.has(data?.language) || !text || text.length > 2600 ||
             !/[\p{L}\p{N}]/u.test(text) || /\p{Cc}/u.test(text)) throw problem(400, "invalid-argument");
+        // A warm-up word said syllable by syllable: up to 12 syllables of letters (a stress mark allowed).
+        const syllables = data.syllables;
+        if (syllables !== undefined && (!Array.isArray(syllables) || !syllables.length || syllables.length > 12 ||
+            !syllables.every(part => typeof part === "string" && /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)))) {
+          throw problem(400, "invalid-argument");
+        }
         if (runningVoices < 2) runningVoices++;
         else await new Promise(resolve => voicesWaiting.push(resolve));
         voiceSlot = true;
         if (res.destroyed) return;
         const controller = new AbortController();
         res.once("close", () => controller.abort());
-        const audio = await synthesize(data.language, text, data.slow === true, controller.signal, chars => reserveVoice(uid, chars));
+        const reserve = chars => reserveVoice(uid, chars);
+        const audio = syllables ? await synthesizeParts(data.language, syllables, controller.signal, reserve)
+          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve);
         if (!res.destroyed) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "no-store");
