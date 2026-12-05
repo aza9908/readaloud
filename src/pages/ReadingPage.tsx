@@ -30,7 +30,9 @@ import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
-import { stuckLine } from "@/lib/shyraqLines";
+import { MISSION, stuckLine, WALLET } from "@/lib/shyraqLines";
+import { completeMission, earnedToday, localDay, markWalletShown, missionActive, missionReward, readFirstRun, shouldShowWallet, writeFirstRun, type FirstRunState } from "@/lib/firstRun";
+import { AvatarShop } from "@/components/AvatarShop";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
 import { ShyraqTalk } from "@/components/ShyraqTalk";
 import { VoiceCapture } from "@/lib/voiceCapture";
@@ -42,7 +44,7 @@ import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA } from "lucide-react";
+import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA, Flag, Coins } from "lucide-react";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { TrickyWordsSheet } from "@/components/TrickyWordsSheet";
 import { pickTrickyWords, plainWord } from "@/lib/trickyWords";
@@ -198,6 +200,14 @@ function ReadingSessionPage() {
     coins: number; baseCoins: number; reason: keyof typeof AWARD_EXPLANATION;
   } | null>(null);
   const baseCoinsRef = useRef(0);
+  /** First run: Mission 1 (read the first page) and the one-time wallet bubble. See firstRun.ts. */
+  const [firstRun, setFirstRun] = useState<FirstRunState | null>(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } });
+  const firstRunRef = useRef(firstRun);
+  const [missionDone, setMissionDone] = useState<{ page: number; coins: number } | null>(null);
+  const [wallet, setWallet] = useState(false);
+  const walletToSay = useRef(false);
+  const [heroShop, setHeroShop] = useState(false);
+  const coinsRef = useRef(0);
 
   /* ── Session bookkeeping (base + delta model) ──
    * base*Ref   — totals carried over from PREVIOUS visits (restored session)
@@ -239,7 +249,7 @@ function ReadingSessionPage() {
       if (cancelled) return;
       setBook(b);
       setProfile(p);
-      if (p) { baseCoinsRef.current = p.coins ?? 0; setCoins(p.coins ?? 0); }
+      if (p) { baseCoinsRef.current = p.coins ?? 0; coinsRef.current = p.coins ?? 0; setCoins(p.coins ?? 0); }
       if (b) retellMarksRef.current = retellCheckpoints(b.pages.length);
       profileBeforeRef.current = p;
       {
@@ -367,6 +377,7 @@ function ReadingSessionPage() {
       setAwardInfo(award);
       if (award.coins > 0) { if (guideRef.current.effects) playEffect("coins"); setCoinBurst(Date.now()); }
       const before = profileBeforeRef.current ?? profile;
+      coinsRef.current += award.coins;
       setCoins((c) => c + award.coins);
       // Обновляем серию и копилку трудных слов — результат покажем на итоге.
       const streakRes = await updateStreakAndHardWords(
@@ -553,6 +564,20 @@ function ReadingSessionPage() {
         if (!await persist(latestSnapRef.current, true)) throw new Error("Checkpoint unavailable");
         const result = await awardPage(user.uid, profileId, sessionId, bookId, page);
         if (result.coins > 0) {
+          // Mission 1 is done the moment the first page pays; the wallet is explained once.
+          const state = firstRunRef.current;
+          const missionJustDone = missionActive(state);
+          const explainWallet = shouldShowWallet(state, coinsRef.current, missionJustDone);
+          if (state && (missionJustDone || explainWallet)) {
+            let next = missionJustDone ? completeMission(state) : state;
+            if (explainWallet) next = markWalletShown(next);
+            firstRunRef.current = next;
+            try { writeFirstRun(localStorage, profileId, next); } catch { /* Shown again next time at worst. */ }
+            setFirstRun(next);
+            if (missionJustDone) setMissionDone({ page, coins: result.coins });
+            if (explainWallet) { setWallet(true); walletToSay.current = true; }
+          }
+          coinsRef.current += result.coins;
           setCoins(total => total + result.coins);
           if (pageIndexRef.current === page) {
             setPageAward({ page, coins: result.coins, origins: result.credited.flatMap(index => origins[index] ? [origins[index]] : []), event: Date.now() });
@@ -566,7 +591,16 @@ function ReadingSessionPage() {
     };
     const guideBeforeSave = guideRun.current;
     void note().then(earned => {
+      const sayWallet = walletToSay.current;
+      walletToSay.current = false;
       if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) return;
+      if (sayWallet) {
+        // The first coins: Shyraq says what they are for instead of the usual praise.
+        if (guide.spoken) window.setTimeout(() => {
+          if (guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, text: WALLET[guideLanguage].line }]);
+        }, earned ? 650 : 0);
+        return;
+      }
       if (!completed || !guide.spoken) return;
       // The coin sound has played at the moment the coins landed; the praise follows it.
       window.setTimeout(() => {
@@ -612,7 +646,7 @@ function ReadingSessionPage() {
   const autoResume = useRef(false);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || talk || tricky) return;
+    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop) return;
     const page = pageIndexRef.current;
     const timer = window.setTimeout(() => {
       if (pageIndexRef.current !== page) return;
@@ -620,7 +654,7 @@ function ReadingSessionPage() {
       nextPage();
     }, 2400);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, talk, tricky]);
+  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -955,6 +989,12 @@ function ReadingSessionPage() {
 
       <div className="reader-body">
       <main className="reader-page flex-1">
+        {!finished && (missionActive(firstRun) || missionDone?.page === pageIndex) && <p className="mission-chip" role="status"
+          lang={guideLanguage} data-done={missionDone?.page === pageIndex ? "true" : undefined}>
+          <Flag size={18} strokeWidth={2.6} aria-hidden="true" />
+          <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
+            : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay())))}</span>
+        </p>}
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
@@ -1027,7 +1067,7 @@ function ReadingSessionPage() {
               onClick={() => { openTricky("warmup"); }}>
               <Flame size={18} aria-hidden="true" />
               <span><strong>{guideLanguage === "kk" ? "Жаттығу" : guideLanguage === "en" ? "Warm-up" : "Разминка"}</strong>
-                {guideLanguage === "kk" ? `: ${Math.min(5, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(5, trickyWords.length)} tricky words` : `: ${Math.min(5, trickyWords.length)} трудных слов`}</span>
+                {guideLanguage === "kk" ? `: ${Math.min(3, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(3, trickyWords.length)} tricky words` : `: ${Math.min(3, trickyWords.length)} ${Math.min(3, trickyWords.length) === 2 || Math.min(3, trickyWords.length) === 3 ? "трудных слова" : "трудных слов"}`}</span>
             </button>}
           </>)}
 
@@ -1065,7 +1105,7 @@ function ReadingSessionPage() {
       </div>
 
       {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}
-        words={tricky === "warmup" ? trickyWords.slice(0, 5) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
+        words={tricky === "warmup" ? trickyWords.slice(0, 3) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={parts => { activateGuide(); return playGuide(parts); }} close={() => { stopGuide(); setTricky(null); }} />}
 
@@ -1155,6 +1195,29 @@ function ReadingSessionPage() {
         </>}
       </RoomSheet>}
 
+      {wallet && !finished && <aside className="wallet-bubble" aria-label={WALLET[guideLanguage].line} lang={guideLanguage}>
+        <span className="wallet-bubble-art" aria-hidden="true">
+          <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+        </span>
+        <div className="wallet-bubble-copy">
+          <p><Coins size={18} aria-hidden="true" />{WALLET[guideLanguage].line}</p>
+          <div className="wallet-bubble-actions">
+            <button type="button" className="btn-primary" onClick={() => {
+              reader.pause(); stopGuide(); setWallet(false); setHeroShop(true);
+            }}>{WALLET[guideLanguage].show}</button>
+            <button type="button" className="btn-ghost" onClick={() => { stopGuide(); setWallet(false); }}>{WALLET[guideLanguage].ok}</button>
+          </div>
+        </div>
+      </aside>}
+      {/* Mounted on open: the shop keeps its own coin count from the moment it mounts. */}
+      {user && heroShop && <AvatarShop open uid={user.uid} profile={{ ...profile, coins }} language={guideLanguage}
+        onClose={() => setHeroShop(false)}
+        onChanged={(avatar, purchase) => {
+          setProfile(current => current && (purchase
+            ? { ...current, avatar, coins: purchase.coins, unlockedAvatars: Array.from(new Set([...(current.unlockedAvatars ?? []), purchase.id])) }
+            : { ...current, avatar }));
+          if (purchase) { coinsRef.current = purchase.coins; setCoins(purchase.coins); }
+        }} />}
       {pageAward?.page === pageIndex && <PageCoins origins={pageAward.origins} event={pageAward.event} />}
       {!finished && <CoinBurst event={coinBurst} />}
 
@@ -1191,6 +1254,7 @@ function ReadingSessionPage() {
               <li><BookserIcon value="pace" size={20} /><b>{reader.wpm || latestSnapRef.current.wpm || "—"}</b> {ui.pace}</li>
               {streakInfo && streakInfo.grew && streakInfo.streak > 1 &&
                 <li data-tone="flame"><BookserIcon value="🔥" size={20} /><b>{streakInfo.streak}</b> {book.language === "kk" ? ui.streak : `${streakPlural(streakInfo.streak)} ${ui.streak}`}</li>}
+              {missionDone && <li data-tone="flame" className="finish-mission" lang={guideLanguage}><Flag size={18} aria-hidden="true" /><b>{MISSION[guideLanguage].finished}</b></li>}
               {quizResult && <li data-tone={quizResult.correct === quizResult.total ? "good" : undefined}>
                 {quizResult.correct === quizResult.total ? ui.quizAll : ui.quiz}: <b>{quizResult.correct}</b> / {quizResult.total}
               </li>}
