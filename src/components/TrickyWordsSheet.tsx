@@ -5,7 +5,8 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { hearWord, type TrickyWord } from "@/lib/trickyWords";
-import { stuckLine, WARMUP_INTRO, YOUR_TURN } from "@/lib/shyraqLines";
+import { stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
+import { explainWarmupOnce } from "@/lib/firstRun";
 import { maskProfanity } from "../../server/profanity.mjs";
 import { spokenWord, stressOf, syllablePlan } from "@/lib/pronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
@@ -78,7 +79,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
     if (!current) return;
     if (!autoSpeak) { setNeedsTap(true); return; }
     const parts: GuideAudio[] = [];
-    if (!glossary && !introduced.current) parts.push({ language: guideLanguage, text: WARMUP_INTRO[guideLanguage] });
+    if (!glossary && !introduced.current && explainWarmupOnce()) parts.push({ language: guideLanguage, text: WARMUP_INTRO[guideLanguage] });
     introduced.current = true;
     // Every word is first said at teaching speed, with its stress: at normal pace it went by too fast.
     parts.push({ language, text: spoken, slow: true }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
@@ -122,11 +123,22 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
 
   return <RoomSheet title={glossary ? c.glossary : c.title} onClose={close} className="tricky-sheet story-explorer">
     <div lang={guideLanguage} className="tricky-body">
-      <header className="sheet-heading"><h2>{glossary ? c.glossary : c.title}</h2><CloseButton label={c.close} onClick={close} /></header>
+      <header className="sheet-heading"><h2>{glossary ? c.glossary : c.title}</h2>
+        {glossary ? <CloseButton label={c.close} onClick={close} />
+          : <button type="button" className="bar-link tricky-skip" onClick={close}>{WARMUP_SKIP[guideLanguage]}</button>}</header>
       <div className="tricky-guide">
         <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} />
         <p role="status">{allDone ? c.finish : notice || (index === 0 && !glossary && !done.size ? WARMUP_INTRO[guideLanguage] : c.intro)}</p>
       </div>
+      {/* Before the first word: what the warm-up is for, and how far along it is. */}
+      {!glossary && <div className="tricky-explain">
+        <p className="tricky-why"><strong>{WARMUP_WHY[guideLanguage].label}</strong> {WARMUP_WHY[guideLanguage].text}</p>
+        <div className="tricky-progress">
+          <span>{WARMUP_STEP[guideLanguage](index + 1, words.length)}</span>
+          <span className="tricky-pips" aria-hidden="true">{words.map((w, i) =>
+            <i key={w.key} data-done={done.has(i) ? "true" : undefined} data-current={i === index ? "true" : undefined} />)}</span>
+        </div>
+      </div>}
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
         <button type="button" className="tricky-word" disabled={playing} aria-label={sayCopy[guideLanguage].tapWord(current.word)}
           onClick={() => { setNeedsTap(false); void playSlow(); }}>

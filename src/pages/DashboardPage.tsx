@@ -20,10 +20,11 @@ import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingRe
 import { WeeklyReport } from "@/components/WeeklyReport";
 import { PhoneticReport } from "@/components/PhoneticReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
+import { TiynExplainer } from "@/components/TiynExplainer";
 import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
-import { isUnlockFresh, UNLOCK_TTL_MS } from "@/lib/parentGate";
+import { useParentAccess } from "@/components/ParentAccess";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
 
 function fmtDuration(ms: number): string {
@@ -50,17 +51,11 @@ export default function DashboardPage() {
   const achievements = badges?.owner === owner ? badges.rows : [];
   const [langFilter, setLangFilter] = useState<Language | "all">("all");
   /**
-   * Когда родитель ввёл код. Разрешение живёт ограниченное время, иначе
-   * ребёнок откроет дашборд следом за родителем на том же телефоне.
-   * Держим в памяти, а не в localStorage: закрыл вкладку — код нужен снова.
+   * Разрешение родителя общее на приложение (ParentAccess): 10 минут после
+   * кода, снимается после минуты в фоне и при открытии профиля ребёнка.
+   * Держим в памяти, а не в localStorage: закрыл вкладку, и код нужен снова.
    */
-  const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (unlockedAt === null) return;
-    const timer=window.setTimeout(() => setUnlockedAt(null), Math.max(0, unlockedAt + UNLOCK_TTL_MS - Date.now()));
-    return () => window.clearTimeout(timer);
-  },[unlockedAt]);
-  const unlocked = isUnlockFresh(unlockedAt, Date.now());
+  const { unlocked } = useParentAccess();
 
   useEffect(() => {
     if (!unlocked || !user || !selected) return;
@@ -82,16 +77,11 @@ export default function DashboardPage() {
 
   if (!user) return null;
 
-  // Дашборд закрыт кодом: здесь управление наградами и списание монет,
-  // и без замка ребёнок мог бы сам себе всё выдать.
+  // Дашборд закрыт кодом целиком: отчёты, одобрение наград, менеджер наград,
+  // подписка и удаление аккаунта. Без замка ребёнок выдал бы себе всё сам.
+  // Семья без кода (гости, старые аккаунты) придумывает его здесь.
   if (!unlocked) {
-    return (
-      <ParentGate
-        uid={user.uid}
-        onUnlocked={() => setUnlockedAt(Date.now())}
-        onCancel={() => navigate("/profiles")}
-      />
-    );
+    return <ParentGate purpose="dashboard" onCancel={() => navigate("/profiles")} />;
   }
 
   return (
@@ -138,6 +128,7 @@ export default function DashboardPage() {
             : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
+          <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />

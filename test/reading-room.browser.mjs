@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
+import { passParentGate } from "./parentCode.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -139,6 +140,8 @@ async function check(screen) {
   await context.addInitScript(({ firestore, auth }) => {
     window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
     localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
+    // The sign-up path below goes straight to the shelf: the first-run intro has its own harness.
+    localStorage.setItem("bookser.onboarding", "off");
   }, { firestore: new URL(base).host, auth });
   const page = await context.newPage();
   // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
@@ -216,8 +219,9 @@ async function check(screen) {
     await profile.waitFor({ timeout: 65000 });
     await inspect("profiles");
 
-    await button("Родителям").click();
-    await page.getByRole("heading", { name: "Придумайте код" }).waitFor();
+    // Children pick their card; the parent entry is separate and always asks for the code.
+    await button("Я родитель").click();
+    await page.getByRole("heading", { name: "Придумайте родительский код" }).waitFor();
     assert.equal(await page.getByText("Книг прочитано", { exact: true }).count(), 0);
     await page.goBack();
     await profile.click();
@@ -395,12 +399,8 @@ async function check(screen) {
     await button("Назад").click();
     await shelf.waitFor();
     await button("Читатели").click();
-    await button("Родителям").click();
-    await page.getByRole("heading", { name: "Придумайте код" }).waitFor();
-    for (const digit of "2580") await button(digit).click();
-    await page.getByRole("heading", { name: "Повторите код" }).waitFor();
-    for (const digit of "2580") await button(digit).click();
-    await page.getByText("Книг прочитано", { exact: true }).waitFor();
+    await button("Я родитель").click();
+    await passParentGate(page, page.getByText("Книг прочитано", { exact: true }));
     const detail = page.getByRole("region", { name: "Подробный отчёт о чтении" });
     await detail.getByRole("button", {name:"7 дней"}).click();
     await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).waitFor();

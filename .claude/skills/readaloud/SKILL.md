@@ -131,11 +131,38 @@ billing model was confirmed.
 
 **Parent gate.** The dashboard controls rewards and deducts coins, so a child
 with the phone could grant themselves anything. `ParentGate` asks for a 4-digit
-code before the dashboard renders. The code is stored **hashed** (SHA-256 salted
-with the account uid) so it cannot be read out of Firestore or the console; this
-is a lock against a child, not a cryptographic defence — 4 digits is 10,000
-combinations. Five wrong tries triggers a 60-second pause, and the unlock
-expires after 10 minutes so the child cannot walk up behind the parent.
+code before the dashboard, reward approvals, the rewards manager, subscription
+and account deletion. The code is stored **hashed** (SHA-256 salted with the
+account uid) so it cannot be read out of Firestore or the console; this is a lock
+against a child, not a cryptographic defence (10,000 combinations).
+
+- **Code at registration.** After the first Google/Apple/Telegram sign-in, a new
+  family without profiles gets "Придумайте родительский код" before the profiles
+  screen (`needsSetupAtSignIn`, `SignInParentStep` in `App.tsx`). Guests and
+  existing families without a code get the same step on the first dashboard open.
+- **Who is reading.** The profiles screen has child cards (no code) and a separate
+  "Я родитель" entry that always locks and asks for the code.
+- **One unlock for the app** (`ParentAccess.tsx`): expires after 10 minutes,
+  after more than a minute in the background (`visibilitychange`,
+  `BACKGROUND_GRACE_MS`) and when a child profile (`/library`, `/read/`) opens.
+  Five wrong tries (code or recovery answer) give a 60-second pause; the counter
+  lives in localStorage per family so closing the sheet does not reset it.
+- **Forgot the code.** While creating the code the parent picks one of three
+  questions a child would not know (birth city, mother's maiden name, first job);
+  the answer is normalised (`normaliseAnswer`) and hashed with the uid. Code and
+  question are saved in one write. Families with an old code are offered the
+  question after entering it ("Не сейчас" skips until reload). Re-signing in to
+  the parent account remains a second reset path.
+- **Face ID / Touch ID** (`parentBiometric.ts`): offered after the code where
+  `isUserVerifyingPlatformAuthenticatorAvailable()` is true. A platform WebAuthn
+  credential (userVerification required) is created and checked locally; it is a
+  convenience on this device only, the code stays the source of truth, and any
+  failure (no sensor, `capacitor://` has no valid rpId) silently falls back to
+  the code. Resetting the code forgets the credential.
+- Server (`checkParentAccess` in `server/store.mjs`) and `firestore.rules` refuse
+  anything but 64-char lowercase hex hashes in `parentPinHash` and
+  `parentRecovery.answerHash`. Browser suites pass the gate with
+  `test/parentCode.browser.mjs` (`passParentGate`).
 
 **Math section.** Peterson workbooks are copyrighted; `mathTasks.ts` contains
 ORIGINAL problems written to the same programme and method (reasoning and
@@ -304,6 +331,23 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   `struggled` array (a cursor word that took >=3 misses to pass), the hook
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
+
+## First run, Mission 1 & idle Shyraq
+
+`src/lib/firstRun.ts` (pure, `test/firstRun.test.mjs`) owns the first minutes of a new reader.
+State is per profile in localStorage (`bookser.firstRun.<pid>`: `mission` → `done`, plus a
+one-time `wallet` flag), so Firestore and the rules are untouched.
+
+- Intro (`FirstRunIntro`) only for a profile with no words read and no state: readers from
+  before the feature never see it. Shyraq says two short lines, then opens `pickFirstBook`
+  (age band + language, easier band before harder, shortest first page) straight into reading.
+- The Mission 1 chip promises `missionReward()`, which runs `awardForVerifiedWords` exactly as
+  `awardPage` does. Never hardcode the number or award coins outside `firestore.ts`.
+- Idle lines (`useIdleNudge`) run on the library and profiles screens only, once per visit, never
+  over another sound or a dialog; one timer re-armed by activity, no per-second state.
+- Browser test fixtures set `localStorage["bookser.onboarding"] = "off"` so their sign-up →
+  profiles → library path stays as before. New browser tests that create a profile need it too.
+- Visual harness: `node screens/onboarding.mjs` after the local-data build.
 
 ## iOS app & subscription (Capacitor + RevenueCat)
 

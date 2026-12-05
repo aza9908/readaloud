@@ -51,12 +51,27 @@ export function stuckLine(language: Language, attempts: number, wordIndex: numbe
   return pick((attempts >= 3 ? DONT_GIVE_UP : TRY_AGAIN)[language], wordIndex + attempts);
 }
 
-/** Shyraq opens the warm-up himself, before any reading. */
+/** Shyraq opens the warm-up himself, before any reading: what it is and how it goes, in one line. */
 export const WARMUP_INTRO: Record<Language, string> = {
-  ru: "Привет! Сначала разомнёмся. Вот трудные слова из этой книги. Слушай и повторяй за мной!",
-  kk: "Сәлем! Алдымен жаттығып алайық. Мына кітаптағы қиын сөздер. Тыңда да, менен кейін қайтала!",
-  en: "Hi! Let's warm up first. Here are the tricky words from this book. Listen and say them after me!",
+  ru: "Перед сказкой разогреем язычок: три трудных слова, я скажу, ты повторишь.",
+  kk: "Ертегі алдында тілді жаттықтырайық: үш қиын сөз, мен айтамын, сен қайталайсың.",
+  en: "Before the story, let's warm up: three tricky words. I say it, you repeat.",
 };
+
+/** The visible "why" under the warm-up explanation. */
+export const WARMUP_WHY: Record<Language, { label: string; text: string }> = {
+  ru: { label: "Зачем?", text: "Потом в сказке эти слова прочитаются легко." },
+  kk: { label: "Не үшін?", text: "Сонда ертегіде бұл сөздерді оңай оқисың." },
+  en: { label: "Why?", text: "Then these words are easy when you meet them in the story." },
+};
+
+/** Warm-up progress and the skip that is always on screen. */
+export const WARMUP_STEP: Record<Language, (word: number, total: number) => string> = {
+  ru: (word, total) => `Слово ${word} из ${total}`,
+  kk: (word, total) => `${total} сөздің ${word}-сі`,
+  en: (word, total) => `Word ${word} of ${total}`,
+};
+export const WARMUP_SKIP: Record<Language, string> = { ru: "Пропустить", kk: "Өткізу", en: "Skip" };
 
 /** After Shyraq says a word: the child's turn. */
 export const YOUR_TURN: Record<Language, string> = {
@@ -81,4 +96,115 @@ export function bubblePhrases(text: string, from = 0) {
     else phrases.push(current);
   }
   return phrases;
+}
+
+// ───────────── First run: who Shyraq is, what tiyn are, Mission 1 ─────────────
+
+function tiynRu(n: number) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "тиын";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return "тиына";
+  return "тиынов";
+}
+function daysRu(n: number) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return "день";
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return "дня";
+  return "дней";
+}
+
+/** The two lines Shyraq says to a new reader, each short enough for the speech cache. */
+export const FIRST_RUN: Record<Language, { hello: string; tiyn: string; opening: string; title: string; next: string; open: string; skip: string}> = {
+  ru: {
+    hello: "Привет! Я Шырақ, огонёк, который помогает читать вслух.",
+    tiyn: "За каждую прочитанную страницу ты получаешь тиыны. На них можно взять героев и награды от родителей.",
+    opening: "Открываю твою первую сказку…",
+    title: "Знакомство с Шыраком", next: "Дальше", open: "Открыть сказку", skip: "Пропустить",
+  },
+  kk: {
+    hello: "Сәлем! Мен Шырақпын, дауыстап оқуға көмектесетін шырақпын.",
+    tiyn: "Әр оқылған бет үшін тиын аласың. Оларға кейіпкерлер мен ата-анаңнан сыйлық алуға болады.",
+    opening: "Алғашқы ертегіңді ашып жатырмын…",
+    title: "Шырақпен танысу", next: "Әрі қарай", open: "Ертегіні ашу", skip: "Өткізу",
+  },
+  en: {
+    hello: "Hi! I'm Shyraq, a little flame who helps you read aloud.",
+    tiyn: "Every page you read earns tiyn. Spend them on heroes and on rewards from your parents.",
+    opening: "Opening your first story…",
+    title: "Meet Shyraq", next: "Next", open: "Open the story", skip: "Skip",
+  },
+};
+
+export const MISSION: Record<Language, { chip: (coins: number) => string; done: (coins: number) => string; finished: string; card: string }> = {
+  ru: {
+    chip: coins => `Миссия 1: прочитай первую страницу и получи ${coins} ${tiynRu(coins)}`,
+    done: coins => `Миссия 1 выполнена! +${coins} ${tiynRu(coins)}`,
+    finished: "Миссия 1 выполнена", card: "Продолжить миссию",
+  },
+  kk: {
+    chip: coins => `1-миссия: алғашқы бетті оқы да, ${coins} тиын ал`,
+    done: coins => `1-миссия орындалды! +${coins} тиын`,
+    finished: "1-миссия орындалды", card: "Миссияны жалғастыру",
+  },
+  en: {
+    chip: coins => `Mission 1: read the first page and get ${coins} tiyn`,
+    done: coins => `Mission 1 complete! +${coins} tiyn`,
+    finished: "Mission 1 complete", card: "Continue the mission",
+  },
+};
+
+/** The one-time bubble at the wallet after the first page pays. */
+export const WALLET: Record<Language, { line: string; show: string; ok: string }> = {
+  ru: { line: "Это тиыны. Их можно потратить в магазине героев или на награды от мамы и папы.", show: "Покажи", ok: "Понятно" },
+  kk: { line: "Бұл тиындар. Оларды кейіпкерлер дүкеніне немесе анаң мен әкеңнің сыйлықтарына жұмсауға болады.", show: "Көрсет", ok: "Түсінікті" },
+  en: { line: "These are tiyn. Spend them in the hero shop or on rewards from Mum and Dad.", show: "Show me", ok: "Got it" },
+};
+
+export type IdleContext =
+  | { screen: "library"; mission: boolean; streak: number; resumeTitle?: string; suggestTitle?: string }
+  | { screen: "profiles"; readers: number };
+
+/**
+ * What Shyraq says by himself after a quiet moment: one short line that fits the screen.
+ * Library: the mission first, then a bookmark, then the streak, then a book to try.
+ */
+export function idleLine(context: IdleContext, language: Language): string {
+  if (context.screen === "profiles") {
+    if (context.readers === 0) return {
+      ru: "Добавь профиль, и я покажу первую сказку.",
+      kk: "Профиль қос, мен алғашқы ертегіні көрсетемін.",
+      en: "Add a profile and I'll show you the first story.",
+    }[language];
+    return {
+      ru: "Нажми на свою карточку, и пойдём читать!",
+      kk: "Өз карточкаңды бас та, оқуға кеттік!",
+      en: "Tap your card and let's go read!",
+    }[language];
+  }
+  if (context.mission) return {
+    ru: "Твоя миссия ждёт! Нажми на первую книгу.",
+    kk: "Миссияң күтіп тұр! Бірінші кітапты бас.",
+    en: "Your mission is waiting! Tap the first book.",
+  }[language];
+  const title = (context.resumeTitle ?? context.suggestTitle ?? "").trim().slice(0, 48);
+  if (context.resumeTitle && title) return {
+    ru: `Продолжим «${title}»? Закладка уже на месте.`,
+    kk: `«${title}» жалғастырайық па? Бетбелгі орнында.`,
+    en: `Shall we go on with "${title}"? Your bookmark is ready.`,
+  }[language];
+  if (context.streak >= 2) return {
+    ru: `Уже ${context.streak} ${daysRu(context.streak)} подряд с книгой! Почитаем и сегодня?`,
+    kk: `Қатарынан ${context.streak} күн кітаппен! Бүгін де оқимыз ба?`,
+    en: `${context.streak} days in a row with a book! Shall we read today too?`,
+  }[language];
+  if (title) return {
+    ru: `Смотри, «${title}»! Нажми «Читать», и начнём.`,
+    kk: `Қара, «${title}»! «Оқу» батырмасын бас та, бастаймыз.`,
+    en: `Look, "${title}"! Tap Read and let's start.`,
+  }[language];
+  return {
+    ru: "Выбери сказку, и я помогу её прочитать.",
+    kk: "Ертегі таңда, мен оқуға көмектесемін.",
+    en: "Pick a story and I'll help you read it.",
+  }[language];
 }

@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { ParentGate } from "@/components/ParentGate";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
-import { isUnlockFresh } from "@/lib/parentGate";
+import { useParentAccess } from "@/components/ParentAccess";
 import type { LocalUser } from "@/hooks/useLocalAuth";
 import { describeOffer, monthlyHint, perPeriod, planTitle, type Plan } from "@/lib/billing";
 import {
@@ -49,7 +49,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
   const [stage, setStage] = useState<"intro" | "gate" | "busy" | "plans">("intro");
   /** Удаление аккаунта: без подписки в дашборд не попасть, поэтому оно и здесь. */
   const [deletion, setDeletion] = useState<"closed" | "gate" | "open">("closed");
-  const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
+  const { unlocked } = useParentAccess();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [restoring, setRestoring] = useState(false);
@@ -85,7 +85,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
   };
 
   const start = () => {
-    if (isUnlockFresh(unlockedAt, Date.now())) void openPaywall();
+    if (unlocked) void openPaywall();
     else setStage("gate");
   };
 
@@ -188,7 +188,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
           ) : (
             <button
               className="mt-2 w-full py-2 text-xs text-ink-faint underline"
-              onClick={() => setDeletion(isUnlockFresh(unlockedAt, Date.now()) ? "open" : "gate")}
+              onClick={() => setDeletion(unlocked ? "open" : "gate")}
             >
               Удалить аккаунт
             </button>
@@ -198,24 +198,16 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
 
       {deletion === "gate" && (
         <ParentGate
-          uid={user.uid}
-          purpose="Введите код, чтобы удалить аккаунт"
-          onUnlocked={() => {
-            setUnlockedAt(Date.now());
-            setDeletion("open");
-          }}
+          purpose="delete"
+          onUnlocked={() => setDeletion("open")}
           onCancel={() => setDeletion("closed")}
         />
       )}
 
       {stage === "gate" && (
         <ParentGate
-          uid={user.uid}
-          purpose="Введите код, чтобы оформить подписку"
-          onUnlocked={() => {
-            setUnlockedAt(Date.now());
-            void openPaywall();
-          }}
+          purpose="subscribe"
+          onUnlocked={() => void openPaywall()}
           onCancel={() => setStage("intro")}
         />
       )}

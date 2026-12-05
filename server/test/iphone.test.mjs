@@ -75,7 +75,7 @@ test("the iPhone app signs in with a bearer key and never a cookie", async t => 
   assert.match(app.token, /^[a-f0-9]{64}$/);
   const uid = guest.data.user.uid;
   assert.equal((await app.call("session")).data.user.uid, uid);
-  assert.equal((await app.call("store", { kind: "commit", reads: [], writes: [set(`users/${uid}`, { parentPinHash: "x" })] })).status, 200);
+  assert.equal((await app.call("store", { kind: "commit", reads: [], writes: [set(`users/${uid}`, { parentPinHash: "a".repeat(64) })] })).status, 200);
   assert.deepEqual((await request("/internal/speech-session", { method: "GET", headers: { Authorization: "Bearer " + app.token } })).data, { uid });
   // Neither the key on another origin nor the key as a cookie opens a session.
   assert.equal((await app.call("store", read(`users/${uid}`), "https://elsewhere.example")).status, 403);
@@ -99,7 +99,7 @@ test("deleting an account erases that family and nothing else", async t => {
   const neighbor = (await other.call("auth/guest", {})).data.user.uid;
   const book = owner => ({ ownerId: owner, isCustom: true, title: "Story", language: "ru", pages: ["Text"] });
   const profile = `users/${uid}/profiles/child`;
-  const writes = [set(`users/${uid}`, { parentPinHash: "x" }), set(profile, { name: "Аня" }), set(profile + "/sessions/one", { wordsRead: 3 }),
+  const writes = [set(`users/${uid}`, { parentPinHash: "a".repeat(64) }), set(profile, { name: "Аня" }), set(profile + "/sessions/one", { wordsRead: 3 }),
     set(profile + "/openBooks/story", { sessionId: "one" }), set(`users/${uid}/rewards/prize`, { title: "Prize" }),
     set("books/mine", book(uid)), set("leaderboard/child", { name: "Аня", coins: 5 }),
     set("matches/shared", { players: [{ profileId: "child", name: "Аня", avatar: "fox" }, { profileId: "friend", name: "Боря", avatar: "bear" }] })];

@@ -17,6 +17,19 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
+import { FirstRunIntro, type FirstRunReader } from "@/components/FirstRunIntro";
+import { SpokenCaption } from "@/components/SpokenCaption";
+import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
+import { needsFirstRun, onboardingEnabled, readFirstRun } from "@/lib/firstRun";
+import { idleLine } from "@/lib/shyraqLines";
+import { useParentAccess } from "@/components/ParentAccess";
+
+const parentEntry = {
+  ru: { label: "Я родитель", hint: "Отчёты, награды и подписка. Откроется по родительскому коду." },
+  kk: { label: "Мен ата-анамын", hint: "Есептер, марапаттар және жазылым. Ата-ана кодымен ашылады." },
+  en: { label: "I’m a parent", hint: "Reports, rewards and subscription. Opens with the parent code." },
+};
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
 const bookForms = new Intl.PluralRules("ru");
@@ -31,6 +44,7 @@ export default function ProfileSelectPage() {
   const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();
+  const parent = useParentAccess();
   const [creating, setCreating] = useState(false);
   const offeredFirstProfile = useRef(false);
   const [name, setName] = useState("");
@@ -42,6 +56,26 @@ export default function ProfileSelectPage() {
   const [language, setLanguage] = useState<Language>(guide.language);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // First run and idle lines: Shyraq's voice on this screen, started inside the reader's tap.
+  const voice = useGuideVoice();
+  const idle = useSpokenLine(voice);
+  const [firstRun, setFirstRun] = useState<FirstRunReader | null>(null);
+  const playingRef = useRef(false);
+  playingRef.current = voice.playing;
+  useIdleNudge(!!profiles && !creating && !firstRun, () => playingRef.current,
+    () => void idle.say(idleLine({ screen: "profiles", readers: profiles?.length ?? 0 }, guide.language), guide.language, guide.spoken));
+  function openReader(reader: FirstRunReader & { totalWords?: number; booksCompleted?: number }) {
+    // Opening a child's shelf ends any parent unlock, whether the intro or the library comes next.
+    parent.lock();
+    if (needsFirstRun({ totalWords: reader.totalWords ?? 0, booksCompleted: reader.booksCompleted ?? 0 },
+      readFirstRun(localStorage, reader.id), onboardingEnabled(localStorage))) {
+      voice.activate();
+      idle.clear();
+      setFirstRun(reader);
+      return;
+    }
+    navigate(`/library?profile=${reader.id}`);
+  }
   useEffect(() => {
     if (profiles?.length !== 0 || offeredFirstProfile.current) return;
     offeredFirstProfile.current = true;
@@ -55,10 +89,13 @@ export default function ProfileSelectPage() {
     if (!user || !profiles || !name.trim() || saving) return;
     setSaving(true);
     setError("");
+    // Inside the tap, so Shyraq may speak when the first run starts.
+    if (onboardingEnabled(localStorage)) voice.activate();
     try {
-      await createProfile(user.uid, { name: name.trim(), age, avatar, defaultLanguage: language });
+      const id = await createProfile(user.uid, { name: name.trim(), age, avatar, defaultLanguage: language });
       setCreating(false);
       setName("");
+      if (onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
     } catch {
       setError("Не удалось сохранить профиль. Попробуй ещё раз.");
     } finally {
@@ -95,16 +132,19 @@ export default function ProfileSelectPage() {
           </div>
         )}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
-        <ShyraqSays id="profiles-title" title="Кто читает сегодня?">
+        <ShyraqSays id="profiles-title" title="Кто читает сегодня?" voice={voice}>
           {profiles?.length === 0 && <p>Добавь свой первый профиль, чтобы открыть книжную полку.</p>}
+          {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         </ShyraqSays>
+        {firstRun && <FirstRunIntro uid={user.uid} reader={firstRun} voice={voice} voiced={guide.spoken}
+          onDone={path => { setFirstRun(null); navigate(path); }} />}
 
         <section className="reader-collection" aria-labelledby="readers-title">
           <h2 id="readers-title" className="sr-only">Читатели</h2>
           <div className="profile-grid">
             {profiles === null && <p className="profile-loading" role="status">Загружаем читателей…</p>}
             {profiles?.map(p => (
-              <button key={p.id} className="reader-ticket" onClick={() => navigate(`/library?profile=${p.id}`)}>
+              <button key={p.id} className="reader-ticket" onClick={() => openReader(p)}>
                 <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={72} /></span>
                 <span className="ticket-info">
                   <strong>{p.name}</strong>
@@ -148,7 +188,14 @@ export default function ProfileSelectPage() {
               </Dialog.Portal>
             </Dialog.Root>
           </div>
-          <button className="bar-link reader-parents" onClick={() => navigate("/dashboard")}><LockKeyhole size={17} aria-hidden="true" />Родителям <ChevronRight size={15} aria-hidden="true" /></button>
+          {/* Вход родителя отдельно от карточек детей и всегда через код:
+              разрешение, оставшееся от прошлого раза, здесь сбрасывается. */}
+          <div className="reader-parents">
+            <button className="world-secondary" onClick={() => { parent.lock(); navigate("/dashboard"); }}>
+              <LockKeyhole size={19} aria-hidden="true" />{parentEntry[guide.language].label}<ChevronRight size={17} aria-hidden="true" />
+            </button>
+            <p>{parentEntry[guide.language].hint}</p>
+          </div>
         </section>
       </main>
     </div>
