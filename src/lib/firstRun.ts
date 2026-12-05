@@ -156,3 +156,8 @@ export function takeOncePerSession(store: Store | null | undefined, key: string)
     return true;
   } catch { return true; }
 }
+
+/** True the first time in this browser session; storage that cannot be used counts as first. */
+export function explainWarmupOnce(): boolean {
+  try { return takeOncePerSession(sessionStorage, WARMUP_EXPLAINED); } catch { return true; }
+}
