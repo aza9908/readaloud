@@ -20,6 +20,7 @@ import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingRe
 import { WeeklyReport } from "@/components/WeeklyReport";
 import { PhoneticReport } from "@/components/PhoneticReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
+import { TiynExplainer } from "@/components/TiynExplainer";
 import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
@@ -138,6 +139,7 @@ export default function DashboardPage() {
             : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
+          <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />
