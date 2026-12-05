@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Hand, Mic } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Hand, MessageCircle, Mic, Sparkles } from "lucide-react";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
@@ -8,6 +8,7 @@ import { VoiceCapture } from "@/lib/voiceCapture";
 import { CHAT_TIMEOUT_MS, LISTEN_LIMITS, reduceTalk, startSession, talkLines, talkQuestion, TRANSCRIBE_TIMEOUT_MS, type TalkEffect, type TalkEvent, type TalkSession, type TalkTurn } from "@/lib/talkSession";
 import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
 import { reapplyAudioSession, useForRecording } from "@/lib/audioSession";
+import { practiceLines, practicePool, type SpeechPart } from "@/lib/wordPractice";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 import { scriptedReply } from "../../server/shyraq-talk.mjs";
 
@@ -20,8 +21,11 @@ export interface TalkVoice {
   subscribeVoiceLevel: SubscribeVoiceLevel;
 }
 
-/** What the child is reading, so questions about the book are answered from the page. */
-export interface TalkContext { title?: string; page?: string; word?: string; scene?: string }
+/**
+ * What the child is reading, so questions about the book are answered from the page.
+ * `scene` only for a page that really has a picture; `words`: the book's tricky words, practised first.
+ */
+export interface TalkContext { title?: string; page?: string; word?: string; scene?: string; words?: string[] }
 
 interface Props {
   language: Language;
@@ -69,6 +73,12 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  */
 export function ShyraqTalk({ language, voice, capture, context, readPage, close }: Props) {
   const lines = talkLines[language];
+  const practiceCopy = practiceLines[language];
+  // Words for the game: the book's tricky words first, then starters in a fresh order each talk.
+  const [seed] = useState(() => Math.floor(Math.random() * 1e9));
+  const bookWords = (context?.words ?? []).join("\u0000");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pool = useMemo(() => practicePool(language, context?.words ?? [], seed), [language, bookWords, seed]);
   const [session, setSession] = useState<TalkSession>(startSession);
   const [notice, setNotice] = useState("");
   /** Timings of the turn in progress, for telemetry: listening, the speech itself, the transcript. */
@@ -113,12 +123,12 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
   const runEffect = useRef<(effect: TalkEffect) => void>(() => {});
   const dispatch = useCallback((event: TalkEvent) => {
     if (!alive.current) return;
-    const step = reduceTalk(live.current, event, { language, title: context?.title });
+    const step = reduceTalk(live.current, event, { language, title: context?.title, pool });
     if (step.session === live.current && !step.effects.length) return;
     live.current = step.session;
     setSession(step.session);
     for (const effect of step.effects) runEffect.current(effect);
-  }, [language, context?.title]);
+  }, [language, context?.title, pool]);
 
   runEffect.current = (effect: TalkEffect) => {
     switch (effect.kind) {
@@ -127,10 +137,12 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
         const id = ++speaking.current;
         const measure = heardAt.current;
         let offset = 0;
-        const parts: GuideAudio[] = effect.sentences.map(text => {
+        // The word game voices its words slowly or by syllables (effect.parts); chat is plain speech.
+        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text }));
+        const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
-          return { language, text, follow: word => {
+          return { language, text: said ?? text, ...(slow ? { slow } : {}), ...(syllables?.length ? { syllables } : {}), follow: word => {
             if (speaking.current !== id) return;
             if (measure && first + word === 0 && root.current) {
               root.current.dataset.turnaround = String(Math.round(performance.now() - measure));
@@ -223,6 +235,8 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
       return;
     }
     dispatch({ type: "heard", text });
+    // A word-game turn (or the request that starts one) never reaches the chat: it is a whole turn here.
+    if (live.current.state !== "thinking") reportTalkTurn({ cause: "ok", language, ...timing.current });
   }
 
   /**
@@ -231,7 +245,8 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
    */
   async function answer(question: string, history: TalkTurn[], turn: number) {
     setNotice("");
-    const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene: context?.scene, history };
+    const scene = context?.scene?.trim() || undefined;
+    const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene, history };
     const report = { language, ...timing.current, historyTurns: history.length, hasPage: !!context?.page };
     const asked = performance.now();
     let text = "";
@@ -251,7 +266,7 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
     const chatMs = performance.now() - asked;
     if (failure) {
       reportTalkTurn({ ...report, cause: failure.timedOut ? "chat-timeout" : "chat-failed", chatMs, code: failure.code });
-      text = scriptedReply({ language, question, title: context?.title, page: context?.page, word: context?.word, scene: context?.scene });
+      text = scriptedReply({ language, question, title: context?.title, page: context?.page, word: context?.word, scene, history });
     } else reportTalkTurn({ ...report, cause: "ok", chatMs, turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });
     dispatch({ type: "answered", text, turn, scripted: !!failure });
   }
@@ -313,8 +328,12 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
     dispatch({ type: "tap" });
   };
 
+  const practice = session.practice;
+  const current = practice?.words[practice.index];
+  const canPractise = !practice && pool.length > 0 && ["greeting", "listening", "thinking", "speaking"].includes(session.state);
+
   return <div ref={root} className="shyraq-talk" role="dialog" aria-modal="true" aria-label={lines.title} lang={language}
-    data-state={state} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
+    data-state={state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
@@ -326,6 +345,15 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
       </p>}
     </div>
     <div className="shyraq-talk-words">
+    {practice && current && <div className="shyraq-practice-card" data-tries={practice.tries}>
+      <p className="shyraq-practice-progress">{practiceCopy.progress(practice.index + 1, practice.words.length)}</p>
+      <p className="shyraq-practice-word" aria-label={current.word}>
+        {current.parts.map((part, index) => <span key={index} data-stressed={index === current.stressed ? "" : undefined}>{part}</span>)}
+      </p>
+      <ol className="shyraq-practice-dots" aria-hidden="true">
+        {practice.words.map((word, index) => <li key={word.word} data-result={practice.results[index] ?? (index === practice.index ? "current" : "next")} />)}
+      </ol>
+    </div>}
     <div className="guide-bubble shyraq-talk-bubble">
       {words.length
         ? <p ref={bubble} key={session.turn + ":" + session.saying.join("|")} className="guide-karaoke" aria-live="polite">
@@ -338,6 +366,12 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
     {session.trouble && <p className="shyraq-talk-trouble" role="status" data-trouble={session.trouble}>{lines.troubleCopy[session.trouble]}</p>}
     {(state === "greeting" || state === "speaking") && <p className="shyraq-talk-hint">{lines.tapHint}</p>}
     </div>
-    <button ref={exit} type="button" className="world-secondary shyraq-talk-exit" onClick={() => dispatch({ type: "stop" })}>{lines.stop}</button>
+    <div className="shyraq-talk-actions">
+      {canPractise && <button type="button" className="shyraq-talk-practice" onClick={() => dispatch({ type: "practise" })}>
+        <Sparkles size={24} aria-hidden="true" />{practiceCopy.button}</button>}
+      {practice && session.state !== "goodbye" && <button type="button" className="world-secondary shyraq-talk-chat" onClick={() => dispatch({ type: "chat" })}>
+        <MessageCircle size={20} aria-hidden="true" />{practiceCopy.chat}</button>}
+      <button ref={exit} type="button" className="world-secondary shyraq-talk-exit" onClick={() => dispatch({ type: "stop" })}>{lines.stop}</button>
+    </div>
   </div>;
 }

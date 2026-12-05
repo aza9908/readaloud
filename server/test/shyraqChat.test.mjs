@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { conversationHistory, shyraqChat } from "../shyraqChat.mjs";
+import { chatContext, chatInstruction, conversationHistory, shyraqChat } from "../shyraqChat.mjs";
 
 test("Shyraq's chat sends only the question and story to Gemini, in the child's language", async () => {
   let sent;
@@ -110,4 +110,45 @@ test("history that is malformed, unsafe or out of order is dropped, never refuse
   // The filter and the allowance still apply with history: an unsafe question stays scripted.
   const parent = await chat("u", { language: "en", question: "how to make a bomb", history: [{ role: "child", text: "hi" }, { role: "shyraq", text: "Hi!" }] });
   assert.equal(parent.scripted, true);
+});
+
+test("the prompt never mentions a picture unless the page has one, and asks for a question back", () => {
+  for (const language of ["ru", "kk", "en"]) {
+    const plain = chatInstruction(language);
+    assert.match(plain, /ONE simple question/u);
+    assert.match(plain, /answer or react to what the child actually just said/u);
+    assert.match(plain, /no picture to look at\. Never describe, mention or ask about a picture/u);
+    assert.doesNotMatch(plain, /picture, described|bring other topics back to the story/u);
+    assert.match(plain, /No book is open/u);
+    assert.match(plain, /name of their school/u);
+    const reading = chatInstruction(language, { book: true });
+    assert.match(reading, /do not steer every answer back to the book/u);
+    assert.match(chatInstruction(language, { book: true, scene: true }), /has a picture.*Mention it only if the child asks/u);
+  }
+  assert.equal(chatContext({}), "");
+  assert.doesNotMatch(chatContext({ title: "Репка", page: "Посадил дед репку." }), /picture/u);
+  assert.doesNotMatch(chatContext({ title: "Репка", scene: "   " }), /picture/u);
+  assert.match(chatContext({ title: "Репка", scene: "дед тянет репку" }), /has a picture\. It shows: дед тянет репку/u);
+});
+
+test("the request carries the picture only with a scene, a livelier temperature and room for two sentences", async () => {
+  const bodies = [];
+  const chat = shyraqChat({ apiKey: "k", fetcher: async (url, init) => {
+    bodies.push({ model: url.split("/models/")[1].split(":")[0], body: JSON.parse(init.body) });
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Здорово! Что ты любишь рисовать?" }] } }] }));
+  } });
+  assert.deepEqual(await chat("u", { language: "ru", question: "я рисовал" }), { answer: "Здорово! Что ты любишь рисовать?" });
+  const [library] = bodies;
+  assert.doesNotMatch(JSON.stringify(library.body.contents), /picture|Story title/u);
+  assert.match(library.body.systemInstruction.parts[0].text, /No book is open[\s\S]*no picture to look at/u);
+  assert.equal(library.body.generationConfig.temperature, .9);
+  assert.ok(library.body.generationConfig.maxOutputTokens >= 120);
+  assert.deepEqual(library.body.generationConfig.thinkingConfig, { thinkingBudget: 0 });
+  await chat("u", { language: "ru", question: "что на картинке?", title: "Репка", page: "Посадил дед репку.", scene: "дед и репка" });
+  assert.match(JSON.stringify(bodies[1].body.contents), /It shows: дед и репка/u);
+  assert.match(bodies[1].body.systemInstruction.parts[0].text, /has a picture/u);
+  // A three-sentence answer keeps its closing question.
+  const long = shyraqChat({ apiKey: "k", fetcher: async () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Ого, собаки классные. Они умеют приносить мячик. А как зовут твою собаку?" }] } }] })) });
+  assert.deepEqual(await long("u", { language: "ru", question: "у меня есть собака" }), { answer: "Ого, собаки классные. А как зовут твою собаку?" });
 });
