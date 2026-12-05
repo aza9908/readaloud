@@ -565,14 +565,22 @@
 .dark .tricky-card { background: #202d37; color: #f3eee1; border-color: #f3eee1; }
 .tricky-card[data-done="true"] { border-color: #2f9a5c; background: #e9f8ee; }
 .dark .tricky-card[data-done="true"] { background: #1f3b2c; }
-.tricky-word { font: 750 clamp(2.1rem, 8vw, 3.2rem)/1.05 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center; }
+.tricky-word { font: 750 clamp(2.1rem, 8vw, 3.2rem)/1.05 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center;
+  color: inherit; background: none; border: 0; padding: .1rem .4rem; border-radius: .6rem; cursor: pointer; }
+.tricky-word:focus-visible { outline: 3px solid var(--guide-focus); outline-offset: 2px; }
+/* The stressed vowel, in colour on the word and on its syllable. */
+.tricky-stress { color: #c8452f; }
+.dark .tricky-stress { color: #ff9b7a; }
+.tricky-syllables span[data-stressed] { box-shadow: inset 0 -3px 0 #c8452f; }
 .tricky-syllables { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
 .tricky-syllables span { padding: .12rem .5rem; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); font: 700 1.05rem/1.3 var(--page-type); }
 .tricky-syllables span:nth-child(even) { background: var(--guide-peach); color: #8a4b1c; }
 .tricky-practised { color: var(--guide-error); font-weight: 650; }
 .tricky-check { position: absolute; top: .55rem; right: .55rem; display: grid; place-items: center; width: 2.4rem; height: 2.4rem;
   border-radius: 50%; color: #fff; background: #2f9a5c; animation: bookser-reward-stamp .5s cubic-bezier(.19,.74,.25,1.22) both; }
-.tricky-actions { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: .45rem; }
+.tricky-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: .45rem; }
+/* "By syllables" is the big teaching button: its own full-width row. */
+.tricky-actions .tricky-syllables-play { grid-column: 1 / -1; min-height: 56px; font-size: 1.125rem; }
 .tricky-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 48px; padding: .5rem;
   border: 1px solid var(--edge); border-radius: .95rem; background: var(--surface); color: var(--accent-ink); font-weight: 700; }
 .tricky-actions .tricky-say { background: var(--guide-focus); border-color: var(--guide-focus); color: #fff; }
@@ -587,8 +595,8 @@
 .tricky-dots button[data-done="true"] { background: #2f9a5c; border-color: #2f9a5c; }
 @media (max-width: 39.99rem) {
   .tricky-sheet { width: 100%; }
-  .tricky-actions { grid-template-columns: 1fr 1fr; }
-  .tricky-actions .tricky-say { grid-column: 1 / -1; }
+  /* By syllables on its own row, then Listen and Say side by side. */
+  .tricky-actions { grid-template-columns: 1fr 1.3fr; }
 }
 @media (prefers-reduced-motion: reduce) { .tricky-check, .tricky-actions .tricky-say { animation: none !important; } }
 .warmup-offer {

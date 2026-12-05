@@ -51,8 +51,12 @@ async function requestSpeech<T>(route: "transcribe" | "pronunciation" | "reading
   return (await postSpeech(route, { language, audioBase64: base64, mimeType, word }, signal)).json();
 }
 
-export async function speakBookText(language: Language, text: string, slow: boolean, signal: AbortSignal) {
-  const response = await postSpeech("speak", { language, text, slow }, signal);
+/**
+ * Shyraq's voice for a text. `syllables`: the word said syllable by syllable with short pauses
+ * (the server voices and joins them); `slow`: teaching speed.
+ */
+export async function speakBookText(language: Language, text: string, slow: boolean, signal: AbortSignal, syllables?: string[]) {
+  const response = await postSpeech("speak", { language, text, slow, ...(syllables?.length && { syllables }) }, signal);
   if (!/^audio\/(?:mpeg|wav)/i.test(response.headers.get("Content-Type") || "")) throw new Error("Guide audio unavailable");
   return response.arrayBuffer();
 }

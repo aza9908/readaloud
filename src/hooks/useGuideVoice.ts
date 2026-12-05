@@ -12,8 +12,11 @@ const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json
 
 export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: number) => void } |
-  /** `patient`: a whole page sentence, allowed a long first synthesis; hints stay on a short leash. */
-  { language: Language; text: string; slow?: boolean; patient?: boolean; follow?: (word: number) => void } |
+  /**
+   * `patient`: a whole page sentence, allowed a long first synthesis; hints stay on a short leash.
+   * `syllables`: the word said syllable by syllable with short pauses (a warm-up word).
+   */
+  { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
 export type { VoiceShape } from "@/lib/guideArticulation";
@@ -33,6 +36,7 @@ const unit = (value: number) => Math.min(1, Math.max(0, value));
 /** Cache key of a spoken text, or null when the line is too long to keep (a page sentence). */
 function textKey(part: GuideAudio) {
   if (!("text" in part)) return null;
+  if (part.syllables?.length) return [part.language, "syllables", part.syllables.join("\u00b7")].join(":");
   const short = part.slow ? part.text.length <= 80 && !/\s/u.test(part.text) : part.text.length <= 160;
   return short ? [part.language, part.slow ? "slow" : "normal", part.text].join(":") : null;
 }
@@ -92,9 +96,10 @@ export function useGuideVoice() {
       const limit = new AbortController();
       // Page narration may take a while the first time a page is spoken; it never runs while
       // the microphone is listening, so it gets far longer than a hint.
-      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : 5000);
+      // A word by syllables is several syntheses joined on the server the first time: give it longer.
+      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : part.syllables?.length ? 15000 : 5000);
       signal.addEventListener("abort", () => limit.abort(), { once: true });
-      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal).finally(() => clearTimeout(timer));
+      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables).finally(() => clearTimeout(timer));
       const decoded = await audio.decodeAudioData(bytes);
       if (key && !signal.aborted) {
         if (wordCache.current.size >= 40) {
