@@ -7,6 +7,7 @@ import { createSubscriptions } from "./subscriptions.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { shyraqChat } from "./shyraqChat.mjs";
 import { talkTelemetry } from "./talkTelemetry.mjs";
+import { retellService } from "./retell.mjs";
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -41,7 +42,7 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry() }) {
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}) }) {
   const db = openDatabase(file);
   const ready = db.prepare("SELECT value FROM migration WHERE key='snapshot'");
   if (requireSnapshot && !ready.get()) throw new Error("The migration snapshot is missing.");
@@ -93,7 +94,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat"].includes(route) && !current) throw unauthorized();
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check"].includes(route) && !current) throw unauthorized();
       const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : 32768);
       let result;
       switch (route) {
@@ -133,6 +134,10 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           break;
         }
         case "shyraq/chat": result = await chat(current.user.uid, body); break;
+        // Retelling and questions after a book: the same session rule as the chat, its own daily allowance.
+        case "retell/evaluate":
+        case "retell/questions":
+        case "retell/check": result = await retell(current.user.uid, route.slice("retell/".length), body); break;
         // Anonymous: no uid is passed on, only whether a session was there.
         case "talk/telemetry": result = telemetry(body, !!current); break;
         case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;

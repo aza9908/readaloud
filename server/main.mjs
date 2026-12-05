@@ -3,6 +3,7 @@ import { getAuth } from "firebase-admin/auth";
 import { createApp, firebaseIdentity } from "./app.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { shyraqChat } from "./shyraqChat.mjs";
+import { retellService } from "./retell.mjs";
 import { fetchSubscriber } from "./subscriptions.mjs";
 
 const projectId = process.env.BOOKSER_FIREBASE_PROJECT || "readai-4f87b";
@@ -16,6 +17,8 @@ createApp({
   verifyTelegram: telegramIdentity(process.env.TELEGRAM_BOT_TOKEN),
   // Gemini Flash for free conversation with Shyraq; without GEMINI_API_KEY the app uses built-in replies.
   chat: shyraqChat({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }),
+  // Retelling and questions checked by meaning; without the key the offline grader answers.
+  retell: retellService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }),
   billing: {
     subscriber: revenueCatKey && fetchSubscriber(revenueCatKey),
     webhookAuth: process.env.REVENUECAT_WEBHOOK_AUTH,
