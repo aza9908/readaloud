@@ -47,6 +47,9 @@ jobs:
           journalctl -u bookser-speech --since "-6h" --no-pager | grep -viE "key|token|password|secret" | tail -80
           LOGS=$(ls /var/log/nginx/*access*.log 2>/dev/null)
           echo "== nginx log format"; grep -h "log_format" -A3 /etc/nginx/nginx.conf /etc/nginx/conf.d/*.conf 2>/dev/null | head -8
+          echo "== data server log (last 12 h, secrets filtered)"; journalctl -u bookser-data --since "-12h" --no-pager | grep -viE "key=|token=|password|secret|Bearer" | grep -iE "shyraq|chat|gemini|talk|error|warn|503|500|429" | tail -60
+          echo "== all access logs present"; ls -la /var/log/nginx/ 2>/dev/null | head -20
+          echo "== shyraq/chat and transcribe requests (all nginx access logs incl. rotated)"; zcat -f /var/log/nginx/*access*.log* 2>/dev/null | grep -E "shyraq|transcribe|speak" | awk '{print $4, $6, $7, $9, $10}' | sed 's/?[^ ]*//' | tail -40
           echo "== speech requests by path and status (current access logs)"
           cat $LOGS 2>/dev/null | grep '/api/speech' | awk '{print $7, $9}' | sed 's/?[^ ]*//' | sort | uniq -c | sort -rn | head -20
           echo "== last 50 reading requests: time status bytes"
