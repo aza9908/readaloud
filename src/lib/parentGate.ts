@@ -175,3 +175,48 @@ export async function hashAnswer(answer: string, salt: string): Promise<string> 
 export function isHashLike(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
+
+// ───────────────── Пауза переживает закрытие окна ─────────────────
+
+/**
+ * Счётчик попыток хранится вне компонента: иначе ребёнок закрыл окно кода,
+ * открыл снова и получил свежие пять попыток. Сюда же попадают неверные
+ * ответы на контрольный вопрос, пауза у них общая.
+ */
+export function gateStorageKey(uid: string): string {
+  return "bookser.parentGate." + uid;
+}
+
+export function parseGateState(raw: string | null, now: number): GateState {
+  if (!raw) return initialGateState();
+  try {
+    const value = JSON.parse(raw) as Partial<GateState>;
+    const attempts = Number.isInteger(value.attempts) ? Math.min(Math.max(value.attempts as number, 0), MAX_ATTEMPTS - 1) : 0;
+    const until = typeof value.lockedUntil === "number" && Number.isFinite(value.lockedUntil) ? value.lockedUntil : 0;
+    // Пауза из будущего дальше одной минуты значит, что часы перевели или запись подделана.
+    const lockedUntil = until > now && until <= now + LOCKOUT_MS ? until : 0;
+    return { attempts, lockedUntil };
+  } catch {
+    return initialGateState();
+  }
+}
+
+// ───────────────── Когда спрашивать код при входе ─────────────────
+
+export interface SetupInput {
+  /** Вход через Google, Apple или Telegram, а не гостевой. */
+  signedIn: boolean;
+  pinHash: string | null | undefined;
+  /** null, пока профили грузятся. */
+  profileCount: number | null;
+}
+
+/**
+ * Шаг «Придумайте родительский код» сразу после первого входа, до экрана
+ * читателей. Новая семья без детей и без кода получает его здесь. Семьи,
+ * которые уже читают, и гости получают тот же шаг при первом входе в
+ * родительский раздел: так никто не застревает перед полкой ребёнка.
+ */
+export function needsSetupAtSignIn({ signedIn, pinHash, profileCount }: SetupInput): boolean {
+  return signedIn && pinHash === null && profileCount === 0;
+}

@@ -7,7 +7,9 @@ const m = await import("data:text/javascript;base64," + Buffer.from(code).toStri
 const { isValidPin, initialGateState, registerFailure, registerSuccess, isLockedOut,
         attemptsLeft, MAX_ATTEMPTS, LOCKOUT_MS, isUnlockFresh, UNLOCK_TTL_MS, hashPin,
         BACKGROUND_GRACE_MS, unlockNow, unlockAfterHide, unlockAfterShow, isUnlockActive,
-        RECOVERY_QUESTIONS, isRecoveryQuestion, normaliseAnswer, isValidAnswer, hashAnswer, isHashLike } = m;
+        RECOVERY_QUESTIONS, isRecoveryQuestion, normaliseAnswer, isValidAnswer, hashAnswer, isHashLike,
+        parseGateState, gateStorageKey, needsSetupAtSignIn } = m;
+const bio = await import("data:text/javascript;base64," + Buffer.from((await transform(readFileSync("src/lib/parentBiometric.ts", "utf8"), { loader: "ts", format: "esm" })).code).toString("base64"));
 
 let pass=0, fail=0;
 const eq=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);
@@ -103,6 +105,49 @@ console.log("\n── контрольный вопрос ──");
   }
   eq("не хеш — не проходит", isHashLike("1234"), false);
   eq("заглавные hex — не наш формат", isHashLike("A".repeat(64)), false);
+}
+
+console.log("\n── пауза переживает закрытие окна ──");
+{
+  const t = 9_000_000;
+  eq("пусто — свежее состояние", parseGateState(null, t), initialGateState());
+  eq("мусор — свежее состояние", parseGateState("{oops", t), initialGateState());
+  const locked = registerFailure({ attempts: MAX_ATTEMPTS - 1, lockedUntil: 0 }, t);
+  eq("пауза сохраняется и читается", parseGateState(JSON.stringify(locked), t + 1000), locked);
+  eq("истёкшая пауза снимается", parseGateState(JSON.stringify(locked), t + LOCKOUT_MS + 1).lockedUntil, 0);
+  eq("пауза длиннее минуты не принимается", parseGateState(JSON.stringify({ attempts: 0, lockedUntil: t + 10 * LOCKOUT_MS }), t).lockedUntil, 0);
+  eq("счётчик попыток сохраняется", parseGateState(JSON.stringify({ attempts: 3, lockedUntil: 0 }), t).attempts, 3);
+  eq("счётчик не выходит за предел", parseGateState(JSON.stringify({ attempts: 99, lockedUntil: 0 }), t).attempts, MAX_ATTEMPTS - 1);
+  eq("ключ у каждой семьи свой", gateStorageKey("a") === gateStorageKey("b"), false);
+}
+
+console.log("\n── шаг «Придумайте родительский код» при первом входе ──");
+{
+  eq("новая семья после входа — шаг до читателей", needsSetupAtSignIn({ signedIn: true, pinHash: null, profileCount: 0 }), true);
+  eq("код уже есть — шага нет", needsSetupAtSignIn({ signedIn: true, pinHash: "a".repeat(64), profileCount: 0 }), false);
+  eq("семья уже читает — шаг в родительском разделе", needsSetupAtSignIn({ signedIn: true, pinHash: null, profileCount: 2 }), false);
+  eq("гость — шаг в родительском разделе", needsSetupAtSignIn({ signedIn: false, pinHash: null, profileCount: 0 }), false);
+  eq("профили грузятся — ждём", needsSetupAtSignIn({ signedIn: true, pinHash: null, profileCount: null }), false);
+  eq("код грузится — ждём", needsSetupAtSignIn({ signedIn: true, pinHash: undefined, profileCount: 0 }), false);
+}
+
+console.log("\n── Face ID: rpId и флаги ──");
+{
+  eq("сайт по https", bio.rpIdFor({ protocol: "https:", hostname: "bookser.airl.kz" }), "bookser.airl.kz");
+  eq("localhost по http", bio.rpIdFor({ protocol: "http:", hostname: "localhost" }), "localhost");
+  eq("приложение capacitor:// — к коду", bio.rpIdFor({ protocol: "capacitor:", hostname: "localhost" }), null);
+  eq("IP-адрес — к коду", bio.rpIdFor({ protocol: "http:", hostname: "127.0.0.1" }), null);
+  eq("чужой хост по http — к коду", bio.rpIdFor({ protocol: "http:", hostname: "bookser.test" }), null);
+  const data = new Uint8Array(37);
+  eq("без флагов — не подтверждено", bio.userVerified(data), false);
+  data[32] = 0x01;
+  eq("только присутствие — не подтверждено", bio.userVerified(data), false);
+  data[32] = 0x05;
+  eq("присутствие и проверка — подтверждено", bio.userVerified(data), true);
+  eq("короткие данные — не подтверждено", bio.userVerified(new Uint8Array(10)), false);
+  const id = new Uint8Array([0, 1, 250, 251, 252, 253, 254, 255, 62, 63]);
+  eq("base64url туда и обратно", [...bio.fromBase64Url(bio.toBase64Url(id))], [...id]);
+  eq("base64url без + / =", /[+/=]/.test(bio.toBase64Url(id)), false);
 }
 
 console.log(`\n${pass} прошло, ${fail} упало\n`);
