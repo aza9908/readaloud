@@ -54,6 +54,7 @@ export function SessionDetail({session:s}: {session: ReadingSession}) {
     ["Произношение", sound ? "Совпало " + sound.matched + ", для повторения " + sound.practice + ", без оценки " + sound.unclear : "В этом занятии звуки не проверялись."],
     !!sound?.practiceWords?.length && ["Практика звуков", sound.practiceWords.join(", ")],
     s.quiz && ["Вопросы по книге", s.quiz.correct + " из " + s.quiz.total],
+    s.retell && ["Пересказ", s.retell.score + " из 100" + (s.retell.missed.length ? ". Не прозвучало: " + s.retell.missed.join("; ") : ". Главное рассказано")],
   ];
   return <dl className="report-session-details">{rows.map(row => Array.isArray(row) && <div key={row[0]}><dt>{row[0]}</dt><dd>{row[1]}</dd></div>)}</dl>;
 }
