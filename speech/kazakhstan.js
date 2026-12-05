@@ -7,8 +7,9 @@ const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
-const { synthesizeVoice } = require("./guide-voice");
+const { synthesizeVoice, synthesizeSyllables } = require("./guide-voice");
 const { usageLedger } = require("./usage");
+const { cleanPhrase, cleanReading } = require("./clean-transcript");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
 // A Bookser session key from the iPhone app. Firebase ID tokens have three dotted parts.
@@ -79,7 +80,7 @@ function readingWindows() {
 }
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
-    synthesize = synthesizeVoice }) {
+    synthesize = synthesizeVoice, synthesizeParts = synthesizeSyllables }) {
   const { charge, voice: reserveVoice } = usageLedger(usageFile);
   const joinWindow = readingWindows();
   const families = new Map();
@@ -129,13 +130,21 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         const text = typeof data?.text === "string" ? data.text.replace(/\s+/gu, " ").trim() : "";
         if (!languages.has(data?.language) || !text || text.length > 2600 ||
             !/[\p{L}\p{N}]/u.test(text) || /\p{Cc}/u.test(text)) throw problem(400, "invalid-argument");
+        // A warm-up word said syllable by syllable: up to 12 syllables of letters (a stress mark allowed).
+        const syllables = data.syllables;
+        if (syllables !== undefined && (!Array.isArray(syllables) || !syllables.length || syllables.length > 12 ||
+            !syllables.every(part => typeof part === "string" && /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)))) {
+          throw problem(400, "invalid-argument");
+        }
         if (runningVoices < 2) runningVoices++;
         else await new Promise(resolve => voicesWaiting.push(resolve));
         voiceSlot = true;
         if (res.destroyed) return;
         const controller = new AbortController();
         res.once("close", () => controller.abort());
-        const audio = await synthesize(data.language, text, data.slow === true, controller.signal, chars => reserveVoice(uid, chars));
+        const reserve = chars => reserveVoice(uid, chars);
+        const audio = syllables ? await synthesizeParts(data.language, syllables, controller.signal, reserve)
+          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve);
         if (!res.destroyed) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "no-store");
@@ -176,9 +185,12 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       let answer;
       try {
         // The page words around the cursor (optional, older apps send none): the decoder is biased towards them.
-        if (reading) answer = await readAloud(samples, data.language, expectedWords(data.expect));
-        else if (sounds) answer = await pronounce(samples, data.word, data.language);
-        else answer = { transcript: await transcribe(samples, data.language) };
+        // Swear words never leave the server as text (clean-transcript.js); page words are kept.
+        if (reading) {
+          const expect = expectedWords(data.expect);
+          answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+        } else if (sounds) answer = await pronounce(samples, data.word, data.language);
+        else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {
         refund();
         throw error;
@@ -240,7 +252,8 @@ async function main() {
   };
   // Warm the model before making the HTTPS route available.
   await recognize(new Float32Array(SAMPLE_RATE));
-  if (hasRussianModel) await recognize(new Float32Array(SAMPLE_RATE), "ru");
+  // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
+  if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }

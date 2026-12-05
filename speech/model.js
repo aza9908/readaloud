@@ -135,14 +135,15 @@ async function recognizeReading(samples, language, expect = []) {
   return { text: text.trim(), tokens, timestamps };
 }
 
-// Clips (a warm-up word, a question to Shyraq, a retelling) use the same model as live reading.
-// Russian clips used to go to the small Zipformer whenever it was installed; it hears a word said
-// alone far too rarely, so the warm-up almost never accepted a correctly said word.
+// Clips (a warm-up word, a question to Shyraq, a retelling) always use GigaAM, in every language
+// and whatever BOOKSER_RU_READING says: the small Zipformer hears a word or a question said alone
+// far too rarely (the warm-up almost never accepted a correctly said word, and talk turns came
+// back empty). No hotwords: a clip has no page to bias towards.
 async function recognize(samples, language) {
-  if (language === "ru" && hasRussianModel && russianReadingModel === "zipformer") {
-    return (await recognizeRussian(samples, false)).text.trim();
-  }
-  return (await recognizeReading(samples)).text;
+  recognizer ??= openRecognizer();
+  const stream = recognizer.createStream();
+  stream.acceptWaveform({ sampleRate: 16000, samples });
+  return (await recognizer.decodeAsync(stream)).text.trim();
 }
 
 module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };

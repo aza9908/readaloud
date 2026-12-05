@@ -12,12 +12,22 @@
  *  - A tap while he speaks cuts him off and he listens at once (barge-in).
  *  - Two listens in a row with nothing said end the talk with a friendly goodbye, never a blank screen.
  *  - He remembers the last turns of this talk (HISTORY_TURNS), nothing from earlier talks.
+ *  - He always shows what he heard ("Я услышал: …"), and says plainly when he heard nothing,
+ *    when the speech server failed, or when the microphone gives no sound: a child must never
+ *    get a canned answer to a question that was never understood.
  */
 import type { Language } from "./types";
 import { sentences } from "../../server/shyraq-talk.mjs";
+import { maskProfanity } from "../../server/profanity.mjs";
 
 export type TalkState = "idle" | "greeting" | "listening" | "thinking" | "speaking" | "goodbye" | "ended";
-export type TalkReason = "stopped" | "silence" | "microphone";
+export type TalkReason = "stopped" | "silence" | "microphone" | "trouble";
+/**
+ * What went wrong with the last turn, for the screen's own copy (never spoken twice):
+ * no-input: the microphone delivers no sound. denied: no microphone or permission refused.
+ * transcribe: the speech server failed or timed out. chat: the chat route failed, the answer is Shyraq's own.
+ */
+export type TalkTrouble = "no-input" | "denied" | "transcribe" | "chat";
 
 export interface TalkTurn { role: "child" | "shyraq"; text: string }
 
@@ -32,6 +42,11 @@ export interface TalkSession {
   /** What Shyraq is saying right now, sentence by sentence. */
   saying: string[];
   reason?: TalkReason;
+  /** What he understood of the child's last turn (masked), "" when nothing; undefined before the first turn. */
+  heard?: string;
+  /** Speech-server failures in a row; two end the talk with an explanation. */
+  failures: number;
+  trouble?: TalkTrouble;
 }
 
 export type TalkEvent =
@@ -40,12 +55,14 @@ export type TalkEvent =
   | { type: "spoken" }
   /** A listen ended: the transcript, or "" when nothing was heard. */
   | { type: "heard"; text: string }
-  /** The answer to the child's turn `turn`. */
-  | { type: "answered"; text: string; turn: number }
+  /** The speech server failed or did not answer in time: not the child's silence. */
+  | { type: "unheard" }
+  /** The answer to the child's turn `turn`; `scripted` when the chat route failed and Shyraq answered himself. */
+  | { type: "answered"; text: string; turn: number; scripted?: boolean }
   /** A tap on Shyraq. */
   | { type: "tap" }
-  /** The microphone failed or was taken away. */
-  | { type: "fault" }
+  /** The microphone failed or was taken away: refused/absent ("denied") or delivering no sound ("no-input"). */
+  | { type: "fault"; cause?: "denied" | "no-input" }
   | { type: "stop" };
 
 export type TalkEffect =
@@ -57,12 +74,24 @@ export type TalkEffect =
 export const HISTORY_TURNS = 6;
 /** Listens with nothing said before Shyraq says goodbye. */
 export const SILENT_LISTENS = 2;
+/** Speech-server failures in a row before Shyraq explains and says goodbye. */
+export const FAILED_LISTENS = 2;
 /** Quiet after speech that ends a turn, the longest wait for a first word, and the longest turn, in seconds. */
 export const LISTEN_LIMITS = { endSilence: 0.8, waitForSpeech: 8, maxSeconds: 8 } as const;
+/** Longest wait for the transcript and for the chat answer, in milliseconds; "Думаю" shows meanwhile. */
+export const TRANSCRIBE_TIMEOUT_MS = 15000;
+export const CHAT_TIMEOUT_MS = 15000;
 
 export const talkLines: Record<Language, {
   title: string; start: string; stop: string; listening: string; thinking: string; speaking: string; tapHint: string;
   greeting: string; greetingBook: (title: string) => string; unheard: string; goodbye: string; goodbyeSilent: string; noMicrophone: string;
+  /** Spoken when the microphone gives no sound at all. */
+  noInput: string;
+  /** Spoken when the speech server failed; and the goodbye after it failed twice. */
+  transcribeFailed: string; goodbyeTrouble: string;
+  /** Captions under the bubble. */
+  heardCaption: (text: string) => string; heardNothing: string;
+  troubleCopy: Record<TalkTrouble, string>;
 }> = {
   ru: {
     title: "Поговорить с Шыраком", start: "Поговорить", stop: "Хватит",
@@ -73,6 +102,16 @@ export const talkLines: Record<Language, {
     goodbye: "Пока! Было здорово поговорить. Возвращайся!",
     goodbyeSilent: "Кажется, ты задумался. Я рядом, позови, когда захочешь. Пока!",
     noMicrophone: "Микрофон не работает. Попробуем в другой раз!",
+    noInput: "Я не слышу микрофон. Проверь, что он включён, и позови меня снова.",
+    transcribeFailed: "Ой, связь подвела, и я не разобрал слова. Скажи ещё раз?",
+    goodbyeTrouble: "Связь сегодня капризничает. Давай поговорим чуть позже. Пока!",
+    heardCaption: text => `Я услышал: «${text}»`, heardNothing: "Я ничего не расслышал",
+    troubleCopy: {
+      "no-input": "Микрофон не передаёт звук. Проверь, не выключен ли он.",
+      denied: "Нет доступа к микрофону. Разреши его в настройках.",
+      transcribe: "Не получилось распознать речь: сервер не ответил.",
+      chat: "Нет связи с сервером, Шырақ отвечает сам.",
+    },
   },
   kk: {
     title: "Шырақпен сөйлесу", start: "Сөйлесу", stop: "Болды",
@@ -83,6 +122,16 @@ export const talkLines: Record<Language, {
     goodbye: "Сау бол! Сөйлескеніміз керемет болды. Қайта кел!",
     goodbyeSilent: "Ойланып қалдың білем. Мен осындамын, қалаған кезде шақыр. Сау бол!",
     noMicrophone: "Микрофон істемей тұр. Басқа жолы көрейік!",
+    noInput: "Микрофонды естімей тұрмын. Қосулы екенін тексеріп, мені қайта шақыр.",
+    transcribeFailed: "Ой, байланыс үзіліп, сөзіңді түсінбей қалдым. Қайта айтшы?",
+    goodbyeTrouble: "Бүгін байланыс нашар. Кейінірек сөйлесейік. Сау бол!",
+    heardCaption: text => `Мен естідім: «${text}»`, heardNothing: "Ештеңе естімедім",
+    troubleCopy: {
+      "no-input": "Микрофоннан дыбыс келмей тұр. Өшіп тұрған жоқ па, тексер.",
+      denied: "Микрофонға рұқсат жоқ. Баптаулардан рұқсат бер.",
+      transcribe: "Сөзді тану мүмкін болмады: сервер жауап бермеді.",
+      chat: "Сервермен байланыс жоқ, Шырақ өзі жауап береді.",
+    },
   },
   en: {
     title: "Talk to Shyraq", start: "Talk", stop: "Stop",
@@ -93,6 +142,16 @@ export const talkLines: Record<Language, {
     goodbye: "Bye! That was a lovely chat. Come back soon!",
     goodbyeSilent: "Looks like you're thinking. I'm right here, call me when you like. Bye!",
     noMicrophone: "The microphone isn't working. Let's try another time!",
+    noInput: "I can't hear the microphone. Check that it's on, and call me again.",
+    transcribeFailed: "Oops, the connection slipped and I missed your words. Say it again?",
+    goodbyeTrouble: "The connection is grumpy today. Let's talk a bit later. Bye!",
+    heardCaption: text => `I heard: "${text}"`, heardNothing: "I didn't hear anything",
+    troubleCopy: {
+      "no-input": "The microphone sends no sound. Check that it isn't muted.",
+      denied: "No access to the microphone. Allow it in the settings.",
+      transcribe: "Couldn't recognise the speech: the server didn't answer.",
+      chat: "No connection to the server, Shyraq is answering by himself.",
+    },
   },
 };
 
@@ -108,7 +167,20 @@ export function capHistory(history: TalkTurn[], limit = HISTORY_TURNS): TalkTurn
 }
 
 export function startSession(): TalkSession {
-  return { state: "idle", history: [], silences: 0, turn: 0, saying: [] };
+  return { state: "idle", history: [], silences: 0, failures: 0, turn: 0, saying: [] };
+}
+
+/** Recogniser noise that is not a question: unknown-word marks, masked words, hesitations. */
+const FILLERS = new Set(["э", "ээ", "эм", "мм", "м", "а", "ну", "ой", "uh", "um", "ah", "erm", "hm", "hmm"]);
+
+/**
+ * The child's words as Shyraq understood them, or "" when there is nothing to answer: no letters,
+ * only "[unk]", only hesitations. Swear words are masked as "***" (shown so, never a question by itself).
+ */
+export function talkQuestion(text: string): string {
+  const plain = maskProfanity(String(text ?? "")).replace(/\[unk\]/gu, " ").replace(/\s+/gu, " ").trim();
+  const words = plain.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? [];
+  return words.some(word => !FILLERS.has(word) && [...word].length >= 2) ? plain : "";
 }
 
 export interface TalkContext {
@@ -132,6 +204,13 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
 
   if (session.state === "ended") return same;
   switch (event.type) {
+    case "unheard": {
+      if (session.state !== "listening") return same;
+      // The server failed, not the child: say so, and after two in a row explain and leave.
+      const failures = session.failures + 1;
+      if (failures >= FAILED_LISTENS) return speak({ failures, heard: "", trouble: "transcribe", reason: "trouble" }, lines.goodbyeTrouble, "goodbye");
+      return speak({ failures, heard: "", trouble: "transcribe" }, lines.transcribeFailed);
+    }
     case "start":
       if (session.state !== "idle") return same;
       return speak({}, context.title ? lines.greetingBook(context.title) : lines.greeting, "greeting");
@@ -140,7 +219,9 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
     case "fault":
       // Something a child cannot fix: one line and out, rather than listening to nothing.
       if (session.state === "goodbye") return same;
-      return speak({ reason: "microphone" }, lines.noMicrophone, "goodbye");
+      return event.cause === "no-input"
+        ? speak({ reason: "microphone", trouble: "no-input" }, lines.noInput, "goodbye")
+        : speak({ reason: "microphone", trouble: "denied" }, lines.noMicrophone, "goodbye");
     case "spoken":
       if (session.state === "goodbye") return end(session.reason ?? "stopped");
       if (session.state === "greeting" || session.state === "speaking") return listen();
@@ -151,16 +232,17 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       return same;
     case "heard": {
       if (session.state !== "listening") return same;
-      const question = event.text.replace(/\s+/gu, " ").trim();
+      const question = talkQuestion(event.text);
       if (!question) {
+        // Nothing to answer: he says he did not catch it, never a canned answer to nothing.
         const silences = session.silences + 1;
-        if (silences >= SILENT_LISTENS) return speak({ silences, reason: "silence" }, lines.goodbyeSilent, "goodbye");
-        return speak({ silences }, lines.unheard);
+        if (silences >= SILENT_LISTENS) return speak({ silences, failures: 0, heard: "", trouble: undefined, reason: "silence" }, lines.goodbyeSilent, "goodbye");
+        return speak({ silences, failures: 0, heard: "", trouble: undefined }, lines.unheard);
       }
       const turn = session.turn + 1;
       const history = capHistory([...session.history, { role: "child", text: question }]);
       return {
-        session: { ...session, state: "thinking", silences: 0, turn, history, saying: [] },
+        session: { ...session, state: "thinking", silences: 0, failures: 0, turn, history, saying: [], heard: question, trouble: undefined },
         // The model sees the turns before this question; the question itself travels separately.
         effects: [{ kind: "ask", question, history: history.slice(0, -1), turn }],
       };
@@ -169,7 +251,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       if (session.state !== "thinking" || event.turn !== session.turn) return same;
       const text = event.text.trim();
       if (!text) return listen();
-      return speak({ history: capHistory([...session.history, { role: "shyraq", text }]) }, text);
+      return speak({ history: capHistory([...session.history, { role: "shyraq", text }]), trouble: event.scripted ? "chat" : undefined }, text);
     }
   }
   return same;

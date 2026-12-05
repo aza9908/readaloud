@@ -1,6 +1,7 @@
 const { spawn } = require("node:child_process");
 const path = require("node:path");
-const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
+const os = require("node:os");
+const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, mkdtempSync, rmSync } = require("node:fs");
 const { createHash } = require("node:crypto");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -25,7 +26,8 @@ function voiceStyle(language, slow) {
 // to their Russian sounds; Kazakh and English text pass through unchanged.
 const KAZAKH_TO_RUSSIAN = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и" };
 function speakable(language, text) {
-  const clean = text.replace(/\s+/gu, " ").trim();
+  // The stress mark (U+0301) is for ElevenLabs; Piper would read it as a pause or drop the letter.
+  const clean = text.replace(/\u0301/gu, "").replace(/\s+/gu, " ").trim();
   if (language !== "ru") return clean;
   return clean.replace(/[әғқңөұүһі]/giu, (letter) => {
     const plain = KAZAKH_TO_RUSSIAN[letter.toLowerCase()];
@@ -51,9 +53,26 @@ const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/v
 // «Буксэр» sounded hard).
 const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
 
-function cacheKey(language, text, slow) {
+/**
+ * Teaching speed. Pilot testers found warm-up words too fast. Where the model takes a speed
+ * (Multilingual v2, Russian) it is asked for SLOW_SPEED; eleven_v3 (Kazakh, English) has no speed
+ * setting, so its normal audio is slowed here with ffmpeg's atempo, which keeps the pitch.
+ */
+const SLOW_SPEED = 0.75;
+const SLOW_TEMPO = 0.8;
+/** Quiet between syllables when a word is said syllable by syllable. */
+const SYLLABLE_GAP = 0.25;
+const speedSupported = model => model !== "eleven_v3";
+
+/**
+ * mode: false/"normal", true/"slow", or "syllables". The speed is part of the key, so changing it
+ * never serves audio made at the old speed.
+ */
+function cacheKey(language, text, mode) {
   const { voice, model } = SHYRAQ_VOICES[language];
-  return createHash("sha256").update([voice, model, language, slow ? "slow" : "normal", text].join("\u0000")).digest("hex");
+  const kind = mode === true || mode === "slow" ? (speedSupported(model) ? `slow-${SLOW_SPEED}` : `slow-atempo-${SLOW_TEMPO}`)
+    : mode === "syllables" ? `syllables-${SYLLABLE_GAP}` : "normal";
+  return createHash("sha256").update([voice, model, language, kind, text].join("\u0000")).digest("hex");
 }
 
 /** Request body for ElevenLabs: the language is stated so the voice never guesses it. */
@@ -63,8 +82,80 @@ function elevenRequest(language, text, slow) {
     text, model_id: model,
     // Multilingual v2 reads the language from the text; v3 takes it explicitly.
     ...(model === "eleven_v3" ? { language_code: language } : {}),
-    ...(slow ? { voice_settings: { speed: 0.8 } } : {}),
+    ...(slow && speedSupported(model) ? { voice_settings: { speed: SLOW_SPEED } } : {}),
   };
+}
+
+function remember(file, audio) {
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file + ".part", audio);
+    renameSync(file + ".part", file);
+  } catch { /* Cache is a saving, not a requirement. */ }
+}
+
+/** Run ffmpeg with `input` on stdin (or none), resolve with its mp3 output. */
+function ffmpeg(args, input, signal) {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.env.BOOKSER_FFMPEG || "ffmpeg", ["-nostdin", "-hide_banner", "-v", "error", "-threads", "1", ...args],
+      { stdio: [input ? "pipe" : "ignore", "pipe", "ignore"] });
+    const chunks = [];
+    let bytes = 0, settled = false;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", fail);
+      child.kill("SIGKILL");
+      reject(new Error("Guide audio unavailable"));
+    };
+    const timer = setTimeout(fail, 15000);
+    signal?.addEventListener("abort", fail, { once: true });
+    child.once("error", fail);
+    child.stdout.on("data", buffer => { bytes += buffer.length; if (bytes > 3000000) fail(); else chunks.push(buffer); });
+    child.once("close", code => {
+      if (settled) return;
+      if (code !== 0 || bytes < 120) { fail(); return; }
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", fail);
+      resolve(Buffer.concat(chunks));
+    });
+    if (input) { child.stdin.on("error", fail); child.stdin.end(input); }
+  });
+}
+
+const MP3_OUT = ["-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"];
+
+/** The same audio slower, pitch kept (eleven_v3 has no speed setting). */
+function slowDown(audio, signal, tempo = SLOW_TEMPO) {
+  return ffmpeg(["-i", "pipe:0", "-af", `atempo=${tempo}`, ...MP3_OUT], audio, signal);
+}
+
+/**
+ * ffmpeg filter that trims the silence around each of `count` clips, puts `gap` seconds of quiet
+ * after every clip but the last, and joins them into one mono 24 kHz track.
+ */
+function syllableFilter(count, gap = SYLLABLE_GAP) {
+  const trim = "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse";
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    parts.push(`[${i}:a]aresample=24000,aformat=sample_fmts=fltp:channel_layouts=mono,${trim}${i < count - 1 ? `,apad=pad_dur=${gap}` : ""}[s${i}]`);
+  }
+  const inputs = Array.from({ length: count }, (_, i) => `[s${i}]`).join("");
+  return parts.join(";") + `;${inputs}concat=n=${count}:v=0:a=1[out]`;
+}
+
+/** Several mp3 clips as one, with SYLLABLE_GAP between them. */
+async function joinWithGaps(clips, signal, gap = SYLLABLE_GAP) {
+  if (clips.length === 1) return clips[0];
+  const dir = mkdtempSync(path.join(os.tmpdir(), "bookser-syllables-"));
+  try {
+    const files = clips.map((clip, i) => { const file = path.join(dir, `${i}.mp3`); writeFileSync(file, clip); return file; });
+    return await ffmpeg([...files.flatMap(file => ["-i", file]), "-filter_complex", syllableFilter(clips.length, gap), "-map", "[out]", ...MP3_OUT],
+      null, signal);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
 async function elevenVoice(language, text, slow, signal, reserve) {
@@ -74,6 +165,14 @@ async function elevenVoice(language, text, slow, signal, reserve) {
   if (!clean || clean.length > 1200) return undefined;
   const file = path.join(voiceCache, language, cacheKey(language, clean, slow) + ".mp3");
   try { return readFileSync(file); } catch { /* Not spoken yet. */ }
+  if (slow && !speedSupported(SHYRAQ_VOICES[language].model)) {
+    // eleven_v3: the normal line (itself cached and shared with normal speech), slowed here.
+    const normal = await elevenVoice(language, clean, false, signal, reserve);
+    if (!normal) return undefined;
+    const slowed = await slowDown(normal, signal);
+    remember(file, slowed);
+    return slowed;
+  }
   // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
   if (reserve && !reserve(clean.length)) return undefined;
@@ -88,24 +187,50 @@ async function elevenVoice(language, text, slow, signal, reserve) {
   if (!response.ok) throw new Error("ElevenLabs " + response.status);
   const audio = Buffer.from(await response.arrayBuffer());
   if (audio.length < 400 || audio.length > 1500000) throw new Error("ElevenLabs audio size");
-  try {
-    mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file + ".part", audio);
-    renameSync(file + ".part", file);
-  } catch { /* Cache is a saving, not a requirement. */ }
+  remember(file, audio);
   return audio;
 }
 
-async function synthesizeVoice(language, text, slow, signal, reserve) {
+/** One line, and whether it came from ElevenLabs (cacheable as Shyraq's voice) or Piper. */
+async function voiceWithSource(language, text, slow, signal, reserve) {
   if (!["ru", "kk", "en"].includes(language)) throw new Error("Unknown voice");
   try {
     const audio = await elevenVoice(language, text, slow, signal, reserve);
-    if (audio) return audio;
+    if (audio) return { audio, source: "eleven" };
   } catch (error) {
     if (signal?.aborted) throw error;
     console.warn("Shyraq voice: ElevenLabs unavailable, using Piper:", error.message);
   }
-  return piperVoice(language, text, slow, signal);
+  return { audio: await piperVoice(language, text, slow, signal), source: "piper" };
+}
+
+async function synthesizeVoice(language, text, slow, signal, reserve) {
+  return (await voiceWithSource(language, text, slow, signal, reserve)).audio;
+}
+
+/**
+ * A word said syllable by syllable: each syllable at teaching speed, the silence around it
+ * trimmed, SYLLABLE_GAP of quiet between them. Kept on disk when every syllable was Shyraq's
+ * ElevenLabs voice (a Piper stand-in is not cached, so the real voice replaces it later).
+ */
+async function synthesizeSyllables(language, syllables, signal, reserve) {
+  if (!["ru", "kk", "en"].includes(language)) throw new Error("Unknown voice");
+  const parts = syllables.map(part => String(part).replace(/\s+/gu, "").trim()).filter(Boolean);
+  if (!parts.length || parts.length > 12) throw new Error("Invalid syllables");
+  const file = path.join(voiceCache, language, cacheKey(language, parts.join("\u00b7"), "syllables") + ".mp3");
+  if (process.env.ELEVENLABS_API_KEY) try { return readFileSync(file); } catch { /* Not spoken yet. */ }
+  // Three at a time: a long word should not open twelve requests at once.
+  const voiced = new Array(parts.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, parts.length) }, async () => {
+    while (next < parts.length) {
+      const index = next++;
+      voiced[index] = await voiceWithSource(language, parts[index], true, signal, reserve);
+    }
+  }));
+  const audio = await joinWithGaps(voiced.map(part => part.audio), signal);
+  if (voiced.every(part => part.source === "eleven")) remember(file, audio);
+  return audio;
 }
 
 async function piperVoice(language, text, slow, signal) {
@@ -184,4 +309,5 @@ async function piperVoice(language, text, slow, signal) {
   });
 }
 
-module.exports = { synthesizeVoice, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest };
+module.exports = { synthesizeVoice, synthesizeSyllables, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest,
+  slowDown, joinWithGaps, syllableFilter, SLOW_SPEED, SLOW_TEMPO, SYLLABLE_GAP };

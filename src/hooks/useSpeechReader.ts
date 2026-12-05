@@ -17,6 +17,7 @@
  *   and re-renders only itself, immediately.
  */
 
+import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { canRecordWave } from "@/lib/recordWave";
@@ -355,7 +356,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   function rememberStruggles(indices: number[]) {
     for (const index of indices) {
       const word = alignerRef.current.wordAt(index).toLocaleLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
-      if (word.length >= 4 && !struggledRef.current.includes(word) && struggledRef.current.length < 30) {
+      // A swear word is never banked, even when a book prints it.
+      if (word.length >= 4 && !isProfane(word) && !struggledRef.current.includes(word) && struggledRef.current.length < 30) {
         struggledRef.current.push(word);
       }
     }

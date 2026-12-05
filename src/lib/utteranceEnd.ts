@@ -2,10 +2,18 @@
  * utteranceEnd.ts — hears when a child has finished speaking, so the microphone can close on
  * its own: no second tap and no waiting out a fixed number of seconds.
  *
- * Pure and tested: it is fed microphone samples and answers with a state. A frame counts as
- * voice by the same rule as live reading (readingAudio.ts): louder than the quiet of the room.
- * In a noisy room that rule alone never hears the end, so once the child has spoken, anything
- * far below their own voice counts as quiet too.
+ * Pure and tested: it is fed microphone samples and answers with a state.
+ *
+ * The room's noise floor is learnt from the first ~300 ms (FLOOR_FRAMES) and keeps adapting
+ * while nobody speaks: it drops at once when the room gets quieter and creeps up slowly in a
+ * room that gets louder. A turn starts when the voice is at least START_OVER_FLOOR times the
+ * floor (and above MIN_START), so a TV or a fan never starts a turn and a soft voice in a quiet
+ * room still does. In a noisy room loudness alone never hears the end, so once the child has
+ * spoken, anything far below their own voice counts as quiet too.
+ *
+ * A child who starts talking the instant the microphone opens teaches it a "floor" that is
+ * really their voice; the turn then starts at their first pause, and speechStart is moved back
+ * to the beginning so the first words are not cut off.
  */
 export interface UtteranceLimits {
   /** Seconds to wait for a first word before giving up. */
@@ -23,8 +31,15 @@ export interface UtteranceLimits {
 export type UtteranceState = "waiting" | "speaking" | "ended" | "silent" | "full";
 
 const FRAME_SECONDS = 0.02;
-/** The first frames carry the click of the microphone opening; they only teach the room's level. */
-const SETTLE_FRAMES = 12;
+/** The first ~300 ms only teach the room's level (and carry the click of the microphone opening). */
+const FLOOR_FRAMES = 15;
+/** Frames at the very start skipped when learning the floor: the click of the microphone. */
+const CLICK_FRAMES = 2;
+/** A turn starts at this many times the noise floor, and never below MIN_START (RMS). */
+export const START_OVER_FLOOR = 3;
+export const MIN_START = 0.0006;
+/** Once speaking, a frame is still voice above this many times the floor. */
+const VOICE_OVER_FLOOR = 2;
 /** Voice needed inside the last 0.3 s before a turn counts as started: a tap or a cough is not speech. */
 const START_FRAMES = 5;
 const START_WINDOW = 15;
@@ -46,7 +61,9 @@ export class UtteranceEnd {
   private filled = 0;
   private frames = 0;
   private levels: number[] = [];
-  private roomNoise = 0;
+  /** The room's noise floor (RMS), learnt from the first frames and adapted while nobody speaks. */
+  floor = 0;
+  private firstFloor = 0;
   private recent: boolean[] = [];
   private previous = [0, 0];
   private peak = 0;
@@ -56,6 +73,11 @@ export class UtteranceEnd {
   constructor(rate: number, private readonly limits: UtteranceLimits) {
     this.frameSize = Math.max(1, Math.round(rate * FRAME_SECONDS));
     this.frame = new Float32Array(this.frameSize);
+  }
+
+  /** Loudness (RMS) a frame needs to count towards the start of a turn. */
+  get startThreshold() {
+    return Math.max(MIN_START, this.floor * START_OVER_FLOOR);
   }
 
   /** True once the turn is over; further samples are ignored. */
@@ -84,16 +106,21 @@ export class UtteranceEnd {
     this.level = rms;
     this.frames++;
     this.seconds = this.frames * FRAME_SECONDS;
-    this.levels.push(rms);
-    if (this.levels.length > 150) this.levels.shift();
-    if (this.frames <= SETTLE_FRAMES || this.frames % 6 === 0) {
-      const sorted = [...this.levels].sort((a, b) => a - b);
-      this.roomNoise = sorted[Math.floor(sorted.length * 0.1)];
-    }
-    if (this.frames > SETTLE_FRAMES) {
-      const voice = rms > Math.max(0.00018, Math.min(0.012, this.roomNoise * 2.5));
-      if (this.state === "waiting") this.listenForStart(voice, rms);
-      else this.listenForEnd(voice, rms);
+    if (this.frames <= FLOOR_FRAMES) {
+      if (this.frames > CLICK_FRAMES) this.levels.push(rms);
+      if (this.frames === FLOOR_FRAMES) {
+        const sorted = [...this.levels].sort((a, b) => a - b);
+        this.floor = this.firstFloor = sorted[Math.floor(sorted.length * 0.3)] ?? 0;
+        this.levels = [];
+      }
+    } else if (this.state === "waiting") {
+      const start = rms > this.startThreshold;
+      // Learn the room while nobody speaks: quieter at once, louder only slowly.
+      if (rms < this.floor) this.floor = Math.max(rms, this.floor * 0.7);
+      else if (!start) this.floor += (rms - this.floor) * 0.02;
+      this.listenForStart(start, rms);
+    } else {
+      this.listenForEnd(rms > Math.max(MIN_START, this.floor * VOICE_OVER_FLOOR), rms);
     }
     this.previous = [this.previous[1], rms];
     if (this.over) return;
@@ -106,7 +133,9 @@ export class UtteranceEnd {
     if (this.recent.length > START_WINDOW) this.recent.shift();
     if (this.recent.filter(Boolean).length < START_FRAMES) return;
     this.state = "speaking";
-    this.speechStart = Math.max(0, this.seconds - this.recent.length * FRAME_SECONDS);
+    // The first floor was far above today's: the child was already talking when the microphone opened.
+    const talkingFromStart = this.firstFloor > Math.max(MIN_START, this.floor) * 4;
+    this.speechStart = talkingFromStart ? 0 : Math.max(0, this.seconds - this.recent.length * FRAME_SECONDS);
     this.speechEnd = this.seconds;
     this.peak = Math.max(rms, ...this.previous);
   }

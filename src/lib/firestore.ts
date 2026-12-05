@@ -37,6 +37,7 @@ import {
 import { db } from "./bookserStore";
 import { awardForCompletion, awardForVerifiedWords, type AwardResult } from "./coins";
 import { mergeVerifiedWords } from "../../server/verified-words.mjs";
+import { isProfane } from "../../server/profanity.mjs";
 import { scienceShelf } from "./scienceShelf";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -271,7 +272,9 @@ export async function updateStreakAndHardWords(
 
       // Копим трудные слова с частотой (для отчёта показываем топ).
       const hard = { ...(data.hardWords ?? {}) };
-      for (const w of struggledWords) hard[w] = (hard[w] ?? 0) + 1;
+      for (const w of struggledWords) if (!isProfane(w)) hard[w] = (hard[w] ?? 0) + 1;
+      // Swear words never stay in the list, including ones banked before the filter existed.
+      for (const w of Object.keys(hard)) if (isProfane(w)) delete hard[w];
       // Не даём словарю разрастаться безгранично — оставляем 40 самых частых.
       const trimmed = Object.fromEntries(
         Object.entries(hard).sort((a, b) => b[1] - a[1]).slice(0, 40),

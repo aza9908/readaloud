@@ -52,7 +52,7 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
     if (!capture) return;
     capture.voice?.close();
     capture.stream?.getTracks().forEach(track => track.stop());
-    if (capture.session) { capture.session = false; useForRecording(false); }
+    if (capture.session) { capture.session = false; useForRecording(false, "phrase"); }
     if (capture.context && capture.context.state !== "closed") void capture.context.close().catch(() => {});
   };
   const cancel = useCallback(() => {
@@ -98,7 +98,7 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
         // iPhone: the audio session must allow recording before the microphone opens. Without this
         // the session stayed "playback" (set for Shyraq's voice) and the clip came back silent.
         capture.session = true;
-        useForRecording(true);
+        useForRecording(true, "phrase");
         capture.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         if (active.current !== capture) return;
         setStage("recording");

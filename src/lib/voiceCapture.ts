@@ -58,7 +58,7 @@ export class VoiceCapture {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
     const context = prepareWaveRecorder();
     if (!context) return null;
-    useForRecording(true);
+    useForRecording(true, "voice-capture");
     return new VoiceCapture(context);
   }
 
@@ -165,7 +165,7 @@ export class VoiceCapture {
     if (this.node) { this.node.onaudioprocess = null; this.node.disconnect(); }
     this.source?.disconnect();
     this.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
-    useForRecording(false);
+    useForRecording(false, "voice-capture");
     void this.context.close().catch(() => {});
   }
 }

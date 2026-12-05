@@ -43,3 +43,21 @@ test("the audio session records while any microphone stream is open, then return
   useForRecording(true); assert.equal(audioSession.type, "play-and-record");
   useForRecording(false); assert.equal(audioSession.type, "playback");
 });
+
+// The talk with Shyraq holds play-and-record for the whole conversation: live reading stopping
+// (its own hold) must not drop it, and the session returns to playback only when both let go.
+test("named holds: one caller cannot release another's recording session", async () => {
+  const audioSession = { type: "auto" };
+  Object.defineProperty(globalThis, "navigator", { value: { audioSession, mediaDevices: {} }, configurable: true });
+  const { useForRecording, useForPlayback, reapplyAudioSession } = await import("../src/lib/audioSession.ts?named");
+  useForRecording(true, "talk");
+  useForRecording(true, "reading");
+  useForRecording(false, "reading");
+  useForPlayback(); // Shyraq starts speaking
+  assert.equal(audioSession.type, "play-and-record", "the talk still holds it");
+  audioSession.type = "playback"; // iOS reset it in the background
+  reapplyAudioSession();
+  assert.equal(audioSession.type, "play-and-record");
+  useForRecording(false, "talk");
+  assert.equal(audioSession.type, "playback");
+});

@@ -10,6 +10,7 @@
  * Pure and deterministic: the same book always gives the same list.
  */
 import { normalizeWord } from "./alignment";
+import { isProfane } from "../../server/profanity.mjs";
 import type { Language } from "./types";
 
 const VOWELS: Record<Language, string> = {
@@ -99,7 +100,7 @@ export function difficulty(word: string, language: Language): number {
  */
 export function pickTrickyWords(pages: string[], language: Language, hardWords: Record<string, number> = {}, limit = 5): TrickyWord[] {
   const seen = new Map<string, { word: string; score: number; first: number; practised: boolean }>();
-  const struggled = new Map(Object.entries(hardWords).map(([w, n]) => [plainWord(w), n]));
+  const struggled = new Map(Object.entries(hardWords).filter(([w]) => !isProfane(w)).map(([w, n]) => [plainWord(w), n]));
   let position = 0;
   for (const page of pages) {
     let sentenceStart = true;
@@ -109,7 +110,8 @@ export function pickTrickyWords(pages: string[], language: Language, hardWords: 
       const key = plainWord(word);
       const startsSentence = sentenceStart || /^[«"—–-]/u.test(raw);
       sentenceStart = /[.!?…]["»)]?$/u.test(raw);
-      if (!key || seen.has(key)) continue;
+      // Never practise a swear word aloud, even one a book prints.
+      if (!key || seen.has(key) || isProfane(word)) continue;
       // A capitalised word inside a sentence is usually a name; names are not reading practice.
       const name = /^\p{Lu}/u.test(word) && !startsSentence;
       const times = struggled.get(key) ?? 0;

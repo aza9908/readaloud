@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Mic, Snail, Square, Volume2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Mic, Rows3, Square, Volume2 } from "lucide-react";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
@@ -7,6 +7,8 @@ import { transcribePhrase } from "@/lib/speechService";
 import { hearWord, type TrickyWord } from "@/lib/trickyWords";
 import { stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
 import { explainWarmupOnce } from "@/lib/firstRun";
+import { maskProfanity } from "../../server/profanity.mjs";
+import { spokenWord, stressOf, syllablePlan } from "@/lib/pronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 
@@ -26,6 +28,13 @@ const copy = {
     read: "I read it", start: "Read the book", close: "Close", practised: "was tricky before", prev: "Back", next: "Next",
     done: (n: number, total: number) => `${n} of ${total} done`, finish: "Warm-up done! Now these words are your friends.",
     silent: "I didn't hear anything. Tap the microphone and say the word a little louder.", heard: (said: string) => `I heard "${said}". Try once more.` },
+};
+
+/** Labels of the teaching pronunciation (kept apart from the sheet's explanation copy). */
+const sayCopy = {
+  ru: { syllables: "По слогам", tapWord: (word: string) => `${word}: нажми, чтобы послушать медленно` },
+  kk: { syllables: "Буынға бөліп", tapWord: (word: string) => `${word}: баяу тыңдау үшін бас` },
+  en: { syllables: "By syllables", tapWord: (word: string) => `${word}: tap to hear it slowly` },
 };
 
 /**
@@ -55,6 +64,12 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
   const [misses, setMisses] = useState(0);
   const [notice, setNotice] = useState("");
   const current = words[index];
+  // Teaching pronunciation (pronunciation.ts): slow, stressed, and syllable by syllable.
+  const stress = current ? stressOf(current.word, language) : { letters: [], source: "default" as const };
+  const spoken = current ? spokenWord(current.word, language, stress) : "";
+  const plan = current ? syllablePlan(current.word, language) : [];
+  const playSlow = () => play([{ language, text: spoken, slow: true }]);
+  const playSyllables = () => play([{ language, text: current.word, slow: true, syllables: plan.map(part => part.spoken) }]);
   const allDone = done.size === words.length && words.length > 0;
   const [needsTap, setNeedsTap] = useState(false);
   const introduced = useRef(false);
@@ -66,7 +81,8 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
     const parts: GuideAudio[] = [];
     if (!glossary && !introduced.current && explainWarmupOnce()) parts.push({ language: guideLanguage, text: WARMUP_INTRO[guideLanguage] });
     introduced.current = true;
-    parts.push({ language, text: current.word }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
+    // Every word is first said at teaching speed, with its stress: at normal pace it went by too fast.
+    parts.push({ language, text: spoken, slow: true }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
     let cancelled = false;
     void play(parts).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });
     return () => { cancelled = true; };
@@ -94,10 +110,10 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
       }
       const attempts = misses + 1;
       setMisses(attempts);
-      const said = transcript.replace(/\[unk\]/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
+      const said = maskProfanity(transcript).replace(/\[unk\]|\*{3}/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
       const line = stuckLine(guideLanguage, attempts + 1, index);
       setNotice(said && attempts === 1 ? c.heard(said) + " " + line : line);
-      void play([{ language: guideLanguage, text: line }, { language, text: current.word, slow: true }]);
+      void play([{ language: guideLanguage, text: line }, { language, text: spoken, slow: true }]);
     },
     message => setNotice(message), { endSilence: END_SILENCE });
 
@@ -124,18 +140,22 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
         </div>
       </div>}
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
-        <strong className="tricky-word">{current.word}</strong>
-        <span className="tricky-syllables" aria-label={current.syllables.join(" ")}>
-          {current.syllables.map((part, i) => <span key={i}>{part}</span>)}
+        <button type="button" className="tricky-word" disabled={playing} aria-label={sayCopy[guideLanguage].tapWord(current.word)}
+          onClick={() => { setNeedsTap(false); void playSlow(); }}>
+          {[...current.word].map((letter, i) => stress.letters.includes(i) && plan.length > 1
+            ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
+        </button>
+        <span className="tricky-syllables" aria-label={plan.map(part => part.text).join(" ")}>
+          {plan.map((part, i) => <span key={i} data-stressed={part.stressed || undefined}>{part.text}</span>)}
         </span>
         {current.practised && <small className="tricky-practised">{c.practised}</small>}
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
       </div>
       <div className="tricky-actions">
-        <button type="button" disabled={playing} data-attention={needsTap} onClick={() => { setNeedsTap(false); void play([{ language, text: current.word }]); }}>
+        <button type="button" className="tricky-syllables-play" disabled={playing} onClick={() => { setNeedsTap(false); void playSyllables(); }}>
+          <Rows3 size={20} aria-hidden="true" />{sayCopy[guideLanguage].syllables}</button>
+        <button type="button" disabled={playing} data-attention={needsTap} onClick={() => { setNeedsTap(false); void play([{ language, text: spoken }]); }}>
           <Volume2 size={18} aria-hidden="true" />{c.listen}</button>
-        <button type="button" disabled={playing} onClick={() => void play([{ language, text: current.syllables.join(" "), slow: true }])}>
-          <Snail size={18} aria-hidden="true" />{c.slow}</button>
         {canRecord
           ? <button type="button" className="tricky-say" data-stage={clip.stage} disabled={playing || clip.stage === "transcribing" || clip.stage === "requesting"}
               onClick={() => void clip.toggle()}>

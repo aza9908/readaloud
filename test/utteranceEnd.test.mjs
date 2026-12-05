@@ -86,3 +86,41 @@ test("the block size of the browser does not change the answer", () => {
   const states = [128, 2048, 4096, 8000].map(block => { const end = hear(samples, limits, block); return [end.state, end.speechEnd.toFixed(2)].join(); });
   assert.equal(new Set(states).size, 1, states.join(" | "));
 });
+
+test("the noise floor is learnt from the first 300 ms and a turn starts at three times it", async () => {
+  const { MIN_START, START_OVER_FLOOR } = await import("../src/lib/utteranceEnd.ts");
+  const end = hear(audio([[0.35, 0]], 0.03));
+  // Uniform hiss of amplitude a has an RMS of a/√3.
+  assert.ok(Math.abs(end.floor - 0.03 / Math.sqrt(3)) < 0.004, "floor near the hiss, got " + end.floor);
+  assert.equal(end.startThreshold, Math.max(MIN_START, end.floor * START_OVER_FLOOR));
+  const quiet = hear(audio([[0.35, 0]], 0));
+  assert.equal(quiet.startThreshold, MIN_START, "digital silence still needs a real sound");
+});
+
+test("a fan or a TV alone never starts a turn, however loud", () => {
+  for (const hiss of [0.004, 0.03, 0.12]) {
+    const end = hear(audio([[6, 0]], hiss, 11));
+    assert.equal(end.state, "silent", "hiss " + hiss);
+  }
+});
+
+test("over a steady fan the child's voice starts and ends the turn", () => {
+  const end = hear(audio([[1, 0], [1.2, 0.25], [3, 0]], 0.06), { ...limits, maxSeconds: 9 });
+  assert.equal(end.state, "ended");
+  assert.ok(Math.abs(end.speechStart - 1) <= 0.35, "speech starts near 1 s, got " + end.speechStart);
+  assert.ok(end.seconds < 3.4, "closed soon after the voice, at " + end.seconds);
+});
+
+test("a child who talks the moment the microphone opens keeps their first words", () => {
+  const end = hear(audio([[1.2, 0.2], [0.35, 0], [0.8, 0.2], [3, 0]]));
+  assert.equal(end.state, "ended");
+  assert.ok(end.speechStart <= 0.05, "the turn starts at the beginning, got " + end.speechStart);
+  assert.ok(Math.abs(end.speechEnd - 2.35) <= 0.1, "speech ends near 2.35 s, got " + end.speechEnd);
+});
+
+test("a room that slowly gets louder does not start a turn on its own", () => {
+  const random = noise(5);
+  const samples = new Float32Array(6 * RATE);
+  for (let i = 0; i < samples.length; i++) samples[i] = random() * (0.002 + 0.02 * i / samples.length);
+  assert.equal(hear(samples).state, "silent");
+});

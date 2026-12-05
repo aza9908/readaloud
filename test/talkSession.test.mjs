@@ -119,3 +119,63 @@ test("replies are split into sentences so the first can play while the second is
   assert.deepEqual(splitReply("  без точки  "), ["без точки"]);
   assert.deepEqual(splitReply(""), []);
 });
+
+const listening = () => run(startSession(), [{ type: "start" }, { type: "spoken" }]).session;
+
+test("an empty or meaningless transcript is answered with 'I didn't catch that', never sent to the model", async () => {
+  const { talkQuestion } = await import("../src/lib/talkSession.ts");
+  for (const text of ["", "  ", "[unk]", "[unk] [unk]", "м", "э ну", "...", "***"]) {
+    assert.equal(talkQuestion(text), "", JSON.stringify(text));
+    const step = reduceTalk(listening(), { type: "heard", text }, ru);
+    assert.equal(step.session.heard, "", "the caption says nothing was heard");
+    assert.deepEqual(step.effects, [{ kind: "speak", sentences: splitReply(talkLines.ru.unheard) }], JSON.stringify(text));
+  }
+  assert.equal(talkQuestion("[unk] кто посадил репку"), "кто посадил репку");
+});
+
+test("the caption always shows what Shyraq understood, with swear words masked", () => {
+  const unmask = text => [...text].map(ch => String.fromCodePoint(ch.codePointAt(0) - 1)).join("");
+  const step = reduceTalk(listening(), { type: "heard", text: `ты ${unmask("цфк")} кто` }, ru);
+  assert.equal(step.session.heard, "ты *** кто");
+  assert.equal(step.effects[0].question, "ты *** кто", "the model never sees the word either");
+  assert.equal(talkLines.ru.heardCaption("кто ты"), "Я услышал: «кто ты»");
+});
+
+test("a failed or timed-out transcription is named as such, and two in a row end the talk with an explanation", () => {
+  let { session, effects } = run(listening(), [{ type: "unheard" }]);
+  assert.equal(session.trouble, "transcribe");
+  assert.equal(session.silences, 0, "a server failure is not the child's silence");
+  assert.deepEqual(effects, [{ kind: "speak", sentences: splitReply(talkLines.ru.transcribeFailed) }]);
+  ({ session, effects } = run(session, [{ type: "spoken" }, { type: "unheard" }]));
+  assert.equal(session.state, "goodbye");
+  assert.equal(session.reason, "trouble");
+  assert.deepEqual(effects.at(-1), { kind: "speak", sentences: splitReply(talkLines.ru.goodbyeTrouble) });
+  // A good turn in between resets the count.
+  ({ session } = run(listening(), [{ type: "unheard" }, { type: "spoken" }, { type: "heard", text: "привет" }]));
+  assert.equal(session.failures, 0);
+  assert.equal(session.trouble, undefined);
+});
+
+test("no sound from the microphone and a refused microphone say different things", () => {
+  const silent = reduceTalk(listening(), { type: "fault", cause: "no-input" }, ru);
+  assert.equal(silent.session.trouble, "no-input");
+  assert.deepEqual(silent.effects, [{ kind: "speak", sentences: splitReply(talkLines.ru.noInput) }]);
+  const denied = reduceTalk(listening(), { type: "fault", cause: "denied" }, ru);
+  assert.equal(denied.session.trouble, "denied");
+  assert.deepEqual(denied.effects, [{ kind: "speak", sentences: splitReply(talkLines.ru.noMicrophone) }]);
+});
+
+test("a scripted answer after a chat failure is marked for the screen, a real one clears it", () => {
+  let { session } = run(listening(), [{ type: "heard", text: "кто ты" }, { type: "answered", text: "Я Шырақ.", turn: 1, scripted: true }]);
+  assert.equal(session.trouble, "chat");
+  ({ session } = run(session, [{ type: "spoken" }, { type: "heard", text: "а дальше" }, { type: "answered", text: "Дальше бабка.", turn: 2 }]));
+  assert.equal(session.trouble, undefined);
+});
+
+test("every language has the new lines", () => {
+  for (const language of ["ru", "kk", "en"]) {
+    const lines = talkLines[language];
+    for (const key of ["noInput", "transcribeFailed", "goodbyeTrouble", "heardNothing"]) assert.ok(lines[key], language + " " + key);
+    for (const trouble of ["no-input", "denied", "transcribe", "chat"]) assert.ok(lines.troubleCopy[trouble], language + " " + trouble);
+  }
+});

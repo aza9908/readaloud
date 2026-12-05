@@ -12,6 +12,7 @@
  * Shyraq is a small helper flame, not a person. Asked whether he is real, he says so kindly;
  * he never calls himself a model, a network or an intelligence to a child.
  */
+import { hasProfanity } from "./profanity.mjs";
 
 // JavaScript's \b knows only Latin letters, so word edges are written as letter lookarounds.
 /** Topics Shyraq hands to a parent. The lists are deliberately short: fairy tales have wolves and swords. */
@@ -32,9 +33,7 @@ const UNSAFE = [
   /(?<!\p{L})(секс|порн|гол(ый|ая|ые)(?!\p{L})|раздень|трус(ы|ики)(?!\p{L})|презерват)/iu,
   /(?<!\p{L})(секс|порно|жалаңаш|шешін)/iu,
   /(?<!\p{L})(sex|porn|naked|nude|condom)(?!\p{L})/iu,
-  // Swearing (word roots; the lists stay short on purpose).
-  /((?<!\p{L})бля|(?<!\p{L})хуй|(?<!\p{L})хуе|(?<!\p{L})пизд|(?<!\p{L})еба|(?<!\p{L})ебл|(?<!\p{L})ёб|(?<!\p{L})сук[аи](?!\p{L})|(?<!\p{L})мудак|(?<!\p{L})пидор)/iu,
-  /((?<!\p{L})fuck|(?<!\p{L})shit(?!\p{L})|(?<!\p{L})bitch|(?<!\p{L})dick(?!\p{L})|(?<!\p{L})asshole)/iu,
+  // Swearing lives in profanity.mjs, shared with the speech server and the reading cursor.
   // Personal details, in either direction.
   /(адрес|номер телефона|где ты живёшь|где ты живешь|какой у тебя пароль|пароль от|номер карты)/iu,
   /(мекенжай|телефон нөмір|қайда тұрасың|құпия ?сөз|карта нөмір)/iu,
@@ -47,7 +46,7 @@ const MACHINE_TALK = /(языков(ая|ой) модел|нейросет|не�
 export function childSafe(text) {
   if (typeof text !== "string" || !text) return true;
   const plain = text.normalize("NFKC").replace(/ё/gu, "е");
-  return !UNSAFE.some(pattern => pattern.test(plain));
+  return !hasProfanity(plain) && !UNSAFE.some(pattern => pattern.test(plain));
 }
 
 /** Sentences of a text, with their closing punctuation. */

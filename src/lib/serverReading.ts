@@ -65,7 +65,7 @@ export class ServerReading {
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
     try {
-      useForRecording(true);
+      useForRecording(true, "reading");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
       if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
       run.stream = stream;
@@ -199,7 +199,7 @@ export class ServerReading {
     run.request?.abort();
     run.audio.reset();
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
-    useForRecording(false);
+    useForRecording(false, "reading");
     this.disconnect(run);
     void run.context.close().catch(() => {});
   }
