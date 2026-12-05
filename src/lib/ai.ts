@@ -6,6 +6,7 @@
 
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "./firebase";
+import { LOCAL_DATA } from "./localData";
 import type { Book, Language } from "./types";
 
 const functions = getFunctions(app, "europe-west1");
@@ -13,34 +14,19 @@ const functions = getFunctions(app, "europe-west1");
 /** True once a call has failed — avoids retrying a non-deployed function. */
 let functionsUnavailable = false;
 
-async function call<TReq, TRes>(name: string, data: TReq): Promise<TRes | null> {
-  if (functionsUnavailable) return null;
+async function call<TReq, TRes>(name: string, data: TReq, timeout?: number): Promise<TRes | null> {
+  if (LOCAL_DATA || functionsUnavailable) return null;
   try {
-    const fn = httpsCallable<TReq, TRes>(functions, name);
+    const fn = httpsCallable<TReq, TRes>(functions, name, timeout ? {timeout} : undefined);
     const res = await fn(data);
     return res.data;
   } catch {
-    functionsUnavailable = true; // not deployed / no billing / offline
+    if (!timeout) functionsUnavailable = true; // not deployed / no billing / offline
     return null;
   }
 }
 
 // ───────────────────────── Types ─────────────────────────
-
-export interface QuizQuestion {
-  q: string;
-  options: string[];
-  correct: number;
-  why?: string;
-}
-
-export interface RetellResult {
-  score: number;
-  praise: string;
-  missed: string[];
-  tip: string;
-  offline?: boolean;
-}
 
 export interface BookPick {
   id: string;
@@ -64,150 +50,6 @@ function tokens(text: string): string[] {
     .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .split(/\s+/)
     .filter((w) => w.length > 2 && !STOPWORDS.has(w));
-}
-
-function sentences(text: string): string[] {
-  return (text.match(/[^.!?…]+[.!?…]+/g) ?? [text])
-    .map((s) => s.trim())
-    .filter((s) => s.split(/\s+/).length >= 4);
-}
-
-/** Content words that appear most often — the "key facts" of a passage. */
-function keywords(text: string, n = 8): string[] {
-  const freq = new Map<string, number>();
-  for (const t of tokens(text)) freq.set(t, (freq.get(t) ?? 0) + 1);
-  return [...freq.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([w]) => w);
-}
-
-// ───────────────────── Quiz (after book) ─────────────────────
-
-const L = {
-  ru: {
-    whoQ: "О ком эта история?",
-    whatQ: "Что произошло в конце?",
-    orderQ: "Что было в начале истории?",
-    fallbackWhy: "Так было в тексте.",
-    none: "никто из них",
-  },
-  kk: {
-    whoQ: "Бұл әңгіме кім туралы?",
-    whatQ: "Соңында не болды?",
-    orderQ: "Әңгіменің басында не болды?",
-    fallbackWhy: "Мәтінде осылай айтылған.",
-    none: "ешқайсысы",
-  },
-  en: {
-    whoQ: "Who is this story about?",
-    whatQ: "What happened at the end?",
-    orderQ: "What happened at the beginning?",
-    fallbackWhy: "That's what the story said.",
-    none: "none of them",
-  },
-} as const;
-
-/** Offline quiz: builds questions from the book's own sentences. */
-function localQuiz(text: string, language: Language): QuizQuestion[] {
-  const t = L[language] ?? L.ru;
-  const sents = sentences(text);
-  if (sents.length < 3) return [];
-
-  const first = sents[0];
-  const last = sents[sents.length - 1];
-  const mid = sents[Math.floor(sents.length / 2)];
-
-  const shorten = (s: string) => (s.length > 90 ? s.slice(0, 88).trim() + "…" : s);
-  const distractors = sents
-    .filter((s) => s !== first && s !== last && s !== mid)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 4)
-    .map(shorten);
-
-  const build = (q: string, right: string): QuizQuestion => {
-    const opts = [shorten(right), ...distractors.slice(0, 2)];
-    const order = opts.map((o, i) => ({ o, i })).sort(() => Math.random() - 0.5);
-    return {
-      q,
-      options: order.map((x) => x.o),
-      correct: order.findIndex((x) => x.i === 0),
-      why: t.fallbackWhy,
-    };
-  };
-
-  return [build(t.orderQ, first), build(t.whatQ, last)].filter((q) => q.options.length >= 2);
-}
-
-export async function generateQuiz(args: {
-  title: string;
-  text: string;
-  language: Language;
-  age: number;
-}): Promise<{ questions: QuizQuestion[]; offline: boolean }> {
-  const res = await call<typeof args, { questions: QuizQuestion[] }>("generateQuiz", args);
-  if (res?.questions?.length) return { questions: res.questions, offline: false };
-  return { questions: localQuiz(args.text, args.language), offline: true };
-}
-
-// ─────────────────── Retelling (пересказ) ───────────────────
-
-const RETELL_COPY = {
-  ru: {
-    great: "Отличный пересказ! Ты запомнил almost всё главное.",
-    good: "Хороший пересказ! Ты передал главное.",
-    ok: "Хорошее начало! Ты вспомнил часть истории.",
-    tipMore: "Попробуй рассказать чуть подробнее — что было дальше?",
-    tipGood: "Так держать!",
-    missedLabel: "Ещё можно было упомянуть",
-  },
-  kk: {
-    great: "Тамаша мазмұндау! Барлық негізгі нәрсені есте сақтадың.",
-    good: "Жақсы мазмұндау! Негізгісін жеткіздің.",
-    ok: "Жақсы бастама! Әңгіменің бір бөлігін есте сақтадың.",
-    tipMore: "Сәл толығырақ айтып көрші — одан кейін не болды?",
-    tipGood: "Осылай жалғастыр!",
-    missedLabel: "Мынаны да айтуға болар еді",
-  },
-  en: {
-    great: "Excellent retelling! You remembered almost everything.",
-    good: "Good retelling! You got the main idea.",
-    ok: "Nice start! You remembered part of the story.",
-    tipMore: "Try telling a bit more — what happened next?",
-    tipGood: "Keep it up!",
-    missedLabel: "You could also mention",
-  },
-} as const;
-
-/** Offline retell scoring: keyword overlap between chunk and retelling. */
-function localRetell(chunkText: string, retelling: string, language: Language): RetellResult {
-  const c = RETELL_COPY[language] ?? RETELL_COPY.ru;
-  const keys = keywords(chunkText, 10);
-  const said = new Set(tokens(retelling));
-  const hit = keys.filter((k) => said.has(k));
-  const missed = keys.filter((k) => !said.has(k)).slice(0, 3);
-  const ratio = keys.length ? hit.length / keys.length : 0;
-  const lengthBonus = Math.min(0.25, tokens(retelling).length / 60);
-  const score = Math.round(Math.min(100, (ratio * 0.8 + lengthBonus) * 100));
-
-  return {
-    score,
-    praise: score >= 75 ? c.great : score >= 45 ? c.good : c.ok,
-    missed,
-    tip: score >= 60 ? c.tipGood : c.tipMore,
-    offline: true,
-  };
-}
-
-export async function evaluateRetell(args: {
-  chunkText: string;
-  retelling: string;
-  language: Language;
-  age: number;
-}): Promise<RetellResult> {
-  const res = await call<typeof args, RetellResult>("evaluateRetell", args);
-  if (res && typeof res.score === "number") return { ...res, offline: false };
-  return localRetell(args.chunkText, args.retelling, args.language);
 }
 
 // ─────────────────── Book recommendation ───────────────────
@@ -315,8 +157,10 @@ export async function recommendBook(args: {
   lengthPref?: "short" | "medium" | "long";
   challenge?: "easy" | "normal" | "hard";
 }): Promise<{ picks: BookPick[]; offline: boolean }> {
+  const stories = args.books.filter(book => book.readingCategory !== "reference");
+  if (!stories.length) return { picks: [], offline: true };
   const payload = {
-    books: args.books.map((b) => ({
+    books: stories.map((b) => ({
       id: b.id,
       title: b.title,
       language: b.language,
@@ -335,12 +179,12 @@ export async function recommendBook(args: {
   const res = await call<typeof payload, { picks: BookPick[] }>("recommendBook", payload);
   if (res?.picks?.length) {
     // Keep only ids that actually exist in the library.
-    const valid = new Set(args.books.map((b) => b.id));
+    const valid = new Set(stories.map((b) => b.id));
     const picks = res.picks.filter((p) => valid.has(p.id));
     if (picks.length) return { picks, offline: false };
   }
   return {
-    picks: localRecommend(args.books, {
+    picks: localRecommend(stories, {
       age: args.age,
       language: args.language,
       preferences: args.preferences,
@@ -357,6 +201,7 @@ export async function recommendBook(args: {
 import {
   budgetForAge,
   cleanWikiText,
+  editedStoryResult,
   trimToBudget,
   type PreparedBook,
 } from "./bookSources";
@@ -384,7 +229,7 @@ export async function adaptStory(args: {
     age: args.age,
   });
 
-  if (res?.pages?.length) {
+  if (editedStoryResult(res)) {
     return {
       title: res.title,
       pages: res.pages,
@@ -399,8 +244,10 @@ export async function adaptStory(args: {
   const cleaned = cleanWikiText(args.text);
   const trimmed = trimToBudget(cleaned, budgetForAge(args.age));
   const pages = paginateText(trimmed);
+  const excerpt = trimmed.split(/\s+/u).length < cleaned.split(/\s+/u).length;
+  const label = { ru: "отрывок", kk: "үзінді", en: "excerpt" }[args.language];
   return {
-    title: args.title,
+    title: excerpt ? `${args.title} (${label})` : args.title,
     pages,
     totalWords: trimmed.split(/\s+/).filter(Boolean).length,
     sourceUrl: args.sourceUrl,
@@ -423,7 +270,7 @@ export async function generateStory(args: {
     args,
   );
 
-  if (res?.pages?.length) {
+  if (editedStoryResult(res)) {
     return {
       title: res.title,
       pages: res.pages,

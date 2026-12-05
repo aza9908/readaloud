@@ -1,0 +1,50 @@
+name: Reading engine latency
+# Replays reading through the live-reading engine (speech/evaluation/engine-sim.mjs) and reports
+# how many words the cursor credits and how long after a word is finished the focus moves on.
+# Benchmark: sentences from Bookser's own books, spoken word by word (child-like pauses) and fluently.
+# Decode time is scaled to the production server (SIM_DECODE_SCALE), measured on the VPS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/engine-latency, eval/text-aware]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+      - name: Build the reading benchmark
+        run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
+      - name: Replay through the live engine (greedy; beam search alone; beam + page words; 2 and 4 paths)
+        run: |
+          for variant in "BOOKSER_TEXT_AWARE=0" "BOOKSER_HOTWORD_SCORE=0 BOOKSER_BEAM_PATHS=4" "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=4" \
+                         "BOOKSER_HOTWORD_SCORE=0 BOOKSER_BEAM_PATHS=2" "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2" "BOOKSER_HOTWORD_SCORE=1.5 BOOKSER_BEAM_PATHS=2"; do
+            echo "== $variant"
+            env $variant SIM_DECODE_SCALE=0.4 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
+          done

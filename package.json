@@ -3,28 +3,58 @@
   "private": true,
   "version": "2.0.0",
   "type": "module",
+  "imports": {
+    "#bookser-reader": {
+      "node": "./whatsapp/bookser-reader.node.mjs",
+      "default": "./whatsapp/bookser-reader.ts"
+    }
+  },
   "scripts": {
+    "predev": "node scripts/prepare-device-speech.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/prepare-device-speech.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "seed": "tsx scripts/seed.ts",
     "export:postgres": "tsx scripts/export-from-postgres.ts",
     "deploy": "npm run build && firebase deploy",
-    "test": "node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/cards.test.mjs && node test/architecture.test.mjs && node audit.mjs",
-    "test:critic": "node test/architecture.test.mjs"
+    "test": "node --import tsx --test test/appAddress.test.mjs test/readerChanges.test.mjs test/storyEditing.test.mjs test/trickyWords.test.mjs test/karaokeTiming.test.mjs test/audioSession.test.mjs test/phonetics.test.mjs test/utteranceEnd.test.mjs test/talkSession.test.mjs test/firstRun.test.mjs test/wordPractice.test.mjs test/profanity.test.mjs test/pronunciation.test.mjs && node test/guideVoice.test.mjs && node --test test/shyraqTalk.test.mjs test/retellGrade.test.mjs server/test/shyraqChat.test.mjs server/test/talkTelemetry.test.mjs server/test/retell.test.mjs && node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/pageIllustrations.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/cards.test.mjs && node test/billing.test.mjs && node test/architecture.test.mjs && node audit.mjs && npm run test:whatsapp",
+    "test:critic": "node test/architecture.test.mjs",
+    "whatsapp:dev": "node whatsapp/server.mjs",
+    "whatsapp:export": "node whatsapp/build-simulator.mjs",
+    "test:whatsapp": "node --test test/whatsapp*.test.mjs",
+    "website:build": "node scripts/build-website.mjs",
+    "website:deploy": "npm run website:build && firebase deploy --config firebase.website.json --project bookser-app-2026 --only hosting",
+    "ios": "npm run ios:sync && cap open ios",
+    "ios:sync": "node scripts/build-ios.mjs",
+    "ios:check-release": "node scripts/check-ios-release.mjs",
+    "ios:release": "npm run ios:check-release && npm run ios:sync && cap open ios",
+    "ios:test": "node scripts/build-ios.mjs --test-store",
+    "postbuild": "node scripts/package-release.mjs"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/preferences": "^8.0.1",
+    "@fontsource-variable/source-sans-3": "5.3.1",
+    "@fontsource/pt-serif": "5.3.0",
+    "@radix-ui/react-dialog": "1.2.0",
+    "@revenuecat/purchases-capacitor": "^13.8.0",
+    "@revenuecat/purchases-capacitor-ui": "^13.8.0",
     "@sparticuz/chromium": "^149.0.0",
     "fflate": "^0.8.3",
-    "firebase": "^11.1.0",
+    "firebase": "^12.19.0",
     "lucide-react": "^1.25.0",
     "pdfjs-dist": "^4.8.69",
     "playwright-core": "^1.62.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "vosk-browser": "0.0.8",
     "wouter": "^3.3.5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.6.3",
     "@types/pg": "^8.20.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
@@ -35,8 +65,13 @@
     "pg": "^8.13.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",
+    "tar-stream": "3.3.0",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vite": "^6.0.3"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.13.6",
+    "websocket-driver": "0.8.2"
   }
 }

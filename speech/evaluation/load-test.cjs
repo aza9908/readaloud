@@ -1,0 +1,63 @@
+// Load test of the real speech server: N children read at the same time. Each child sends a
+// 2.4 s reading window (real Kazakh speech) the way the app does: a new request as soon as the
+// previous answer arrives, at most one every PROBE seconds. Reports answer time and refusals.
+// Usage: node speech/evaluation/load-test.cjs READERS SECONDS
+// Env: BOOKSER_DECODE_CONCURRENCY, BOOKSER_DECODE_THREADS, BOOKSER_DECODE_WAITING (server side).
+const Module = require("node:module");
+const load = Module._load;
+// The server only needs firebase-functions for its error class.
+Module._load = function (request, ...rest) {
+  if (request === "firebase-functions/v2/https") return { HttpsError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
+  return load.call(this, request, ...rest);
+};
+const { readFileSync, mkdtempSync } = require("node:fs");
+const { join } = require("node:path");
+const { tmpdir } = require("node:os");
+const { createSpeechServer } = require("../kazakhstan.js");
+
+const readers = Number(process.argv[2] ?? 8);
+const seconds = Number(process.argv[3] ?? 30);
+const PROBE = 0.5;
+
+const pcm = readFileSync(join(__dirname, "../../test/fixtures/device-speech/kazakhstan.s16"));
+const window = pcm.subarray(0, Math.min(pcm.length, 2 * Math.round(2.4 * 16000)));
+const header = Buffer.alloc(44);
+header.write("RIFF", 0); header.writeUInt32LE(36 + window.length, 4); header.write("WAVE", 8);
+header.write("fmt ", 12); header.writeUInt32LE(16, 16); header.writeUInt16LE(1, 20); header.writeUInt16LE(1, 22);
+header.writeUInt32LE(16000, 24); header.writeUInt32LE(32000, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34);
+header.write("data", 36); header.writeUInt32LE(window.length, 40);
+const body = JSON.stringify({ language: "kk", mimeType: "audio/wav", audioBase64: Buffer.concat([header, window]).toString("base64") });
+
+const usageFile = join(mkdtempSync(join(tmpdir(), "load-")), "usage.sqlite");
+const server = createSpeechServer({ verifyToken: async token => token, usageFile });
+
+server.listen(0, "127.0.0.1", async () => {
+  const { port } = server.address();
+  const url = `http://127.0.0.1:${port}/api/speech/reading`;
+  // Warm the model once.
+  await fetch(url, { method: "POST", headers: { authorization: "Bearer warm", "content-type": "application/json" }, body });
+  const times = [], statuses = {};
+  const until = Date.now() + seconds * 1000;
+  await Promise.all(Array.from({ length: readers }, async (_, child) => {
+    await new Promise(r => setTimeout(r, Math.random() * 500));
+    while (Date.now() < until) {
+      const started = Date.now();
+      const response = await fetch(url, { method: "POST", headers: { authorization: "Bearer child" + child, "content-type": "application/json" }, body });
+      await response.arrayBuffer();
+      const took = (Date.now() - started) / 1000;
+      statuses[response.status] = (statuses[response.status] ?? 0) + 1;
+      if (response.status === 200) times.push(took);
+      else await new Promise(r => setTimeout(r, 350));
+      await new Promise(r => setTimeout(r, Math.max(0, PROBE - took) * 1000));
+    }
+  }));
+  times.sort((a, b) => a - b);
+  const q = p => times[Math.min(times.length - 1, Math.floor(times.length * p))]?.toFixed(2);
+  console.log("LOAD " + JSON.stringify({
+    readers, concurrency: process.env.BOOKSER_DECODE_CONCURRENCY ?? "2", threads: process.env.BOOKSER_DECODE_THREADS ?? "auto",
+    answers: times.length, perReaderPerSecond: +(times.length / readers / seconds).toFixed(2),
+    answerMedianS: +q(.5), answerP95S: +q(.95), statuses,
+  }));
+  server.close();
+  process.exit(0);
+});

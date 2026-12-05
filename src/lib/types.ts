@@ -28,7 +28,12 @@ export interface Book {
   language: Language;
   /** Paragraphs inside a page separated by \n\n */
   pages: string[];
-  /** Optional illustration per page (same length as `pages`); null = none. */
+  sourcePages?: string[];
+  sourceTitle?: string;
+  readingRevision?: string;
+  readingCategory?: "reference";
+  origin?: "generated" | "wikisource";
+  /** Originals supplied for specific pages. Older discovery editions stored unverified search results here. */
   pageImages?: (string | null)[];
   totalWords: number;
   estimatedMinutes: number;
@@ -80,6 +85,7 @@ export interface ChildProfile {
    * монет до конца, либо её можно было накручивать перечитыванием.
    */
   pagesAwarded?: Record<string, number>;
+  paidReadingWords?: Record<string, Record<string, number[]>>;
   /** Оплаченные задачи по математике: taskId → когда. Блокирует повтор. */
   solvedTasks?: Record<string, number>;
   /** Собранные карточки. */
@@ -111,8 +117,21 @@ export interface ReadingSession {
   currentPage: number;
   currentWordIndex: number;
   wordsRead: number;
+  verifiedPages?: Record<string, number[]>;
   durationMs: number;
   wpm: number;
+  days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;
+  legacyDay?: string;
+  nextWord?: string;
+  readingRevision?: string;
+  pageCount?: number;
+  positionPct?: number;
+  skippedWords?: number;
+  struggledWords?: string[];
+  quiz?: { correct: number; total: number };
+  /** The last graded retelling of the book (0–100) and the story points it left out. */
+  retell?: { score: number; missed: string[] };
+  pronunciation?: { matched: number; practice: number; unclear: number; practiceWords?: string[] };
   completed: boolean;
 }
 

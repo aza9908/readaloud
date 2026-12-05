@@ -1,0 +1,474 @@
+import assert from "node:assert/strict";
+import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
+import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
+import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
+import { passParentGate } from "./parentCode.browser.mjs";
+import { mkdir, readFile } from "node:fs/promises";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { chromium, devices, webkit } from "playwright-core";
+import { preview } from "vite";
+
+const base = "http://127.0.0.1:4173";
+const output = "test-results/reading-room";
+const firestore = process.env.FIRESTORE_EMULATOR_HOST;
+const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+for (const host of [firestore, auth]) assert.match(host ?? "", /^127\.0\.0\.1:\d+$/, "Local emulators required");
+
+const db = getFirestore(initializeApp({ projectId: "demo-bookser" }));
+const catalogue = JSON.parse(await readFile(new URL("../src/lib/starterBooks.json", import.meta.url), "utf8"));
+const bruno = catalogue.find(book => book.title === "The Bear Who Loved Books");
+const brunoPages = bruno.text.trim().split(/\n\s*\n/);
+const wordCount = pages => pages.join(" ").trim().split(/\s+/).length;
+const savedWords = wordCount(brunoPages.slice(0, 2)) + 4;
+const savedPercent = Math.round(100 * savedWords / wordCount(brunoPages));
+const books = [
+  { id: "bruno", title: bruno.title, language: "en", coverEmoji: bruno.coverEmoji, pages: brunoPages, pageImages: [null, null, "/missing-page-for-test.webp"] },
+  { id: "turnip", title: "Репка", coverEmoji: "🌱", language: "ru", pages: ["Посадил дед репку. Выросла репка большая, пребольшая."] },
+  { id: "hare", title: "Батыл қоян", coverEmoji: "🐇", language: "kk", pages: ["Қоян үйіне келді. Ол кітап оқыды."] },
+  { id: "boat", title: "Бумажный кораблик", coverEmoji: "⛵", language: "ru", pages: ["По реке плыл маленький бумажный кораблик. На берегу стояла девочка."] },
+];
+for (const { id, ...book } of books) {
+  await db.doc("books/" + id).set({ ownerId: null, isCustom: false, band: "6-7", coverUrl: null, totalWords: wordCount(book.pages), ...book });
+}
+
+// Exercise the same stored display keys as earlier versions of the app, including private covers.
+async function seedHistory(profileId) {
+  const profile = (await db.collectionGroup("profiles").get()).docs.find(doc => doc.id === profileId);
+  assert.ok(profile, "The signed-in emulator reader has a profile");
+  const batch = db.batch();
+  const ownerId = profile.ref.parent.parent.id;
+  for (const [id, title, coverEmoji] of [["atlas", "Маленький атлас", "🌐"], ["notes", "Дневник открытий", "📖"]]) {
+    batch.set(db.doc("books/" + profileId + "-" + id), {
+      ownerId, title, coverEmoji, coverUrl: null, isCustom: true, language: "ru", band: "6-7",
+      pages: ["Ветер нёс маленький кораблик."], totalWords: 4, createdAt: Date.now(),
+    });
+  }
+  // Older families could save several children with the same starter portrait.
+  batch.set(profile.ref.parent.doc("sibling"), { ...profile.data(), name: "Дана", createdAt: profile.data().createdAt + 1 });
+  batch.set(db.doc("books/" + profileId + "-photo"), {
+    ownerId, title: "Книга с рисунком", language: "ru", coverEmoji: "📖", isCustom: true,
+    coverUrl: "/missing-cover-for-test.webp", pageImages: ["/icon-180.png"], band: "6-7", pages: ["У реки рос старый дуб."], totalWords: 5,
+  });
+  const now = Date.now();
+  batch.set(profile.ref.collection("sessions").doc("saved-bruno"), {
+    bookId: "bruno", bookTitle: bruno.title, language: "en", startedAt: now - 75000, updatedAt: now,
+    durationMs: 72000, currentPage: 2, currentWordIndex: 4, wordsRead: savedWords, wpm: 35, completed: false,
+  });
+  const badges = ["word_wizard", "century_reader", "bookworm", "first_story", "story_collector", "book_lover", "reading_star", "real_reader"];
+  badges.forEach((id, index) => batch.set(profile.ref.collection("achievements").doc(id), { earnedAt: now + index }));
+  batch.set(profile.ref.collection("sessions").doc("completed"), {
+    bookId: "boat", bookTitle: "Бумажный кораблик", language: "ru", startedAt: now - 60000,
+    updatedAt: now, durationMs: 60000, currentPage: 0, currentWordIndex: 30, wordsRead: 30, wpm: 30, completed: true,
+    quiz: {correct: 2, total: 3},
+  });
+  batch.update(profile.ref, { booksCompleted: 1, totalWords: 30, totalMs: 60000, coins: 25, "byLanguage.ru": { books: 1, ms: 60000 } });
+  await batch.commit();
+  return ownerId;
+}
+
+async function checkPagePictures(page, profileId, ownerId, inspect) {
+  const bookId = profileId + "-page-pictures";
+  await db.doc("books/" + bookId).set({ ownerId, isCustom: true, language: "ru", title: "Черновик заметок",
+    coverEmoji: "📖", coverUrl: null, band: "6-7", totalWords: 5,
+    pages: ["Утро.", "Пока тихо.", "Вечер.", "Светло.", "Поздно."],
+    readingEdition: { source: "1b-zduz9p-zwapvv", title: "Полевые заметки",
+      pages: ["Утро.", "Тихо.", "Вечер.", "Светло.", "Поздно."] },
+    pageImages: ["/icon-180.png", "/icon-180.png", "/missing-page-for-test.webp"] });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
+    Object.defineProperty(window, "SpeechRecognition", {
+      configurable: true, value: class {
+        get processLocally() { return this.local; }
+        set processLocally(value) { this.local = value; }
+        start() { if (this.local) this.onstart?.(); }
+        stop() { this.onend?.(); }
+        abort() { this.onend?.(); }
+      },
+    });
+  });
+  const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
+  await page.getByRole("button", { name: backToProfiles, exact: true }).click();
+  await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
+  const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
+  await russian.click();
+  await chooseBook.getByText("Полевые заметки", {exact: true}).waitFor();
+  await chooseBook.click();
+  await page.getByRole("heading", {name: "Полевые заметки", exact: true}).waitFor();
+  await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
+  const turns = [];
+  for (const number of [2, 3]) {
+    await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
+    await page.getByText("Страница " + number + " из 5", { exact: true }).waitFor();
+    const art = page.locator('.reader-illustration[data-kind="initial"]');
+    const quote = art.locator(".initial-quote");
+    await quote.waitFor();
+    assert.equal(await quote.innerText(), number === 2 ? "Тихо." : "Вечер.");
+    turns.push(await art.getAttribute("data-art"));
+  }
+  assert.notEqual(turns[0], turns[1]);
+  await inspect("imported-page-art");
+  await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
+  await page.waitForURL("**/library?profile=*");
+  await russian.click();
+  await chooseBook.click();
+  await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.locator(`.reader-illustration[data-art="${turns[1]}"] .initial-quote`).filter({ hasText: "Вечер." }).waitFor();
+}
+
+await mkdir(output, { recursive: true });
+const server = await preview({ logLevel: "error", preview: {
+  host: "127.0.0.1", port: 4173, strictPort: true,
+  // Keep the emulator on the page's origin. WebKit otherwise intermittently rejects the local transaction preflight.
+  proxy: {
+    "/google.firestore.v1.Firestore/": "http://" + firestore,
+    "/v1/projects/demo-bookser/databases/": "http://" + firestore,
+  },
+  headers: { "Content-Security-Policy": "connect-src 'self' http://127.0.0.1:* http://localhost:* https://ru.wikisource.org https://bookser.airl.kz; frame-src 'self' http://127.0.0.1:* http://localhost:*" },
+} });
+const cases = [
+  { label: "iphone", browser: webkit, options: { ...devices["iPhone 13"], deviceScaleFactor: 1 } },
+  { label: "ipad", browser: webkit, options: { ...devices["iPad Pro 11"], deviceScaleFactor: 1 } },
+  { label: "macbook", browser: webkit, options: { viewport: { width: 1440, height: 900 } } },
+  { label: "compact", browser: chromium, options: { viewport: { width: 320, height: 650 }, isMobile: true, hasTouch: true } },
+];
+
+async function check(screen) {
+  const browser = await screen.browser.launch();
+  const context = await browser.newContext({ ...screen.options, locale: "ru-RU", colorScheme: "light", reducedMotion: "reduce" });
+  await context.addInitScript(({ firestore, auth }) => {
+    window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
+    localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
+    // The sign-up path below goes straight to the shelf: the first-run intro has its own harness.
+    localStorage.setItem("bookser.onboarding", "off");
+  }, { firestore: new URL(base).host, auth });
+  const page = await context.newPage();
+  // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
+  let warmups = 0;
+  await page.addLocatorHandler(page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ }), async dialog => {
+    warmups++;
+    await dialog.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
+  });
+  process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
+  page.setDefaultTimeout(65000);
+  await page.route("https://ru.wikisource.org/**", route => route.fulfill({
+    json: { query: { search: [{ title: "Теремок", snippet: "Лесная сказка" }, { title: "Карта путешественника", snippet: "Атлас" }] } },
+    headers: { "access-control-allow-origin": "*" },
+  }));
+  await page.route("**/europe-west1/recommendBook", route => route.fulfill({
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    json: { result: { ok: false } },
+  }));
+  await page.route("**/missing-*-for-test.webp", route => route.fulfill({ status: 404, body: "" }));
+  const errors = [];
+  const network = [];
+  page.on("request", req => {
+    const { pathname } = new URL(req.url());
+    if (pathname.startsWith("/google.firestore.") || pathname.startsWith("/v1/projects/")) network.push([req.method(), pathname]);
+  });
+  page.on("requestfailed", req => network.push([req.method(), new URL(req.url()).pathname, req.failure()?.errorText]));
+  page.on("response", res => { if (res.status() >= 400) network.push([res.status(), new URL(res.url()).pathname]); });
+  page.on("console", msg => { if (msg.type() === "error" || msg.type() === "warning") network.push(msg.text().split("?")[0].slice(0, 220)); });
+  page.on("pageerror", err => errors.push(err.message));
+
+  async function inspect(name) {
+    const model = page.locator(".world-model");
+    if (await model.count()) {
+      await model.evaluate(img => img.decode());
+      assert.ok((await model.boundingBox()).height >= 100);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + " overflows horizontally");
+    await page.screenshot({ path: `${output}/${screen.label}-${name}.png`, scale: "css", animations: "disabled" });
+  }
+
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  try {
+    await page.goto(base);
+    await button("Продолжить к входу").waitFor();
+    assert.equal(await button("Войти через Google").count(), 0);
+    // The emulator adds its own persistent overlay above all application controls.
+    await page.addStyleTag({ content: ".firebase-emulator-warning { display: none !important; }" });
+    await page.evaluate(async () => { await document.fonts.ready; });
+    assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
+    await inspect("welcome");
+    await button("Послушать Шырақа").click();
+    await page.locator(".guide-landing-art .shyraq-avatar[data-speaking=true]").waitFor();
+    await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .shyraq-rig")
+      ?.style.getPropertyValue("--voice-level")) >= .15);
+    await button("Остановить озвучку").click();
+    await button("Что мы будем делать?").click();
+    await page.getByRole("status").filter({hasText:"Откроем сказку"}).waitFor();
+    await page.locator(".guide-landing-art canvas[data-ready=true]").waitFor();
+    await button("Продолжить к входу").click();
+    await page.getByRole("heading", { name: "Начнём с родителя" }).waitFor();
+    await button("Попробовать без входа").click();
+    await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor({ timeout: 65000 });
+    const dialog = page.getByRole("dialog", { name: "Новый профиль" });
+    await dialog.waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === "Новый профиль");
+    await button("Новый профиль").click();
+    await page.getByLabel("Имя ребёнка").fill("Ару");
+    await button("Лиса").click();
+    assert.equal(await dialog.locator(".companion-choices img").count(), 10);
+    await inspect("avatars");
+    await button("Создать профиль").click();
+    const profile = page.getByRole("button", { name: /Ару.*7 лет/ });
+    await profile.waitFor({ timeout: 65000 });
+    await inspect("profiles");
+
+    // Children pick their card; the parent entry is separate and always asks for the code.
+    await button("Я родитель").click();
+    await page.getByRole("heading", { name: "Придумайте родительский код" }).waitFor();
+    assert.equal(await page.getByText("Книг прочитано", { exact: true }).count(), 0);
+    await page.goBack();
+    await profile.click();
+    const shelf = page.locator('[data-book-id="turnip"] button').first();
+    await shelf.waitFor();
+    const profileId = new URL(page.url()).searchParams.get("profile");
+    const ownerId = await seedHistory(profileId);
+    await button("Читатели").click();
+    const sibling = page.getByRole("button", { name: /Дана.*7 лет/ });
+    await sibling.waitFor();
+    assert.notEqual(await profile.locator("img").getAttribute("src"), await sibling.locator("img").getAttribute("src"));
+    await page.locator(".profile-grid").evaluate(el => el.scrollIntoView({ block: "center" }));
+    await inspect("siblings");
+    await button("Новый профиль").click();
+    const suggested = dialog.locator(".companion-choices button[aria-pressed=true] img");
+    const existingPortraits = await page.locator(".reader-ticket img").evaluateAll(items => items.map(img => img.src));
+    assert.ok(!existingPortraits.includes(await suggested.evaluate(img => img.src)));
+    assert.equal(await dialog.getByRole("button", { name: "Лиса" }).isDisabled(), true);
+    await inspect("family-animals");
+    await page.keyboard.press("Escape");
+    await sibling.click();
+    await page.locator('.library-reader img[alt="Лев"]').waitFor();
+    await button("Читатели").click();
+    await profile.click();
+    const cover = id => page.locator(`[data-book-id="${profileId}-${id}"] .book-jacket img`);
+    await cover("atlas").waitFor();
+    assert.equal(await cover("atlas").locator("..").getAttribute("data-art"), "atlas-desk");
+    assert.equal(await cover("notes").locator("..").getAttribute("data-art"), "reading-desk");
+    await cover("photo").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('[data-book-id$="-photo"] .book-jacket img')?.src.endsWith("/icon-180.png"));
+    // A lazy cover may swap its source while the feed scrolls; wait for the final picture instead of decode().
+    await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
+    await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
+    await inspect("jackets");
+    assert.equal(await page.getByRole("group", { name: "Возраст читателя" }).count(), 0);
+    const topics = page.getByRole("group", { name: "Темы книг" });
+    await topics.getByRole("button", { name: "Наука", exact: true }).click();
+    await page.getByText("Ракета и воздушный шар", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Как спутник остаётся на орбите", { exact: true }).count(), 0);
+    await topics.getByRole("button", { name: "Моя полка", exact: true }).click();
+    const progress = page.getByRole("dialog", { name: "Мои успехи" });
+    await button("Успехи").click();
+    await progress.waitFor();
+    await progress.locator(".achievement-badge").last().waitFor();
+    assert.equal(await progress.locator(".achievement-badge").count(), 8);
+    await progress.locator(".reading-metric").last().waitFor();
+    await inspect("progress");
+    await progress.locator(".achievement-badge").last().scrollIntoViewIfNeeded();
+    const closeBox = await progress.getByRole("button", { name: "Закрыть" }).boundingBox();
+    assert.ok(closeBox && closeBox.y >= 0 && closeBox.height >= 44, "The close button stays within reach while browsing awards");
+    await inspect("awards");
+    await button("Закрыть").click();
+    await progress.waitFor({ state: "hidden" });
+    await button("Добавить свою книгу").click();
+    const upload = page.getByRole("dialog", { name: "Добавить свою книгу" });
+    await upload.getByRole("button", { name: "Ракета", exact: true }).click();
+    assert.equal(await upload.getByRole("button", { name: "Ракета" }).getAttribute("aria-pressed"), "true");
+    await upload.locator('.cover-composer > .book-jacket[data-art="rocket-garden"] img').evaluate(img => img.decode());
+    await page.keyboard.press("Escape");
+    await upload.waitFor({ state: "hidden" });
+    await button("Подобрать книгу").first().click();
+    const guide = page.getByRole("dialog", { name: "Книжный помощник" });
+    await guide.getByRole("button", { name: "Животные" }).click();
+    await guide.getByRole("button", { name: "Дальше" }).click();
+    await guide.getByRole("button", { name: "Назад" }).click();
+    await guide.getByRole("button", { name: "Дальше" }).click();
+    await guide.getByRole("button", { name: /Обычную/ }).click();
+    await guide.getByRole("button", { name: "Дальше" }).click();
+    await guide.getByRole("button", { name: /Как обычно/ }).click();
+    await guide.getByRole("button", { name: "Дальше" }).click();
+    await guide.getByRole("button", { name: "Подобрать книгу" }).click();
+    await guide.locator("button .book-jacket img").first().evaluate(img => img.decode());
+    await guide.getByRole("button", { name: "Поискать в интернете" }).click();
+    await guide.getByText("Карта путешественника", { exact: true }).waitFor();
+    const onlineCover = '[role="dialog"] [data-art="teremok"] img';
+    await page.locator(onlineCover).scrollIntoViewIfNeeded();
+    await page.waitForFunction(selector => {
+      const img = document.querySelector(selector);
+      return img?.complete && img.naturalWidth > 0;
+    }, onlineCover);
+    await page.keyboard.press("Escape");
+    await guide.waitFor({ state: "hidden" });
+    await button("Занятия").click();
+    assert.equal(await button("Математика").count(), 0);
+    assert.equal(await button("Матч").count(), 0);
+    await page.keyboard.press("Escape");
+    await button("Включить тёмную тему").click();
+    await inspect("library-dark");
+    await shelf.scrollIntoViewIfNeeded();
+    await inspect("shelf");
+    const lang = page.getByRole("group", { name: "Язык книг" });
+    await lang.getByRole("button", { name: /Қазақ/ }).click();
+    await page.locator('[data-book-id="hare"]').waitFor();
+    await lang.getByRole("button", { name: /Русский/ }).click();
+    await shelf.waitFor();
+    await button("Занятия").click();
+    await page.getByRole("dialog", { name: "Занятия и награды" }).waitFor();
+    await button("Герои").click();
+    await page.getByRole("dialog", { name: "Магазин героев" }).waitFor();
+    await button("Сова").click();
+    await page.waitForFunction(() => document.querySelector('.hero-owner img')?.alt === "Сова");
+    await button("Закрыть").first().click();
+    await page.locator('.library-reader img[alt="Сова"]').waitFor();
+    await shelf.click();
+    await page.locator(".karaoke-word").first().waitFor();
+    await page.locator(".story-bookplate img").evaluate(img => img.decode());
+    const text = page.locator(".reading-canvas p").first();
+    const initial = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize));
+    await button("Больше").click();
+    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    await button("Включить светлую тему").click();
+    await page.getByText("Герой выбран", { exact: true }).waitFor({ state: "hidden" });
+    await inspect("reader");
+    await button("Назад").click();
+    await shelf.waitFor();
+    await lang.getByRole("button", { name: /English/ }).click();
+    await page.locator('[data-book-id="bruno"] .shelf-choice').click();
+    const resume = page.getByRole("dialog", { name: "Продолжить чтение?" });
+    await resume.locator('[data-art="bruno-library"] img').evaluate(img => img.decode());
+    await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+    const scene = page.locator('.reader-illustration[data-art="bruno-discovery"] img');
+    await scene.evaluate(img => img.decode());
+    const meter = page.getByRole("progressbar", { name: "Прочитано" });
+    await page.waitForFunction(expected => document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
+    assert.match(await meter.getAttribute("aria-valuetext"), /страница 3 из 6/);
+    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    const fontOK = await page.evaluate(async () => {
+      const text = document.querySelector(".reading-canvas p");
+      const fonts = await document.fonts.load('20px "Source Sans 3 Variable"', "Бруно Қоян English");
+      return fonts.length > 0 && getComputedStyle(text).fontFamily.includes("Source Sans 3");
+    });
+    assert.equal(fontOK, true);
+    await inspect("bruno");
+    await button("Включить тёмную тему").click();
+    await inspect("bruno-night");
+    if (screen.label === "iphone" || screen.label === "compact") {
+      await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
+      const bounds = await scene.boundingBox();
+      const nativeRatio = await scene.evaluate(img => img.naturalWidth / img.naturalHeight);
+      assert.ok(Math.abs(bounds.width / bounds.height - nativeRatio) < 0.02, "Mobile displays the whole story illustration without cropping");
+      const dock = await page.locator(".reader-controls").boundingBox();
+      assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
+      await inspect("bruno-illustration");
+    }
+    const enterScene = button("Inside the story");
+    await enterScene.click();
+    const exploration = page.getByRole("dialog", { name: "Inside the story" });
+    await exploration.getByRole("heading", { name: "What does Bruno find behind the shelf?" }).waitFor();
+    const storyteller = exploration.locator(".scene-companion .shyraq-avatar");
+    await storyteller.locator("canvas[data-ready=true]").waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "think");
+    await exploration.getByRole("button", { name: "A jar of honey", exact: true }).click();
+    await exploration.getByText("Take another look.").waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "encourage");
+    const correct = exploration.getByRole("button", { name: "A star atlas", exact: true });
+    await correct.click();
+    await exploration.getByText(/You spotted it!/).waitFor();
+    assert.equal(await storyteller.getAttribute("data-mood"), "celebrate");
+    assert.equal(await correct.getAttribute("data-answer"), "found");
+    await inspect("inside-the-story");
+    await exploration.getByRole("button", { name: "Close", exact: true }).click();
+    await exploration.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement?.classList.contains("scene-explore-trigger"));
+    assert.equal(await enterScene.getAttribute("data-solved"), "true");
+    await enterScene.click();
+    await exploration.getByText(/You spotted it!/).waitFor();
+    await exploration.getByRole("button", { name: "Close", exact: true }).click();
+    for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
+    assert.equal(await button("Меньше").isDisabled(), true);
+    assert.ok((await button("Больше").boundingBox()).height >= 44);
+    for (let size = 16; size < 30; size += 2) await button("Больше").click();
+    assert.equal(await button("Больше").isDisabled(), true);
+    await inspect("large-type");
+    await button("Включить светлую тему").click();
+    await button("Назад").click();
+    await shelf.waitFor();
+    await button("Читатели").click();
+    await button("Я родитель").click();
+    await passParentGate(page, page.getByText("Книг прочитано", { exact: true }));
+    const detail = page.getByRole("region", { name: "Подробный отчёт о чтении" });
+    await detail.getByRole("button", {name:"7 дней"}).click();
+    await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).waitFor();
+    await button("Дана").click();
+    await detail.getByText("За этот период нет сохранённых ответов на вопросы по книгам.", {exact:true}).waitFor();
+    assert.equal(await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).count(), 0);
+    await button("Ару").click();
+    await detail.getByText("Верных ответов — 2 из 3.", {exact:true}).waitFor();
+    await page.locator('img.companion-portrait[alt="Сова"]').waitFor();
+    const metrics = page.locator(".report-overview .reading-metric");
+    assert.deepEqual(await metrics.locator("img").evaluateAll(imgs => imgs.map(img => img.dataset.object)), ["book", "watch", "pace", "coins"]);
+    await metrics.last().scrollIntoViewIfNeeded();
+    await inspect("report");
+    await detail.scrollIntoViewIfNeeded();
+    const label = detail.locator("dt").first();
+    assert.ok(await label.evaluate(el => parseFloat(getComputedStyle(el).fontSize)) >= 14);
+    assert.equal(await detail.locator("dd").first().evaluate(el => getComputedStyle(el).fontVariantNumeric), "tabular-nums");
+    await inspect("report-detail");
+    const history = page.locator(".report-history");
+    const historyToggle = history.locator("summary");
+    const historyFilters = history.getByRole("group", {name:"Язык занятий"});
+    assert.equal(await historyFilters.isVisible(),false);
+    await historyToggle.press("Enter");
+    await historyFilters.waitFor();
+    await history.locator(".report-session").first().waitFor();
+    const english = historyFilters.getByRole("button",{name:"English",exact:true});
+    await english.click();
+    assert.equal(await english.getAttribute("aria-pressed"),"true");
+    await historyToggle.click();
+    assert.equal(await historyFilters.isVisible(),false);
+    await historyToggle.click();
+    assert.equal(await english.getAttribute("aria-pressed"),"true");
+    await historyToggle.scrollIntoViewIfNeeded();
+    await inspect("report-history");
+    await historyToggle.click();
+    await page.locator(".achievement-badge").first().waitFor();
+    await button("Включить тёмную тему").click();
+    await inspect("report-dark");
+    if (process.env.VITE_KAZAKH_ASR === "1") {
+      await checkKazakhPronunciation(page, base, inspect);
+      const attempts = await db.collection(`users/${ownerId}/profiles/${profileId}/sessions`).where("bookId", "==", "hare").get();
+      assert.deepEqual(attempts.docs[0].get("pronunciation"), { matched: 1, practice: 1, unclear: 0, practiceWords: ["Қоян"] });
+    }
+    await checkPagePictures(page, profileId, ownerId, inspect);
+    if (screen.label === "iphone" || screen.label === "compact") await checkAgeEditions({ page, db, ownerId, profileId, inspect });
+    assert.deepEqual(errors, []);
+    console.log(screen.label + " passed the reading flow");
+  } catch (error) {
+    console.error(screen.label, new URL(page.url()).pathname, (await page.locator("body").innerText()).slice(-1400), errors, network.slice(-15));
+    await page.screenshot({ path: `${output}/${screen.label}-failure.png`, scale: "css" });
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  // The reader stops recording when backgrounded. Give each device the foreground
+  // throughout its reading session, including when the other browsers close.
+  await checkGuestTransfer({base,db,auth,firestore});
+  const failures = [];
+  for (const screen of cases) {
+    try { await check(screen); }
+    catch (error) { console.error(error); failures.push(screen.label); }
+  }
+  assert.deepEqual(failures, []);
+} finally {
+  server.httpServer.closeAllConnections();
+  await new Promise(resolve => server.httpServer.close(resolve));
+  await db.terminate();
+}

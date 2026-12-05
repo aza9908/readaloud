@@ -1,0 +1,29 @@
+# Bookser library on the VPS
+
+The Bookser API keeps the library, reader profiles, bookmarks, reports and application sessions in SQLite on the Kazakhstan VPS. Existing document IDs and reading positions carry over. Google sign-in uses the existing Google provider in Firebase Auth to prove the identity to Bookser. Bookser then issues its own HTTP-only cookie. New guests use the VPS directly. A previous guest can prove ownership using the saved Firebase session on the same browser or the one-time handoff from the old domain.
+
+## Release and migration
+
+- Run `node --test server/test/*.test.mjs`. The browser workflow also exercises the saved bookmark, a new checkpoint and the PIN-protected report against the VPS API.
+- Install the service and Nginx configuration in `deploy`. The service runs on loopback and requires a verified snapshot at `/var/lib/bookser-data/library.sqlite`. The runtime uses Node 22 and the Firebase Admin dependency already installed for speech verification.
+- Create a rehearsal snapshot with `node server/import-firestore.mjs SNAPSHOT`. Pass a temporary Firebase project access token on stdin from an authenticated operator. Run this on the VPS so no reader records are written to the operator's computer. Keep the SQLite file private.
+- Once the rehearsal passes, publish `deploy/firestore-archive.rules` to stop client writes. Create a fresh snapshot after the write barrier and compare its document counts and digest. Install it with the owner and group of the service's state directory before exposing the data API. The archived Firebase data allows recovery from the migration boundary.
+- Publish both web entry points with `VITE_BOOKSER_LOCAL_DATA=1`. The old web entry point moves a returning guest to `bookser.airl.kz`. The active app uses `/api/bookser/` on first-party HTTPS. The speech service checks the local cookie through the loopback session endpoint.
+
+Preserve the SQLite database when updating the service. Restoring the original Firebase rules after the VPS accepts writes requires reconciling checkpoints made since the cutover.
+
+## iPhone app
+
+The Capacitor app's page is on `capacitor://localhost`. WebKit does not send the Bookser cookie from there, so for that origin the API returns the session key in the response and accepts it as `Authorization: Bearer`. Cookies are ignored for the app, and bearer keys are ignored for the website. The speech service accepts the same key and checks it through the loopback session endpoint.
+
+- Deploy `server/` first, then `speech/kazakhstan.js`. No Nginx change is needed for the API: `/api/bookser/` and `/api/speech/` already reach both services.
+- On-device speech models load from `bookser.airl.kz/assets/speech/`. Add `add_header Access-Control-Allow-Origin "capacitor://localhost";` to that location, or the app has only server recognition.
+- `POST account/delete` erases the family's documents, books, leaderboard rows, sessions and subscription record in one transaction, and removes the child's name from shared matches. A Google family must send a fresh ID token. SQLite backups and the archived Firestore data are not touched: remove those copies separately when a family asks, and do not restore a deleted family from a snapshot.
+- Subscription status needs `/etc/bookser-data.env`, owned by root with mode 600:
+
+```
+REVENUECAT_SECRET_API_KEY=sk_…
+REVENUECAT_WEBHOOK_AUTH=a long random string
+```
+
+Reinstall the unit, then `systemctl daemon-reload` and restart the service. In RevenueCat → Integrations → Webhooks set the URL to `https://bookser.airl.kz/api/bookser/revenuecat` and the Authorization header to the same random string. Without these keys the paywall still works and asks RevenueCat directly.

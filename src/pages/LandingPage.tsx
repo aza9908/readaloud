@@ -1,135 +1,199 @@
-import { useEffect, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
+import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
+import { isNativeApp } from "@/lib/platform";
+import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { ShyraqAvatar } from "@/components/ShyraqAvatar";
+import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BookserWordmark } from "@/components/ReadingWorld";
+import { LANGUAGES } from "@/lib/types";
+import lines from "@/lib/guideLines.json";
+import { bubblePhrases } from "@/lib/shyraqLines";
+import { APPLE_SIGN_IN, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 
-/**
- * Строка для живой демонстрации. Показываем ровно то, что делает продукт,
- * вместо того чтобы описывать это словами: слова загораются одно за другим,
- * как во время чтения. Это и есть тезис первого экрана.
- */
-const DEMO_WORDS = ["Жили-были", "старик", "со", "старухой", "у", "самого", "синего", "моря"];
+const labels = {
+  ru: {
+    hello: "Привет, я Шырақ!", initialQuestion: "Что мы будем делать?", listen: "Послушать Шырақа", pause: "Остановить озвучку", next: "Продолжить к входу",
+    transcript: "Прочитать вступление",
+    parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
+    appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
+    google: "Войти через Google", apple: "Войти через Apple", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
+    unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
+  },
+  kk: {
+    hello: "Сәлем, мен Шырақпын!", initialQuestion: "Не істейміз?", listen: "Шырақты тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
+    transcript: "Кіріспені оқу",
+    parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
+    appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
+    google: "Google арқылы кіру", apple: "Apple арқылы кіру", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
+    unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
+  },
+  en: {
+    hello: "Meet Shyraq", initialQuestion: "What will we do?", listen: "Listen to Shyraq", pause: "Stop audio", next: "Continue to sign-in",
+    transcript: "Read the introduction",
+    parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
+    appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
+    google: "Sign in with Google", apple: "Sign in with Apple", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
+    unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
+  },
+};
+const introKey = "bookser.guide.intro";
 
-function LiveDemo() {
-  const [lit, setLit] = useState(-1);
 
-  useEffect(() => {
-    // Пауза в конце фразы длиннее — так ритм похож на настоящее чтение,
-    // а не на равномерный тик.
-    let cancelled = false;
-    let i = -1;
-    const step = () => {
-      if (cancelled) return;
-      i = i + 1 > DEMO_WORDS.length ? 0 : i + 1;
-      setLit(i);
-      const pause = i >= DEMO_WORDS.length ? 1400 : 420;
-      window.setTimeout(step, pause);
-    };
-    const t = window.setTimeout(step, 600);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, []);
+// Little sparks around Shyraq: flat, original, decorative.
+function Sparks() {
+  return <svg className="guide-sparks" viewBox="0 0 200 160" aria-hidden="true" focusable="false">
+    <path d="M26 44c2 8 4 10 12 12-8 2-10 4-12 12-2-8-4-10-12-12 8-2 10-4 12-12Z" />
+    <path d="M176 22c1.5 6 3 7.5 9 9-6 1.5-7.5 3-9 9-1.5-6-3-7.5-9-9 6-1.5 7.5-3 9-9Z" />
+    <circle cx="168" cy="104" r="4.5" /><circle cx="40" cy="112" r="3" />
+  </svg>;
+}
 
-  return (
-    <div className="rounded-[28px] bg-white dark:bg-[#1C1828] p-6 shadow-[0_18px_50px_-24px_rgba(45,32,90,0.45)] border border-black/[0.04] dark:border-white/[0.06]">
-      <p className="text-[15px] leading-[2] font-medium tracking-[-0.01em]">
-        {DEMO_WORDS.map((w, i) => (
-          <span
-            key={i}
-            className={`rounded-lg px-1.5 py-0.5 transition-[background-color,color] duration-[90ms] ${
-              i === lit
-                ? "bg-brand-500 text-white"
-                : i < lit
-                  ? "text-ink dark:text-white"
-                  : "text-ink-faint/55 dark:text-white/25"
-            }`}
-          >
-            {w}{" "}
-          </span>
-        ))}
-      </p>
-
-      {/* Микрофон и волна — знак того, что читает сам ребёнок, а не приложение */}
-      <div className="mt-5 flex items-center gap-3 border-t border-black/[0.05] dark:border-white/[0.07] pt-4">
-        <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-500/12">
-          <span className="absolute inset-0 rounded-full bg-brand-500/20 animate-ping" />
-          <svg viewBox="0 0 24 24" className="relative h-4 w-4 fill-brand-500">
-            <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3Z"/>
-            <path d="M18 11a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.94V22h2v-3.06A8 8 0 0 0 20 11h-2Z"/>
-          </svg>
-        </span>
-        <span className="flex items-end gap-[3px] h-6" aria-hidden="true">
-          {[9, 16, 22, 13, 19, 8, 14, 20, 11].map((h, i) => (
-            <span key={i}
-              className="w-[3px] rounded-full bg-brand-400/70"
-              style={{
-                height: `${h}px`,
-                animation: `wave 1.1s ease-in-out ${i * 90}ms infinite`,
-              }} />
-          ))}
-        </span>
-        <span className="ml-auto text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-faint">
-          читает вслух
-        </span>
-      </div>
-    </div>
-  );
+// Brand marks drawn to Apple's and Telegram's sign-in button guidelines.
+function AppleMark() {
+  return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+    <path d="M16.37 12.6c-.02-2.2 1.8-3.27 1.88-3.32-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.86-.76-1.47.02-2.83.86-3.59 2.17-1.53 2.66-.39 6.6 1.1 8.75.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.3-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.08 1.96-.49 2.56-1.21z"/>
+  </svg>;
+}
+function TelegramMark() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="12" fill="#2AABEE"/>
+    <path fill="#fff" d="M5.4 11.8l10.9-4.2c.5-.2 1 .1.8.9l-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2-.1-.3-.4-.1l-6.5 4.1-2.8-.9c-.6-.2-.6-.6.2-.9z"/>
+  </svg>;
 }
 
 export default function LandingPage() {
-  const { login, loginAsGuest, error } = useAuth();
+  const { login, loginAsGuest, busy, error } = useAuth();
+  const { language, setLanguage } = useGuidePreferences();
+  const voice = useGuideVoice();
+  const [intro, setIntro] = useState(() => {
+    try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
+  });
+  const [unavailable, setUnavailable] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const c = labels[language];
+
+  function next() {
+    voice.stop();
+    setIntro(false);
+    try { localStorage.setItem(introKey, "seen"); } catch { /* This visit can still continue. */ }
+  }
+  // Karaoke: the words light up one by one as Shyraq says them. Classes are toggled on the
+  // spans directly, so the page does not re-render for every word.
+  const caption = useRef<HTMLParagraphElement>(null);
+  const [speaking, setSpeaking] = useState<"intro" | "introHelp" | null>(null);
+  const showWord = (index: number | null) => {
+    const box = caption.current;
+    if (!box) return;
+    box.querySelector(".word-narrated")?.classList.remove("word-narrated");
+    box.querySelectorAll<HTMLElement>("[data-k]").forEach(span =>
+      span.classList.toggle("word-said", index !== null && Number(span.dataset.k) < index));
+    if (index === null) return;
+    const word = box.querySelector(`[data-k="${index}"]`);
+    word?.classList.add("word-narrated");
+    // Only the phrase being spoken is on screen, so the bubble stays short on a phone.
+    const phrase = word?.parentElement;
+    if (phrase && !phrase.hasAttribute("data-on")) {
+      box.querySelector("[data-on]")?.removeAttribute("data-on");
+      phrase.setAttribute("data-on", "");
+    }
+  };
+  const phrases = useMemo(() => speaking ? bubblePhrases(lines[language][speaking]) : [], [language, speaking]);
+  async function say(line: "intro" | "introHelp") {
+    voice.activate();
+    setUnavailable(false);
+    setSpeaking(line);
+    const outcome = await voice.speak([{ language, line, follow: showWord }]);
+    showWord(null);
+    setSpeaking(current => current === line ? null : current);
+    setUnavailable(outcome === "unavailable");
+  }
+  async function listen() {
+    if (voice.playing) { voice.stop(); return; }
+    await say("intro");
+  }
 
   return (
-    <div className="min-h-dvh flex flex-col">
-      <header className="flex justify-between items-center px-5 py-4">
-        <span className="font-display font-extrabold text-xl text-ink dark:text-white">
-          Book<span className="text-brand-500">ser</span>
-        </span>
-        <ThemeToggle />
+    <div className="world-shell welcome-shell guide-welcome">
+      <header className="world-bar">
+        <BookserWordmark />
+        <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
-
-      <main className="flex-1 flex flex-col justify-center px-6 pb-8">
-        <div className="w-full max-w-sm mx-auto animate-fade-up">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500 mb-3">
-            Чтение вслух · 4–12 лет
-          </p>
-          <h1 className="font-display font-extrabold text-[2.5rem] leading-[1.02] tracking-[-0.02em] text-ink dark:text-white">
-            Слова<br />зажигаются,<br />когда их читают
-          </h1>
-
-          {/* Показываем продукт, а не описываем: это и есть первый экран */}
-          <div className="mt-7">
-            <LiveDemo />
-          </div>
-
-          <p className="mt-6 text-[15px] text-ink-soft dark:text-ink-faint leading-relaxed">
-            Приложение слышит голос ребёнка и подсвечивает слово, которое он
-            читает прямо сейчас. Русский, казахский, английский.
-          </p>
-
-          <div className="mt-7 space-y-3">
-            <button className="btn-primary w-full" onClick={() => void login()}>
-              Войти через Google
-            </button>
-            <button className="btn-ghost w-full" onClick={() => void loginAsGuest()}>
-              Попробовать без входа
-            </button>
-          </div>
-
-          {error && (
-            <p className="mt-4 text-sm text-red-500 bg-red-50 dark:bg-red-500/10 rounded-2xl px-4 py-3 text-left">
-              {error}
-            </p>
-          )}
-
-          <p className="mt-6 text-xs text-ink-faint leading-relaxed">
-            Лучше всего работает в Chrome и Edge. Голос ребёнка
-            распознаётся прямо в браузере и никуда не отправляется.
-          </p>
-          {/* Метка сборки нужна для диагностики («какая версия у вас
-              открыта?»), но пользователю она ничего не говорит и выглядит
-              как недоделка. Прячем от глаз, оставляя в разметке. */}
-          <p className="sr-only" data-build={__BUILD_ID__}>сборка {__BUILD_ID__} UTC</p>
+      <main className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
+        {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
+          {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
+            aria-pressed={language === option.value} onClick={() => {
+              voice.stop(); setSpeaking(null); setLanguage(option.value); setUnavailable(false); setAsked(false);
+            }}>
+            {option.label}
+          </button>)}
+        </div>}
+        <div className="guide-landing-art" aria-hidden="true">
+          <Sparks />
+          <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
         </div>
+        <section className="guide-landing-copy">
+          {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}
+          <div className="guide-bubble" data-speaking={speaking ? "true" : undefined}>
+            <h1 id="welcome-title" className={intro && (speaking || asked) ? "sr-only" : undefined}>{intro ? c.hello : c.parent}</h1>
+            {!intro && <p>{isNativeApp ? c.appCopy : c.parentCopy}</p>}
+            {intro && speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
+              {phrases.map((phrase, order) => <span key={speaking + order} className="guide-phrase" data-on={order === 0 ? "" : undefined}>
+                {phrase.map(({ word, index }) => <span key={index} data-k={index}>{word} </span>)}
+              </span>)}
+            </p>}
+            {intro && asked && !speaking && <p className="shyraq-intro-answer" role="status">{lines[language].introHelp}</p>}
+          </div>
+          {intro ? <>
+            {/* The first thing a child sees: one big button to hear Shyraq. */}
+            <button type="button" className="shyraq-listen-hero" data-playing={voice.playing} onClick={() => void listen()}>
+              <span className="shyraq-listen-icon" aria-hidden="true">
+                {voice.playing ? <Pause size={30} strokeWidth={2.6} /> : <Volume2 size={30} strokeWidth={2.6} />}
+              </span>
+              <span>{voice.playing ? c.pause : c.listen}</span>
+            </button>
+            <div className="guide-welcome-buttons shyraq-options">
+              <button type="button" aria-pressed={asked} onClick={() => {
+                setAsked(true);
+                void say("introHelp");
+              }}>{c.initialQuestion}</button>
+              <button type="button" className="guide-next" onClick={next}>{c.next}<ArrowRight size={20} strokeWidth={2.4} aria-hidden="true" /></button>
+            </div>
+            {unavailable && <p className="guide-audio-note" role="status">{c.unavailable}</p>}
+            <details className="guide-transcript">
+              <summary>{c.transcript}</summary>
+              <p>{lines[language].intro}</p>
+            </details>
+          </> : <>
+            <div className="guide-welcome-buttons" aria-busy={busy}>
+              {/* В приложении вход идёт через системные окна Apple и Google (parentSignIn.ts):
+                  попап Firebase во встроенном WebView не открывается. Кнопка Apple стоит первой и
+                  не меньше остальных, как требует правило 4.8 App Store. */}
+              {isNativeApp
+                ? <>
+                  {APPLE_SIGN_IN && <button className="world-primary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
+                    <AppleMark />{c.apple}</button>}
+                  <button className={APPLE_SIGN_IN ? "world-secondary" : "world-primary"} disabled={busy} onClick={() => void login("google")}>{c.google}</button>
+                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
+                </>
+                : <>
+                  <button className="world-primary" disabled={busy} onClick={() => void login("google")}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
+                  {APPLE_SIGN_IN && <button className="world-secondary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
+                    <AppleMark />{c.apple}</button>}
+                  {TELEGRAM_BOT_ID > 0 && <button className="world-secondary sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}>
+                    <TelegramMark />{c.telegram}</button>}
+                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
+                </>}
+            </div>
+            <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={16} aria-hidden="true" />{c.replay}</button>
+            {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
+            {error && <p className="welcome-error" role="alert">{error}</p>}
+          </>}
+        </section>
       </main>
+      <span className="sr-only" data-reading-room-edition>Bookser</span>
     </div>
   );
 }

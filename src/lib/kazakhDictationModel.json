@@ -1,0 +1,18 @@
+{
+  "directory": "kk-giga-ctc-ba9011b-sherpa-2.0.3",
+  "megabytes": 240,
+  "modelLicenseSha256": "f00de6715714c7a63d08639cdbfaa40224eefc407302614bd19f1a8b98c875aa",
+  "modelRevision": "ba9011bfb2e52cacad5a12e5d9346392d7825c76",
+  "runtimeUrl": "https://pub.dev/api/archives/sherpa_onnx_web-2.0.3.tar.gz",
+  "runtimeSha256": "07b395676417b7a35d14fc90ff1b20a1bbca4d9198933493af3f08e7539c9c41",
+  "files": {
+    "model.int8.onnx": "5f584553e20db1af7e0fff98728b6904b670eb6488b88da8e87cda7870a6235f",
+    "tokens.txt": "9b5df7987cb4ca52c1a468649ce897fab1cd182067416e29fef49dfaa7a856c2"
+  },
+  "runtime": {
+    "sherpa-onnx-wasm-web.wasm": "324a7da57770f9cbbcfb6135fb78e205f149f74afe7c774f6142f9094dee90ee",
+    "sherpa-onnx-wasm-web.js": "aa267dbd0482fd92739ae5a3669faf2d96c3379169548ce92c2512d64e25cd09",
+    "sherpa-onnx-asr.js": "ce92ee9f1548dbb1f0d41044f8ae91566610cbde1c01e954e975502068df54b7",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  }
+}

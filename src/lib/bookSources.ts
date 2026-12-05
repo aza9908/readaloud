@@ -26,6 +26,22 @@ const SKIP_PREFIXES = [
   "Санат:", "Бет:",
 ];
 
+export function isStorySearchResult(title: string, snippet: string): boolean {
+  if (SKIP_PREFIXES.some(prefix => title.startsWith(prefix))) return false;
+  const heading = title.toLowerCase().replace(/<[^>]+>/g, "");
+  const intro = snippet.toLowerCase().replace(/<[^>]+>/g, "");
+  return !/(?:предисловие|оглавление|указатель|значения\)|disambiguation|table of contents|preface|мазмұны|алғысөз)/u.test(heading) &&
+    !/(?:может означать|список (?:произведений|страниц)|бірнеше мағына|may refer to|table of contents)/u.test(intro);
+}
+
+/** A service result may be malformed or end halfway through a sentence. */
+export function editedStoryResult(value: unknown): value is {title: string; pages: string[]} {
+  if (!value || typeof value !== "object" || !("title" in value) || typeof value.title !== "string" ||
+      !value.title.trim() || !("pages" in value) || !Array.isArray(value.pages)) return false;
+  return value.pages.length >= 2 && value.pages.every((page: unknown) => typeof page === "string" &&
+    /\p{L}/u.test(page) && /[.!?…][»”"']?$/u.test(page.trim()) && !/[—–]|(?:^|\s)-(?=\s)/u.test(page));
+}
+
 export interface FoundBook {
   title: string;
   snippet: string;
@@ -36,7 +52,6 @@ export interface FoundBook {
 export interface PreparedBook {
   title: string;
   pages: string[];
-  pageImages?: (string | null)[];
   totalWords: number;
   sourceUrl?: string;
   origin: "wikisource" | "generated";
@@ -72,7 +87,7 @@ export async function searchOnline(
   };
 
   return (data.query?.search ?? [])
-    .filter((r) => !SKIP_PREFIXES.some((p) => r.title.startsWith(p)))
+    .filter(r => isStorySearchResult(r.title, r.snippet))
     .map((r) => ({
       title: r.title,
       snippet: r.snippet.replace(/<[^>]+>/g, "").trim(),
@@ -123,24 +138,19 @@ export function cleanWikiText(raw: string): string {
 
 /** Keeps whole paragraphs up to a word budget, so text never cuts mid-thought. */
 export function trimToBudget(text: string, maxWords: number): string {
-  const paras = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  if (countWords(text) <= maxWords) return text.trim();
   const kept: string[] = [];
   let total = 0;
-  for (const p of paras) {
-    const w = countWords(p);
-    if (total + w > maxWords) break;
-    kept.push(p);
-    total += w;
-  }
-  // If the very first paragraph already exceeds the budget, cut it at a sentence.
-  if (kept.length === 0 && paras.length > 0) {
-    const sentences = paras[0].match(/[^.!?…]+[.!?…]+/g) ?? [paras[0]];
-    let acc = "";
-    for (const s of sentences) {
-      if (countWords(acc) + countWords(s) > maxWords) break;
-      acc += s;
+  for (const paragraph of text.trim().split(/\n\s*\n/u)) {
+    const sentences = paragraph.match(/[^.!?…]+(?:[.!?…]+[»”"']*|$)/gu) ?? [];
+    const lines: string[] = [];
+    for (const sentence of sentences) {
+      const words = countWords(sentence);
+      if (total && total + words > maxWords) return [...kept, lines.join(" ").trim()].filter(Boolean).join("\n\n");
+      lines.push(sentence.trim());
+      total += words;
     }
-    return acc.trim() || paras[0].slice(0, 600);
+    if (lines.length) kept.push(lines.join(" "));
   }
   return kept.join("\n\n");
 }
@@ -148,104 +158,4 @@ export function trimToBudget(text: string, maxWords: number): string {
 /** Word budget appropriate for the child's age. */
 export function budgetForAge(age: number): number {
   return Math.round(140 + Math.max(0, age - 5) * 45); // 6y ≈ 185, 10y ≈ 365
-}
-
-// ───────────────────── Illustrations ─────────────────────
-
-/** File names that are page furniture, not illustrations. */
-const IMAGE_BLOCKLIST =
-  /(logo|icon|commons|wiki|edit|button|arrow|seal|flag|coat.of.arms|disambig|ambox|question|padlock|symbol|barnstar|stub)/i;
-
-const IMAGE_OK = /\.(jpe?g|png|gif|webp)$/i;
-
-interface WikiImageInfo {
-  title: string;
-  imageinfo?: { thumburl?: string; url?: string; width?: number; height?: number }[];
-}
-
-/**
- * Illustrations that appear on a Wikisource page itself — these usually are
- * the book's own plates, which is exactly what we want.
- */
-export async function fetchPageImages(
-  title: string,
-  language: Language,
-  limit = 8,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const host = WIKI_HOST[language];
-  const url =
-    `${host}/w/api.php?action=query&format=json&origin=*` +
-    `&generator=images&gimlimit=25&titles=${encodeURIComponent(title)}` +
-    `&prop=imageinfo&iiprop=url|size&iiurlwidth=900`;
-
-  try {
-    const res = await fetch(url, { signal });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { query?: { pages?: Record<string, WikiImageInfo> } };
-    return pickImages(Object.values(data.query?.pages ?? {}), limit);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Topic-based illustrations from Wikimedia Commons — used for generated
- * stories, which have no source page of their own.
- * Commons media is freely licensed; we keep the direct file URL.
- */
-export async function searchCommonsImages(
-  query: string,
-  limit = 6,
-  signal?: AbortSignal,
-): Promise<string[]> {
-  const url =
-    `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*` +
-    `&generator=search&gsrnamespace=6&gsrlimit=20&gsrsearch=${encodeURIComponent(query)}` +
-    `&prop=imageinfo&iiprop=url|size&iiurlwidth=900`;
-
-  try {
-    const res = await fetch(url, { signal });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { query?: { pages?: Record<string, WikiImageInfo> } };
-    return pickImages(Object.values(data.query?.pages ?? {}), limit);
-  } catch {
-    return [];
-  }
-}
-
-function pickImages(pages: WikiImageInfo[], limit: number): string[] {
-  return pages
-    .filter((p) => IMAGE_OK.test(p.title) && !IMAGE_BLOCKLIST.test(p.title))
-    .map((p) => {
-      const info = p.imageinfo?.[0];
-      // Skip tiny images — they're almost always icons.
-      if (info?.width && info.width < 200) return null;
-      return info?.thumburl ?? info?.url ?? null;
-    })
-    .filter((u): u is string => !!u)
-    .slice(0, limit);
-}
-
-/**
- * Spreads however many illustrations we found across the pages, so a book
- * with 3 images and 6 pages shows one every other page rather than all at
- * the start. Returns an array aligned 1:1 with pages.
- */
-export function distributeImages(
-  images: string[],
-  pageCount: number,
-): (string | null)[] {
-  const out: (string | null)[] = new Array(pageCount).fill(null);
-  if (!images.length || !pageCount) return out;
-  if (images.length >= pageCount) {
-    for (let i = 0; i < pageCount; i++) out[i] = images[i];
-    return out;
-  }
-  const step = pageCount / images.length;
-  images.forEach((img, i) => {
-    const slot = Math.min(pageCount - 1, Math.round(i * step));
-    out[slot] = img;
-  });
-  return out;
 }

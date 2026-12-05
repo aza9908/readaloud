@@ -1,0 +1,56 @@
+name: Speech model comparison
+# Same data, same scoring: FLEURS read speech, sentences from Bookser books, and single words said
+# alone (how young children read). Candidates load through onnx-asr.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/asr-models]
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: ru
+            models: gigaam-v3-rnnt gigaam-v3-ctc gigaam-v4-rnnt gigaam-v4-ctc gigaam-multilingual-v2-rnnt gigaam-multilingual-large-ctc
+          - language: kk
+            models: gigaam-multilingual-v2-rnnt gigaam-multilingual-ctc gigaam-multilingual-large-ctc OpenVoiceOS/stt_kk_ru_fastconformer_hybrid_large_onnx
+    env:
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - run: pip install -q "onnx-asr[cpu,hub] @ git+https://github.com/istupakov/onnx-asr" numpy
+      - name: Speech server dependencies (the model the site runs today)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+      - name: Data
+        run: |
+          python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs 48
+          node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/book 24
+      - name: Transcribe with the production model
+        env:
+          BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+        run: node speech/evaluation/production-transcribe.cjs ${{ matrix.language }} /tmp/fleurs /tmp/book /tmp/production.json
+      - name: Compare
+        run: python3 speech/evaluation/asr-bench.py ${{ matrix.language }} /tmp/fleurs /tmp/book production:/tmp/production.json ${{ matrix.models }}

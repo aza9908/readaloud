@@ -1,0 +1,25 @@
+{
+  "name": "bookser-kazakh-speech",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "model": "node install-model.js",
+    "test": "node --test test/*.test.js",
+    "postinstall": "npm run model"
+  },
+  "dependencies": {
+    "@echogarden/espeak-ng-emscripten": "0.3.5",
+    "@pipedog/espeak-ng": "0.11.0",
+    "firebase-admin": "14.5.1",
+    "firebase-functions": "7.4.0",
+    "onnxruntime-node": "1.17.3",
+    "sherpa-onnx-node": "2.0.3"
+  },
+  "overrides": {
+    "tar": "^8.1.2"
+  }
+}

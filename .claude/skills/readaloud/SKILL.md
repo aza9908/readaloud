@@ -131,11 +131,38 @@ billing model was confirmed.
 
 **Parent gate.** The dashboard controls rewards and deducts coins, so a child
 with the phone could grant themselves anything. `ParentGate` asks for a 4-digit
-code before the dashboard renders. The code is stored **hashed** (SHA-256 salted
-with the account uid) so it cannot be read out of Firestore or the console; this
-is a lock against a child, not a cryptographic defence — 4 digits is 10,000
-combinations. Five wrong tries triggers a 60-second pause, and the unlock
-expires after 10 minutes so the child cannot walk up behind the parent.
+code before the dashboard, reward approvals, the rewards manager, subscription
+and account deletion. The code is stored **hashed** (SHA-256 salted with the
+account uid) so it cannot be read out of Firestore or the console; this is a lock
+against a child, not a cryptographic defence (10,000 combinations).
+
+- **Code at registration.** After the first Google/Apple/Telegram sign-in, a new
+  family without profiles gets "Придумайте родительский код" before the profiles
+  screen (`needsSetupAtSignIn`, `SignInParentStep` in `App.tsx`). Guests and
+  existing families without a code get the same step on the first dashboard open.
+- **Who is reading.** The profiles screen has child cards (no code) and a separate
+  "Я родитель" entry that always locks and asks for the code.
+- **One unlock for the app** (`ParentAccess.tsx`): expires after 10 minutes,
+  after more than a minute in the background (`visibilitychange`,
+  `BACKGROUND_GRACE_MS`) and when a child profile (`/library`, `/read/`) opens.
+  Five wrong tries (code or recovery answer) give a 60-second pause; the counter
+  lives in localStorage per family so closing the sheet does not reset it.
+- **Forgot the code.** While creating the code the parent picks one of three
+  questions a child would not know (birth city, mother's maiden name, first job);
+  the answer is normalised (`normaliseAnswer`) and hashed with the uid. Code and
+  question are saved in one write. Families with an old code are offered the
+  question after entering it ("Не сейчас" skips until reload). Re-signing in to
+  the parent account remains a second reset path.
+- **Face ID / Touch ID** (`parentBiometric.ts`): offered after the code where
+  `isUserVerifyingPlatformAuthenticatorAvailable()` is true. A platform WebAuthn
+  credential (userVerification required) is created and checked locally; it is a
+  convenience on this device only, the code stays the source of truth, and any
+  failure (no sensor, `capacitor://` has no valid rpId) silently falls back to
+  the code. Resetting the code forgets the credential.
+- Server (`checkParentAccess` in `server/store.mjs`) and `firestore.rules` refuse
+  anything but 64-char lowercase hex hashes in `parentPinHash` and
+  `parentRecovery.answerHash`. Browser suites pass the gate with
+  `test/parentCode.browser.mjs` (`passParentGate`).
 
 **Math section.** Peterson workbooks are copyrighted; `mathTasks.ts` contains
 ORIGINAL problems written to the same programme and method (reasoning and
@@ -294,6 +321,19 @@ and bypass every limit above.
 just reduced pay: a child who finds a profitable loop will use it even for few
 coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never silent.
 
+## Retelling and Shyraq's questions (checked by meaning)
+
+- Mid-book checkpoints (`retellCheckpoints`) and the end of a book open `RetellDialog`; at the end the
+  child then gets `ShyraqQuestions` (who? what? how?, by voice or typing). The old multiple-choice
+  `QuizDialog` and the Firebase `evaluateRetell`/`generateQuiz` callables are gone from the app.
+- `src/lib/retell.ts` calls `retell/evaluate|questions|check` on the Bookser server (LOCAL_DATA only);
+  `server/retell.mjs` asks Gemini with a JSON `responseSchema` and computes the score itself from
+  weighted point coverage. No key, a failure or the family's daily allowance (`RETELL_DAILY_LIMIT`)
+  all fall back to `server/retellGrade.mjs`, the same pure grader the app uses offline. Never return
+  "accepted" without a grade again: that was the old behaviour and nothing was checked.
+- Russian copy addressed to the child avoids past-tense «ты» verbs (gender unknown). The last score
+  and missed points go into the session (`retell`), shown in the parent's session detail. No coins.
+
 ## Retention & parent value
 
 - **Streak** (`StreakBadge` + `updateStreakAndHardWords`): consecutive reading
@@ -304,6 +344,49 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   `struggled` array (a cursor word that took >=3 misses to pass), the hook
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
+
+## First run, Mission 1 & idle Shyraq
+
+`src/lib/firstRun.ts` (pure, `test/firstRun.test.mjs`) owns the first minutes of a new reader.
+State is per profile in localStorage (`bookser.firstRun.<pid>`: `mission` → `done`, plus a
+one-time `wallet` flag), so Firestore and the rules are untouched.
+
+- Intro (`FirstRunIntro`) only for a profile with no words read and no state: readers from
+  before the feature never see it. Shyraq says two short lines, then opens `pickFirstBook`
+  (age band + language, easier band before harder, shortest first page) straight into reading.
+- The Mission 1 chip promises `missionReward()`, which runs `awardForVerifiedWords` exactly as
+  `awardPage` does. Never hardcode the number or award coins outside `firestore.ts`.
+- Idle lines (`useIdleNudge`) run on the library and profiles screens only, once per visit, never
+  over another sound or a dialog; one timer re-armed by activity, no per-second state.
+- Browser test fixtures set `localStorage["bookser.onboarding"] = "off"` so their sign-up →
+  profiles → library path stays as before. New browser tests that create a profile need it too.
+- Visual harness: `node screens/onboarding.mjs` after the local-data build.
+
+## iOS app & subscription (Capacitor + RevenueCat)
+
+Hard paywall, iOS app only; the website stays open (`billingEnabled` is false in a
+browser). Payments are Apple in-app purchases through RevenueCat, nothing else.
+
+1. **Never resolve a promise with a Capacitor plugin.** It is a Proxy that answers
+   `then`, so `return Purchases` from an async function never settles and the app hangs
+   on the splash. Return `{ Purchases }`.
+2. **The store check has a timeout** (`STORE_TIMEOUT_MS`): no answer → paywall with
+   «Повторить»; a known subscriber → straight in.
+3. **Parent code before the paywall.** RevenueCat's native paywall covers the WebView.
+4. **Never promise a trial Apple won't give.** Plans, order, trial and default come from
+   the RevenueCat offering, never from code.
+5. **Coins are never sold.**
+6. **Only the server writes subscription status** (`server/subscriptions.mjs`). Events
+   arrive out of order, so each one re-reads the subscriber from RevenueCat.
+7. **In the app the session key is a bearer key** (`appSession.ts`), because the cookie is
+   third-party under `capacitor://localhost`. Any new `/api/` call must go through
+   `localRequest` or add the key itself, and use `serverOrigin`.
+8. **Account deletion is server-side** (`account/delete`). New data that lives outside
+   `users/{uid}` and `books` must be added to `erase` in `server/store.mjs`.
+9. **The SDK does not say whether an offering has a published paywall.** Without one,
+   `presentPaywall` shows RevenueCat's placeholder and our fallback never runs.
+10. **No `import.meta.env` as a whole object in client code** — it would bundle the Test
+   Store key from `.env.local`.
 
 ## Deploy
 

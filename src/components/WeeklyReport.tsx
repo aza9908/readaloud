@@ -7,6 +7,8 @@
  * время чтения). Ничего не выдумываем: если данных мало, честно об этом пишем.
  */
 
+import { Check } from "lucide-react";
+import { readingReport, dayBefore, reportDay } from "@/lib/readingReport";
 import { useMemo } from "react";
 import { Clock, BookOpen, Gauge, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import type { ChildProfile, ReadingSession } from "@/lib/types";
@@ -22,42 +24,11 @@ function localDay(d: Date): string {
 
 export function WeeklyReport({ profile, sessions }: Props) {
   const now = Date.now();
-  const weekAgo = now - 7 * 86400000;
-  const prevWeekAgo = now - 14 * 86400000;
-
-  const stats = useMemo(() => {
-    const inWindow = (from: number, to: number) =>
-      sessions.filter((s) => {
-        const t = s.updatedAt ?? s.startedAt ?? 0;
-        return t >= from && t < to;
-      });
-
-    const week = inWindow(weekAgo, now);
-    const prev = inWindow(prevWeekAgo, weekAgo);
-
-    const sum = (arr: ReadingSession[], f: (s: ReadingSession) => number) =>
-      arr.reduce((a, s) => a + (f(s) || 0), 0);
-
-    const minutes = Math.round(sum(week, (s) => s.durationMs ?? 0) / 60000);
-    const words = sum(week, (s) => s.wordsRead ?? 0);
-    const books = week.filter((s) => s.completed).length;
-
-    // Средняя скорость по неделям — для стрелки динамики.
-    const wpmOf = (arr: ReadingSession[]) => {
-      const withWpm = arr.filter((s) => (s.wpm ?? 0) > 0);
-      if (!withWpm.length) return 0;
-      return Math.round(sum(withWpm, (s) => s.wpm ?? 0) / withWpm.length);
-    };
-    const wpmNow = wpmOf(week);
-    const wpmPrev = wpmOf(prev);
-
-    // Дни недели, в которые читал — для мини-календаря.
-    const activeDays = new Set(
-      week.map((s) => localDay(new Date(s.updatedAt ?? s.startedAt ?? now))),
-    );
-
-    return { minutes, words, books, wpmNow, wpmPrev, activeDays, sessionCount: week.length };
-  }, [sessions, now, weekAgo, prevWeekAgo]);
+  const today = new Date(now);
+  const week = readingReport(sessions,dayBefore(today,6),reportDay(today));
+  const previous = readingReport(sessions,dayBefore(today,13),dayBefore(today,7));
+  const stats = { minutes: Math.round(week.ms/60000), words: week.words, books: week.books, wpmNow: week.pace ?? 0,
+    wpmPrev: previous.pace ?? 0, activeDays: week.activeDays, sessionCount: week.sessions };
 
   // Топ трудных слов из копилки профиля.
   const hardWords = useMemo(() => {
@@ -77,10 +48,10 @@ export function WeeklyReport({ profile, sessions }: Props) {
   });
 
   return (
-    <div className="card p-5">
-      <div className="flex items-center justify-between mb-4">
-        <p className="font-display font-bold text-ink dark:text-white text-lg">Отчёт за неделю</p>
-        <span className="text-xs text-ink-faint">{profile.name}</span>
+    <div className="card weekly-report p-5">
+      <div className="report-section-heading">
+        <h2>Отчёт за неделю</h2>
+        <span className="report-reader-name">{profile.name}</span>
       </div>
 
       {!hasData ? (
@@ -91,14 +62,14 @@ export function WeeklyReport({ profile, sessions }: Props) {
         </p>
       ) : (
         <>
-          <div className="grid grid-cols-3 gap-3 mb-4">
-            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit="мин" label="за неделю" tint="brand" />
-            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={plural(stats.books, "книга", "книги", "книг")} label="дочитано" tint="green" />
+          <div className="report-week-stats">
+            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit="мин" label="Время чтения" tint="brand" />
+            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={plural(stats.books, "книга", "книги", "книг")} label="Дочитано" tint="green" />
             <Metric
               icon={<Gauge className="w-4 h-4" />}
               value={`${stats.wpmNow}`}
               unit="сл/мин"
-              label="скорость"
+              label="Скорость"
               tint="amber"
               delta={stats.wpmPrev > 0 ? wpmDelta : undefined}
             />
@@ -107,7 +78,7 @@ export function WeeklyReport({ profile, sessions }: Props) {
           {/* мини-календарь недели */}
           <div className="flex items-center justify-between mb-4 px-1">
             {last7.map((d, i) => (
-              <div key={i} className="flex flex-col items-center gap-1">
+              <div key={i} className="flex flex-col items-center gap-1" aria-label={d.active ? "День с чтением" : "День без чтения"}>
                 <span
                   className={`w-7 h-7 rounded-xl grid place-items-center text-xs font-bold ${
                     d.active
@@ -115,15 +86,15 @@ export function WeeklyReport({ profile, sessions }: Props) {
                       : "bg-black/[0.04] dark:bg-white/5 text-ink-faint"
                   }`}
                 >
-                  {d.active ? "✓" : ""}
+                  {d.active && <Check size={14} aria-hidden="true" />}
                 </span>
-                <span className="text-[10px] text-ink-faint">{d.label}</span>
+                <span className="report-weekday">{d.label}</span>
               </div>
             ))}
           </div>
 
           {hardWords.length > 0 && (
-            <div className="rounded-2xl bg-amber-400/10 border border-amber-400/25 p-3">
+            <div className="report-hard-words rounded-2xl bg-amber-400/10 border border-amber-400/25 p-3">
               <p className="text-sm font-bold text-ink dark:text-white mb-2">
                 Слова, над которыми стоит поработать
               </p>
@@ -137,9 +108,8 @@ export function WeeklyReport({ profile, sessions }: Props) {
                   </span>
                 ))}
               </div>
-              <p className="text-[11px] text-ink-faint mt-2 leading-relaxed">
-                Эти слова {profile.name} читал{`а`.slice(0, 0)} с запинками — их можно
-                разобрать вместе перед следующим чтением.
+              <p className="report-footnote">
+                Эти слова потребовали нескольких попыток. Их можно прочитать вместе перед следующим занятием.
               </p>
             </div>
           )}
@@ -155,25 +125,20 @@ function Metric({
   icon: React.ReactNode; value: string; unit: string; label: string;
   tint: "brand" | "green" | "amber"; delta?: number;
 }) {
-  const tints = {
-    brand: "from-brand-100 to-indigo-100 dark:from-brand-500/15 dark:to-indigo-500/10 text-brand-600 dark:text-brand-300",
-    green: "from-emerald-100 to-teal-100 dark:from-emerald-500/15 dark:to-teal-500/10 text-emerald-700 dark:text-emerald-400",
-    amber: "from-amber-100 to-yellow-100 dark:from-amber-500/15 dark:to-yellow-500/10 text-amber-700 dark:text-amber-400",
-  };
   return (
-    <div className={`rounded-2xl bg-gradient-to-br ${tints[tint]} p-3 text-center`}>
-      <div className="flex items-center justify-center gap-1 opacity-70 mb-1">{icon}</div>
-      <div className="flex items-baseline justify-center gap-1">
-        <span className="font-display font-extrabold text-xl">{value}</span>
-        <span className="text-[11px] font-bold opacity-80">{unit}</span>
+    <div className="weekly-metric" data-tone={tint}>
+      <div className="weekly-metric-icon" aria-hidden="true">{icon}</div>
+      <div className="weekly-metric-value">
+        <span className="weekly-number">{value}</span>
+        <span className="weekly-unit">{unit}</span>
       </div>
       {delta !== undefined && (
-        <div className="flex items-center justify-center gap-0.5 text-[11px] font-bold mt-0.5">
+        <div className="weekly-change" aria-label="Изменение скорости за неделю">
           {delta > 0 ? <TrendingUp className="w-3 h-3" /> : delta < 0 ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
           {delta > 0 ? `+${delta}` : delta}
         </div>
       )}
-      <div className="text-[10px] opacity-70 mt-0.5">{label}</div>
+      <div className="weekly-label">{label}</div>
     </div>
   );
 }

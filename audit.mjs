@@ -66,7 +66,10 @@ if (!fs_.includes("createdAt") || !arena.includes("status === \"waiting\"")) {
 // ── PIN ──
 const gate = R("src/components/ParentGate.tsx");
 if (!gate.includes("hashPin")) bad("PIN","код хранится не хешем");
-if (!R("src/pages/DashboardPage.tsx").includes("isUnlockFresh")) bad("PIN","дашборд не проверяет срок разрешения");
+const access = R("src/components/ParentAccess.tsx");
+if (!R("src/pages/DashboardPage.tsx").includes("useParentAccess") || !access.includes("isUnlockActive")) bad("PIN","дашборд не проверяет срок разрешения");
+if (!access.includes("visibilitychange")) bad("PIN","разрешение не снимается после долгого фона");
+if (!gate.includes("hashAnswer")) bad("PIN","ответ на контрольный вопрос хранится не хешем");
 
 // ── ОБЩЕЕ ──
 
