@@ -8,7 +8,7 @@ import { BookJacket, JacketPreview } from "@/components/BookJacket";
 import { BookCard, BookFeed, feedLabels, type FeedEntry } from "@/components/BookFeed";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { CloseButton, RoomSheet } from "@/components/RoomControls";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -42,7 +42,11 @@ import {
   AGE_BANDS, bandForAge, bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
 } from "@/lib/readingLevel";
 import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
-import { GuideSettingsButton } from "@/components/GuidePreferences";
+import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
+import { SpokenCaption } from "@/components/SpokenCaption";
+import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
+import { localDay, missionActive, missionCardIndex, readFirstRun } from "@/lib/firstRun";
+import { idleLine } from "@/lib/shyraqLines";
 import { topicForBook, type ShelfTopic } from "@/lib/shelfTopics";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 
@@ -86,7 +90,14 @@ export default function LibraryPage() {
   const [topic, setTopic] = useState<ShelfTopic | "all">("all");
   /** Speech to speech with Shyraq, in the shelf language; the microphone is created inside the tap. */
   const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
-  const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel } = useGuideVoice();
+  const guideVoice = useGuideVoice();
+  const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel, playing: voicePlaying } = guideVoice;
+  const guide = useGuidePreferences();
+  /** First run: the mission card, and what Shyraq says by himself after a quiet moment. */
+  const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
+  const idle = useSpokenLine(guideVoice);
+  const playingRef = useRef(false);
+  playingRef.current = voicePlaying;
   const canTalk = SPEECH_SERVICE_ENABLED && !!user && phraseRecordingAvailable();
   /** Parent-only list of the family's own books (delete lives here, not on a card). */
   const [showOwn, setShowOwn] = useState(false);
@@ -198,10 +209,15 @@ export default function LibraryPage() {
         ? positionPercent(pageWordOffsets(book.pages), progress.open.currentPage, resumeWord(book, progress.open)) : 0;
       return { book, band, fit, block, progress, percent };
     });
+    const missionAt = missionCardIndex(entries.map(entry => entry.book.id), firstRun);
+    if (missionAt >= 0) {
+      entries[missionAt] = { ...entries[missionAt], mission: true };
+      entries.unshift(...entries.splice(missionAt, 1));
+    }
     if (highlightId) entries.sort((a, b) => a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0);
     const topicName = (id: ShelfTopic) => t[id];
     if (topic !== "all") return [{ id: topic, heading: topicName(topic), entries }];
-    const mine = entries.filter(entry => entry.progress?.open || entry.book.id === highlightId);
+    const mine = entries.filter(entry => entry.mission || entry.progress?.open || entry.book.id === highlightId);
     const rest = entries.filter(entry => !mine.includes(entry));
     const order: ShelfTopic[] = ["tales", "adventure", "science", "games"];
     return [
@@ -209,7 +225,20 @@ export default function LibraryPage() {
       ...order.map(id => ({ id, heading: topicName(id), entries: rest.filter(entry => topicForBook(entry.book) === id) }))
         .filter(shelf => shelf.entries.length > 0),
     ];
-  }, [visible, progressByBook, highlightId, topic, language]);
+  }, [visible, progressByBook, highlightId, topic, language, firstRun]);
+  // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
+  useIdleNudge(!!profile && !!shelves && !talk, () => playingRef.current, () => {
+    if (!profile) return;
+    const yesterday = localDay(new Date(Date.now() - 86400000));
+    const streakAlive = profile.lastReadDay === localDay() || profile.lastReadDay === yesterday;
+    const entries = shelves?.flatMap(shelf => shelf.entries) ?? [];
+    const line = idleLine({
+      screen: "library", mission: missionActive(firstRun), streak: streakAlive ? profile.streak ?? 0 : 0,
+      resumeTitle: entries.find(entry => entry.progress?.open)?.book.title,
+      suggestTitle: entries.find(entry => !entry.block)?.book.title,
+    }, language);
+    void idle.say(line, language, guide.spoken);
+  });
   const ownBooks = (books ?? []).filter(book => book.isCustom);
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
@@ -264,7 +293,8 @@ export default function LibraryPage() {
         </div>
       </header>
 
-      <ShyraqSays id="library-title" title="Что будем читать?">
+      <ShyraqSays id="library-title" title="Что будем читать?" voice={{ subscribeVoiceLevel, playing: voicePlaying }}>
+        {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         <dl className="shelf-stats">
           <div><dt>Прочитано книг</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
           <div data-stat="coins"><dt>Монет</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString("ru")}</dd></div>

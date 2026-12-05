@@ -20,30 +20,32 @@ export interface FeedEntry {
   progress?: { completed: boolean; open?: ReadingSession };
   /** 0..100, where the open session stopped. */
   percent: number;
+  /** The first-run mission waits on this card ("Continue the mission"). */
+  mission?: boolean;
 }
 
 /** Card labels follow the language of the book, so a Kazakh tale speaks Kazakh. */
 export const feedLabels: Record<Language, {
-  read: string; resume: string; again: string; done: string; fresh: string; challenge: string; mine: string;
+  read: string; resume: string; again: string; mission: string; done: string; fresh: string; challenge: string; mine: string;
   reference: string; locked: string; pages: (n: number) => string; ages: (band: AgeBand) => string;
   shelf: string; tales: string; adventure: string; science: string; games: string; position: (i: number, n: number) => string;
 }> = {
   ru: {
-    read: "Читать", resume: "Продолжить", again: "Перечитать", done: "Прочитано", fresh: "Новая", challenge: "вызов", mine: "своя",
+    read: "Читать", resume: "Продолжить", again: "Перечитать", mission: "Продолжить миссию", done: "Прочитано", fresh: "Новая", challenge: "вызов", mine: "своя",
     reference: "справочный текст", locked: "Сначала прочитай книгу по возрасту",
     pages: n => `${n} стр.`, ages: band => `${band.replace("-", "–")} лет`,
     shelf: "Моя полка", tales: "Сказки", adventure: "Приключения", science: "Наука", games: "Книги-игры",
     position: (i, n) => `Книга ${i} из ${n}`,
   },
   kk: {
-    read: "Оқу", resume: "Жалғастыру", again: "Қайта оқу", done: "Оқылды", fresh: "Жаңа", challenge: "сын", mine: "өз кітабың",
+    read: "Оқу", resume: "Жалғастыру", again: "Қайта оқу", mission: "Миссияны жалғастыру", done: "Оқылды", fresh: "Жаңа", challenge: "сын", mine: "өз кітабың",
     reference: "анықтамалық мәтін", locked: "Алдымен жасыңа лайық кітапты оқы",
     pages: n => `${n} бет`, ages: band => `${band.replace("-", "–")} жас`,
     shelf: "Менің сөрем", tales: "Ертегілер", adventure: "Шытырман оқиғалар", science: "Ғылым", games: "Ойын-кітаптар",
     position: (i, n) => `${n} кітаптың ${i}-сі`,
   },
   en: {
-    read: "Read", resume: "Continue", again: "Read again", done: "Finished", fresh: "New", challenge: "challenge", mine: "yours",
+    read: "Read", resume: "Continue", again: "Read again", mission: "Continue the mission", done: "Finished", fresh: "New", challenge: "challenge", mine: "yours",
     reference: "reference text", locked: "Read a book for your age first",
     pages: n => `${n} ${n === 1 ? "page" : "pages"}`, ages: band => `ages ${band.replace("-", "–")}`,
     shelf: "My shelf", tales: "Tales", adventure: "Adventures", science: "Science", games: "Game books",
@@ -82,15 +84,15 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
 export function BookCard({ entry, fresh, index, sizes, onOpen }: {
   entry: FeedEntry; fresh?: boolean; index: number; sizes: string; onOpen: (entry: FeedEntry) => void;
 }) {
-  const { book, band, fit, block, progress, percent } = entry;
+  const { book, band, fit, block, progress, percent, mission } = entry;
   const t = feedLabels[book.language] ?? feedLabels.ru;
   const started = percent > 0 && !progress?.completed;
-  const action = progress?.open ? t.resume : progress?.completed ? t.again : t.read;
+  const action = mission ? t.mission : progress?.open ? t.resume : progress?.completed ? t.again : t.read;
   const titleId = `feed-title-${book.id}`;
   const cueId = `feed-cue-${book.id}`;
   return (
     <article className="feed-card book-tile" role="listitem" lang={book.language} data-index={index}
-      data-book-id={book.id} data-blocked={block ? "true" : undefined} data-new={fresh ? "true" : undefined}>
+      data-book-id={book.id} data-mission={mission ? "true" : undefined} data-blocked={block ? "true" : undefined} data-new={fresh ? "true" : undefined}>
       <button className="shelf-choice" onClick={() => onOpen(entry)} aria-labelledby={`${titleId} ${cueId}`}>
         <span className="feed-cover">
           <BookJacket book={book} sizes={sizes} />
