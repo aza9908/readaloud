@@ -5,7 +5,9 @@ const src = readFileSync("src/lib/parentGate.ts", "utf8");
 const { code } = await transform(src, { loader: "ts", format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const { isValidPin, initialGateState, registerFailure, registerSuccess, isLockedOut,
-        attemptsLeft, MAX_ATTEMPTS, LOCKOUT_MS, isUnlockFresh, UNLOCK_TTL_MS, hashPin } = m;
+        attemptsLeft, MAX_ATTEMPTS, LOCKOUT_MS, isUnlockFresh, UNLOCK_TTL_MS, hashPin,
+        BACKGROUND_GRACE_MS, unlockNow, unlockAfterHide, unlockAfterShow, isUnlockActive,
+        RECOVERY_QUESTIONS, isRecoveryQuestion, normaliseAnswer, isValidAnswer, hashAnswer, isHashLike } = m;
 
 let pass=0, fail=0;
 const eq=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);
@@ -59,6 +61,48 @@ console.log("\n── код не хранится открытым тексто
   } else {
     console.log("  (crypto.subtle недоступен в этой среде — пропущено)");
   }
+}
+
+console.log("\n── разрешение снимается после долгого фона и при открытии ребёнка ──");
+{
+  const t = 7_000_000;
+  const open = unlockNow(t);
+  eq("сразу после ввода действует", isUnlockActive(open, t + 1000), true);
+  const hidden = unlockAfterHide(open, t + 10_000);
+  eq("уход в фон запоминает момент", hidden.hiddenAt, t + 10_000);
+  eq("повторный уход в фон не сдвигает момент", unlockAfterHide(hidden, t + 20_000).hiddenAt, t + 10_000);
+  eq("в фоне 30 секунд — ещё действует", isUnlockActive(hidden, t + 40_000), true);
+  eq("в фоне больше минуты — уже нет", isUnlockActive(hidden, t + 10_000 + BACKGROUND_GRACE_MS + 1), false);
+  eq("короткий фон: разрешение возвращается", unlockAfterShow(hidden, t + 30_000), { unlockedAt: t, hiddenAt: null });
+  eq("долгий фон: разрешение снято", unlockAfterShow(hidden, t + 10_000 + BACKGROUND_GRACE_MS + 1), null);
+  eq("срок 10 минут действует и без фона", isUnlockActive(open, t + UNLOCK_TTL_MS + 1), false);
+  eq("без разрешения фон ничего не меняет", unlockAfterHide(null, t), null);
+  eq("без разрешения возврат ничего не меняет", unlockAfterShow(null, t), null);
+  eq("null не активен", isUnlockActive(null, t), false);
+}
+
+console.log("\n── контрольный вопрос ──");
+{
+  eq("три вопроса", RECOVERY_QUESTIONS.length, 3);
+  eq("известный вопрос проходит", isRecoveryQuestion("birth-city"), true);
+  eq("чужой вопрос — нет", isRecoveryQuestion("pet-name"), false);
+  eq("регистр не важен", normaliseAnswer("Алма-Ата"), "алма-ата");
+  eq("пробелы по краям и внутри схлопываются", normaliseAnswer("  Нур   Султан "), "нур султан");
+  eq("ё равна е", normaliseAnswer("Семёнова"), "семенова");
+  eq("точка в конце не мешает", normaliseAnswer("Караганда."), "караганда");
+  eq("кавычки не мешают", normaliseAnswer("«Казахтелеком»"), "казахтелеком");
+  eq("пустой ответ не годится", isValidAnswer("   "), false);
+  eq("одна буква не годится", isValidAnswer("а"), false);
+  eq("нормальный ответ годится", isValidAnswer("Астана"), true);
+  if (globalThis.crypto?.subtle) {
+    const a = await hashAnswer("Алма-Ата", "acc-a");
+    eq("хеш ответа не зависит от регистра и пробелов", await hashAnswer("  алма-ата  ", "acc-a"), a);
+    eq("хеш ответа зависит от семьи", (await hashAnswer("Алма-Ата", "acc-b")) === a, false);
+    eq("хеш ответа не равен хешу кода с тем же текстом", (await hashPin("Алма-Ата", "acc-a")) === a, false);
+    eq("хеш ответа выглядит как хеш", isHashLike(a), true);
+  }
+  eq("не хеш — не проходит", isHashLike("1234"), false);
+  eq("заглавные hex — не наш формат", isHashLike("A".repeat(64)), false);
 }
 
 console.log(`\n${pass} прошло, ${fail} упало\n`);

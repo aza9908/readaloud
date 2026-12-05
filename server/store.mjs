@@ -97,6 +97,20 @@ function patchFields(previous, patch, now) {
   return result;
 }
 
+/**
+ * Parent access fields on the family document. The client stores only hashes
+ * (SHA-256 salted with the uid), so anything else written here is a bug or a
+ * tampered request, and the document is better off refusing it.
+ */
+export const recoveryQuestions = ["birth-city", "mother-maiden", "first-job"];
+const hashLike = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+export function checkParentAccess(value) {
+  if (value.parentPinHash !== undefined && value.parentPinHash !== null && !hashLike(value.parentPinHash)) throw bad();
+  const recovery = value.parentRecovery;
+  if (recovery === undefined || recovery === null) return;
+  if (!object(recovery) || !recoveryQuestions.includes(recovery.question) || !hashLike(recovery.answerHash)) throw bad();
+}
+
 export function documentOwner(path, value) {
   if (path.startsWith("users/")) return path.split("/")[1];
   if (path.startsWith("books/")) return value.ownerId === null ? null : String(value.ownerId ?? "");
@@ -168,6 +182,7 @@ export function createStore(db) {
           typeof value.title !== "string" || value.title.length < 1 || value.title.length > 120 ||
           !["ru", "kk", "en"].includes(value.language) || !Array.isArray(value.pages) ||
           !value.pages.length || value.pages.length > 120 || !value.pages.every(page => typeof page === "string"))) throw denied();
+        if (parts[0] === "users" && parts.length === 2) checkParentAccess(value);
         const body = JSON.stringify(value);
         if (Buffer.byteLength(body) > 1024 * 1024) throw new RequestError(413, "document-too-large");
         save.run(path, parts.slice(0, -1).join("/"), documentOwner(path, value), body, next);
