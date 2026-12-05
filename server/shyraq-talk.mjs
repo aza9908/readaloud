@@ -5,9 +5,10 @@
  *  - childSafe(text): a question or an answer that a six-year-old should take to a parent, not
  *    to a flame: violence, drugs, sex, swearing, self-harm, personal details.
  *  - shortReply(text): at most two plain sentences; anything longer is not read aloud to a child.
- *  - scriptedReply(turn): Shyraq's own replies about the book the child is reading, used when
- *    no language model is configured, when it fails, and for any question the filter stops.
- *    It never invents facts: it only quotes the page and asks the child to read on.
+ *  - scriptedReply(turn): Shyraq's own replies, used when no language model is configured, when
+ *    it fails, and for any question the filter stops. He reacts to what the child said and asks
+ *    one simple question back (nextQuestion, never the same twice in a talk). He quotes the page
+ *    only when asked about the book, and never invents facts about it.
  *
  * Shyraq is a small helper flame, not a person. Asked whether he is real, he says so kindly;
  * he never calls himself a model, a network or an intelligence to a child.
@@ -68,54 +69,127 @@ export function shortReply(text, limit = 2) {
   return out;
 }
 
+/**
+ * Shyraq's own lines. He talks like a warm, curious friend: he reacts to what the child said and
+ * usually ends with one simple question, so the child always knows it is their turn. The book
+ * comes up when the child asks about it, never on every turn, and a picture only when the page
+ * really has one (turn.scene).
+ */
 const LINES = {
   ru: {
-    hello: ["Привет! Я Шырақ. Спроси меня о слове или о том, что происходит в книге.", "Привет-привет! Давай вместе разберёмся, что тут происходит."],
-    who: "Я Шырақ, маленький огонёк-помощник в книжке. Я не человек, но очень люблю истории и помогаю тебе читать.",
+    hello: ["Привет! Как у тебя дела?", "Привет-привет! Что у тебя сегодня нового?", "Привет! Я так рад тебя слышать. Как настроение?"],
+    who: "Я Шырақ, маленький огонёк-помощник, а не человек. А ты любишь сказки?",
     about: title => title ? `Эта книга называется «${title}».` : "Это наша книга.",
     here: quote => `Вот что здесь написано: «${quote}».`,
-    next: "Что будет дальше, узнаем на следующей странице. Давай прочитаем её вместе!",
-    word: word => word ? `Давай скажем слово «${word}» медленно вместе: ${word}. Теперь ты!` : "Покажи мне слово, и я помогу его прочитать.",
-    picture: scene => scene ? `На картинке ${scene}` : "Давай представим картинку по тому, что мы прочитали.",
-    hard: ["Ты уже столько прочитал, это здорово! Передохни секунду, и прочитаем ещё одно предложение вместе.", "Трудные слова делают тебя сильнее. Давай медленно, я рядом!"],
-    thanks: "Пожалуйста! Мне нравится читать с тобой.",
-    parent: "Об этом лучше спросить маму или папу. А мы с тобой вернёмся к книге!",
-    unheard: "Я не расслышал. Нажми на микрофон и спроси ещё раз, погромче.",
-    back: ["Интересно! А в книге сейчас вот что: «%s», читаем дальше?", "Хороший вопрос! Давай вернёмся к книге: «%s»."],
+    next: "Что будет дальше, узнаем на следующей странице. Как думаешь, что там случится?",
+    word: word => word ? `Давай скажем слово «${word}» медленно вместе: ${word}. Теперь ты!` : "Хочешь поиграть в слова? Скажи: давай потренируем слова!",
+    picture: scene => `На картинке ${scene}`,
+    hard: ["Ты молодец, что стараешься! Давай чуть передохнём и попробуем ещё раз.", "Трудное становится лёгким, если не сдаваться. Я рядом!"],
+    thanks: "Пожалуйста! Мне очень нравится с тобой болтать.",
+    parent: "Об этом лучше спросить маму или папу. Давай поговорим о чём-нибудь другом?",
+    unheard: "Я не расслышал. Скажи ещё раз, погромче.",
     readOn: "Читаем дальше?",
-    plain: "Я лучше всего помогаю со словами и с книгой. Спроси меня о слове или о картинке!",
+    react: {
+      yes: ["Здорово!", "Ура!", "Вот это да!"],
+      no: ["Понятно.", "Ничего страшного.", "Хорошо, я понял."],
+      like: ["Как здорово, что ты это любишь!", "О, это и мне нравится!", "Звучит очень интересно!"],
+      sad: ["Ох, понимаю тебя, я рядом.", "Бывает, не грусти, я с тобой."],
+      happy: ["Ура, я так рад!", "Как здорово!", "Отлично!"],
+      asked: ["Хороший вопрос!", "Интересный вопрос!", "Ого, вот это вопрос!"],
+      other: ["Интересно!", "Вот это да!", "Понятно!", "Спасибо, что рассказываешь!"],
+    },
+    thinkBack: "А ты как думаешь?",
+    sadAsk: "Хочешь рассказать, что случилось?",
+    questions: ["Что сегодня было интересного?", "Какое у тебя любимое животное?", "Во что ты любишь играть?", "Какая у тебя любимая еда?",
+      "Какой твой любимый цвет?", "Какие сказки ты любишь?", "Чем ты любишь заниматься в выходные?", "Кем ты хочешь стать, когда вырастешь?",
+      "Что тебя сегодня порадовало?", "А какое время года тебе нравится больше всего?"],
+    bookQuestions: title => [`Тебе нравится книжка «${title}»?`, "Кто тебе больше всех понравился в книжке?", "Как думаешь, что будет дальше?"],
   },
   kk: {
-    hello: ["Сәлем! Мен Шырақпын. Сөз туралы немесе кітапта не болып жатқаны туралы сұра.", "Сәлем-сәлем! Мұнда не болып жатқанын бірге анықтайық."],
-    who: "Мен Шырақпын, кітаптағы кішкентай көмекші отпын. Мен адам емеспін, бірақ ертегілерді жақсы көремін және саған оқуға көмектесемін.",
+    hello: ["Сәлем! Қалың қалай?", "Сәлем-сәлем! Бүгін не жаңалық бар?", "Сәлем! Сені естігеніме қуаныштымын. Көңіл-күйің қалай?"],
+    who: "Мен Шырақпын, кішкентай көмекші отпын, адам емеспін. Сен ертегі жақсы көресің бе?",
     about: title => title ? `Бұл кітаптың аты «${title}».` : "Бұл біздің кітабымыз.",
     here: quote => `Мұнда былай жазылған: «${quote}».`,
-    next: "Әрі қарай не болатынын келесі беттен білеміз. Оны бірге оқып көрейік!",
-    word: word => word ? `«${word}» деген сөзді баяу бірге айтайық: ${word}. Енді сен!` : "Маған сөзді көрсет, оқуға көмектесемін.",
-    picture: scene => scene ? `Суретте ${scene}` : "Оқығанымыз бойынша суретті елестетіп көрейік.",
-    hard: ["Сен осынша оқыдың, бұл керемет! Сәл демалып, тағы бір сөйлемді бірге оқиық.", "Қиын сөздер сені күшті етеді. Баяу оқиық, мен қасыңдамын!"],
-    thanks: "Оқасы жоқ! Сенімен оқыған маған ұнайды.",
-    parent: "Бұл туралы анаңнан немесе әкеңнен сұраған дұрыс. Ал біз кітапқа оралайық!",
-    unheard: "Мен естімей қалдым. Микрофонды басып, қаттырақ қайта сұра.",
-    back: ["Қызық! Ал кітапта қазір былай: «%s», әрі қарай оқимыз ба?", "Жақсы сұрақ! Кітапқа оралайық: «%s»."],
+    next: "Әрі қарай не болатынын келесі беттен білеміз. Сен қалай ойлайсың, не болады?",
+    word: word => word ? `«${word}» деген сөзді баяу бірге айтайық: ${word}. Енді сен!` : "Сөз ойнағың келе ме? Айт: сөз үйренейік!",
+    picture: scene => `Суретте ${scene}`,
+    hard: ["Тырысып жатқаның керемет! Сәл демалып, тағы көрейік.", "Берілмесең, қиын нәрсе оңай болады. Мен қасыңдамын!"],
+    thanks: "Оқасы жоқ! Сенімен сөйлескен маған ұнайды.",
+    parent: "Бұл туралы анаңнан немесе әкеңнен сұраған дұрыс. Басқа нәрсе туралы сөйлесейік пе?",
+    unheard: "Мен естімей қалдым. Қаттырақ қайта айтшы.",
     readOn: "Әрі қарай оқимыз ба?",
-    plain: "Мен сөздер мен кітапқа жақсы көмектесемін. Сөз немесе сурет туралы сұра!",
+    react: {
+      yes: ["Керемет!", "Ура!", "Тамаша!"],
+      no: ["Түсіндім.", "Ештеңе етпейді.", "Жарайды."],
+      like: ["Мұны жақсы көретінің қандай тамаша!", "О, бұл маған да ұнайды!", "Өте қызық екен!"],
+      sad: ["Түсінемін, мен қасыңдамын.", "Болады ондай, мұңайма, мен сенімен біргемін."],
+      happy: ["Ура, қуанып тұрмын!", "Қандай керемет!", "Тамаша!"],
+      asked: ["Жақсы сұрақ!", "Қызық сұрақ!", "Ого, қандай сұрақ!"],
+      other: ["Қызық екен!", "Ойпырмай!", "Түсіндім!", "Айтып бергеніңе рақмет!"],
+    },
+    thinkBack: "Ал сен қалай ойлайсың?",
+    sadAsk: "Не болғанын айтып бересің бе?",
+    questions: ["Бүгін не қызық болды?", "Сенің сүйікті жануарың қандай?", "Қандай ойын ойнағанды ұнатасың?", "Сенің сүйікті тағамың не?",
+      "Қай түсті жақсы көресің?", "Қандай ертегілерді ұнатасың?", "Демалыс күні не істегенді ұнатасың?", "Үлкен болғанда кім болғың келеді?",
+      "Бүгін сені не қуантты?", "Жылдың қай мезгілі саған көбірек ұнайды?"],
+    bookQuestions: title => [`«${title}» кітабы саған ұнай ма?`, "Кітапта саған кім көбірек ұнады?", "Әрі қарай не болады деп ойлайсың?"],
   },
   en: {
-    hello: ["Hi! I'm Shyraq. Ask me about a word or about what is happening in the book.", "Hello there! Let's find out together what is going on here."],
-    who: "I'm Shyraq, a little helper flame in your book. I'm not a person, but I love stories and I help you read.",
+    hello: ["Hi! How are you today?", "Hello there! What's new with you today?", "Hi! I'm so happy to hear you. How are you feeling?"],
+    who: "I'm Shyraq, a little helper flame, not a person. Do you like stories?",
     about: title => title ? `This book is called "${title}".` : "This is our book.",
     here: quote => `Here is what it says: "${quote}".`,
-    next: "We'll find out what happens next on the next page. Let's read it together!",
-    word: word => word ? `Let's say the word "${word}" slowly together: ${word}. Now you!` : "Show me the word and I'll help you read it.",
-    picture: scene => scene ? `In the picture, ${scene}` : "Let's imagine the picture from what we've read.",
-    hard: ["You've read so much already, that's great! Take a breath and we'll read one more sentence together.", "Tricky words make you stronger. Let's go slowly, I'm right here!"],
-    thanks: "You're welcome! I love reading with you.",
-    parent: "That's a good one to ask your mum or dad. Let's get back to our book!",
-    unheard: "I didn't catch that. Tap the microphone and ask again, a little louder.",
-    back: ["Interesting! Right now the book says \"%s\", shall we read on?", "Good question! Let's get back to the book: \"%s\"."],
+    next: "We'll find out what happens next on the next page. What do you think will happen?",
+    word: word => word ? `Let's say the word "${word}" slowly together: ${word}. Now you!` : "Want to play with words? Just say: let's practise words!",
+    picture: scene => `In the picture, ${scene}`,
+    hard: ["Great job for trying! Let's take a little break and try again.", "Hard things get easy when you keep going. I'm right here!"],
+    thanks: "You're welcome! I love chatting with you.",
+    parent: "That's a good one to ask your mum or dad. Shall we talk about something else?",
+    unheard: "I didn't catch that. Say it again, a little louder.",
     readOn: "Shall we read on?",
-    plain: "I'm best at words and books. Ask me about a word or the picture!",
+    react: {
+      yes: ["Great!", "Hooray!", "Wow!"],
+      no: ["I see.", "That's okay.", "Alright."],
+      like: ["How cool that you love that!", "Oh, I like that too!", "That sounds so fun!"],
+      sad: ["Oh, I understand, I'm right here.", "That happens, don't be sad, I'm with you."],
+      happy: ["Hooray, I'm so glad!", "How wonderful!", "Brilliant!"],
+      asked: ["Good question!", "What an interesting question!", "Ooh, great question!"],
+      other: ["Interesting!", "Wow!", "I see!", "Thanks for telling me!"],
+    },
+    thinkBack: "What do you think?",
+    sadAsk: "Do you want to tell me what happened?",
+    questions: ["What was the best part of your day?", "What's your favourite animal?", "What games do you like to play?", "What's your favourite food?",
+      "What's your favourite colour?", "What kind of stories do you like?", "What do you like to do at the weekend?", "What do you want to be when you grow up?",
+      "What made you smile today?", "Which season do you like best?"],
+    bookQuestions: title => [`Do you like the book "${title}"?`, "Who do you like most in the book?", "What do you think will happen next?"],
+  },
+};
+
+/** What the child's words sound like, for a fitting reaction before the question. */
+const MOODS = {
+  ru: {
+    yes: /^(да|ага|угу|конечно|ну да|да да)(?!\p{L})/u,
+    no: /^(нет|неа|не-а|не знаю)(?!\p{L})/u,
+    sad: /(грустно|плохо|обидно|скучно|боюсь|страшно|плакал|болит)/u,
+    like: /(люблю|нравится|нравятся|обожаю|любимый|любимая|любимое)/u,
+    happy: /(весело|хорошо|отлично|классно|супер|здорово|круто|нормально)/u,
+    asked: /(\?$|^(а )?(почему|зачем|как|что|кто|где|когда|сколько|какой|какая|какое|какие|ты)(?!\p{L}))/u,
+  },
+  kk: {
+    yes: /^(иә|ия|йә|әрине|ыхы|иа)(?!\p{L})/u,
+    no: /^(жоқ|білмеймін)(?!\p{L})/u,
+    sad: /(мұңды|жаман|қорқамын|қорқынышты|жыладым|ауырады|жалықтым)/u,
+    like: /(жақсы көремін|ұнайды|сүйікті|ұнатамын)/u,
+    happy: /(көңілді|жақсы|керемет|тамаша|супер|қалыпты)/u,
+    asked: /(\?$|(неге|неліктен|қалай|кім|қайда|қашан|қанша|қандай)(?!\p{L})|(ма|ме|ба|бе|па|пе)\??$)/u,
+  },
+  en: {
+    yes: /^(yes|yeah|yep|sure|of course|uh-huh)(?!\p{L})/u,
+    no: /^(no|nope|nah|i don'?t know)(?!\p{L})/u,
+    sad: /(sad|bad|bored|scared|afraid|cried|hurts|upset)/u,
+    like: /(i (love|like)|favou?rite)/u,
+    happy: /(happy|good|great|fine|fun|awesome|cool|okay)/u,
+    asked: /(\?$|^(why|how|what|who|where|when|which|do you|are you|can you|is it)(?!\p{L}))/u,
   },
 };
 
@@ -129,7 +203,7 @@ const INTENTS = {
     word: /(что (значит|такое|означает)|как (читается|произн|сказать|звучит)|какое слово|это слово|слов[оа](?!\p{L}))/u,
     picture: /(картин|рисун|иллюстрац|что нарисован)/u,
     hard: /(трудно|сложно|не могу|не получается|устал|надоело|не хочу читать|не умею|боюсь)/u,
-    here: /(что (здесь |тут )?(происходит|случилось|делает|делают|написано)|кто (это|такой|такая|здесь|тут)|куда|почему|зачем|где)/u,
+    page: /(что (здесь |тут )?(происходит|случилось|написано)|что (делает|делают|сделал|сделала)|кто (это|такой|такая|здесь|тут)|в (книге|книжке|сказке)|на (странице|страничке))/u,
   },
   kk: {
     hello: /^(сәлем|салем|сәлеметсі|қайырлы)(?!\p{L})/u,
@@ -140,7 +214,7 @@ const INTENTS = {
     word: /(деген не|не деген сөз|қалай оқылады|қалай айтылады|қандай сөз|бұл сөз|сөз(?!\p{L}))/u,
     picture: /(сурет|бейне|не салынған)/u,
     hard: /(қиын|істей алмаймын|болмай жатыр|шаршадым|жалықтым|оқығым келмейді|қорқамын)/u,
-    here: /(не болып жатыр|не болды|не істеп жатыр|не жазылған|бұл кім|кім(?!\p{L})|қайда|неге|не үшін)/u,
+    page: /(не болып жатыр|не болды|не істеп жатыр|не істеді|не жазылған|бұл кім|кітапта|ертегіде|бетте)/u,
   },
   en: {
     hello: /^(hi|hello|hey|good (morning|afternoon|evening))(?!\p{L})/u,
@@ -151,9 +225,10 @@ const INTENTS = {
     word: /(what does .* mean|what is this word|how do (i|you) (say|read|pronounce)|which word|this word|(?<!\p{L})word(?!\p{L}))/u,
     picture: /(picture|drawing|illustration|image)/u,
     hard: /(too hard|difficult|can'?t do|i can'?t|tired|boring|don'?t want to read|scared|afraid)/u,
-    here: /(what('s| is) (happening|going on)|what happened|what (does|do) .* do|who is (this|that|he|she|here)|where|why)/u,
+    page: /(what('s| is) (happening|going on)|what happened|what (does|do|did) .* do|who is (this|that|he|she|here)|in the (book|story)|on (this|the) page)/u,
   },
 };
+
 
 /** Content words of a question, for choosing the sentence of the page it asks about. */
 function stems(text) {
@@ -178,30 +253,81 @@ function pick(list, seed) {
   return list[Math.abs(seed) % list.length];
 }
 
+/** Lower case, ё → е, no edge punctuation except a closing question mark. */
+function folded(text) {
+  return String(text ?? "").toLowerCase().replace(/ё/gu, "е").replace(/\s+/gu, " ").trim();
+}
+
 /**
- * Shyraq's built-in reply to a child's question.
- * turn: { language, question, title?, page?, word?, scene? }. Always one or two short sentences.
+ * One simple question to keep the talk going, never one Shyraq already asked in this talk.
+ * The book's questions join the list only when a book is open.
+ */
+export function nextQuestion(language, { title, history, seed = 0 } = {}) {
+  const lines = LINES[Object.hasOwn(LINES, language) ? language : "ru"];
+  const pool = [...lines.questions, ...(title ? lines.bookQuestions(title) : [])];
+  const said = (Array.isArray(history) ? history : []).filter(turn => turn?.role === "shyraq" && typeof turn.text === "string")
+    .map(turn => turn.text).join(" ");
+  const asked = (Array.isArray(history) ? history : []).filter(turn => turn?.role === "shyraq").length;
+  const start = Math.abs(seed + asked * 7) % pool.length;
+  for (let i = 0; i < pool.length; i++) {
+    const question = pool[(start + i) % pool.length];
+    if (!said.includes(question)) return question;
+  }
+  return pool[start];
+}
+
+/** A short reaction to what the child said, then (usually) a question back. */
+function chatReply(language, asked, seed, turn) {
+  const lines = LINES[language];
+  const moods = MOODS[language];
+  const mood = ["yes", "no", "sad", "like", "happy", "asked"].find(name => moods[name].test(asked)) ?? "other";
+  const reaction = pick(lines.react[mood], seed);
+  // A child's own question gets it back: "And what do you think?" — a friend, not an encyclopedia.
+  if (mood === "asked") return reaction + " " + lines.thinkBack;
+  if (mood === "sad") return reaction + " " + lines.sadAsk;
+  return reaction + " " + nextQuestion(language, { title: turn?.title, history: turn?.history, seed });
+}
+
+/**
+ * Shyraq's built-in reply to a child.
+ * turn: { language, question, title?, page?, word?, scene?, history? }. Always one or two short sentences.
+ * The book is talked about only when the child asks about it; the picture only when there is one.
  */
 export function scriptedReply(turn) {
   const language = Object.hasOwn(LINES, turn?.language) ? turn.language : "ru";
   const lines = LINES[language];
   const question = String(turn?.question ?? "").replace(/\s+/gu, " ").trim();
-  const asked = question.toLowerCase().replace(/ё/gu, "е");
+  const asked = folded(question);
   const seed = [...asked].reduce((sum, char) => sum + char.codePointAt(0), 0);
   if (!asked || !/[\p{L}]/u.test(asked)) return lines.unheard;
   if (!childSafe(question)) return lines.parent;
   const intents = INTENTS[language];
-  const quote = shortReply(sentenceAbout(turn.page, question), 1).replace(/[.!?…]+$/u, "");
+  const page = typeof turn.page === "string" ? turn.page.trim() : "";
+  const scene = typeof turn.scene === "string" ? turn.scene.trim() : "";
+  const quote = page ? shortReply(sentenceAbout(page, question), 1).replace(/[.!?…]+$/u, "") : "";
   if (intents.hello.test(asked)) return pick(lines.hello, seed);
   if (intents.who.test(asked)) return lines.who;
   if (intents.thanks.test(asked)) return lines.thanks;
-  if (intents.about.test(asked)) return shortReply(lines.about(turn.title) + (quote ? " " + lines.here(quote) : ""));
-  if (intents.next.test(asked)) return lines.next;
+  if (turn.title && intents.about.test(asked)) return shortReply(lines.about(turn.title) + (quote ? " " + lines.here(quote) : ""));
+  if (page && intents.next.test(asked)) return lines.next;
   if (intents.hard.test(asked)) return pick(lines.hard, seed);
-  if (intents.picture.test(asked)) return shortReply(lines.picture(turn.scene));
-  if (intents.word.test(asked)) return lines.word(turn.word);
-  if (intents.here.test(asked)) return quote ? shortReply(lines.here(quote) + " " + lines.readOn) : lines.next;
-  return quote ? pick(lines.back, seed).replace("%s", quote) : lines.plain;
+  if (scene && intents.picture.test(asked)) return shortReply(lines.picture(scene));
+  if (intents.word.test(asked) && !intents.picture.test(asked)) return lines.word(turn.word);
+  if (quote && intents.page.test(asked)) return shortReply(lines.here(quote) + " " + lines.readOn);
+  return chatReply(language, asked, seed, turn);
+}
+
+/**
+ * Two sentences for the voice, but a closing question survives: "That's great. Cats are soft.
+ * Do you have one?" keeps "That's great. Do you have one?", so the child hears it is their turn.
+ */
+export function spokenReply(text) {
+  const parts = sentences(text);
+  if (parts.length > 2 && /\?[»”"')]*$/u.test(parts[parts.length - 1])) {
+    const kept = parts[0] + " " + parts[parts.length - 1];
+    return kept.length <= 240 ? kept : shortReply(parts[parts.length - 1], 1);
+  }
+  return shortReply(text);
 }
 
 /**
@@ -209,7 +335,7 @@ export function scriptedReply(turn) {
  * Returns the scripted reply instead when the answer fails a rule.
  */
 export function fitForChild(answer, turn) {
-  const text = shortReply(answer);
+  const text = spokenReply(answer);
   if (!text) return scriptedReply(turn);
   if (!childSafe(text)) return LINES[Object.hasOwn(LINES, turn?.language) ? turn.language : "ru"].parent;
   if (MACHINE_TALK.test(text)) return LINES[Object.hasOwn(LINES, turn?.language) ? turn.language : "ru"].who;
