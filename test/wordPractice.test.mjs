@@ -18,7 +18,7 @@ test("each language has 30+ distinct, clean starter words a child can say", () =
 
 test("the pool puts the book's words first, then shuffled starters, without duplicates or junk", () => {
   const pool = practicePool("ru", ["«Пребольшая»,", "пребольшая", "ок", "корзинка"], 7);
-  assert.deepEqual(pool.slice(0, 2).map(w => w.word), ["Пребольшая", "корзинка"]);
+  assert.deepEqual(pool.slice(0, 2).map(w => w.word), ["пребольшая", "корзинка"], "a sentence capital is dropped");
   assert.equal(new Set(pool.map(w => w.word.toLowerCase())).size, pool.length);
   assert.ok(pool.length >= 30);
   assert.deepEqual(practicePool("en", [], 1).map(w => w.word), practicePool("en", [], 1).map(w => w.word), "deterministic per seed");

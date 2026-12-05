@@ -82,7 +82,9 @@ export function practicePool(language: Language, bookWords: string[] = [], seed 
   const seen = new Set<string>();
   const out: PracticeWord[] = [];
   const add = (raw: string) => {
-    const word = raw.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+    const bare = raw.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+    // A capital from the start of a sentence is not part of the word (names never reach the list).
+    const word = /^\p{Lu}\p{Ll}/u.test(bare) ? bare[0].toLocaleLowerCase(language) + bare.slice(1) : bare;
     const key = plainWord(word);
     if ([...key].length < 3 || seen.has(key) || isProfane(word)) return false;
     seen.add(key);

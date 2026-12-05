@@ -6,7 +6,8 @@
  * answers from a script, speech is a synthesised tone), and feeds the microphone from an oscillator the
  * script switches on and off, so the voice detector hears real "speech" and real silence.
  *
- *   node test/talk.browser.mjs       → screens/talk-{listening,thinking,speaking}.png + timings
+ *   node test/talk.browser.mjs       → screens/talk-{listening,thinking,speaking}.png + timings,
+ *                                      then the word game: screens/talk-practice-{word,retry,summary}.png
  *
  * The microphone also carries steady room noise (TALK_NOISE, default 0.02 amplitude) so the voice
  * detector's adaptive floor is exercised, and one turn's transcription fails on purpose to check
@@ -50,7 +51,7 @@ const chat = async (_uid, body) => {
   asked.push(body);
   await new Promise(resolve => setTimeout(resolve, CHAT_DELAY_MS));
   const n = asked.length;
-  return { answer: n === 1 ? "Репку посадил дед. Она выросла большая-пребольшая!" : "Потом дед позвал бабку. Давай прочитаем, что было дальше!" };
+  return { answer: n === 1 ? "Репку посадил дед. А ты любишь сказки?" : "Потом дед позвал бабку. Как думаешь, вытянут они репку?" };
 };
 const telemetry = [];
 const app = createApp({ file, origin: base, chat, telemetry: (body, signedIn) => { telemetry.push(talkEvent(body, signedIn)); return { ok: true }; },
@@ -95,6 +96,8 @@ let failedOnce = false;
 const script = ["Кто посадил репку?", "А что было потом?"];
 let heardTurns = 0;
 const timeline = [];
+/** In the word game the test says which word the "child" said; null keeps the chat script. */
+let override = null;
 const mark = (what) => timeline.push([Date.now(), what]);
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome",
@@ -153,7 +156,7 @@ try {
     const url = new URL(route.request().url());
     const body = route.request().postDataJSON();
     if (url.pathname.endsWith("/speak")) {
-      mark("speak:" + body.text.slice(0, 24));
+      mark("speak:" + (body.syllables ? "syllables:" : body.slow ? "slow:" : "") + body.text.slice(0, 24));
       await new Promise(resolve => setTimeout(resolve, 350));
       return route.fulfill({ status: 200, contentType: "audio/wav", body: toneWave(body.text, body.slow) });
     }
@@ -165,6 +168,11 @@ try {
       if (loud && heardTurns === script.length && !failedOnce) {
         failedOnce = true;
         return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "unavailable" }) });
+      }
+      if (loud && override !== null) {
+        const transcript = override;
+        override = null;
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ transcript }) });
       }
       const transcript = loud && heardTurns < script.length ? script[heardTurns++] : "";
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ transcript }) });
@@ -240,6 +248,47 @@ try {
   await page.waitForFunction(() => !document.querySelector(".shyraq-talk"), undefined, { timeout: 20000 });
   const microphones = await page.evaluate(() => window.talkMic.calls);
 
+  // The word game: the button starts it, a wrong word gets syllables, two misses move on, five words sum up.
+  await page.getByRole("button", { name: "Поговорить с Шыраком" }).click();
+  await waitState("greeting");
+  await talk.getByRole("button", { name: "Тренируем слова" }).click();
+  await page.waitForFunction(() => document.querySelector(".shyraq-talk")?.dataset.mode === "practice", undefined, { timeout: 5000 });
+  await page.waitForFunction(() => document.querySelector(".shyraq-talk .word-narrated"), undefined, { timeout: 8000 });
+  await page.waitForTimeout(300);
+  await talk.screenshot({ path: `${output}/talk-practice-word.png` });
+  const bubbleText = () => talk.locator(".shyraq-talk-bubble").innerText();
+  const practiceTurn = async (said) => {
+    await waitState("listening", 30000);
+    override = said;
+    const before = await talk.locator(".shyraq-talk-bubble").innerText();
+    await page.evaluate(() => window.talkMic.say(1.0));
+    await page.waitForFunction(text => document.querySelector(".shyraq-talk")?.dataset.state === "speaking"
+      && document.querySelector(".shyraq-talk-bubble")?.innerText !== text, before, { timeout: 15000 });
+    await page.waitForFunction(() => document.querySelector(".shyraq-talk .word-narrated"), undefined, { timeout: 8000 });
+    return bubbleText();
+  };
+  const cardWord = () => talk.locator(".shyraq-practice-word").getAttribute("aria-label");
+  const practiceWords = [await cardWord()];
+  const firstReply = await practiceTurn(practiceWords[0]);
+  practiceWords.push(await cardWord());
+  const retry = await practiceTurn("ворона");
+  await page.waitForTimeout(250);
+  await talk.screenshot({ path: `${output}/talk-practice-retry.png` });
+  const movedOn = await practiceTurn("ворона");
+  let summary = "";
+  for (let i = 0; i < 3; i++) {
+    const word = await cardWord();
+    practiceWords.push(word);
+    summary = await practiceTurn(word);
+  }
+  await page.waitForTimeout(300);
+  await talk.screenshot({ path: `${output}/talk-practice-summary.png` });
+  const modeAfter = await talk.getAttribute("data-mode");
+  const syllableSpeech = timeline.some(([, what]) => what.startsWith("speak:syllables:"));
+  const slowSpeech = timeline.some(([, what]) => what.startsWith("speak:slow:"));
+  await talk.getByRole("button", { name: "Хватит" }).click();
+  await page.waitForFunction(() => !document.querySelector(".shyraq-talk"), undefined, { timeout: 5000 });
+
   console.log(JSON.stringify({
     answer, bargeIn, level,
     turnaround_ms: Number(turnaround), turnaround2_ms: Number(turnaround2),
@@ -247,6 +296,7 @@ try {
     simulated: { asr_ms: TRANSCRIBE_DELAY_MS, chat_ms: CHAT_DELAY_MS, tts_first_ms: 350 },
     history, microphones, errors, caption, context: context0, trouble, spokenAfterFailure,
     telemetry: telemetry.map(event => event.cause + (event.code ? ":" + event.code : "")),
+    practice: { practiceWords, firstReply, retry, movedOn, summary, modeAfter, syllableSpeech, slowSpeech },
   }, null, 2));
   const failures = [
     caption !== "Я услышал: «Кто посадил репку?»" && "caption",
@@ -255,6 +305,14 @@ try {
     !/распознать/u.test(trouble) && "trouble copy",
     !telemetry.some(event => event.cause === "transcribe-failed") && "telemetry",
     telemetry.filter(event => event.cause === "ok").length < 2 && "telemetry ok",
+    !/Молодец|Отлично|Здорово|Вот это да/u.test(firstReply) && "practice praise",
+    !/Почти! Послушай по слогам/u.test(retry) && "practice retry",
+    !/трудное|Не страшно/u.test(movedOn) && "practice move on",
+    !/Правильно 4 из 5/u.test(summary) && "practice summary",
+    modeAfter !== "chat" && "practice back to chat",
+    !syllableSpeech && "syllable speech",
+    !slowSpeech && "slow speech",
+    telemetry.some(event => !["ok", "empty", "no-input", "denied", "transcribe-failed", "transcribe-timeout", "chat-failed", "chat-timeout"].includes(event.cause)) && "telemetry causes",
   ].filter(Boolean);
   if (failures.length) console.error("talk harness failed:", failures.join(", "));
   if (errors.length || failures.length) process.exitCode = 1;
