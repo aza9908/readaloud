@@ -55,7 +55,8 @@ import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
 import { RetellDialog } from "@/components/RetellDialog";
-import { QuizDialog } from "@/components/QuizDialog";
+import { ShyraqQuestions } from "@/components/ShyraqQuestions";
+import type { RetellGrade } from "@/lib/retell";
 
 const AUTOSAVE_MS = 15_000; // READ-10
 /**
@@ -154,7 +155,10 @@ function ReadingSessionPage() {
   const [completionSave, setCompletionSave] = useState<"idle" | "saving" | "error">("idle");
   const committingCompletion = useRef(false);
   const [retellFor, setRetellFor] = useState<{ from: number; to: number } | null>(null);
-  const [showQuiz, setShowQuiz] = useState(false);
+  /** The end of a book: retell the whole story (may be skipped), then Shyraq's questions. */
+  const [finishStep, setFinishStep] = useState<"retell" | "questions" | null>(null);
+  /** The last graded retelling of this book, kept in the session for the parent's report. */
+  const lastRetell = useRef<{ score: number; missed: string[] } | null>(null);
   /** Результат вопросов — влияет на бонус и показывается в итоге. */
   const [quizResult, setQuizResult] = useState<{ correct: number; total: number } | null>(null);
   const [coins, setCoins] = useState(0);
@@ -349,14 +353,19 @@ function ReadingSessionPage() {
    * на что не влияли. Теперь награда — итог всей работы, включая вопросы.
    */
   const finishBook = useCallback(() => {
-    setShowQuiz(true);
+    // The retelling needs the microphone: live reading lets go of it first.
+    readerRef.current.pause();
+    setFinishStep(step => step ?? "retell");
+  }, []);
+  const keepRetell = useCallback((grade: RetellGrade) => {
+    lastRetell.current = { score: grade.score, missed: grade.missed.slice(0, 3) };
   }, []);
 
   /** Вызывается после вопросов: считаем награду и показываем празднование. */
   const finalizeBook = useCallback((quizScore?: { correct: number; total: number }) => {
     if (committingCompletion.current || !user || !sessionId || !book || !profile) return;
     committingCompletion.current = true;
-    setShowQuiz(false);
+    setFinishStep(null);
     setQuizResult(quizScore ?? null);
     setCompletionSave("saving");
     void (async () => {
@@ -365,7 +374,7 @@ function ReadingSessionPage() {
         if (!await persist(latestSnapRef.current, true)) throw new Error("Checkpoint unavailable");
         award = await completeSession(user.uid, profileId, sessionId, book.language, savedMsRef.current, {
           bookId: book.id, wordsRead: savedWordsRef.current, band: bandForBook(book),
-          childAge: profile.age, quiz: quizScore,
+          childAge: profile.age, quiz: quizScore, retell: lastRetell.current ?? undefined,
         });
       } catch {
         committingCompletion.current = false;
@@ -646,7 +655,7 @@ function ReadingSessionPage() {
   const autoResume = useRef(false);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || retellFor || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop) return;
+    if (!pageDone || finished || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop) return;
     const page = pageIndexRef.current;
     const timer = window.setTimeout(() => {
       if (pageIndexRef.current !== page) return;
@@ -654,7 +663,7 @@ function ReadingSessionPage() {
       nextPage();
     }, 2400);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, retellFor, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop]);
+  }, [pageDone, finished, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -805,7 +814,7 @@ function ReadingSessionPage() {
   }, [cheer]);
 
   useEffect(() => {
-    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || talk || retellFor || practiceIndex !== null) return;
+    if (!guide.spoken || !reader.isListening || guidePlaying || sceneOpen || shyraqOpen || talk || retellFor || finishStep || practiceIndex !== null) return;
     const index = reader.getCursor();
     const repeat = reader.issue && reader.issue.attempts >= 2 ? reader.issue : null;
     // Shyraq speaks again at the third attempt with "don't give up", not only once per word.
@@ -827,7 +836,7 @@ function ReadingSessionPage() {
     }, repeat ? 2800 : 9200);
     return () => clearTimeout(timer);
   }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guideLanguage,
-    guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, talk, retellFor, practiceIndex, book, words.length]);
+    guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, talk, retellFor, finishStep, practiceIndex, book, words.length]);
 
   useEffect(() => {
     return () => {
@@ -998,7 +1007,7 @@ function ReadingSessionPage() {
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
-          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
+          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
@@ -1169,6 +1178,7 @@ function ReadingSessionPage() {
           language={book.language}
           playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           voiceProfile={canRecordClips ? profileId : undefined}
+          speak={speechServiceEnabled} title={book.title} age={profile?.age ?? 7} onGraded={keepRetell}
           onContinue={() => {
             setRetellFor(null);
             movePage(Math.min(pageIndex + 1, book.pages.length - 1));
@@ -1176,14 +1186,25 @@ function ReadingSessionPage() {
         />
       )}
 
-      {/* Comprehension questions after the book */}
-      {showQuiz && book && (
-        <QuizDialog
-          open
-          title={book.title}
-          text={book.pages.join("\n\n")}
+      {/* The end of the book: retell the whole story, then Shyraq's questions (who? what? how?) */}
+      {finishStep === "retell" && book && (
+        <RetellDialog
+          open mode="book"
+          device={reader.device}
+          engine={reader.engine}
+          chunkText={book.pages.join("\n\n")}
           language={book.language}
-          age={profile?.age ?? 8}
+          playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
+          voiceProfile={canRecordClips ? profileId : undefined}
+          speak={speechServiceEnabled} title={book.title} age={profile?.age ?? 7} onGraded={keepRetell}
+          onContinue={() => setFinishStep("questions")}
+        />
+      )}
+      {finishStep === "questions" && book && (
+        <ShyraqQuestions
+          language={book.language} title={book.title} age={profile?.age ?? 7} text={book.pages.join("\n\n")}
+          device={reader.device} engine={reader.engine} voiceProfile={canRecordClips ? profileId : undefined}
+          speak={speechServiceEnabled} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           onFinished={finalizeBook}
         />
       )}

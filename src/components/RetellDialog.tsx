@@ -2,11 +2,16 @@ import { RoomSheet } from "./RoomControls";
 import { BookserIcon } from "@/components/BookserIcon";
 /**
  * RetellDialog — «Перескажи своими словами».
- * Appears after the child finishes a chunk of pages. The child speaks a
- * retelling; the reader's language model transcribes the answer before evaluation.
+ * Appears after the child finishes a chunk of pages, and at the end of a book before Shyraq's
+ * questions. The child speaks a retelling; it is transcribed, then checked by meaning
+ * (src/lib/retell.ts: Gemini on the Bookser server, the offline grader anywhere else).
+ * The result card shows stars, the story points the child told, one point to remember,
+ * and Shyraq says the feedback aloud.
  */
 
 import { useEffect, useRef, useState } from "react";
+import { Check, Lightbulb, Star } from "lucide-react";
+import { evaluateRetelling, retellStars, type RetellGrade } from "@/lib/retell";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
@@ -48,8 +53,14 @@ const COPY = {
     continue: "Читать дальше",
     again: "Рассказать ещё раз",
     empty: "Нажми «Рассказать». Здесь появятся твои слова.",
-    detail: "В твоём рассказе прозвучало «{word}». А что случилось потом?",
-    followUp: "Спасибо, что рассказал! А что сделал герой в этой части?",
+    subBook: "Что случилось в книге? Расскажи вслух.",
+    checking: "Шырақ слушает твой рассказ…",
+    great: "Отличный пересказ!",
+    good: "Хороший пересказ!",
+    told: "Есть в рассказе",
+    remember: "Вспомни ещё",
+    questions: "Вопросы от Шырақа",
+    stars: "{n} из 3 звёзд",
     unsupported: "Распознавание недоступно. Можно написать пересказ.",
   },
   kk: {
@@ -84,8 +95,14 @@ const COPY = {
     continue: "Әрі қарай оқу",
     again: "Қайта айту",
     empty: "«Айту» түймесін бас. Жауабыңды бірнеше қысқа бөлікпен айта аласың.",
-    detail: "Сен «{word}» деген сөзді айттың. Одан кейін не болды?",
-    followUp: "Айтып бергеніңе рақмет! Осы бөлімде кейіпкер не істеді?",
+    subBook: "Кітапта не болды? Дауыстап айт.",
+    checking: "Шырақ әңгімеңді тыңдап жатыр…",
+    great: "Керемет әңгіме!",
+    good: "Жақсы әңгіме!",
+    told: "Әңгімеңде бар",
+    remember: "Тағы есіңе түсір",
+    questions: "Шырақтың сұрақтары",
+    stars: "3 жұлдыздың {n}",
     unsupported: "Бұл браузерде сөзді тану мүмкін емес. Жауабыңды жазуға болады.",
   },
   en: {
@@ -120,8 +137,14 @@ const COPY = {
     continue: "Keep reading",
     again: "Tell it again",
     empty: "Press “Start telling”. Your words will appear here.",
-    detail: "You mentioned “{word}”. What happened next?",
-    followUp: "Thanks for telling me! What did the main character do in this part?",
+    subBook: "What happened in the book? Say it out loud.",
+    checking: "Shyraq is listening to your story…",
+    great: "Great retelling!",
+    good: "Good retelling!",
+    told: "In your story",
+    remember: "Try to remember",
+    questions: "Questions from Shyraq",
+    stars: "{n} of 3 stars",
     unsupported: "Speech recognition is unavailable. You can type your answer.",
   },
 } as const;
@@ -137,21 +160,33 @@ interface Props {
   play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
   stopAudio: () => void;
   voiceProfile?: string;
+  /** Shyraq can speak here (the speech service is on), even where the device cannot record clips. */
+  speak?: boolean;
+  /** "chunk": a few pages in the middle of a book; "book": the whole book, Shyraq's questions follow. */
+  mode?: "chunk" | "book";
+  title?: string;
+  age?: number;
+  /** Every graded retelling, so the reading session can keep the last score for the parent. */
+  onGraded?: (grade: RetellGrade) => void;
+  /** Leave the retelling: back to reading ("chunk") or on to the questions ("book"). */
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, device, engine, chunkText, language, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile, onContinue }: Props) {
+export function RetellDialog({ open, device, engine, chunkText, language, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile,
+  speak = false, mode = "chunk", title = "", age = 7, onGraded, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const kazakh = language === "kk";
   const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
   const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
   const [feedback, setFeedback] = useState("");
+  const [grade, setGrade] = useState<RetellGrade | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const [submitted, setSubmitted] = useState("");
   const [written, setWritten] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
   const [voiceError, setVoiceError] = useState("");
-  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !feedback,
+  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !feedback && !checking,
     voiceProfile ?? "", chunkText, PHRASE_SECONDS,
     (segment, signal) => transcribePhrase(language, segment, signal),
     text => {
@@ -170,19 +205,21 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
       const said = written === null ? serverVoice ? draft : await speech.finish() : written.trim();
       if (!said || !active.current || document.hidden) return;
       setSubmitted(said);
-      // Use a story detail to prompt recall. Recognition alone cannot grade a retelling.
-      const heardWords = new Set(said.toLocaleLowerCase(language).match(/[\p{L}\p{M}]+/gu) ?? []);
-      const detail = (chunkText.toLocaleLowerCase(language).match(/[\p{L}\p{M}]{5,}/gu) ?? [])
-        .filter(word => heardWords.has(word)).sort((a, b) => b.length - a.length)[0];
-      const response = detail ? c.detail.replace("{word}", detail) : c.followUp;
-      setFeedback(response);
-      if (voiceProfile) void play([{ language, text: response }]);
+      // Checked by meaning: which story points the child told, which one to remember.
+      setChecking(true);
+      const result = await evaluateRetelling({ language, age, title, text: chunkText, retelling: said });
+      if (!active.current) return;
+      setChecking(false);
+      setGrade(result);
+      setFeedback(result.feedback);
+      onGraded?.(result);
+      if (voiceProfile || speak) void play([{ language, text: result.feedback }]);
     } finally {
       submitting.current = false;
     }
   };
   const leave = () => { active.current = false; speech.cancel(); clip.cancel(); stopAudio(); onContinue(); };
-  const retry = () => { stopAudio(); setFeedback(""); setWritten(null); setHeard(""); setVoiceError(""); speech.reset(); };
+  const retry = () => { stopAudio(); setFeedback(""); setGrade(null); setWritten(null); setHeard(""); setVoiceError(""); speech.reset(); };
   const addVoice = () => { setVoiceError(""); void clip.toggle(); };
   const loading = speech.stage === "model" || speech.stage === "microphone";
   const busy = speech.stage === "finishing";
@@ -196,13 +233,18 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
 
   return (
     <RoomSheet title={c.title} className="guide-sheet shyraq-dialog space-y-4">
-        {!feedback ? (
+        {checking ? (
+          <div className="text-center py-6" role="status">
+            <ShyraqAvatar mood="think" playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
+            <p className="font-display font-extrabold text-xl mt-2">{c.checking}</p>
+          </div>
+        ) : !feedback ? (
           <>
             <div className="text-center">
               <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
                 mood={clip.stage === "recording" || speech.stage === "listening" ? "listen" : busy || clip.stage === "transcribing" ? "think" : "hello"} />
               <h2 className="font-display font-extrabold text-2xl text-ink dark:text-white">{c.title}</h2>
-              <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{c.sub}</p>
+              <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{mode === "book" ? c.subBook : c.sub}</p>
             </div>
 
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-4 min-h-[6.5rem] text-ink dark:text-white leading-relaxed">
@@ -255,16 +297,33 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
           </>
         ) : (
           <>
-            <div className="text-center">
-              <ShyraqAvatar mood="celebrate" playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
-              <p className="font-display font-extrabold text-2xl">{c.accepted}</p>
+            <div className="text-center retell-result">
+              <ShyraqAvatar mood={grade && grade.score < 40 ? "encourage" : "celebrate"} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
+              <p className="font-display font-extrabold text-2xl">
+                {grade && grade.score >= 75 ? c.great : grade && grade.score >= 40 ? c.good : c.accepted}
+              </p>
+              {grade && <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(retellStars(grade.score)))}>
+                {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= retellStars(grade.score) || undefined} />)}
+              </div>}
               <p className="shyraq-reply mt-2" lang={language}>{feedback}</p>
-              <p className="mt-3 text-sm font-bold">{c.yourWords}</p>
-              <p className="mt-1 text-ink-soft dark:text-ink-faint" lang={language}>{submitted}</p>
+            </div>
+
+            {grade && grade.covered.length > 0 && <section className="retell-points" data-tone="good" lang={language}>
+              <h3>{c.told}</h3>
+              <ul>{grade.covered.slice(0, 4).map(point => <li key={point}><Check size={18} strokeWidth={3} aria-hidden="true" />{point}</li>)}</ul>
+            </section>}
+            {grade && grade.missed.length > 0 && <section className="retell-points" data-tone="hint" lang={language}>
+              <h3>{c.remember}</h3>
+              <ul><li><Lightbulb size={18} strokeWidth={2.4} aria-hidden="true" />{grade.missed[0]}</li></ul>
+            </section>}
+
+            <div className="retell-words">
+              <h3>{c.yourWords}</h3>
+              <p lang={language}>{submitted}</p>
             </div>
 
             <div className="space-y-2">
-              <button className="btn-primary w-full" onClick={leave}>{c.continue}</button>
+              <button className="btn-primary w-full" onClick={leave}>{mode === "book" ? c.questions : c.continue}</button>
               <button className="btn-ghost w-full" onClick={retry}>{c.again}</button>
             </div>
           </>

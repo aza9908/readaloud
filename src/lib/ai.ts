@@ -28,22 +28,6 @@ async function call<TReq, TRes>(name: string, data: TReq, timeout?: number): Pro
 
 // ───────────────────────── Types ─────────────────────────
 
-export interface QuizQuestion {
-  q: string;
-  options: string[];
-  correct: number;
-  why?: string;
-}
-
-interface RetellFeedback {
-  score: number;
-  praise: string;
-  missed: string[];
-  tip: string;
-}
-
-export type RetellResult = { offline: true } | (RetellFeedback & { offline: false });
-
 export interface BookPick {
   id: string;
   reason: string;
@@ -66,93 +50,6 @@ function tokens(text: string): string[] {
     .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .split(/\s+/)
     .filter((w) => w.length > 2 && !STOPWORDS.has(w));
-}
-
-function sentences(text: string): string[] {
-  return (text.match(/[^.!?…]+[.!?…]+/g) ?? [text])
-    .map((s) => s.trim())
-    .filter((s) => s.split(/\s+/).length >= 4);
-}
-
-// ───────────────────── Quiz (after book) ─────────────────────
-
-const L = {
-  ru: {
-    whoQ: "О ком эта история?",
-    whatQ: "Что произошло в конце?",
-    orderQ: "Что было в начале истории?",
-    fallbackWhy: "Так было в тексте.",
-    none: "никто из них",
-  },
-  kk: {
-    whoQ: "Бұл әңгіме кім туралы?",
-    whatQ: "Соңында не болды?",
-    orderQ: "Әңгіменің басында не болды?",
-    fallbackWhy: "Мәтінде осылай айтылған.",
-    none: "ешқайсысы",
-  },
-  en: {
-    whoQ: "Who is this story about?",
-    whatQ: "What happened at the end?",
-    orderQ: "What happened at the beginning?",
-    fallbackWhy: "That's what the story said.",
-    none: "none of them",
-  },
-} as const;
-
-/** Offline quiz: builds questions from the book's own sentences. */
-function localQuiz(text: string, language: Language): QuizQuestion[] {
-  const t = L[language] ?? L.ru;
-  const sents = sentences(text);
-  if (sents.length < 3) return [];
-
-  const first = sents[0];
-  const last = sents[sents.length - 1];
-  const mid = sents[Math.floor(sents.length / 2)];
-
-  const shorten = (s: string) => (s.length > 90 ? s.slice(0, 88).trim() + "…" : s);
-  const distractors = sents
-    .filter((s) => s !== first && s !== last && s !== mid)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 4)
-    .map(shorten);
-
-  const build = (q: string, right: string): QuizQuestion => {
-    const opts = [shorten(right), ...distractors.slice(0, 2)];
-    const order = opts.map((o, i) => ({ o, i })).sort(() => Math.random() - 0.5);
-    return {
-      q,
-      options: order.map((x) => x.o),
-      correct: order.findIndex((x) => x.i === 0),
-      why: t.fallbackWhy,
-    };
-  };
-
-  return [build(t.orderQ, first), build(t.whatQ, last)].filter((q) => q.options.length >= 2);
-}
-
-export async function generateQuiz(args: {
-  title: string;
-  text: string;
-  language: Language;
-  age: number;
-}): Promise<{ questions: QuizQuestion[]; offline: boolean }> {
-  const res = await call<typeof args, { questions: QuizQuestion[] }>("generateQuiz", args);
-  if (res?.questions?.length) return { questions: res.questions, offline: false };
-  return { questions: localQuiz(args.text, args.language), offline: true };
-}
-
-// ─────────────────── Retelling (пересказ) ───────────────────
-
-export async function evaluateRetell(args: {
-  chunkText: string;
-  retelling: string;
-  language: Language;
-  age: number;
-}): Promise<RetellResult> {
-  const res = await call<typeof args, RetellFeedback>("evaluateRetell", args, 3500);
-  if (res && typeof res.score === "number") return { ...res, offline: false };
-  return { offline: true };
 }
 
 // ─────────────────── Book recommendation ───────────────────
