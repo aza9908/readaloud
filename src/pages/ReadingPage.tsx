@@ -1111,7 +1111,7 @@ function ReadingSessionPage() {
 
       {talk && <ShyraqTalk language={book.language} capture={talk.capture}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
-        context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]),
+        context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]), words: trickyWords.map(w => w.word),
           scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
             ? illustrations[pageIndex].art.alt : undefined }}
         readPage={() => { closeTalk(); void listenToPage(); }} close={closeTalk} />}

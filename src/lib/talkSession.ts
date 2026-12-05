@@ -113,8 +113,8 @@ export const talkLines: Record<Language, {
   ru: {
     title: "Поговорить с Шыраком", start: "Поговорить", stop: "Хватит",
     listening: "Слушаю", thinking: "Думаю", speaking: "Говорю", tapHint: "Нажми на Шырака, чтобы перебить",
-    greeting: "Привет! Я Шырақ. О чём поговорим?",
-    greetingBook: title => `Привет! Мы читаем «${title}». Спрашивай, я слушаю.`,
+    greeting: "Привет! Я Шырақ. Как у тебя дела?",
+    greetingBook: title => `Привет! Мы читаем «${title}». Как тебе книжка?`,
     unheard: "Я тебя не расслышал. Скажи ещё раз, погромче.",
     goodbye: "Пока! Было здорово поговорить. Возвращайся!",
     goodbyeSilent: "Кажется, ты задумался. Я рядом, позови, когда захочешь. Пока!",
@@ -133,8 +133,8 @@ export const talkLines: Record<Language, {
   kk: {
     title: "Шырақпен сөйлесу", start: "Сөйлесу", stop: "Болды",
     listening: "Тыңдап тұрмын", thinking: "Ойланып тұрмын", speaking: "Айтып тұрмын", tapHint: "Сөзін бөлу үшін Шырақты бас",
-    greeting: "Сәлем! Мен Шырақпын. Не туралы сөйлесеміз?",
-    greetingBook: title => `Сәлем! Біз «${title}» оқып жатырмыз. Сұрай бер, тыңдап тұрмын.`,
+    greeting: "Сәлем! Мен Шырақпын. Қалың қалай?",
+    greetingBook: title => `Сәлем! Біз «${title}» оқып жатырмыз. Кітап саған ұнай ма?`,
     unheard: "Естімей қалдым. Қаттырақ қайта айтшы.",
     goodbye: "Сау бол! Сөйлескеніміз керемет болды. Қайта кел!",
     goodbyeSilent: "Ойланып қалдың білем. Мен осындамын, қалаған кезде шақыр. Сау бол!",
@@ -153,8 +153,8 @@ export const talkLines: Record<Language, {
   en: {
     title: "Talk to Shyraq", start: "Talk", stop: "Stop",
     listening: "Listening", thinking: "Thinking", speaking: "Speaking", tapHint: "Tap Shyraq to interrupt",
-    greeting: "Hi! I'm Shyraq. What shall we talk about?",
-    greetingBook: title => `Hi! We're reading "${title}". Ask me anything, I'm listening.`,
+    greeting: "Hi! I'm Shyraq. How are you today?",
+    greetingBook: title => `Hi! We're reading "${title}". How do you like it?`,
     unheard: "I didn't catch that. Say it again, a little louder.",
     goodbye: "Bye! That was a lovely chat. Come back soon!",
     goodbyeSilent: "Looks like you're thinking. I'm right here, call me when you like. Bye!",
