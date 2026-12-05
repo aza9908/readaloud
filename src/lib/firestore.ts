@@ -37,7 +37,7 @@ import {
 import { db } from "./bookserStore";
 import { awardForCompletion, awardForVerifiedWords, type AwardResult } from "./coins";
 import { mergeVerifiedWords } from "../../server/verified-words.mjs";
-import { isProfane } from "../../server/profanity.mjs";
+import { isProfane, maskProfanity } from "../../server/profanity.mjs";
 import { scienceShelf } from "./scienceShelf";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -394,6 +394,8 @@ export async function completeSession(
     band: AgeBand;
     childAge: number;
     quiz?: { correct: number; total: number };
+    /** The last graded retelling of the book: the score and the points the child left out. */
+    retell?: { score: number; missed: string[] };
   },
 ): Promise<{ coins: number; baseCoins: number; reason: AwardResult["reason"] }> {
   const profRef = doc(db, "users", uid, "profiles", pid);
@@ -420,7 +422,9 @@ export async function completeSession(
       earnedToday,
     });
 
-    tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}), updatedAt: Date.now() });
+    tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}),
+      ...(award.retell ? { retell: { score: award.retell.score, missed: award.retell.missed.map(point => maskProfanity(point).slice(0, 120)).slice(0, 3) } } : {}),
+      updatedAt: Date.now() });
     tx.update(profRef, {
       booksCompleted: increment(1),
       coins: increment(result.coins),

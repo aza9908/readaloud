@@ -129,6 +129,8 @@ export interface ReadingSession {
   skippedWords?: number;
   struggledWords?: string[];
   quiz?: { correct: number; total: number };
+  /** The last graded retelling of the book (0–100) and the story points it left out. */
+  retell?: { score: number; missed: string[] };
   pronunciation?: { matched: number; practice: number; unclear: number; practiceWords?: string[] };
   completed: boolean;
 }

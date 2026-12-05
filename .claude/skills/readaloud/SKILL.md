@@ -321,6 +321,19 @@ and bypass every limit above.
 just reduced pay: a child who finds a profitable loop will use it even for few
 coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never silent.
 
+## Retelling and Shyraq's questions (checked by meaning)
+
+- Mid-book checkpoints (`retellCheckpoints`) and the end of a book open `RetellDialog`; at the end the
+  child then gets `ShyraqQuestions` (who? what? how?, by voice or typing). The old multiple-choice
+  `QuizDialog` and the Firebase `evaluateRetell`/`generateQuiz` callables are gone from the app.
+- `src/lib/retell.ts` calls `retell/evaluate|questions|check` on the Bookser server (LOCAL_DATA only);
+  `server/retell.mjs` asks Gemini with a JSON `responseSchema` and computes the score itself from
+  weighted point coverage. No key, a failure or the family's daily allowance (`RETELL_DAILY_LIMIT`)
+  all fall back to `server/retellGrade.mjs`, the same pure grader the app uses offline. Never return
+  "accepted" without a grade again: that was the old behaviour and nothing was checked.
+- Russian copy addressed to the child avoids past-tense «ты» verbs (gender unknown). The last score
+  and missed points go into the session (`retell`), shown in the parent's session detail. No coins.
+
 ## Retention & parent value
 
 - **Streak** (`StreakBadge` + `updateStreakAndHardWords`): consecutive reading

@@ -521,7 +521,9 @@ async function check(engine) {
     await kazakhRetell.locator("[data-retell-transcript]").filter({hasText:both}).waitFor();
     await retellAction("Жауапты аяқтау").click();
     await kazakhRetell.locator('p[lang="kk"]').filter({hasText:both}).waitFor();
-    await kazakhRetell.locator(".shyraq-reply").filter({hasText:"кейіпкер"}).waitFor();
+    // The retelling is checked by meaning: stars and Shyraq's feedback in Kazakh.
+    await kazakhRetell.locator(".retell-stars").waitFor();
+    await kazakhRetell.locator('.shyraq-reply[lang="kk"]').filter({hasText:/\p{L}{3}/u}).waitFor();
     await retellAction("Әрі қарай оқу").click();
     await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
     await button("Остановиться и продолжить позже").click();
