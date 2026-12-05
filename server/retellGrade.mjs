@@ -253,24 +253,24 @@ function coverage(target, said, language, characters) {
 
 const FEEDBACK = {
   ru: {
-    great: "Отлично! Ты рассказываешь историю очень понятно.",
-    good: "Хорошо получилось! Главное в рассказе есть.",
+    great: "Ты рассказываешь очень понятно, всё главное на месте!",
+    good: "Главное в рассказе есть!",
     some: "Спасибо за рассказ! Кое-что из истории уже есть.",
     none: "Спасибо за попытку! Давай вспомним историю вместе.",
     hint: "А помнишь ещё вот это: {point}?",
     empty: "Рассказа пока не слышно. Попробуй рассказать, что было в книге.",
   },
   kk: {
-    great: "Керемет! Әңгімені өте түсінікті айтып бердің.",
-    good: "Жақсы шықты! Ең бастысын айттың.",
+    great: "Өте түсінікті айтып бердің, ең бастысының бәрі бар!",
+    good: "Ең бастысын айттың!",
     some: "Айтып бергеніңе рақмет! Біраз нәрсені есіңе түсірдің.",
     none: "Байқап көргеніңе рақмет! Әңгімені бірге еске түсірейік.",
     hint: "Мынаны есіңе түсірші: {point}.",
     empty: "Әзірге әңгімені естімедім. Кітапта не болғанын айтып көр.",
   },
   en: {
-    great: "Excellent! You told the story very clearly.",
-    good: "Well done! You told the main part.",
+    great: "You told it very clearly, everything important is there!",
+    good: "You told the main part of the story!",
     some: "Thanks for telling me! You remembered some of it.",
     none: "Thanks for trying! Let's remember the story together.",
     hint: "Do you remember this part too: {point}?",

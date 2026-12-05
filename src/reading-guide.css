@@ -780,7 +780,8 @@
 
 /* Retelling result and Shyraq's questions: stars, story points with checkmarks, one point to remember. */
 .retell-stars { display: flex; justify-content: center; gap: .35rem; margin: .35rem 0 .1rem; }
-.retell-stars svg { color: var(--line-deep, #dcc59d); fill: transparent; }
+.retell-stars svg { color: var(--muted, #5f5478); opacity: .5; fill: transparent; }
+.retell-stars svg[data-on] { opacity: 1; }
 .retell-stars svg[data-on] { color: #e7a321; fill: var(--sun); }
 .retell-points { padding: .75rem .9rem; border-radius: var(--radius-m, 18px); background: var(--lilac); color: var(--text); }
 .retell-points[data-tone="good"] { background: var(--good-panel); }
@@ -806,9 +807,9 @@
 .answer-card { display: grid; gap: .35rem; padding: .85rem 1rem; border-radius: var(--radius-m, 18px); background: var(--glow); color: var(--text); }
 .answer-card[data-verdict="right"] { background: var(--good-panel); }
 .answer-card p { margin: 0; font: 600 1.0625rem/1.4 var(--font-display); }
-.answer-card .answer-verdict { display: flex; align-items: center; gap: .35rem; font-weight: 800; font-size: 1.15rem; }
-.answer-card[data-verdict="right"] .answer-verdict { color: var(--good); }
-.answer-card[data-verdict="partly"] .answer-verdict, .answer-card[data-verdict="wrong"] .answer-verdict { color: var(--flame-text); }
+.answer-card .answer-verdict { display: flex; align-items: flex-start; gap: .6rem; font-weight: 700; font-size: 1.125rem; }
+.answer-card[data-verdict="right"] .question-mark { color: var(--good); }
+.answer-card[data-verdict="partly"] .question-mark, .answer-card[data-verdict="wrong"] .question-mark { color: var(--flame-text); }
 .answer-card .answer-said { font-size: .95rem; color: var(--text-soft); }
 .answer-draft { margin: 0; text-align: center; color: var(--text-soft); }
 .shyraq-questions .shyraq-mic { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }

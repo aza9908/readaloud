@@ -57,6 +57,7 @@ const COPY = {
     checking: "Шырақ слушает твой рассказ…",
     great: "Отличный пересказ!",
     good: "Хороший пересказ!",
+    begun: "Хорошее начало!",
     told: "Есть в рассказе",
     remember: "Вспомни ещё",
     questions: "Вопросы от Шырақа",
@@ -99,6 +100,7 @@ const COPY = {
     checking: "Шырақ әңгімеңді тыңдап жатыр…",
     great: "Керемет әңгіме!",
     good: "Жақсы әңгіме!",
+    begun: "Жақсы бастама!",
     told: "Әңгімеңде бар",
     remember: "Тағы есіңе түсір",
     questions: "Шырақтың сұрақтары",
@@ -141,6 +143,7 @@ const COPY = {
     checking: "Shyraq is listening to your story…",
     great: "Great retelling!",
     good: "Good retelling!",
+    begun: "Good start!",
     told: "In your story",
     remember: "Try to remember",
     questions: "Questions from Shyraq",
@@ -300,7 +303,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
             <div className="text-center retell-result">
               <ShyraqAvatar mood={grade && grade.score < 40 ? "encourage" : "celebrate"} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
               <p className="font-display font-extrabold text-2xl">
-                {grade && grade.score >= 75 ? c.great : grade && grade.score >= 40 ? c.good : c.accepted}
+                {!grade ? c.accepted : grade.score >= 75 ? c.great : grade.score >= 40 ? c.good : grade.score >= 15 ? c.begun : c.accepted}
               </p>
               {grade && <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(retellStars(grade.score)))}>
                 {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= retellStars(grade.score) || undefined} />)}

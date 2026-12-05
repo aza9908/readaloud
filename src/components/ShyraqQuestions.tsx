@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Check, Mic, Square, Star } from "lucide-react";
+import { ArrowUp, Check, Lightbulb, Mic, Square, Star } from "lucide-react";
 import { RoomSheet } from "./RoomControls";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
@@ -184,7 +184,7 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
           </div>
           <ol className="question-summary" lang={language}>
             {questions.map((q, i) => <li key={i} data-verdict={answers[i]?.verdict ?? "wrong"}>
-              <span className="question-mark" aria-label={c[answers[i]?.verdict ?? "wrong"]}>{answers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : answers[i]?.verdict === "partly" ? "½" : "·"}</span>
+              <span className="question-mark" aria-label={c[answers[i]?.verdict ?? "wrong"]}>{answers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : answers[i]?.verdict === "partly" ? "½" : <Lightbulb size={16} strokeWidth={2.4} aria-hidden="true" />}</span>
               <span><b>{q.question}</b><br />{q.answer}</span>
             </li>)}
           </ol>
@@ -207,8 +207,12 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
           {answered ? (
             <>
               <div className="answer-card" data-verdict={answered.verdict} role="status">
-                <p className="answer-verdict">{answered.verdict === "right" && <Check size={20} strokeWidth={3} aria-hidden="true" />}{c[answered.verdict]}</p>
-                <p lang={language}>{answered.feedback}</p>
+                <p className="answer-verdict" lang={language}>
+                  <span className="question-mark" role="img" aria-label={c[answered.verdict]}>
+                    {answered.verdict === "right" ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Lightbulb size={20} strokeWidth={2.4} aria-hidden="true" />}
+                  </span>
+                  <span>{answered.feedback}</span>
+                </p>
                 {answered.answer && <p className="answer-said"><span>{c.yourAnswer}:</span> <span lang={language}>{answered.answer}</span></p>}
               </div>
               <button className="btn-primary w-full" onClick={next}>{index + 1 < total ? c.next : c.results}</button>
