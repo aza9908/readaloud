@@ -1,11 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Route, Switch, Redirect } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubscription } from "@/hooks/useSubscription";
 import { isNativeApp } from "@/lib/platform";
 import { bookserRedirect } from "@/lib/appAddress";
 import { ToastProvider } from "@/components/Toast";
-import { FamilyReaders } from "@/components/FamilyReaders";
+import { FamilyReaders, useFamilyReaders } from "@/components/FamilyReaders";
+import { ParentAccessProvider, useParentAccess } from "@/components/ParentAccess";
+import { ParentGate } from "@/components/ParentGate";
+import { needsSetupAtSignIn } from "@/lib/parentGate";
 import LandingPage from "@/pages/LandingPage";
 import PaywallPage from "@/pages/PaywallPage";
 import ProfileSelectPage from "@/pages/ProfileSelectPage";
@@ -19,6 +22,23 @@ import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { GuidePreferences } from "@/components/GuidePreferences";
 import pagePal from "@/assets/avatars/page-pal.webp";
+
+/**
+ * Шаг «Придумайте родительский код» сразу после первого входа через Google,
+ * Apple или Telegram, до экрана читателей: иначе ребёнок получает телефон уже
+ * с доступом родителя. Окно не закрывается, пока код не задан.
+ */
+function SignInParentStep({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+  const { profiles } = useFamilyReaders();
+  const { access } = useParentAccess();
+  if (signedIn && (access === undefined || profiles === null)) {
+    return <div className="bookser-loading" role="status"><img src={pagePal} width={68} height={68} alt="" /></div>;
+  }
+  if (needsSetupAtSignIn({ signedIn, pinHash: access?.pinHash, profileCount: profiles?.length ?? null })) {
+    return <div className="world-shell profile-shell"><ParentGate purpose="setup" /></div>;
+  }
+  return <>{children}</>;
+}
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -47,9 +67,13 @@ export default function App() {
     <GuidePreferences>
     <ToastProvider>
       {user && (access === "locked" || access === "unreachable") ? (
-        <PaywallPage key={user.uid} user={user} unreachable={access === "unreachable"} onSubscribed={markSubscribed} onRetry={refresh} />
+        <ParentAccessProvider key={user.uid} uid={user.uid}>
+          <PaywallPage user={user} unreachable={access === "unreachable"} onSubscribed={markSubscribed} onRetry={refresh} />
+        </ParentAccessProvider>
       ) : user ? (
-        <FamilyReaders key={user.uid} uid={user.uid}>
+        <ParentAccessProvider key={user.uid} uid={user.uid}>
+        <FamilyReaders uid={user.uid}>
+          <SignInParentStep signedIn={!user.isAnonymous}>
           <Switch>
             <Route path="/profiles" component={ProfileSelectPage} />
             <Route path="/library" component={LibraryPage} />
@@ -59,8 +83,10 @@ export default function App() {
             <Route path="/dashboard" component={DashboardPage} />
             <Route><Redirect to="/profiles" /></Route>
           </Switch>
+          </SignInParentStep>
           {!isNativeApp && <InstallPrompt />}
         </FamilyReaders>
+        </ParentAccessProvider>
       ) : (
         <LandingPage />
       )}

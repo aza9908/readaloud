@@ -17,6 +17,13 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
+import { useParentAccess } from "@/components/ParentAccess";
+
+const parentEntry = {
+  ru: { label: "Я родитель", hint: "Отчёты, награды и подписка. Откроется по родительскому коду." },
+  kk: { label: "Мен ата-анамын", hint: "Есептер, марапаттар және жазылым. Ата-ана кодымен ашылады." },
+  en: { label: "I’m a parent", hint: "Reports, rewards and subscription. Opens with the parent code." },
+};
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
 const bookForms = new Intl.PluralRules("ru");
@@ -31,6 +38,7 @@ export default function ProfileSelectPage() {
   const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();
+  const parent = useParentAccess();
   const [creating, setCreating] = useState(false);
   const offeredFirstProfile = useRef(false);
   const [name, setName] = useState("");
@@ -104,7 +112,7 @@ export default function ProfileSelectPage() {
           <div className="profile-grid">
             {profiles === null && <p className="profile-loading" role="status">Загружаем читателей…</p>}
             {profiles?.map(p => (
-              <button key={p.id} className="reader-ticket" onClick={() => navigate(`/library?profile=${p.id}`)}>
+              <button key={p.id} className="reader-ticket" onClick={() => { parent.lock(); navigate(`/library?profile=${p.id}`); }}>
                 <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={72} /></span>
                 <span className="ticket-info">
                   <strong>{p.name}</strong>
@@ -148,7 +156,14 @@ export default function ProfileSelectPage() {
               </Dialog.Portal>
             </Dialog.Root>
           </div>
-          <button className="bar-link reader-parents" onClick={() => navigate("/dashboard")}><LockKeyhole size={17} aria-hidden="true" />Родителям <ChevronRight size={15} aria-hidden="true" /></button>
+          {/* Вход родителя отдельно от карточек детей и всегда через код:
+              разрешение, оставшееся от прошлого раза, здесь сбрасывается. */}
+          <div className="reader-parents">
+            <button className="world-secondary" onClick={() => { parent.lock(); navigate("/dashboard"); }}>
+              <LockKeyhole size={19} aria-hidden="true" />{parentEntry[guide.language].label}<ChevronRight size={17} aria-hidden="true" />
+            </button>
+            <p>{parentEntry[guide.language].hint}</p>
+          </div>
         </section>
       </main>
     </div>
