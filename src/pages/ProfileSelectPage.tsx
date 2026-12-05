@@ -23,6 +23,13 @@ import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
 import { needsFirstRun, onboardingEnabled, readFirstRun } from "@/lib/firstRun";
 import { idleLine } from "@/lib/shyraqLines";
+import { useParentAccess } from "@/components/ParentAccess";
+
+const parentEntry = {
+  ru: { label: "Я родитель", hint: "Отчёты, награды и подписка. Откроется по родительскому коду." },
+  kk: { label: "Мен ата-анамын", hint: "Есептер, марапаттар және жазылым. Ата-ана кодымен ашылады." },
+  en: { label: "I’m a parent", hint: "Reports, rewards and subscription. Opens with the parent code." },
+};
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
 const bookForms = new Intl.PluralRules("ru");
@@ -37,6 +44,7 @@ export default function ProfileSelectPage() {
   const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();
+  const parent = useParentAccess();
   const [creating, setCreating] = useState(false);
   const offeredFirstProfile = useRef(false);
   const [name, setName] = useState("");
@@ -57,6 +65,8 @@ export default function ProfileSelectPage() {
   useIdleNudge(!!profiles && !creating && !firstRun, () => playingRef.current,
     () => void idle.say(idleLine({ screen: "profiles", readers: profiles?.length ?? 0 }, guide.language), guide.language, guide.spoken));
   function openReader(reader: FirstRunReader & { totalWords?: number; booksCompleted?: number }) {
+    // Opening a child's shelf ends any parent unlock, whether the intro or the library comes next.
+    parent.lock();
     if (needsFirstRun({ totalWords: reader.totalWords ?? 0, booksCompleted: reader.booksCompleted ?? 0 },
       readFirstRun(localStorage, reader.id), onboardingEnabled(localStorage))) {
       voice.activate();
@@ -178,7 +188,14 @@ export default function ProfileSelectPage() {
               </Dialog.Portal>
             </Dialog.Root>
           </div>
-          <button className="bar-link reader-parents" onClick={() => navigate("/dashboard")}><LockKeyhole size={17} aria-hidden="true" />Родителям <ChevronRight size={15} aria-hidden="true" /></button>
+          {/* Вход родителя отдельно от карточек детей и всегда через код:
+              разрешение, оставшееся от прошлого раза, здесь сбрасывается. */}
+          <div className="reader-parents">
+            <button className="world-secondary" onClick={() => { parent.lock(); navigate("/dashboard"); }}>
+              <LockKeyhole size={19} aria-hidden="true" />{parentEntry[guide.language].label}<ChevronRight size={17} aria-hidden="true" />
+            </button>
+            <p>{parentEntry[guide.language].hint}</p>
+          </div>
         </section>
       </main>
     </div>

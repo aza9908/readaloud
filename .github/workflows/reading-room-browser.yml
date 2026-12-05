@@ -9,6 +9,8 @@ on:
       - "package*.json"
       - "test/reading-room.browser.mjs"
       - "test/vpsReading.browser.mjs"
+      - "test/parentCode.browser.mjs"
+      - "firestore.rules"
       - "server/**"
       - "test/ageIllustrations.browser.mjs"
       - "test/fixtures/berry-story.mjs"

@@ -43,6 +43,7 @@ import {
   type JoinCandidate, type MatchStatus,
 } from "./tournament";
 import { bandForText, fitFor, type AgeBand } from "./readingLevel";
+import { isRecoveryQuestion, type ParentRecovery } from "./parentGate";
 import {
   EMPTY_BY_LANGUAGE,
   type Achievement,
@@ -700,16 +701,37 @@ export async function awardPage(
 }
 
 /**
- * Родительский код доступа к дашборду. Хранится ХЕШЕМ, а не цифрами:
- * ребёнок не должен подсмотреть его, открыв консоль или экспорт данных.
+ * Родительский код и контрольный вопрос одним чтением: оба живут в документе
+ * семьи и хранятся ХЕШАМИ, а не открытым текстом. Ребёнок не должен подсмотреть
+ * их, открыв консоль или экспорт данных.
  */
-export async function getParentPinHash(uid: string): Promise<string | null> {
-  const snap = await getDoc(doc(db, "users", uid));
-  return (snap.exists() ? (snap.data() as { parentPinHash?: string }).parentPinHash : null) ?? null;
+export interface ParentAccess {
+  pinHash: string | null;
+  recovery: ParentRecovery | null;
 }
 
-export async function setParentPinHash(uid: string, hash: string): Promise<void> {
-  await setDoc(doc(db, "users", uid), { parentPinHash: hash }, { merge: true });
+export async function getParentAccess(uid: string): Promise<ParentAccess> {
+  const snap = await getDoc(doc(db, "users", uid));
+  const data = snap.exists() ? (snap.data() as { parentPinHash?: string | null; parentRecovery?: Partial<ParentRecovery> | null }) : {};
+  const recovery = data.parentRecovery;
+  return {
+    pinHash: data.parentPinHash ?? null,
+    recovery: recovery && isRecoveryQuestion(recovery.question) && typeof recovery.answerHash === "string"
+      ? { question: recovery.question, answerHash: recovery.answerHash } : null,
+  };
+}
+
+/** Контрольный вопрос для сброса кода. Ответ хранится хешем, как и сам код. */
+export async function setParentRecovery(uid: string, recovery: ParentRecovery | null): Promise<void> {
+  await setDoc(doc(db, "users", uid), { parentRecovery: recovery }, { merge: true });
+}
+
+/**
+ * Новый код и (если задан) контрольный вопрос одной записью: родитель не
+ * должен оказаться с кодом, но без пути «забыли код», из-за обрыва сети.
+ */
+export async function saveParentAccess(uid: string, pinHash: string, recovery?: ParentRecovery): Promise<void> {
+  await setDoc(doc(db, "users", uid), recovery ? { parentPinHash: pinHash, parentRecovery: recovery } : { parentPinHash: pinHash }, { merge: true });
 }
 
 /** Работа по математике, отправленная ребёнком на проверку родителю. */
@@ -727,11 +749,6 @@ export async function submitMathSolution(
     status: "pending",
     submittedAt: Date.now(),
   });
-}
-
-/** Сброс родительского кода (после подтверждения владения аккаунтом). */
-export async function clearParentPinHash(uid: string): Promise<void> {
-  await setDoc(doc(db, "users", uid), { parentPinHash: null }, { merge: true });
 }
 
 export interface LeaderboardRow {
