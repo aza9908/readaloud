@@ -10,8 +10,11 @@ import { RequestError } from "./store.mjs";
  * built-in replies (shyraq-talk.mjs, the same rules as here). Each family gets a small daily
  * allowance so a child cannot run up the bill by chatting all evening.
  *
- * Spoken replies: the answer is cut to two sentences and passed through the child filter
- * before it is read aloud; a question the filter stops never reaches the model.
+ * Shyraq is a conversation partner (chatInstruction): he reacts to the child's words and usually
+ * asks one simple question back. The picture is mentioned only when the page has one.
+ *
+ * Spoken replies: the answer is cut to two sentences (a closing question is kept) and passed
+ * through the child filter before it is read aloud; a question the filter stops never reaches the model.
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
@@ -43,6 +46,51 @@ export function conversationHistory(history) {
 // Guest sessions are free to create, so a per-family limit alone could be farmed to burn the key.
 const GLOBAL_DAILY_LIMIT = Number(process.env.SHYRAQ_CHAT_DAILY_LIMIT) || 3000;
 
+const clip = value => typeof value === "string" ? value.replace(/\s+/gu, " ").trim().slice(0, 1200) : "";
+
+/**
+ * What the model is told about the moment: the open book, the page, the word, and the picture
+ * only when the page really has one (the app sends `scene` only for an illustrated page).
+ * From the library there is no book at all, and the context is empty.
+ */
+export function chatContext(body = {}) {
+  const scene = clip(body.scene);
+  return [
+    clip(body.title) && `Story title: ${clip(body.title)}`,
+    clip(body.page) && `The page the child is reading: ${clip(body.page)}`,
+    clip(body.word) && `The word the child is on: ${clip(body.word)}`,
+    scene && `This page has a picture. It shows: ${scene}`,
+  ].filter(Boolean).join("\n");
+}
+
+/**
+ * Shyraq's character for the model: a warm, curious friend who answers the child's actual words
+ * first and usually hands the turn back with one simple question. The book is a topic, not a
+ * cage, and the picture exists only when `scene` says so: a page without one made him describe
+ * pictures that were not there.
+ */
+export function chatInstruction(language, { book = false, scene = false } = {}) {
+  return [
+    "You are Shyraq, a small friendly flame who talks with children aged 5 to 10 in the Bookser reading app.",
+    `Always answer in ${languages[language]}. This is a spoken conversation and every answer is read aloud.`,
+    "Be a warm, curious friend: first answer or react to what the child actually just said, in one or two short, simple sentences.",
+    "Then usually end with ONE simple question a young child can answer, for example about their day, favourite things, feelings, friends, games or animals, or \"what do you think?\".",
+    "Vary the topics and questions; never ask the same question twice in a talk. Do not lecture, do not quiz, and do not greet again after the first turn.",
+    book
+      ? "The child has a book open. Talk about the book only when the child brings it up or it fits naturally; do not steer every answer back to the book."
+      : "No book is open right now. Just chat; you may ask what stories the child likes.",
+    scene
+      ? "The current page has a picture, described in the context. Mention it only if the child asks about it."
+      : "There is no picture to look at. Never describe, mention or ask about a picture or an illustration.",
+    "If asked who or what you are, say you are Shyraq, a little helper flame, not a person; never call yourself a model, a program or an AI.",
+    "Praise effort. If the child is sad or stuck, be kind and say they can do it.",
+    "If the child wants to practise words, say they can say \"let's practise words\" in their language or press the button.",
+    "Never ask for or repeat names, addresses, phone numbers, the name of their school or other personal details.",
+    "Never discuss violence, scary, adult or unsafe topics; gently suggest asking a parent and change the subject.",
+    "Use plain text only, no emoji, lists or markdown. Keep the whole answer under 35 words.",
+  ].join(" ");
+}
+
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
 export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
   const used = new Map();
@@ -51,7 +99,7 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const language = Object.hasOwn(languages, body.language) ? body.language : null;
     const question = typeof body.question === "string" ? body.question.trim().slice(0, 300) : "";
     if (!language || !question) throw new RequestError(400, "invalid-argument");
-    const turn = { language, question, title: body.title, page: body.page, word: body.word, scene: body.scene };
+    const turn = { language, question, title: body.title, page: body.page, word: body.word, scene: body.scene, history: Array.isArray(body.history) ? body.history : [] };
     // Nothing to ask a model about: Shyraq hands it to a parent, and it costs no allowance.
     if (!childSafe(question)) return { answer: scriptedReply(turn), scripted: true };
     const day = new Date(now()).toISOString().slice(0, 10);
@@ -63,24 +111,8 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     used.set(key, count + 1);
     used.set("*/" + day, total + 1);
 
-    const clip = value => typeof value === "string" ? value.slice(0, 1200) : "";
-    const context = [
-      body.title && `Story title: ${clip(body.title)}`,
-      body.page && `The page the child is reading: ${clip(body.page)}`,
-      body.word && `The word the child is on: ${clip(body.word)}`,
-      body.scene && `The picture shows: ${clip(body.scene)}`,
-    ].filter(Boolean).join("\n");
-    const instruction = [
-      "You are Shyraq, a small friendly flame who helps children aged 6 to 10 learn to read aloud in the Bookser app.",
-      `Always answer in ${languages[language]}, in one or two short, simple sentences a young child understands; the answer is read aloud.`,
-      "If asked who or what you are, say you are Shyraq, a little helper flame in the book, not a person; never call yourself a model, a program or an AI.",
-      "Be warm and encouraging. Praise effort. If the child is stuck or sad, say they can do it and should not give up.",
-      "Talk about the story, words, letters, reading and the picture. Gently bring other topics back to the story.",
-      "Never ask for or repeat names, addresses, phone numbers, schools or other personal details.",
-      "Never discuss violence, scary, adult or unsafe topics; suggest asking a parent instead.",
-      "Use plain text only, no emoji, lists or markdown.",
-      "This is a spoken conversation: the earlier turns are given, so answer the latest question in its context and do not repeat your greeting.",
-    ].join(" ");
+    const context = chatContext(body);
+    const instruction = chatInstruction(language, { book: !!clip(body.title) || !!clip(body.page), scene: !!clip(body.scene) });
 
     // The story context travels with the first message of the thread, so the model reads it before
     // the earlier turns; the latest question is the last message.
@@ -89,10 +121,13 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       ? [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + earlier[0].parts[0].text }] }, ...earlier.slice(1),
         { role: "user", parts: [{ text: "Child: " + question }] }]
       : [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }];
-    const request = JSON.stringify({
+    const request = name => JSON.stringify({
       systemInstruction: { parts: [{ text: instruction }] },
       contents,
-      generationConfig: { maxOutputTokens: 120, temperature: .7 },
+      // A friend, not a textbook: livelier wording; two sentences fit easily. On 2.5 Flash thinking
+      // is off, since its tokens count against the output limit and a short spoken answer does not
+      // need it; other models keep their default rather than risk refusing the setting.
+      generationConfig: { maxOutputTokens: 160, temperature: .9, ...(/^gemini-2\.5-flash/u.test(name) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
         .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
     });
@@ -102,7 +137,7 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       try {
         response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-          body: request, signal: AbortSignal.timeout(12000),
+          body: request(name), signal: AbortSignal.timeout(12000),
         });
       } catch { response = undefined; }
       if (response?.ok) break;
