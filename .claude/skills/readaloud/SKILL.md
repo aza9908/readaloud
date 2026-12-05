@@ -332,6 +332,23 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
 
+## First run, Mission 1 & idle Shyraq
+
+`src/lib/firstRun.ts` (pure, `test/firstRun.test.mjs`) owns the first minutes of a new reader.
+State is per profile in localStorage (`bookser.firstRun.<pid>`: `mission` → `done`, plus a
+one-time `wallet` flag), so Firestore and the rules are untouched.
+
+- Intro (`FirstRunIntro`) only for a profile with no words read and no state: readers from
+  before the feature never see it. Shyraq says two short lines, then opens `pickFirstBook`
+  (age band + language, easier band before harder, shortest first page) straight into reading.
+- The Mission 1 chip promises `missionReward()`, which runs `awardForVerifiedWords` exactly as
+  `awardPage` does. Never hardcode the number or award coins outside `firestore.ts`.
+- Idle lines (`useIdleNudge`) run on the library and profiles screens only, once per visit, never
+  over another sound or a dialog; one timer re-armed by activity, no per-second state.
+- Browser test fixtures set `localStorage["bookser.onboarding"] = "off"` so their sign-up →
+  profiles → library path stays as before. New browser tests that create a profile need it too.
+- Visual harness: `node screens/onboarding.mjs` after the local-data build.
+
 ## iOS app & subscription (Capacitor + RevenueCat)
 
 Hard paywall, iOS app only; the website stays open (`billingEnabled` is false in a

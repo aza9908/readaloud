@@ -140,6 +140,8 @@ async function check(screen) {
   await context.addInitScript(({ firestore, auth }) => {
     window.__FIREBASE_DEFAULTS__ = { emulatorHosts: { firestore, auth, functions: "127.0.0.1:5001" } };
     localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
+    // The sign-up path below goes straight to the shelf: the first-run intro has its own harness.
+    localStorage.setItem("bookser.onboarding", "off");
   }, { firestore: new URL(base).host, auth });
   const page = await context.newPage();
   // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.

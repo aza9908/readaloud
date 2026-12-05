@@ -8,6 +8,7 @@ import "./index.css";
 import "./reading-room.css";
 import "./controls.css";
 import "./reading-guide.css";
+import "./onboarding.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 
