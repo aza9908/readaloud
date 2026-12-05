@@ -506,7 +506,9 @@
 .ticket-add { min-height: var(--tap); border: 2px dashed var(--accent-ink); box-shadow: none; background: transparent; font: 700 1.0625rem/1.2 var(--font-display); }
 .ticket-add:active:enabled { box-shadow: none; }
 .add-portrait { width: 3.25rem; height: 3.25rem; }
-.reader-parents { display: flex; width: fit-content; margin: 1.4rem auto 0; }
+.reader-parents { display: grid; justify-items: center; gap: .5rem; margin: 2rem auto 0; padding-top: 1.25rem; border-top: 2px dashed var(--edge); text-align: center; }
+.reader-parents .world-secondary { display: inline-flex; align-items: center; gap: .5rem; min-height: 56px; }
+.reader-parents p { max-width: 22rem; margin: 0; font-size: 14px; color: var(--muted); }
 
 /* ── Library ── */
 .library-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; }

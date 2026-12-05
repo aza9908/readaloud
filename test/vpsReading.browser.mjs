@@ -8,6 +8,7 @@ import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
+import { passParentGate } from "./parentCode.browser.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const base = "http://127.0.0.1:4173";
@@ -88,8 +89,8 @@ try {
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.goto(base + "/dashboard");
-  await page.getByRole("heading", { name: "Родительский код" }).waitFor();
-  for (const digit of "2580") await page.getByRole("button", { name: digit, exact: true }).click();
+  // The family already has a code but no recovery question: the gate offers one after the code.
+  await passParentGate(page, page.getByText("История чтения", { exact: true }));
   await page.getByText("История чтения", { exact: true }).click();
   await page.locator(".report-book-title").filter({ hasText: title }).waitFor();
   const history = await post("store", { kind: "read", path: session });
@@ -97,6 +98,16 @@ try {
   assert.equal(data.currentPage, 1);
   assert.equal(data.wordsRead, 2, "Skipped words do not become reading credit");
   assert.equal(data.durationMs, 75000);
+  // The recovery answer is stored only as a salted hash of the normalised text.
+  const family = (await (await post("store", { kind: "read", path: `users/${uid}` })).json()).data;
+  assert.deepEqual(family.parentRecovery, { question: "birth-city",
+    answerHash: createHash("sha256").update(`bookser:recovery:${uid}:астана`).digest("hex") });
+  // Leaving the parent area and coming back through "Я родитель" asks for the code again.
+  await page.getByRole("button", { name: "Назад", exact: true }).click();
+  await page.getByRole("button", { name: "Я родитель", exact: true }).click();
+  await page.getByRole("heading", { name: "Родительский код", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Отмена", exact: true }).click();
+  await page.getByRole("button", { name: /Тестовый читатель/u }).waitFor();
   assert.deepEqual(unexpected, []);
   // A local Google session retains the separately authenticated guest family on this browser.
   const google = await post("auth/exchange", { token: "fixture-google", google: true });
