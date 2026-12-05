@@ -5,6 +5,7 @@ import { LOCAL_DATA } from "./localData";
 import { isNativeApp } from "./platform";
 import type { Language } from "./types";
 import type { RecordedSegment } from "./recordSegment";
+import { dropProfanity } from "../../server/profanity.mjs";
 
 export const SPEECH_SERVICE_ENABLED = import.meta.env.VITE_KAZAKH_ASR === "1";
 export const PHRASE_SECONDS = 8;
@@ -78,9 +79,13 @@ export async function transcribeReading(language: Language, segment: RecordedSeg
   return result;
 }
 
+/**
+ * A clip transcript (warm-up word, talk turn, retelling). The speech server already drops swear
+ * words; they are dropped here too, so an older server never puts one on screen.
+ */
 export async function transcribePhrase(language: Language, segment: RecordedSegment, signal: AbortSignal) {
   const result = await requestSpeech<{ transcript: string }>("transcribe", language, segment, signal);
-  return result.transcript.trim();
+  return dropProfanity(String(result?.transcript ?? "")).replace(/\[unk\]/gu, " ").replace(/\s+/gu, " ").trim();
 }
 
 export function checkPronunciation(word: string, language: Language, segment: RecordedSegment, signal: AbortSignal) {

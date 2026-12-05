@@ -1,3 +1,5 @@
+import { foldWord, isProfane } from "../../server/profanity.mjs";
+
 // The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
 // ASR vocabularies often drop the dots over ё ("пошёл" comes back as "пошел", and server models
 // usually have no ё at all), so a book word with ё never matched and the cursor froze on it.
@@ -48,6 +50,11 @@ const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().rep
   .flatMap(part => kazakhWordBreaks.get(part) ?? [foldDots(part)]);
 
 export const UNKNOWN_WORD = "[unk]";
+/**
+ * A swear word the recogniser wrote is treated as not understood: it is never credited and never
+ * shown back to the child ("Слышу «…»"). A word that is on the page itself is kept.
+ */
+const screenProfanity = (word: string, page: Set<string>) => isProfane(word) && !page.has(foldWord(word)) ? UNKNOWN_WORD : word;
 // Hesitations and one- or two-letter fragments a recognizer inserts between real words.
 const fillers = new Set(["э", "ээ", "эм", "мм", "ну", "а", "ой", "ah", "uh", "um", "erm"]);
 const isStray = (token: string) => token !== UNKNOWN_WORD && (fillers.has(token) || [...token].length <= 2);
@@ -56,6 +63,8 @@ export const MIN_WORD_CONFIDENCE = 0.82;
 export class VerifiedReadingCursor {
   private words: string[] = [];
   private parts: string[][] = [];
+  /** Folded page words, so a book's own word is never mistaken for swearing. */
+  private pageWords = new Set<string>();
   private index = 0;
   private verifiedSince = 0;
   private pending = false;
@@ -75,6 +84,7 @@ export class VerifiedReadingCursor {
   setPage(words: string[], start = 0) {
     this.words = words;
     this.parts = words.map(lexicalParts);
+    this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
     this.seek(start);
   }
 
@@ -154,7 +164,8 @@ export class VerifiedReadingCursor {
   }
 
   private compare(text: string, at = this.index) {
-    const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word));
+    const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word))
+      .map(word => word === UNKNOWN_WORD ? word : screenProfanity(word, this.pageWords));
     const skipped: number[] = [];
     let next = at, matched = 0, offset = this.repeatedPrefix(heard, at);
     while (offset < heard.length && next < this.parts.length) {

@@ -6,6 +6,7 @@ import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { hearWord, type TrickyWord } from "@/lib/trickyWords";
 import { stuckLine, WARMUP_INTRO, YOUR_TURN } from "@/lib/shyraqLines";
+import { maskProfanity } from "../../server/profanity.mjs";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 
@@ -93,7 +94,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
       }
       const attempts = misses + 1;
       setMisses(attempts);
-      const said = transcript.replace(/\[unk\]/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
+      const said = maskProfanity(transcript).replace(/\[unk\]|\*{3}/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
       const line = stuckLine(guideLanguage, attempts + 1, index);
       setNotice(said && attempts === 1 ? c.heard(said) + " " + line : line);
       void play([{ language: guideLanguage, text: line }, { language, text: current.word, slow: true }]);

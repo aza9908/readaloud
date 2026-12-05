@@ -9,6 +9,7 @@ const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice } = require("./guide-voice");
 const { usageLedger } = require("./usage");
+const { cleanPhrase, cleanReading } = require("./clean-transcript");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
 // A Bookser session key from the iPhone app. Firebase ID tokens have three dotted parts.
@@ -176,9 +177,12 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       let answer;
       try {
         // The page words around the cursor (optional, older apps send none): the decoder is biased towards them.
-        if (reading) answer = await readAloud(samples, data.language, expectedWords(data.expect));
-        else if (sounds) answer = await pronounce(samples, data.word, data.language);
-        else answer = { transcript: await transcribe(samples, data.language) };
+        // Swear words never leave the server as text (clean-transcript.js); page words are kept.
+        if (reading) {
+          const expect = expectedWords(data.expect);
+          answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+        } else if (sounds) answer = await pronounce(samples, data.word, data.language);
+        else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {
         refund();
         throw error;
@@ -240,7 +244,8 @@ async function main() {
   };
   // Warm the model before making the HTTPS route available.
   await recognize(new Float32Array(SAMPLE_RATE));
-  if (hasRussianModel) await recognize(new Float32Array(SAMPLE_RATE), "ru");
+  // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
+  if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }
