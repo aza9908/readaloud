@@ -9,7 +9,9 @@
  *  - stressOf(): which letter carries the stress. Russian: ё always; else a small dictionary of
  *    book words; else a few suffix rules that do not fail (-ание, -тель, -чик …); else unknown,
  *    and then nothing is shown and the voice places the stress itself. A wrong stress taught on
- *    purpose would be worse than none. Kazakh: the last syllable, the language's default.
+ *    purpose would be worse than none. Every starter word of the word game has an entry.
+ *    Kazakh: the last syllable, the language's default, except loanwords that keep their own
+ *    stress (KK_DICTIONARY: маши́на, авто́бус).
  *    English: unknown (spelling does not tell).
  *  - spokenWord(): the text sent to the voice. Russian gets a combining acute (U+0301) after the
  *    stressed vowel, which ElevenLabs Multilingual v2 honours; Kazakh and English go as written.
@@ -42,18 +44,45 @@ const RU_DICTIONARY = [
   "ма́ленький", "ма́ленькая", "хоро́ший", "хоро́шая", "интере́сно", "давны́м-давно́", "одна́жды", "сего́дня",
   "огонёк", "кни́га", "кни́жка", "чита́ть", "чита́ем", "сло́во", "корзи́нка", "коро́ва", "ма́йка",
   "дере́вня", "дере́вню", "ска́зка", "ска́зку", "ло́шадь", "соба́ка", "пету́х", "ку́рочка", "яи́чко", "золото́е", "мы́шка",
+  // Every starter word of the word game (wordPractice.ts STARTER_WORDS), so none is left to a rule or to the voice.
+  "маши́на", "рома́шка", "ба́бочка", "я́блоко", "мали́на", "конфе́та", "раке́та", "самолёт", "черепа́ха", "лиси́чка", "за́йчик",
+  "соро́ка", "со́лнышко", "кора́блик", "доро́га", "каранда́ш", "пирожо́к", "капу́ста", "морко́вка", "бараба́н", "лопа́та",
+  "игру́шка", "ули́тка", "поду́шка", "каче́ли", "снегови́к", "ёлочка", "кузне́чик", "мя́чик", "таре́лка", "котёнок", "ра́дуга",
+];
+
+/**
+ * Kazakh words whose stress is NOT on the last syllable: loanwords that keep their Russian stress.
+ * Native words follow the rule and need no entry.
+ */
+const KK_DICTIONARY = [
+  "маши́на", "авто́бус", "компью́тер", "му́зыка", "ра́дио", "ро́бот", "до́ктор", "тра́ктор", "плане́та", "раке́та", "ка́мера",
+  "ко́смос", "фо́то", "ви́део", "пиани́но", "те́ннис", "во́лейбол", "ба́скетбол", "ки́ло", "ме́тро",
 ];
 
 /** Folded key (lower case, ё → е, no acute) → letter index of the stressed vowel in each hyphen part. */
-const dictionary = new Map<string, number[]>();
-for (const entry of RU_DICTIONARY) {
-  const parts = entry.split("-");
-  const key = parts.map(part => part.replace(/́/gu, "")).join("-").replace(/ё/gu, "е");
-  dictionary.set(key, parts.map(part => {
-    const at = part.indexOf(ACUTE);
-    if (at > 0) return at - 1;
-    return part.indexOf("ё");
-  }));
+function stressMap(entries: string[]) {
+  const map = new Map<string, number[]>();
+  for (const entry of entries) {
+    const parts = entry.split("-");
+    const key = parts.map(part => part.replace(/́/gu, "")).join("-").replace(/ё/gu, "е");
+    map.set(key, parts.map(part => {
+      const at = part.indexOf(ACUTE);
+      if (at > 0) return at - 1;
+      return part.indexOf("ё");
+    }));
+  }
+  return map;
+}
+const dictionary = stressMap(RU_DICTIONARY);
+const kkDictionary = stressMap(KK_DICTIONARY);
+
+/** Letter indexes of a dictionary entry placed on the word as given (hyphen parts counted). */
+function fromDictionary(word: string, known: number[] | undefined): number[] | undefined {
+  if (!known || !known.every(index => index >= 0)) return undefined;
+  let offset = 0;
+  const letters: number[] = [];
+  word.split("-").forEach((part, i) => { letters.push(offset + known[i]); offset += part.length + 1; });
+  return letters;
 }
 
 export type StressSource = "dictionary" | "yo" | "rule" | "single" | "default";
@@ -95,6 +124,8 @@ function russianPart(part: string, offset: number): { letter: number; source: St
 export function stressOf(word: string, language: Language): Stress {
   if (language === "en") return { letters: [], source: "default" };
   if (language === "kk") {
+    const loan = fromDictionary(word, kkDictionary.get(word.toLowerCase().replace(/ё/gu, "е")));
+    if (loan) return { letters: loan, source: "dictionary" };
     // Kazakh: the last syllable. Its vowel is the last vowel letter (у only after a consonant).
     const letters: number[] = [];
     let offset = 0;
@@ -111,13 +142,8 @@ export function stressOf(word: string, language: Language): Stress {
     return { letters, source: "default" };
   }
   const key = word.toLowerCase().replace(/ё/gu, "е");
-  const known = dictionary.get(key);
-  if (known && known.every(index => index >= 0)) {
-    let offset = 0;
-    const letters: number[] = [];
-    word.split("-").forEach((part, i) => { letters.push(offset + known[i]); offset += part.length + 1; });
-    return { letters, source: "dictionary" };
-  }
+  const known = fromDictionary(word, dictionary.get(key));
+  if (known) return { letters: known, source: "dictionary" };
   const letters: number[] = [];
   let source: StressSource = "single";
   let offset = 0;

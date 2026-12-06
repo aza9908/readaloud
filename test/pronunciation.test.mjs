@@ -60,3 +60,34 @@ test("the syllable plan marks the stressed syllable and carries its acute", () =
   assert.deepEqual(syllablePlan("жили-были", "ru").map(part => part.stressed), [true, false, true, false]);
   assert.deepEqual(syllablePlan("кот", "ru"), [{ text: "кот", stressed: false, spoken: "кот" }]);
 });
+
+test("every starter word of the word game has a known stress: Russian from the dictionary, Kazakh by rule or loanword entry", async () => {
+  const { STARTER_WORDS, practiceWord } = await import("../src/lib/wordPractice.ts");
+  for (const word of STARTER_WORDS.ru) {
+    const stress = stressOf(word, "ru");
+    assert.equal(stress.source, "dictionary", word + " needs an explicit entry");
+    assert.equal(stress.letters.length, 1, word);
+    const plan = syllablePlan(word, "ru");
+    assert.equal(plan.filter(part => part.stressed).length, 1, word + ": exactly one stressed syllable");
+    assert.ok(practiceWord(word, "ru").spoken.includes(ACUTE) || word.includes("ё"), word + " reaches the voice with its stress");
+  }
+  // The stressed syllable where a Russian speaker puts it.
+  const expected = { "машина": 1, "яблоко": 0, "бабочка": 0, "радуга": 0, "карандаш": 2, "качели": 1, "снеговик": 2, "солнышко": 0,
+    "черепаха": 2, "кузнечик": 1, "мячик": 0, "пирожок": 2, "барабан": 2, "самолёт": 2, "котёнок": 1, "ёлочка": 0, "тарелка": 1 };
+  for (const [word, index] of Object.entries(expected)) {
+    assert.equal(syllablePlan(word, "ru").findIndex(part => part.stressed), index, word);
+  }
+  for (const word of STARTER_WORDS.kk) {
+    const stress = stressOf(word, "kk");
+    assert.equal(stress.letters.length, 1, word);
+    const plan = syllablePlan(word, "kk");
+    // A one-syllable word (бұлт) has its stress but nothing to mark on the card.
+    assert.equal(plan.filter(part => part.stressed).length, plan.length > 1 ? 1 : 0, word);
+  }
+  // Native Kazakh words: the last syllable; loanwords keep their own stress.
+  assert.equal(syllablePlan("велосипед", "kk").findIndex(part => part.stressed), 3);
+  assert.deepEqual(stressOf("машина", "kk"), { letters: [3], source: "dictionary" });
+  assert.equal(syllablePlan("автобус", "kk").findIndex(part => part.stressed), 1);
+  assert.equal(syllablePlan("домбыра", "kk").findIndex(part => part.stressed), 2);
+  assert.equal(spokenWord("машина", "kk"), "машина", "Kazakh is sent as written: the native voice places the stress");
+});
