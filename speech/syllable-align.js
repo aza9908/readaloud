@@ -93,6 +93,14 @@ const round = value => Math.round(value * 1000) / 1000;
 
 /** Fade length at each cut, in seconds: long enough to remove the click, short enough to keep the consonant. */
 const FADE = 0.008;
+/**
+ * Quiet trimmed off the outer edges of the word, keeping 50 ms. eleven_v3 sometimes stretches the
+ * last character's timing over up to two seconds of silence; without the trim the last syllable
+ * dragged that silence along (measured in the voice-samples run: балапан 2.5 s of tail).
+ */
+const TRIM = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05";
+const TRIM_START = TRIM;
+const TRIM_END = `areverse,${TRIM},areverse`;
 
 /**
  * ffmpeg filter that cuts one input at `segments`, slows each piece by `tempo` (1: unchanged),
@@ -105,10 +113,10 @@ function cutFilter(segments, gap, tempo = 1) {
   const head = `[0:a]aresample=24000,aformat=sample_fmts=fltp:channel_layouts=mono${count > 1 ? `,asplit=${count}${labels}` : `${labels}`}`;
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
   const pieces = segments.map(({ start, end }, i) =>
-    `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade}` +
-    `${i < count - 1 ? `,apad=pad_dur=${gap}` : ""}[s${i}]`);
+    `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${i === 0 ? `,${TRIM_START}` : ""}${i === count - 1 ? `,${TRIM_END}` : ""}` +
+    `${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade}${i < count - 1 ? `,apad=pad_dur=${gap}` : ""}[s${i}]`);
   const joined = segments.map((_, i) => `[s${i}]`).join("");
   return [head, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE };
+module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END };

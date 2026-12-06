@@ -173,6 +173,32 @@ test("Kazakh by syllables: native letters sent as written, pieces slowed by atem
   }
 });
 
+test("two seconds of quiet that eleven_v3 stretches over the last letter are trimmed off the last syllable", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  // The word, then 2 s of silence; the timings claim the last letter lasts until the very end.
+  const word = Buffer.concat([wordMp3(0.24)]);
+  const padded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-af", "apad=pad_dur=2", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"],
+    { input: word, maxBuffer: 1e7 }).stdout;
+  globalThis.fetch = async (url, init) => {
+    const response = await timedResponse(JSON.parse(init.body).text, ["ба", "ла", "пан"], padded, 0.1, 0.24).json();
+    const ends = response.alignment.character_end_times_seconds;
+    ends[ends.length - 1] = 2.9;
+    return new Response(JSON.stringify(response), { status: 200 });
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    const audio = await voice.synthesizeSyllables("kk", ["ба", "ла", "пан"]);
+    const { seconds, voiced } = measure(audio);
+    assert.ok(seconds - voiced < 0.6 + 0.35, `no long tail: ${seconds.toFixed(2)} s with ${voiced.toFixed(2)} s voiced`);
+    assert.equal(innerGaps(audio).length, 2);
+    const slow = await voice.synthesizeVoice("kk", "балапан", true);
+    assert.ok(measure(slow).seconds < 1.4, "the slow word is trimmed too: " + measure(slow).seconds.toFixed(2));
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
 test("timings that do not match, or no timings at all, give the whole slow word: never per-syllable requests", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
   const original = globalThis.fetch;
   const sent = [];

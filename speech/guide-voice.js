@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, syllableSegments, cutFilter } = require("./syllable-align");
+const { syllableSpans, syllableSegments, cutFilter, TRIM_START, TRIM_END } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -180,9 +180,13 @@ function ffmpeg(args, input, signal) {
 
 const MP3_OUT = ["-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"];
 
-/** The same audio slower, pitch kept (eleven_v3 has no speed setting). */
+/**
+ * The same audio slower, pitch kept (eleven_v3 has no speed setting), with the quiet around it
+ * trimmed to 50 ms: v3 sometimes adds up to two seconds of silence after a single word, and the
+ * microphone would wait through it.
+ */
 function slowDown(audio, signal, tempo = SLOW_TEMPO) {
-  return ffmpeg(["-i", "pipe:0", "-af", `atempo=${tempo}`, ...MP3_OUT], audio, signal);
+  return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${TRIM_END},atempo=${tempo}`, ...MP3_OUT], audio, signal);
 }
 
 /** One recording of a word cut at `segments`, each piece slowed by `tempo`, SYLLABLE_GAP between them. */
