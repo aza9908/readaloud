@@ -7,7 +7,7 @@ const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading, hasRussianModel } = require("./model");
 const { expectedWords } = require("./hotwords");
 const { checkSounds } = require("./phones");
-const { synthesizeVoice, synthesizeSyllables } = require("./guide-voice");
+const { synthesizeVoice, synthesizeSyllables, MOODS } = require("./guide-voice");
 const { usageLedger } = require("./usage");
 const { cleanPhrase, cleanReading } = require("./clean-transcript");
 
@@ -136,6 +136,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
             !syllables.every(part => typeof part === "string" && /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)))) {
           throw problem(400, "invalid-argument");
         }
+        // How Shyraq feels in this line (optional; an older app sends none).
+        if (data.mood !== undefined && !MOODS.includes(data.mood)) throw problem(400, "invalid-argument");
         if (runningVoices < 2) runningVoices++;
         else await new Promise(resolve => voicesWaiting.push(resolve));
         voiceSlot = true;
@@ -144,7 +146,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         res.once("close", () => controller.abort());
         const reserve = chars => reserveVoice(uid, chars);
         const audio = syllables ? await synthesizeParts(data.language, syllables, controller.signal, reserve)
-          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve);
+          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve, data.mood);
         if (!res.destroyed) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "no-store");
