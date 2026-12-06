@@ -5,6 +5,7 @@ import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
 import type { Language } from "@/lib/types";
+import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
@@ -14,9 +15,11 @@ export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: number) => void } |
   /**
    * `patient`: a whole page sentence, allowed a long first synthesis; hints stay on a short leash.
-   * `syllables`: the word said syllable by syllable with short pauses (a warm-up word).
+   * `syllables`: the word said syllable by syllable with short pauses (a warm-up word), cut on the
+   * server from one slow recording of the whole word.
+   * `mood`: how Shyraq feels in the line (talk lines); page narration and taught words have none.
    */
-  { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; follow?: (word: number) => void } |
+  { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; mood?: VoiceMood; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
 export type { VoiceShape } from "@/lib/guideArticulation";
@@ -38,7 +41,8 @@ function textKey(part: GuideAudio) {
   if (!("text" in part)) return null;
   if (part.syllables?.length) return [part.language, "syllables", part.syllables.join("\u00b7")].join(":");
   const short = part.slow ? part.text.length <= 80 && !/\s/u.test(part.text) : part.text.length <= 160;
-  return short ? [part.language, part.slow ? "slow" : "normal", part.text].join(":") : null;
+  // The mood is part of the key: the same words said curiously and calmly are two recordings.
+  return short ? [part.language, part.slow ? "slow" : "normal" + (part.mood ? "-" + part.mood : ""), part.text].join(":") : null;
 }
 
 interface Playback {
@@ -96,10 +100,10 @@ export function useGuideVoice() {
       const limit = new AbortController();
       // Page narration may take a while the first time a page is spoken; it never runs while
       // the microphone is listening, so it gets far longer than a hint.
-      // A word by syllables is several syntheses joined on the server the first time: give it longer.
-      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : part.syllables?.length ? 15000 : 5000);
+      // A word by syllables is a synthesis and a cut on the server the first time: give it longer.
+      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : part.syllables?.length ? 12000 : 5000);
       signal.addEventListener("abort", () => limit.abort(), { once: true });
-      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables).finally(() => clearTimeout(timer));
+      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables, part.mood).finally(() => clearTimeout(timer));
       const decoded = await audio.decodeAudioData(bytes);
       if (key && !signal.aborted) {
         if (wordCache.current.size >= 40) {

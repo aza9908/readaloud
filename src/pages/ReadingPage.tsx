@@ -1118,7 +1118,7 @@ function ReadingSessionPage() {
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={parts => { activateGuide(); return playGuide(parts); }} close={() => { stopGuide(); setTricky(null); }} />}
 
-      {talk && <ShyraqTalk language={book.language} capture={talk.capture}
+      {talk && <ShyraqTalk language={book.language} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
         context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]), words: trickyWords.map(w => w.word),
           scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language

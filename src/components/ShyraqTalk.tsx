@@ -10,7 +10,8 @@ import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
 import { reapplyAudioSession, useForRecording } from "@/lib/audioSession";
 import { practiceLines, practicePool, type SpeechPart } from "@/lib/wordPractice";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
-import { scriptedReply } from "../../server/shyraq-talk.mjs";
+import { scriptedTurn, voiceMood, type VoiceMood } from "../../server/shyraq-talk.mjs";
+import { loadFacts, saveFacts, type ChildFact } from "@/lib/aboutMe";
 
 /** The voice Shyraq speaks with: the page's guide voice, shared so he never talks over himself. */
 export interface TalkVoice {
@@ -38,6 +39,8 @@ interface Props {
   context?: TalkContext;
   /** "Read the page to me" leaves the talk and reads the page, where there is one. */
   readPage?: () => void;
+  /** The child's profile: what Shyraq remembers about them lives on this device under it (aboutMe.ts). */
+  profileId?: string;
   close: () => void;
 }
 
@@ -71,7 +74,7 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  * (then the answer is his own scripted one, and the screen says so). Each turn's outcome and
  * timings go to anonymous telemetry (talkTelemetry.ts), never its audio or words.
  */
-export function ShyraqTalk({ language, voice, capture, context, readPage, close }: Props) {
+export function ShyraqTalk({ language, voice, capture, context, readPage, profileId, close }: Props) {
   const lines = talkLines[language];
   const practiceCopy = practiceLines[language];
   // Words for the game: the book's tricky words first, then starters in a fresh order each talk.
@@ -80,6 +83,9 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pool = useMemo(() => practicePool(language, context?.words ?? [], seed), [language, bookWords, seed]);
   const [session, setSession] = useState<TalkSession>(startSession);
+  // What the child told Shyraq in earlier talks: on this device only, never on the server.
+  const storage = typeof window === "undefined" ? undefined : (() => { try { return window.localStorage; } catch { return undefined; } })();
+  const [remembered] = useState<ChildFact[]>(() => loadFacts(storage, profileId));
   const [notice, setNotice] = useState("");
   /** Timings of the turn in progress, for telemetry: listening, the speech itself, the transcript. */
   const timing = useRef<{ listenMs?: number; speechMs?: number; transcribeMs?: number }>({});
@@ -123,12 +129,18 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
   const runEffect = useRef<(effect: TalkEffect) => void>(() => {});
   const dispatch = useCallback((event: TalkEvent) => {
     if (!alive.current) return;
-    const step = reduceTalk(live.current, event, { language, title: context?.title, pool });
+    const step = reduceTalk(live.current, event, { language, title: context?.title, pool, facts: remembered });
     if (step.session === live.current && !step.effects.length) return;
     live.current = step.session;
     setSession(step.session);
     for (const effect of step.effects) runEffect.current(effect);
-  }, [language, context?.title, pool]);
+  }, [language, context?.title, pool, remembered]);
+
+  // New facts from this talk are kept for the next one.
+  useEffect(() => {
+    if (session.facts && session.facts !== remembered) saveFacts(storage, profileId, session.facts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.facts, profileId]);
 
   runEffect.current = (effect: TalkEffect) => {
     switch (effect.kind) {
@@ -137,12 +149,14 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
         const id = ++speaking.current;
         const measure = heardAt.current;
         let offset = 0;
-        // The word game voices its words slowly or by syllables (effect.parts); chat is plain speech.
-        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text }));
-        const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables }) => {
+        // The word game voices its words slowly or by syllables (effect.parts); chat is plain speech
+        // in the mood of the line. The first sentence plays while the next one is synthesised.
+        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text, mood: effect.mood }));
+        const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables, mood }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
-          return { language, text: said ?? text, ...(slow ? { slow } : {}), ...(syllables?.length ? { syllables } : {}), follow: word => {
+          return { language, text: said ?? text, ...(slow ? { slow } : {}), ...(syllables?.length ? { syllables } : {}),
+            ...(mood && !slow && !syllables?.length ? { mood } : {}), follow: word => {
             if (speaking.current !== id) return;
             if (measure && first + word === 0 && root.current) {
               root.current.dataset.turnaround = String(Math.round(performance.now() - measure));
@@ -164,7 +178,7 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
         return;
       }
       case "ask":
-        void answer(effect.question, effect.history, effect.turn);
+        void answer(effect.question, effect.history, effect.turn, effect.facts);
         return;
       case "end":
         voice.stop();
@@ -243,20 +257,23 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
    * Gemini through the Bookser server, with the last turns and the page; Shyraq's own scripted
    * reply on any failure, marked so the screen can say the answer is his own.
    */
-  async function answer(question: string, history: TalkTurn[], turn: number) {
+  async function answer(question: string, history: TalkTurn[], turn: number, facts: ChildFact[]) {
     setNotice("");
     const scene = context?.scene?.trim() || undefined;
-    const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene, history };
+    const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene, history, facts };
     const report = { language, ...timing.current, historyTurns: history.length, hasPage: !!context?.page };
     const asked = performance.now();
     let text = "";
+    let mood: VoiceMood = "gentle";
     let failure: { code: string; timedOut: boolean } | undefined;
     if (!LOCAL_DATA) failure = { code: "no-server", timedOut: false };
     else {
       const timeout = new AbortController();
       const timer = window.setTimeout(() => timeout.abort(), CHAT_TIMEOUT_MS);
       try {
-        text = (await localRequest<{ answer: string }>("shyraq/chat", body, timeout.signal)).answer?.trim() ?? "";
+        const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", body, timeout.signal);
+        text = reply.answer?.trim() ?? "";
+        mood = voiceMood(reply.mood);
         if (!text) failure = { code: "chat-unavailable", timedOut: false };
       } catch (error) {
         const code = failureCode(error, timeout.signal.aborted);
@@ -266,9 +283,9 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
     const chatMs = performance.now() - asked;
     if (failure) {
       reportTalkTurn({ ...report, cause: failure.timedOut ? "chat-timeout" : "chat-failed", chatMs, code: failure.code });
-      text = scriptedReply({ language, question, title: context?.title, page: context?.page, word: context?.word, scene, history });
+      ({ text, mood } = scriptedTurn({ language, question, title: context?.title, page: context?.page, word: context?.word, scene, history, facts }));
     } else reportTalkTurn({ ...report, cause: "ok", chatMs, turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });
-    dispatch({ type: "answered", text, turn, scripted: !!failure });
+    dispatch({ type: "answered", text, turn, scripted: !!failure, mood });
   }
 
   /** Open the microphone (asked once, kept open for the whole talk) and start the loop. */
@@ -288,7 +305,9 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, close 
     if (!alive.current) { mic.close(); return; }
     dispatch({ type: "start" });
     // The fixed lines, synthesised while Shyraq greets, so they play from memory later.
-    void voice.prepare([lines.unheard, lines.transcribeFailed, lines.goodbye, lines.goodbyeSilent].map(text => ({ language, text })));
+    // Same moods as talkSession gives them, so the prepared audio is the one played.
+    void voice.prepare(([[lines.unheard, "gentle"], [lines.transcribeFailed, "gentle"], [lines.goodbye, "gentle"], [lines.goodbyeSilent, "gentle"]] as const)
+      .map(([text, mood]) => ({ language, text, mood })));
   }
 
   useLayoutEffect(() => {
