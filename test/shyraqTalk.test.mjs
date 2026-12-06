@@ -118,3 +118,151 @@ test("silence gives a 'did not hear' hint and the page sentence follows the ques
   assert.equal(sentenceAbout(book.page, "что делает кошка?"), "Посадил дед репку.");
   assert.equal(sentenceAbout("", "что"), "");
 });
+
+// --- Shyraq v3: intonation, variety and memory -------------------------------------------------
+import { avoidRepeatedOpener, openerOf, recentOpeners, scriptedTurn, shapeSpoken, VOICE_MOODS } from "../server/shyraq-talk.mjs";
+import { cleanFacts, extractFacts, factLines, MAX_FACTS, mergeFacts } from "../server/shyraq-memory.mjs";
+import { FUN_FACTS, GAMES, RIDDLES, TOPICS } from "../server/shyraq-topics.mjs";
+
+test("punctuation shaped for the voice: questions end with '?', one '!' per reply, long sentences split, no emoji", () => {
+  assert.equal(shapeSpoken("Классно! А какой у тебя любимый цвет.", "ru"), "Классно! А какой у тебя любимый цвет?");
+  assert.equal(shapeSpoken("Как здорово. Ты молодец!", "ru"), "Как здорово. Ты молодец!", "an exclamation that starts like a question stays");
+  assert.equal(shapeSpoken("Ура!!! Супер! Отлично!", "ru"), "Ура! Супер. Отлично.");
+  assert.equal(shapeSpoken("Wow 🎉 that is fun!! What do you like to play.", "en"), "Wow that is fun! What do you like to play?");
+  assert.equal(shapeSpoken("Саған қандай түс ұнайды.", "kk"), "Саған қандай түс ұнайды?");
+  assert.equal(shapeSpoken("Сен мысықты жақсы көресің бе.", "kk"), "Сен мысықты жақсы көресің бе?");
+  const long = "Я очень люблю смотреть на звёзды тёплыми летними ночами вместе с друзьями, а потом рассказывать им сказки про далёкие планеты и смешных инопланетян.";
+  const shaped = shapeSpoken(long, "ru");
+  assert.equal(sentences(shaped).length, 2, shaped);
+  assert.match(shaped, /друзьями\. А потом/u);
+  assert.equal(shapeSpoken("", "ru"), "");
+});
+
+test("no two replies start the same way: a repeated or used stock opener is dropped when there is more to say", () => {
+  const history = [{ role: "child", text: "я рисую" }, { role: "shyraq", text: "Как здорово! Что ты рисуешь?" },
+    { role: "child", text: "кошку" }, { role: "shyraq", text: "Ого, кошка! Какого она цвета?" }];
+  assert.equal(avoidRepeatedOpener("Как здорово! А кто тебе помогает?", history, "ru"), "А кто тебе помогает?");
+  assert.equal(avoidRepeatedOpener("Ого! Рыжая кошка самая тёплая.", history, "ru"), "Рыжая кошка самая тёплая.");
+  assert.equal(avoidRepeatedOpener("Рыжая кошка! Как её зовут?", history, "ru"), "Рыжая кошка! Как её зовут?");
+  assert.equal(avoidRepeatedOpener("Как здорово!", history, "ru"), "Как здорово!", "nothing else to say: kept");
+  assert.deepEqual(recentOpeners(history), ["Как здорово", "Ого, кошка"]);
+  assert.equal(openerOf("Ого, кошка! Какого цвета?"), "ого кошка");
+  assert.equal(fitForChild("Ого! Кошки любят тепло. Твоя кошка спит у батареи?", { language: "ru", question: "кошка", history }), "Кошки любят тепло. Твоя кошка спит у батареи?");
+});
+
+test("facts the child states are picked out in three languages, capped, child-safe and nothing private", () => {
+  assert.deepEqual(extractFacts("Меня зовут Аня, мне 7 лет", "ru").map(f => [f.kind, f.value]), [["name", "Аня"], ["age", "7"]]);
+  assert.deepEqual(extractFacts("у меня есть кот барсик", "ru"), [{ kind: "pet", value: "кот Барсик", say: "твой кот Барсик" }]);
+  assert.deepEqual(extractFacts("у меня кошка", "ru"), [{ kind: "pet", value: "кошка", say: "твоя кошка" }]);
+  assert.deepEqual(extractFacts("у меня есть кот рыжий", "ru")[0].say, "твой кот", "an adjective is not a name");
+  assert.deepEqual(extractFacts("моего пса зовут Бим", "ru")[0], { kind: "pet", value: "пес Бим", say: "твой пес Бим" });
+  assert.deepEqual(extractFacts("я обожаю динозавров", "ru")[0], { kind: "like", value: "динозавров", say: "ты обожаешь динозавров" });
+  assert.deepEqual(extractFacts("мне нравятся кошки", "ru")[0].say, "тебе нравятся кошки");
+  assert.deepEqual(extractFacts("сегодня мы ходили в зоопарк", "ru")[0], { kind: "today", value: "мы ходили в зоопарк" });
+  assert.deepEqual(extractFacts("мне грустно", "ru")[0], { kind: "feeling", value: "грустно" });
+  assert.deepEqual(extractFacts("я люблю тебя, Шырақ", "ru"), [], "love for Shyraq is not a hobby");
+  assert.deepEqual(extractFacts("менің атым Айгерім, мен жеті жастамын", "kk").map(f => [f.kind, f.value]), [["name", "Айгерім"], ["age", "7"]]);
+  assert.deepEqual(extractFacts("менің мысығым бар", "kk")[0], { kind: "pet", value: "мысық", say: "мысығың" });
+  assert.deepEqual(extractFacts("мысығымның аты мырза", "kk")[0], { kind: "pet", value: "мысық Мырза", say: "Мырза атты мысығың" });
+  assert.deepEqual(extractFacts("мен балмұздақты жақсы көремін", "kk")[0].say, "сен балмұздақты жақсы көресің");
+  assert.deepEqual(extractFacts("My name is Tom and I'm 8", "en").map(f => [f.kind, f.value]), [["name", "Tom"], ["age", "8"]]);
+  assert.deepEqual(extractFacts("I have a dog called Rex", "en")[0], { kind: "pet", value: "dog Rex", say: "your dog Rex" });
+  // Private or unsafe: never kept.
+  assert.deepEqual(extractFacts("я люблю свою школу номер 45", "ru"), []);
+  assert.deepEqual(extractFacts("мне нравится улица Абая", "ru"), []);
+  assert.deepEqual(extractFacts("я люблю пиво", "ru"), []);
+  assert.deepEqual(extractFacts("сегодня я ходил на улицу Ленина 12", "ru"), []);
+  // Capped at eight; a newer age replaces the older; the same pet with a name replaces the nameless one; the name stays longest.
+  let facts = mergeFacts([], extractFacts("меня зовут Аня", "ru"));
+  facts = mergeFacts(facts, extractFacts("у меня есть кот", "ru"));
+  facts = mergeFacts(facts, extractFacts("у меня есть кот по имени барсик", "ru"));
+  assert.deepEqual(facts.filter(f => f.kind === "pet").map(f => f.value), ["кот Барсик"]);
+  for (const thing of ["рисовать", "футбол", "мультики", "пиццу", "лего", "динозавров", "кошек", "зиму", "сказки"]) facts = mergeFacts(facts, extractFacts("я люблю " + thing, "ru"));
+  facts = mergeFacts(facts, extractFacts("мне 6 лет", "ru"));
+  facts = mergeFacts(facts, extractFacts("мне 7 лет", "ru"));
+  assert.equal(facts.length, MAX_FACTS);
+  assert.equal(facts.filter(f => f.kind === "age").length, 1);
+  assert.equal(facts.find(f => f.kind === "age").value, "7");
+  assert.ok(facts.some(f => f.kind === "name"), "the name is dropped last");
+  // What the server accepts: re-checked, nothing extra kept.
+  assert.deepEqual(cleanFacts([{ kind: "pet", value: "кот", say: "твой кот", secret: "x" }, { kind: "address", value: "x" }, "nope", { kind: "like", value: "водку" }]),
+    [{ kind: "pet", value: "кот", say: "твой кот" }]);
+  assert.deepEqual(factLines([{ kind: "like", value: "динозавров" }, { kind: "feeling", value: "грустно" }]), ["likes: динозавров", "feels: грустно"]);
+  assert.deepEqual(factLines([{ kind: "name", value: "Аружан" }, { kind: "pet", value: "кот Барсик" }]), ["pet: кот Барсик"], "the child's name is never sent to the model");
+});
+
+test("Shyraq comes back to what the child told him: 'Как там твой кот Барсик?', once, and not right after it was said", () => {
+  const facts = [{ kind: "pet", value: "кот Барсик", say: "твой кот Барсик" }];
+  const history = [{ role: "child", text: "привет" }, { role: "shyraq", text: "Привет! Как дела?" }, { role: "child", text: "хорошо" }, { role: "shyraq", text: "Класс! Во что ты любишь играть?" }];
+  const turn = scriptedTurn({ language: "ru", question: "да", history, facts });
+  assert.match(turn.text, /Как там твой кот Барсик\?$/u, turn.text);
+  const later = [...history, { role: "child", text: "да" }, { role: "shyraq", text: turn.text }];
+  assert.doesNotMatch(scriptedTurn({ language: "ru", question: "ага", history: later, facts }).text, /Барсик/u, "asked once");
+  assert.doesNotMatch(scriptedTurn({ language: "ru", question: "у меня есть кот барсик", history, facts }).text, /Как там/u, "not when the child is talking about it");
+  assert.match(scriptedTurn({ language: "kk", question: "иә", history, facts: [{ kind: "pet", value: "мысық Мырза", say: "Мырза атты мысығың" }] }).text, /Мырза атты мысығың қалай\?/u);
+  assert.match(scriptedTurn({ language: "en", question: "yes", history, facts: [{ kind: "pet", value: "dog Rex", say: "your dog Rex" }] }).text, /How is your dog Rex\?/u);
+});
+
+test("riddles, fun facts and games: 10+ per language, short, and the riddle is checked when the child answers", () => {
+  for (const language of ["ru", "kk", "en"]) {
+    assert.ok(RIDDLES[language].length >= 10 && FUN_FACTS[language].length >= 10, language);
+    assert.ok(TOPICS[language].length >= 10, language);
+    // A topic reaction and its question make one reply of two sentences.
+    for (const topic of TOPICS[language]) for (const line of [...topic.reactions, ...topic.questions]) assert.equal(sentences(line).length, 1, line);
+    for (const riddle of RIDDLES[language]) {
+      assert.ok(sentences(riddle.q).length <= 2 && /\?$/u.test(riddle.q), riddle.q);
+      assert.ok(riddle.a.length && riddle.answer, riddle.q);
+    }
+    for (const fact of FUN_FACTS[language]) assert.equal(sentences(fact).length, 1, fact);
+    for (const line of [...GAMES[language].imagine, ...GAMES[language].rhymes.map(r => r.q)]) assert.ok(sentences(line).length <= 2, line);
+  }
+  const asked = scriptedTurn({ language: "ru", question: "загадай загадку" });
+  const riddle = RIDDLES.ru.find(r => r.q === asked.text);
+  assert.ok(riddle, asked.text);
+  assert.equal(asked.mood, "curious");
+  const history = [{ role: "child", text: "загадай загадку" }, { role: "shyraq", text: asked.text }];
+  const right = scriptedTurn({ language: "ru", question: riddle.answer, history });
+  assert.match(right.text, /Правильно|Верно/u);
+  assert.equal(right.mood, "proud");
+  assert.match(scriptedTurn({ language: "ru", question: "не знаю", history }).text, new RegExp("(Ответ: |Это |простая: )" + riddle.answer));
+  assert.doesNotMatch(scriptedTurn({ language: "ru", question: "сегодня мы с мамой ходили в парк", history }).text, /Ответ:/u, "changing the subject is not a wrong answer");
+  assert.match(scriptedTurn({ language: "kk", question: "жұмбақ айтшы" }).text, /Жұмбақ/u);
+  const fact = scriptedTurn({ language: "en", question: "tell me a fun fact" });
+  assert.ok(FUN_FACTS.en.some(line => fact.text.startsWith(line)), fact.text);
+  assert.equal(fact.mood, "excited");
+});
+
+test("a scripted talk of ten turns never starts two replies the same way and brings topics, facts and games", () => {
+  for (const [language, said] of [
+    ["ru", ["привет", "хорошо", "у меня есть собака", "да", "я люблю пиццу", "нет", "ага", "сегодня был снег", "да", "угу"]],
+    ["kk", ["сәлем", "жақсы", "менің итім бар", "иә", "мен пиццаны жақсы көремін", "жоқ", "иә", "бүгін қар жауды", "иә", "жақсы"]],
+    ["en", ["hi", "good", "i have a dog", "yes", "i love pizza", "no", "yeah", "today it snowed", "yes", "ok"]],
+  ]) {
+    const history = [];
+    let facts = [];
+    const openers = [];
+    const moods = new Set();
+    for (const question of said) {
+      facts = mergeFacts(facts, extractFacts(question, language));
+      const reply = scriptedTurn({ language, question, history, facts });
+      assert.ok(VOICE_MOODS.includes(reply.mood));
+      assert.ok(sentences(reply.text).length <= 2, reply.text);
+      moods.add(reply.mood);
+      openers.push(openerOf(reply.text, 1));
+      history.push({ role: "child", text: question }, { role: "shyraq", text: reply.text });
+    }
+    const repeats = openers.filter((opener, i) => openers.indexOf(opener) !== i);
+    assert.deepEqual(repeats, [], `${language}: ${history.filter(t => t.role === "shyraq").map(t => t.text).join(" | ")}`);
+    assert.ok(moods.size >= 3, language + ": " + [...moods].join(","));
+    const all = history.filter(t => t.role === "shyraq").map(t => t.text).join(" ");
+    assert.ok(RIDDLES[language].some(r => all.includes(r.q)) || FUN_FACTS[language].some(f => all.includes(f)) ||
+      [...GAMES[language].imagine, ...GAMES[language].rhymes.map(r => r.q)].some(g => all.includes(g)), language + " brings something of his own: " + all);
+  }
+});
+
+test("Russian lines never use a past-tense 'ты' verb (the child's gender is unknown)", () => {
+  const lines = [...TOPICS.ru.flatMap(t => [...t.reactions, ...t.questions]), ...RIDDLES.ru.map(r => r.q), ...FUN_FACTS.ru, ...GAMES.ru.imagine,
+    ...GAMES.ru.rhymes.map(r => r.q)];
+  for (const line of lines) assert.doesNotMatch(line, /(?<!\p{L})ты (\p{L}+ )?\p{L}+(ал|ял|ил|ел|ул|ыл)(а|и)?(?!\p{L})/u, line);
+  for (const line of lines) assert.doesNotMatch(line, /картин|рисун|иллюстрац/u, line);
+});

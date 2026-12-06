@@ -16,6 +16,7 @@ import type { Language } from "./types";
 import { isProfane } from "../../server/profanity.mjs";
 import { spokenWord, syllablePlan } from "./pronunciation";
 import { plainWord, type WordHearing } from "./trickyWords";
+import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 
 export const ROUND_SIZE = 5;
 /** Misses on one word before Shyraq kindly moves on. */
@@ -42,8 +43,10 @@ export interface PracticeWord {
   /** Syllables for the card, and which one is stressed (-1 when unknown). */
   parts: string[];
   stressed: number;
-  /** Syllables as the voice says them one by one. */
+  /** Syllables as the voice says them one by one (cut from one recording of the whole word). */
   voiceSyllables: string[];
+  /** The syllables as the bubble shows them while they are said: "по-са-ди́л", the stress marked as it is voiced. */
+  syllableText: string;
 }
 
 export function practiceWord(word: string, language: Language): PracticeWord {
@@ -52,6 +55,7 @@ export function practiceWord(word: string, language: Language): PracticeWord {
     word, spoken: spokenWord(word, language),
     parts: plan.map(part => part.text), stressed: plan.findIndex(part => part.stressed),
     voiceSyllables: plan.map(part => part.spoken),
+    syllableText: plan.map(part => part.spoken).join("-"),
   };
 }
 
@@ -139,8 +143,11 @@ export function practiceStep(state: PracticeState, hearing: WordHearing): { stat
   return { state: next, outcome: said ? "correct" : "moveOn", finished: next.index >= state.words.length };
 }
 
-/** One piece of what Shyraq says: `text` is shown (karaoke), `voice` is what the voice gets. */
-export interface SpeechPart { text: string; voice?: string; slow?: boolean; syllables?: string[] }
+/**
+ * One piece of what Shyraq says: `text` is shown (karaoke), `voice` is what the voice gets, `mood`
+ * how it sounds (a taught word has none: it stays plain and clear).
+ */
+export interface SpeechPart { text: string; voice?: string; slow?: boolean; syllables?: string[]; mood?: VoiceMood }
 
 interface PracticeLines {
   button: string; chat: string; progress: (index: number, total: number) => string; heardWord: string;
@@ -189,13 +196,14 @@ export const practiceLines: Record<Language, PracticeLines> = {
 };
 
 const slowWord = (word: PracticeWord): SpeechPart => ({ text: word.word, voice: word.spoken, slow: true });
+// The bubble shows exactly the syllables the voice says, stress mark included.
 const bySyllables = (word: PracticeWord): SpeechPart =>
-  ({ text: word.parts.join("-"), voice: word.word, slow: true, syllables: word.voiceSyllables });
+  ({ text: word.syllableText, voice: word.spoken, slow: true, syllables: word.voiceSyllables });
 
 /** What Shyraq says when a round starts. */
 export function practiceIntro(language: Language, state: PracticeState): SpeechPart[] {
   const lines = practiceLines[language];
-  return [{ text: lines.start }, { text: lines.first }, slowWord(state.words[state.index])];
+  return [{ text: lines.start, mood: "cheerful" }, { text: lines.first, mood: "cheerful" }, slowWord(state.words[state.index])];
 }
 
 /**
@@ -206,14 +214,14 @@ export function practiceReply(language: Language, before: PracticeState, step: R
   const lines = practiceLines[language];
   const pick = (list: string[]) => list[(before.index + before.round * 3 + before.correct) % list.length];
   const tried = before.words[before.index];
-  if (step.outcome === "again") return [{ text: lines.silent }, slowWord(tried)];
-  if (step.outcome === "retry") return [{ text: lines.almost }, bySyllables(tried), { text: lines.yourTurn }];
-  const opener = { text: step.outcome === "correct" ? pick(lines.praise) : pick(lines.moveOn) };
+  if (step.outcome === "again") return [{ text: lines.silent, mood: "gentle" }, slowWord(tried)];
+  if (step.outcome === "retry") return [{ text: lines.almost, mood: "gentle" }, bySyllables(tried), { text: lines.yourTurn, mood: "cheerful" }];
+  const opener: SpeechPart = step.outcome === "correct" ? { text: pick(lines.praise), mood: "proud" } : { text: pick(lines.moveOn), mood: "gentle" };
   if (step.finished) {
     const { correct, words } = step.state;
-    return [opener, { text: lines.summary(correct, words.length) + " " + lines.cheer(correct, words.length) }, { text: lines.more }];
+    return [opener, { text: lines.summary(correct, words.length) + " " + lines.cheer(correct, words.length), mood: "proud" }, { text: lines.more, mood: "cheerful" }];
   }
-  return [opener, { text: lines.next }, slowWord(step.state.words[step.state.index])];
+  return [opener, { text: lines.next, mood: "curious" }, slowWord(step.state.words[step.state.index])];
 }
 
 /** Lower case, ё → е, punctuation gone: what the recogniser wrote, as compared. */

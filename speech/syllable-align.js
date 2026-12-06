@@ -1,0 +1,126 @@
+/**
+ * syllable-align.js — where each syllable of a word sits in one recording of the whole word.
+ *
+ * Saying each syllable as its own request gave every syllable its own word stress and the rising
+ * "lonely foreign syllable" tune: "по-СА-ДИЛ" with an accent. Now the word is said once, slowly,
+ * with the stress in the right place, and cut at the syllable boundaries. ElevenLabs'
+ * with-timestamps endpoint gives a start and end time for every character of the text it spoke;
+ * the syllables from pronunciation.ts are matched against those characters letter by letter.
+ *
+ * Only letters take part. The stress mark (U+0301), any other combining mark, hyphens and spaces
+ * are skipped on both sides, so "корзи́нка" aligns with ["кор", "зи́н", "ка"] and Kazakh letters
+ * (ә ғ қ ң ө ұ ү һ і) are single letters like any other. A mismatch returns null and the caller
+ * plays the whole slow word instead: never a cut in the wrong place.
+ *
+ * Pure, covered by test/syllables.test.js.
+ */
+
+const MARK = /\p{M}/u;
+const LETTER = /\p{L}/u;
+
+/** Letters of a text for comparison: NFC, lower case, ё as е, marks and non-letters dropped. */
+function letters(text) {
+  const out = [];
+  for (const ch of String(text ?? "").normalize("NFC")) {
+    if (MARK.test(ch) || !LETTER.test(ch)) continue;
+    out.push(ch.toLowerCase() === "ё" ? "е" : ch.toLowerCase());
+  }
+  return out;
+}
+
+/** The character alignment as given by ElevenLabs, or null when it is missing or malformed. */
+function validAlignment(alignment) {
+  const chars = alignment?.characters;
+  const starts = alignment?.character_start_times_seconds;
+  const ends = alignment?.character_end_times_seconds;
+  if (!Array.isArray(chars) || !chars.length || !Array.isArray(starts) || !Array.isArray(ends) ||
+      starts.length !== chars.length || ends.length !== chars.length) return null;
+  for (let i = 0; i < chars.length; i++) {
+    if (typeof chars[i] !== "string" || !Number.isFinite(starts[i]) || !Number.isFinite(ends[i]) || starts[i] < 0 || ends[i] < starts[i]) return null;
+  }
+  return { chars, starts, ends };
+}
+
+/**
+ * Time span of each syllable: [{ start, end, lastStart }] in seconds, from the first letter's
+ * start to the last letter's end (lastStart: when its last letter begins). null when the
+ * syllables do not spell exactly the letters that were spoken.
+ */
+function syllableSpans(syllables, alignment) {
+  const timing = validAlignment(alignment);
+  if (!timing || !Array.isArray(syllables) || !syllables.length) return null;
+  const spoken = [];
+  timing.chars.forEach((char, i) => {
+    for (const letter of letters(char)) spoken.push({ letter, start: timing.starts[i], end: timing.ends[i] });
+  });
+  const spans = [];
+  let at = 0;
+  for (const syllable of syllables) {
+    const wanted = letters(syllable);
+    if (!wanted.length) return null;
+    const first = at;
+    for (const letter of wanted) {
+      if (at >= spoken.length || spoken[at].letter !== letter) return null;
+      at++;
+    }
+    spans.push({ start: spoken[first].start, end: spoken[at - 1].end, lastStart: spoken[at - 1].start });
+  }
+  return at === spoken.length ? spans : null;
+}
+
+/**
+ * Where to cut: each syllable from the midpoint before it to the midpoint after it, with `pad`
+ * seconds of overlap on inner edges (a consonant at the seam is kept whole) and some room before
+ * the first and after the last syllable for the onset and the fade of the voice. null when a
+ * piece would be shorter than `min` (the timings cannot be trusted then).
+ */
+function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = 0.2, min = 0.05, duration = Infinity, longestLetter = 0.45 } = {}) {
+  if (!Array.isArray(spans) || !spans.length) return null;
+  const cuts = [];
+  for (let i = 0; i < spans.length - 1; i++) {
+    const seam = (spans[i].end + spans[i + 1].start) / 2;
+    if (!(seam > spans[i].start && seam < spans[i + 1].end)) return null;
+    cuts.push(seam);
+  }
+  const segments = spans.map((span, i) => {
+    const start = i === 0 ? Math.max(0, span.start - lead) : cuts[i - 1] - pad;
+    // The voice sometimes stretches the last letter's timing over seconds of silence: a letter
+    // lasts at most `longestLetter`, then the tail for the fade of the voice.
+    const last = Number.isFinite(span.lastStart) ? Math.min(span.end, span.lastStart + longestLetter) : span.end;
+    const end = i === spans.length - 1 ? Math.min(duration, last + tail) : cuts[i] + pad;
+    return { start: Math.max(0, round(start)), end: round(end) };
+  });
+  return segments.every(segment => segment.end - segment.start >= min) ? segments : null;
+}
+
+const round = value => Math.round(value * 1000) / 1000;
+
+/** Fade length at each cut, in seconds: long enough to remove the click, short enough to keep the consonant. */
+const FADE = 0.008;
+/**
+ * Quiet trimmed off the outer edges of the word, keeping 50 ms. eleven_v3 sometimes stretches the
+ * last character's timing over up to two seconds of silence; without the trim the last syllable
+ * dragged that silence along (measured in the voice-samples run: балапан 2.5 s of tail).
+ */
+const TRIM = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05";
+const TRIM_START = TRIM;
+const TRIM_END = `areverse,${TRIM},areverse`;
+
+/**
+ * ffmpeg filter that cuts one input at `segments`, slows each piece by `tempo` (1: unchanged),
+ * fades both edges of every piece by FADE, puts `gap` seconds of quiet after every piece but the
+ * last, and joins them into one mono 24 kHz track labelled [out].
+ */
+function cutFilter(segments, gap, tempo = 1) {
+  const count = segments.length;
+  const labels = segments.map((_, i) => `[c${i}]`).join("");
+  const head = `[0:a]aresample=24000,aformat=sample_fmts=fltp:channel_layouts=mono${count > 1 ? `,asplit=${count}${labels}` : `${labels}`}`;
+  const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
+  const pieces = segments.map(({ start, end }, i) =>
+    `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${i === 0 ? `,${TRIM_START}` : ""}${i === count - 1 ? `,${TRIM_END}` : ""}` +
+    `${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade}${i < count - 1 ? `,apad=pad_dur=${gap}` : ""}[s${i}]`);
+  const joined = segments.map((_, i) => `[s${i}]`).join("");
+  return [head, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
+}
+
+module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END };

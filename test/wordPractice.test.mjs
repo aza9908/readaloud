@@ -57,8 +57,9 @@ test("right: praise and next; wrong once: by syllables; wrong twice: move on kin
   assert.equal(step.outcome, "retry");
   const retry = practiceReply("ru", state, step);
   assert.equal(retry[0].text, "Почти! Послушай по слогам:");
-  assert.deepEqual(retry[1].syllables, ["ма", "ши", "на"], JSON.stringify(retry[1]));
-  assert.equal(retry[1].text, "ма-ши-на");
+  assert.deepEqual(retry[1].syllables, ["ма", "ши\u0301", "на"], JSON.stringify(retry[1]));
+  assert.equal(retry[1].text, "ма-ши\u0301-на", "the bubble shows the syllables exactly as they are said");
+  assert.equal(retry[1].voice, "маши\u0301на", "the whole stressed word");
   state = step.state;
 
   const silent = practiceStep(state, "silent");

@@ -304,7 +304,7 @@ export default function LibraryPage() {
           <Mic size={20} aria-hidden="true" />{talkLines.ru.title}
         </button>}
       </ShyraqSays>
-      {talk && <ShyraqTalk language={language} capture={talk.capture}
+      {talk && <ShyraqTalk language={language} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel }}
         close={() => { stopVoice(); setTalk(null); }} />}
 

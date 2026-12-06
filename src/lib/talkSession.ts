@@ -18,9 +18,15 @@
  *  - "Давай потренируем слова" (or the button) turns the talk into a word game (wordPractice.ts):
  *    he says a word slowly, listens, checks it with hearWord and goes on, hands-free as ever;
  *    five words, a summary, and back to chatting.
+ *  - Every line carries a mood for the voice (cheerful greeting, gentle "say it again", the
+ *    model's own mood for its answer), so Shyraq's intonation follows what he says.
+ *  - What the child says about themselves ("у меня есть кот Барсик") becomes a fact (aboutMe.ts):
+ *    the session keeps them, each question to the model carries them, the screen saves them on
+ *    the device.
  */
 import type { Language } from "./types";
-import { nextQuestion, sentences } from "../../server/shyraq-talk.mjs";
+import { nextQuestion, sentences, type VoiceMood } from "../../server/shyraq-talk.mjs";
+import { rememberTurn, type ChildFact } from "./aboutMe";
 import { maskProfanity } from "../../server/profanity.mjs";
 import { hearWord } from "./trickyWords";
 import { practiceIntro, practiceLines, practiceReply, practiceStep, startPractice, wantsMore, wantsPractice, wantsToStop,
@@ -59,6 +65,8 @@ export interface TalkSession {
   rounds?: number;
   /** A round just ended with "say «ещё»": a yes starts the next one. */
   offerMore?: boolean;
+  /** What the child told Shyraq about themselves, this talk and before (aboutMe.ts). */
+  facts?: ChildFact[];
 }
 
 export type TalkEvent =
@@ -70,7 +78,7 @@ export type TalkEvent =
   /** The speech server failed or did not answer in time: not the child's silence. */
   | { type: "unheard" }
   /** The answer to the child's turn `turn`; `scripted` when the chat route failed and Shyraq answered himself. */
-  | { type: "answered"; text: string; turn: number; scripted?: boolean }
+  | { type: "answered"; text: string; turn: number; scripted?: boolean; mood?: VoiceMood }
   /** A tap on Shyraq. */
   | { type: "tap" }
   /** The microphone failed or was taken away: refused/absent ("denied") or delivering no sound ("no-input"). */
@@ -83,9 +91,9 @@ export type TalkEvent =
 
 export type TalkEffect =
   /** `parts`, in the word game: how each sentence is voiced (slowly, by syllables). */
-  | { kind: "speak"; sentences: string[]; parts?: SpeechPart[] }
+  | { kind: "speak"; sentences: string[]; parts?: SpeechPart[]; mood?: VoiceMood }
   | { kind: "listen" }
-  | { kind: "ask"; question: string; history: TalkTurn[]; turn: number }
+  | { kind: "ask"; question: string; history: TalkTurn[]; turn: number; facts: ChildFact[] }
   | { kind: "end"; reason: TalkReason };
 
 export const HISTORY_TURNS = 6;
@@ -206,14 +214,16 @@ export interface TalkContext {
   title?: string;
   /** Words for the word game (wordPractice.practicePool); none means no game. */
   pool?: PracticeWord[];
+  /** Facts remembered from earlier talks with this child (aboutMe.loadFacts). */
+  facts?: ChildFact[];
 }
 
 /** The next session and the effects to run for it. Unknown or late events change nothing. */
 export function reduceTalk(session: TalkSession, event: TalkEvent, context: TalkContext): { session: TalkSession; effects: TalkEffect[] } {
   const lines = talkLines[context.language];
-  const speak = (next: Partial<TalkSession>, text: string, state: TalkState = "speaking") => {
+  const speak = (next: Partial<TalkSession>, text: string, state: TalkState = "speaking", mood: VoiceMood = "gentle") => {
     const saying = splitReply(text);
-    return { session: { ...session, ...next, state, saying }, effects: [{ kind: "speak", sentences: saying } as TalkEffect] };
+    return { session: { ...session, ...next, state, saying }, effects: [{ kind: "speak", sentences: saying, mood } as TalkEffect] };
   };
   const listen = (next: Partial<TalkSession> = {}) =>
     ({ session: { ...session, ...next, state: "listening" as TalkState, saying: [] }, effects: [{ kind: "listen" } as TalkEffect] });
@@ -233,7 +243,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
   };
   const leavePractice = (next: Partial<TalkSession> = {}) => {
     const text = practiceLines[context.language].backToChat + " " + nextQuestion(context.language, { title: context.title, history: session.history, seed: session.turn });
-    return speak({ ...next, practice: undefined, offerMore: false, history: capHistory([...session.history, { role: "shyraq", text }]) }, text);
+    return speak({ ...next, practice: undefined, offerMore: false, history: capHistory([...session.history, { role: "shyraq", text }]) }, text, "speaking", "cheerful");
   };
 
   if (session.state === "ended") return same;
@@ -242,12 +252,12 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       if (session.state !== "listening") return same;
       // The server failed, not the child: say so, and after two in a row explain and leave.
       const failures = session.failures + 1;
-      if (failures >= FAILED_LISTENS) return speak({ failures, heard: "", trouble: "transcribe", reason: "trouble" }, lines.goodbyeTrouble, "goodbye");
-      return speak({ failures, heard: "", trouble: "transcribe" }, lines.transcribeFailed);
+      if (failures >= FAILED_LISTENS) return speak({ failures, heard: "", trouble: "transcribe", reason: "trouble" }, lines.goodbyeTrouble, "goodbye", "calm");
+      return speak({ failures, heard: "", trouble: "transcribe" }, lines.transcribeFailed, "speaking", "gentle");
     }
     case "start":
       if (session.state !== "idle") return same;
-      return speak({}, context.title ? lines.greetingBook(context.title) : lines.greeting, "greeting");
+      return speak({ facts: context.facts ?? [] }, context.title ? lines.greetingBook(context.title) : lines.greeting, "greeting", "cheerful");
     case "stop":
       return end("stopped");
     case "practise":
@@ -260,8 +270,8 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       // Something a child cannot fix: one line and out, rather than listening to nothing.
       if (session.state === "goodbye") return same;
       return event.cause === "no-input"
-        ? speak({ reason: "microphone", trouble: "no-input" }, lines.noInput, "goodbye")
-        : speak({ reason: "microphone", trouble: "denied" }, lines.noMicrophone, "goodbye");
+        ? speak({ reason: "microphone", trouble: "no-input" }, lines.noInput, "goodbye", "calm")
+        : speak({ reason: "microphone", trouble: "denied" }, lines.noMicrophone, "goodbye", "calm");
     case "spoken":
       if (session.state === "goodbye") return end(session.reason ?? "stopped");
       if (session.state === "greeting" || session.state === "speaking") return listen();
@@ -278,7 +288,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
         if (question && wantsToStop(question, context.language)) return leavePractice({ silences: 0, heard: question, trouble: undefined });
         if (!question) {
           const silences = session.silences + 1;
-          if (silences >= SILENT_LISTENS) return speak({ silences, practice: undefined, heard: "", trouble: undefined, reason: "silence" }, lines.goodbyeSilent, "goodbye");
+          if (silences >= SILENT_LISTENS) return speak({ silences, practice: undefined, heard: "", trouble: undefined, reason: "silence" }, lines.goodbyeSilent, "goodbye", "gentle");
           return say({ silences, heard: "", trouble: undefined }, practiceReply(context.language, practice, practiceStep(practice, "silent")));
         }
         // The same forgiving check as the warm-up: near misses of a long word still count.
@@ -295,22 +305,25 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       if (!question) {
         // Nothing to answer: he says he did not catch it, never a canned answer to nothing.
         const silences = session.silences + 1;
-        if (silences >= SILENT_LISTENS) return speak({ silences, failures: 0, heard: "", trouble: undefined, reason: "silence" }, lines.goodbyeSilent, "goodbye");
-        return speak({ silences, failures: 0, heard: "", trouble: undefined }, lines.unheard);
+        if (silences >= SILENT_LISTENS) return speak({ silences, failures: 0, heard: "", trouble: undefined, reason: "silence" }, lines.goodbyeSilent, "goodbye", "gentle");
+        return speak({ silences, failures: 0, heard: "", trouble: undefined }, lines.unheard, "speaking", "gentle");
       }
       const turn = session.turn + 1;
       const history = capHistory([...session.history, { role: "child", text: question }]);
+      // "У меня есть кот Барсик": remembered for this talk and the next ones.
+      const facts = rememberTurn(session.facts ?? [], question, context.language);
       return {
-        session: { ...session, state: "thinking", silences: 0, failures: 0, turn, history, saying: [], heard: question, trouble: undefined, offerMore: false },
+        session: { ...session, state: "thinking", silences: 0, failures: 0, turn, history, facts, saying: [], heard: question, trouble: undefined, offerMore: false },
         // The model sees the turns before this question; the question itself travels separately.
-        effects: [{ kind: "ask", question, history: history.slice(0, -1), turn }],
+        effects: [{ kind: "ask", question, history: history.slice(0, -1), turn, facts }],
       };
     }
     case "answered": {
       if (session.state !== "thinking" || event.turn !== session.turn) return same;
       const text = event.text.trim();
       if (!text) return listen();
-      return speak({ history: capHistory([...session.history, { role: "shyraq", text }]), trouble: event.scripted ? "chat" : undefined }, text);
+      return speak({ history: capHistory([...session.history, { role: "shyraq", text }]), trouble: event.scripted ? "chat" : undefined }, text,
+        "speaking", event.mood ?? "gentle");
     }
   }
   return same;

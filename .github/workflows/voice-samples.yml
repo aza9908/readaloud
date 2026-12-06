@@ -1,0 +1,49 @@
+name: Shyraq voice samples
+# Renders Shyraq voice samples with the real ElevenLabs API for listening: five Russian and five
+# Kazakh practice words slow and by syllables, and one reply per language in three moods. Uploads
+# them as the artifact "shyraq-voice-samples" with timings, a manifest and a silence report.
+# Needs the ELEVENLABS_API_KEY secret; the key is only passed to the render step, never printed.
+on:
+  workflow_dispatch:
+  # Manual runs need the workflow on the default branch; pushing a branch named
+  # voice-samples/<anything> renders from that branch instead (as record-guide.yml does).
+  push:
+    branches: ["voice-samples/**"]
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Render samples
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: npx tsx scripts/voice-samples.mts out/voice-samples
+      - name: Measure durations and silences
+        if: always()
+        run: |
+          cd out/voice-samples || exit 0
+          for file in *.mp3; do
+            duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$file")
+            gaps=$(ffmpeg -hide_banner -nostats -i "$file" -af silencedetect=noise=-40dB:d=0.15 -f null - 2>&1 \
+              | grep -o 'silence_duration: [0-9.]*' | awk '{printf "%s ", $2}')
+            echo "$file duration=${duration}s silences=[${gaps}]" | tee -a silences.txt
+          done
+          # When each syllable-word's last letter starts and ends, as ElevenLabs timed it.
+          node -e 'const t=require("./timings.json");for(const[w,a]of Object.entries(t)){const n=a.characters.length;console.log("timing",w,"chars",n,"last",a.character_start_times_seconds[n-1],"-",a.character_end_times_seconds[n-1])}' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shyraq-voice-samples
+          path: out/voice-samples
+          if-no-files-found: error

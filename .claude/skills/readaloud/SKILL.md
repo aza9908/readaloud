@@ -345,6 +345,29 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
 
+## Shyraq's voice and talk (v3)
+
+- **Syllables come from one recording of the whole word.** `synthesizeSyllables` asks ElevenLabs
+  `with-timestamps` for the slow, stressed word once, maps the syllables onto the character alignment
+  (`speech/syllable-align.js`, U+0301 and other marks skipped) and cuts there with 8 ms fades and
+  300 ms gaps. Never go back to one TTS request per syllable: each syllable then got its own stress
+  and a foreign "lonely syllable" tune. No timings or a mismatch: the whole slow word, unsplit.
+  `SYLLABLE_VERSION` is in the cache key; bump it whenever the cut changes.
+- **Every Russian starter word has a dictionary stress** (`pronunciation.ts`); a test fails if a new
+  starter word lacks one. Kazakh loanwords with non-final stress live in `KK_DICTIONARY`.
+- **Moods.** Lines carry one of `VOICE_MOODS`; Multilingual v2 gets voice settings, eleven_v3 one audio
+  tag and stability 0.5. Multilingual v2 takes no `language_code` (the API ignores it), v3 always does.
+  Taught words and page narration carry no mood. The mood is in both cache keys (server and app).
+- **Cyrillic never reaches the English voice** (`spoken-text.js voiceLanguage`); numbers are spelled
+  in the line's language. Kazakh text is never folded to Russian letters except for the Russian Piper.
+- **Gemini answers `{text, mood}`** (`responseSchema`); plain text falls back to mood `gentle`.
+  `fitReply` shapes punctuation, drops a repeated opener and keeps the two-sentence cut.
+- **About-me facts** (`server/shyraq-memory.mjs`, `src/lib/aboutMe.ts`): extracted from the child's
+  words, child-safe, at most 8, per profile in localStorage only, sent with each chat request and
+  never stored on the server. Scripted lines slot only a ready `say` phrase or a name, never a noun
+  that needs another case.
+- `voice-samples.yml` renders real samples (artifact `shyraq-voice-samples`, with `silences.txt`).
+
 ## First run, Mission 1 & idle Shyraq
 
 `src/lib/firstRun.ts` (pure, `test/firstRun.test.mjs`) owns the first minutes of a new reader.

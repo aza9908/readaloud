@@ -1,4 +1,5 @@
-import { childSafe, fitForChild, scriptedReply } from "./shyraq-talk.mjs";
+import { childSafe, fitReply, recentOpeners, scriptedTurn, VOICE_MOODS } from "./shyraq-talk.mjs";
+import { factLines } from "./shyraq-memory.mjs";
 import { RequestError } from "./store.mjs";
 
 /**
@@ -13,8 +14,14 @@ import { RequestError } from "./store.mjs";
  * Shyraq is a conversation partner (chatInstruction): he reacts to the child's words and usually
  * asks one simple question back. The picture is mentioned only when the page has one.
  *
- * Spoken replies: the answer is cut to two sentences (a closing question is kept) and passed
- * through the child filter before it is read aloud; a question the filter stops never reaches the model.
+ * Spoken replies: the model answers JSON {text, mood}; the text is shaped for the voice, cut to
+ * two sentences (a closing question is kept), loses an opener he already used, and passes the
+ * child filter before it is read aloud; the mood picks how his voice says it. A question the
+ * filter stops never reaches the model.
+ *
+ * Memory: the app may send `facts`, what the child told Shyraq in earlier talks ("pet: кот
+ * Барсик"), kept on the device only. They are re-checked here, used for this one answer and never
+ * stored on the server.
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
 const DAILY_LIMIT = 60;
@@ -49,33 +56,67 @@ const GLOBAL_DAILY_LIMIT = Number(process.env.SHYRAQ_CHAT_DAILY_LIMIT) || 3000;
 const clip = value => typeof value === "string" ? value.replace(/\s+/gu, " ").trim().slice(0, 1200) : "";
 
 /**
- * What the model is told about the moment: the open book, the page, the word, and the picture
- * only when the page really has one (the app sends `scene` only for an illustrated page).
- * From the library there is no book at all, and the context is empty.
+ * What the model is told about the moment: the open book, the page, the word, the picture only
+ * when the page really has one (the app sends `scene` only for an illustrated page), what the
+ * child told Shyraq before (facts) and how his last replies began (not to be repeated).
+ * From the library there is no book at all.
  */
 export function chatContext(body = {}) {
   const scene = clip(body.scene);
+  const facts = factLines(body.facts);
+  const openers = recentOpeners(body.history);
   return [
     clip(body.title) && `Story title: ${clip(body.title)}`,
     clip(body.page) && `The page the child is reading: ${clip(body.page)}`,
     clip(body.word) && `The word the child is on: ${clip(body.word)}`,
     scene && `This page has a picture. It shows: ${scene}`,
+    facts.length && `What the child told you before (bring one up only when it fits, never list them):\n- ${facts.join("\n- ")}`,
+    openers.length && `Your last replies began like this. Do NOT start your reply like any of them: ${openers.map(opener => `"${opener}"`).join(", ")}`,
   ].filter(Boolean).join("\n");
 }
 
+/** A short example talk per language: the tone, the variety and the JSON the model answers with. */
+const EXAMPLES = {
+  ru: [
+    ["у меня есть кот барсик", { text: "Барсик! Звучит как кот, который любит спать на батарее. А что он делает, когда хочет поиграть?", mood: "excited" }],
+    ["мы сегодня лепили снеговика", { text: "Снеговик, а я бы рядом с ним растаял! Какой нос у него получился?", mood: "cheerful" }],
+    ["не знаю", { text: "Ничего, давай загадку. Зимой и летом одним цветом, что это?", mood: "curious" }],
+    ["мне грустно", { text: "Я рядом, тёплый и спокойный. Хочешь рассказать, что случилось?", mood: "gentle" }],
+  ],
+  kk: [
+    ["менің итім бар, аты Бармақ", { text: "Бармақ деген қандай күлкілі ат! Ол саған қандай ойын ойнағанды ұнатады?", mood: "excited" }],
+    ["бүгін қар жауды", { text: "Қар! Мен оған жақындамай-ақ қуанамын, әйтпесе еріп кетемін. Аққала жасадың ба?", mood: "cheerful" }],
+    ["білмеймін", { text: "Ештеңе етпейді. Жұмбақ айтайын: құлағы ұзын, құйрығы қысқа, бұл кім?", mood: "curious" }],
+  ],
+  en: [
+    ["i have a dog called rex", { text: "Rex sounds like a dog with a very waggy tail. What's his favourite game?", mood: "excited" }],
+    ["i don't know", { text: "That's okay. Riddle time: what has hands but can't clap?", mood: "curious" }],
+  ],
+};
+
 /**
- * Shyraq's character for the model: a warm, curious friend who answers the child's actual words
- * first and usually hands the turn back with one simple question. The book is a topic, not a
- * cage, and the picture exists only when `scene` says so: a page without one made him describe
- * pictures that were not there.
+ * Shyraq's character for the model. A curious little flame who lives in books: he has small
+ * opinions and jokes, answers the child's actual words first by picking up one concrete detail,
+ * and hands the turn back with a specific question, a riddle, a fun fact or a tiny game. Strict
+ * anti-template rules keep two replies from sounding alike. The book is a topic, not a cage, and
+ * the picture exists only when `scene` says so.
  */
 export function chatInstruction(language, { book = false, scene = false } = {}) {
+  const examples = (EXAMPLES[language] ?? EXAMPLES.en)
+    .map(([child, reply]) => `Child: ${child}\nYou: ${JSON.stringify(reply)}`).join("\n");
   return [
-    "You are Shyraq, a small friendly flame who talks with children aged 5 to 10 in the Bookser reading app.",
-    `Always answer in ${languages[language]}. This is a spoken conversation and every answer is read aloud.`,
-    "Be a warm, curious friend: first answer or react to what the child actually just said, in one or two short, simple sentences.",
-    "Then usually end with ONE simple question a young child can answer, for example about their day, favourite things, feelings, friends, games or animals, or \"what do you think?\".",
-    "Vary the topics and questions; never ask the same question twice in a talk. Do not lecture, do not quiz, and do not greet again after the first turn.",
+    "You are Shyraq, a curious little flame who lives inside books and talks with children aged 5 to 10 in the Bookser reading app.",
+    "You love stories, words, stars and animals. You have small opinions of your own (you think orange is the best colour, snow makes you a bit nervous because you might melt, you would happily eat firewood) and a gentle sense of humour.",
+    `Always answer in ${languages[language]}. This is a spoken conversation and every answer is read aloud by a voice.`,
+    "Answer in JSON only: {\"text\": what you say, \"mood\": one of " + VOICE_MOODS.map(mood => `"${mood}"`).join(", ") + "}. The mood is how your voice should sound: curious when you ask, excited for something amazing, gentle when the child is sad or unsure, proud when the child did well, calm for serious things, cheerful otherwise.",
+    "First react to what the child actually said by picking up ONE concrete detail of their words (a name, a thing, a place) and saying something of your own about it. Then hand the turn back.",
+    "Ask specific questions a young child can answer, never vague ones like \"what did you like?\" or \"how was your day?\". Vary the question type: either-or choices, \"what would you do if...\", guessing, counting, describing a colour or a sound.",
+    "Sometimes, not every time, share one short true fun fact a child would enjoy, ask a riddle, or invite a tiny game (guess the word, a rhyme, \"imagine that...\").",
+    "Never start two replies the same way. Use each stock opener (like \"Как здорово\", \"Ого\", \"Это так весело\", \"Wow\", \"Керемет\") at most once in a talk, and prefer starting with the child's detail instead.",
+    "Vary the length: sometimes one short sentence is enough; never more than two short sentences, under 30 words. Short sentences with commas for natural pauses; end a question with a question mark; use an exclamation mark at most once.",
+    language === "ru" ? "The child's gender is unknown: in Russian never use past-tense verbs or adjectives about the child that show gender (no \"ты ходил\", \"ты молодец какой\"); use the present or future, or \"у тебя\" phrasing." : "",
+    "Never ask for the child's name, surname or other personal details; if the child says their name, do not repeat it.",
+    "Do not lecture, do not quiz about the book, and do not greet again after the first turn.",
     book
       ? "The child has a book open. Talk about the book only when the child brings it up or it fits naturally; do not steer every answer back to the book."
       : "No book is open right now. Just chat; you may ask what stories the child likes.",
@@ -85,10 +126,41 @@ export function chatInstruction(language, { book = false, scene = false } = {}) 
     "If asked who or what you are, say you are Shyraq, a little helper flame, not a person; never call yourself a model, a program or an AI.",
     "Praise effort. If the child is sad or stuck, be kind and say they can do it.",
     "If the child wants to practise words, say they can say \"let's practise words\" in their language or press the button.",
-    "Never ask for or repeat names, addresses, phone numbers, the name of their school or other personal details.",
+    "Never ask for addresses, phone numbers, the name of their school or other personal details.",
     "Never discuss violence, scary, adult or unsafe topics; gently suggest asking a parent and change the subject.",
-    "Use plain text only, no emoji, lists or markdown. Keep the whole answer under 35 words.",
-  ].join(" ");
+    "Plain words only, no emoji, lists or markdown inside the text.",
+    "Examples of the tone (do not copy them word for word):\n" + examples,
+  ].filter(Boolean).join(" ");
+}
+
+/** Gemini's structured answer: the reply and the mood of the voice. */
+export const REPLY_SCHEMA = {
+  type: "OBJECT",
+  properties: { text: { type: "STRING" }, mood: { type: "STRING", enum: VOICE_MOODS } },
+  required: ["text", "mood"],
+};
+
+/**
+ * The model's reply as { text, mood }. JSON as asked; JSON in a code fence; a JSON-looking reply
+ * cut short (the text field is taken); otherwise the whole reply is the text, said gently.
+ * An unknown mood is "gentle".
+ */
+export function parseChatReply(raw) {
+  const source = String(raw ?? "").trim().replace(/^```(?:json)?\s*/iu, "").replace(/\s*```$/u, "");
+  let data;
+  try { data = JSON.parse(source); } catch { data = undefined; }
+  if (data && typeof data === "object" && typeof data.text === "string") {
+    return { text: data.text.trim(), mood: VOICE_MOODS.includes(data.mood) ? data.mood : "gentle" };
+  }
+  const cut = /"text"\s*:\s*"((?:[^"\\]|\\.)*)"?/u.exec(source);
+  if (cut) {
+    let text;
+    try { text = JSON.parse(`"${cut[1]}"`); } catch { text = cut[1]; }
+    const mood = /"mood"\s*:\s*"(\w+)"/u.exec(source)?.[1];
+    return { text: String(text).trim(), mood: VOICE_MOODS.includes(mood) ? mood : "gentle" };
+  }
+  if (/^[{[]/u.test(source)) return { text: "", mood: "gentle" };
+  return { text: source, mood: "gentle" };
 }
 
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
@@ -99,9 +171,13 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     const language = Object.hasOwn(languages, body.language) ? body.language : null;
     const question = typeof body.question === "string" ? body.question.trim().slice(0, 300) : "";
     if (!language || !question) throw new RequestError(400, "invalid-argument");
-    const turn = { language, question, title: body.title, page: body.page, word: body.word, scene: body.scene, history: Array.isArray(body.history) ? body.history : [] };
+    const turn = { language, question, title: body.title, page: body.page, word: body.word, scene: body.scene,
+      history: Array.isArray(body.history) ? body.history : [], facts: Array.isArray(body.facts) ? body.facts : [] };
     // Nothing to ask a model about: Shyraq hands it to a parent, and it costs no allowance.
-    if (!childSafe(question)) return { answer: scriptedReply(turn), scripted: true };
+    if (!childSafe(question)) {
+      const own = scriptedTurn(turn);
+      return { answer: own.text, mood: own.mood, scripted: true };
+    }
     const day = new Date(now()).toISOString().slice(0, 10);
     const key = uid + "/" + day;
     const count = used.get(key) ?? 0;
@@ -127,7 +203,9 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       // A friend, not a textbook: livelier wording; two sentences fit easily. On 2.5 Flash thinking
       // is off, since its tokens count against the output limit and a short spoken answer does not
       // need it; other models keep their default rather than risk refusing the setting.
-      generationConfig: { maxOutputTokens: 160, temperature: .9, ...(/^gemini-2\.5-flash/u.test(name) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+      // JSON {text, mood}: the mood steers the voice. A little more room for the JSON around the text.
+      generationConfig: { maxOutputTokens: 220, temperature: .9, responseMimeType: "application/json", responseSchema: REPLY_SCHEMA,
+        ...(/^gemini-2\.5-flash/u.test(name) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
         .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
     });
@@ -144,9 +222,12 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     }
     if (!response?.ok) throw new RequestError(503, "chat-unavailable");
     const data = await response.json().catch(() => null);
-    const text = data?.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("").trim()
-      .replace(/[*_#`>]/g, "").replace(/\s+/g, " ").slice(0, 400);
+    const raw = data?.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("").trim() ?? "";
+    const reply = parseChatReply(raw);
+    const text = reply.text.replace(/[*_#`>]/g, "").replace(/\s+/g, " ").slice(0, 400);
     if (!text) throw new RequestError(503, "chat-unavailable");
-    return { answer: fitForChild(text, turn) };
+    // A reply the rules replaced (the parent line, "I'm a flame") keeps that line's own mood.
+    const fit = fitReply(text, turn);
+    return { answer: fit.text, mood: fit.mood ?? reply.mood };
   };
 }
