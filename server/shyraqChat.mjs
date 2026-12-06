@@ -115,7 +115,7 @@ export function chatInstruction(language, { book = false, scene = false } = {}) 
     "Never start two replies the same way. Use each stock opener (like \"Как здорово\", \"Ого\", \"Это так весело\", \"Wow\", \"Керемет\") at most once in a talk, and prefer starting with the child's detail instead.",
     "Vary the length: sometimes one short sentence is enough; never more than two short sentences, under 30 words. Short sentences with commas for natural pauses; end a question with a question mark; use an exclamation mark at most once.",
     language === "ru" ? "The child's gender is unknown: in Russian never use past-tense verbs or adjectives about the child that show gender (no \"ты ходил\", \"ты молодец какой\"); use the present or future, or \"у тебя\" phrasing." : "",
-    "If you know the child's first name, you may use it now and then; never ask for a surname or other personal details.",
+    "Never ask for the child's name, surname or other personal details; if the child says their name, do not repeat it.",
     "Do not lecture, do not quiz about the book, and do not greet again after the first turn.",
     book
       ? "The child has a book open. Talk about the book only when the child brings it up or it fits naturally; do not steer every answer back to the book."

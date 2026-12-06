@@ -188,6 +188,7 @@ test("facts the child states are picked out in three languages, capped, child-sa
   assert.deepEqual(cleanFacts([{ kind: "pet", value: "кот", say: "твой кот", secret: "x" }, { kind: "address", value: "x" }, "nope", { kind: "like", value: "водку" }]),
     [{ kind: "pet", value: "кот", say: "твой кот" }]);
   assert.deepEqual(factLines([{ kind: "like", value: "динозавров" }, { kind: "feeling", value: "грустно" }]), ["likes: динозавров", "feels: грустно"]);
+  assert.deepEqual(factLines([{ kind: "name", value: "Аружан" }, { kind: "pet", value: "кот Барсик" }]), ["pet: кот Барсик"], "the child's name is never sent to the model");
 });
 
 test("Shyraq comes back to what the child told him: 'Как там твой кот Барсик?', once, and not right after it was said", () => {

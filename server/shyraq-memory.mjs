@@ -207,5 +207,6 @@ export function cleanFacts(facts) {
 
 /** Facts as lines for the model's context ("pet: кот Барсик"). */
 export function factLines(facts) {
-  return cleanFacts(facts).map(fact => `${fact.kind === "like" ? "likes" : fact.kind === "feeling" ? "feels" : fact.kind}: ${fact.value}`);
+  // A child's name never leaves our server: it stays on the device for scripted replies only.
+  return cleanFacts(facts).filter(fact => fact.kind !== "name").map(fact => `${fact.kind === "like" ? "likes" : fact.kind === "feeling" ? "feels" : fact.kind}: ${fact.value}`);
 }
