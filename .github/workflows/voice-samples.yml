@@ -39,6 +39,8 @@ jobs:
               | grep -o 'silence_duration: [0-9.]*' | awk '{printf "%s ", $2}')
             echo "$file duration=${duration}s silences=[${gaps}]" | tee -a silences.txt
           done
+          # When each syllable-word's last letter starts and ends, as ElevenLabs timed it.
+          node -e 'const t=require("./timings.json");for(const[w,a]of Object.entries(t)){const n=a.characters.length;console.log("timing",w,"chars",n,"last",a.character_start_times_seconds[n-1],"-",a.character_end_times_seconds[n-1])}' || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

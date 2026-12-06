@@ -26,7 +26,7 @@ test("letters: the stress mark, hyphens and spaces are skipped; ё folds to е; 
 
 test("Russian syllables map onto the character timings, the combining acute ignored on both sides", () => {
   const spans = syllableSpans(["кор", "зи́н", "ка"], alignment("корзи́нка"));
-  assert.deepEqual(spans, [{ start: 0.1, end: 0.4 }, { start: 0.4, end: 0.7 }, { start: 0.7, end: 0.9 }]);
+  assert.deepEqual(spans, [{ start: 0.1, end: 0.4, lastStart: 0.3 }, { start: 0.4, end: 0.7, lastStart: 0.6 }, { start: 0.7, end: 0.9, lastStart: 0.8 }]);
   // ElevenLabs may send the acute glued to its vowel as one character.
   const glued = alignment("корзинка");
   glued.characters[4] = "и́";
@@ -37,7 +37,7 @@ test("Russian syllables map onto the character timings, the combining acute igno
 
 test("Kazakh letters align one to one, and capitals or ё do not break the match", () => {
   const spans = syllableSpans(["бүр", "кіт"], alignment("бүркіт", 0));
-  assert.deepEqual(spans, [{ start: 0, end: 0.3 }, { start: 0.3, end: 0.6 }]);
+  assert.deepEqual(spans.map(({ start, end }) => ({ start, end })), [{ start: 0, end: 0.3 }, { start: 0.3, end: 0.6 }]);
   assert.ok(syllableSpans(["қар", "лы", "ғаш"], alignment("қарлығаш")));
   assert.ok(syllableSpans(["ё", "лоч", "ка"], alignment("Ёлочка")));
   assert.ok(syllableSpans(["са", "мо", "лёт"], alignment("самоле́т")), "ё in a syllable matches е with an acute in the text");
@@ -59,6 +59,9 @@ test("segments cut at the midpoint between syllables, with overlap at seams and 
   const segments = syllableSegments(spans, { pad: 0.01, lead: 0.05, tail: 0.2 });
   assert.deepEqual(segments, [{ start: 0.05, end: 0.42 }, { start: 0.4, end: 0.72 }, { start: 0.7, end: 1.2 }]);
   assert.deepEqual(syllableSegments([{ start: 0.02, end: 0.5 }], { lead: 0.05, tail: 0.2, duration: 0.6 }), [{ start: 0, end: 0.6 }]);
+  // A last letter "lasting" two seconds is cut to longestLetter, plus the tail.
+  assert.deepEqual(syllableSegments([{ start: 0.1, end: 0.4 }, { start: 0.4, end: 2.9, lastStart: 0.6 }], { pad: 0, lead: 0, tail: 0.2, longestLetter: 0.45 }),
+    [{ start: 0.1, end: 0.4 }, { start: 0.4, end: 1.25 }]);
   // A syllable squeezed to nothing means the timings cannot be trusted.
   assert.equal(syllableSegments([{ start: 0.1, end: 0.4 }, { start: 0.4, end: 0.41 }, { start: 0.41, end: 0.42 }], { pad: 0, tail: 0 }), null);
 });

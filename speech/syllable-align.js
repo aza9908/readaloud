@@ -42,8 +42,9 @@ function validAlignment(alignment) {
 }
 
 /**
- * Time span of each syllable: [{ start, end }] in seconds, from the first letter's start to the
- * last letter's end. null when the syllables do not spell exactly the letters that were spoken.
+ * Time span of each syllable: [{ start, end, lastStart }] in seconds, from the first letter's
+ * start to the last letter's end (lastStart: when its last letter begins). null when the
+ * syllables do not spell exactly the letters that were spoken.
  */
 function syllableSpans(syllables, alignment) {
   const timing = validAlignment(alignment);
@@ -62,7 +63,7 @@ function syllableSpans(syllables, alignment) {
       if (at >= spoken.length || spoken[at].letter !== letter) return null;
       at++;
     }
-    spans.push({ start: spoken[first].start, end: spoken[at - 1].end });
+    spans.push({ start: spoken[first].start, end: spoken[at - 1].end, lastStart: spoken[at - 1].start });
   }
   return at === spoken.length ? spans : null;
 }
@@ -73,7 +74,7 @@ function syllableSpans(syllables, alignment) {
  * the first and after the last syllable for the onset and the fade of the voice. null when a
  * piece would be shorter than `min` (the timings cannot be trusted then).
  */
-function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = 0.2, min = 0.05, duration = Infinity } = {}) {
+function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = 0.2, min = 0.05, duration = Infinity, longestLetter = 0.45 } = {}) {
   if (!Array.isArray(spans) || !spans.length) return null;
   const cuts = [];
   for (let i = 0; i < spans.length - 1; i++) {
@@ -83,7 +84,10 @@ function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = 0.2, min = 0
   }
   const segments = spans.map((span, i) => {
     const start = i === 0 ? Math.max(0, span.start - lead) : cuts[i - 1] - pad;
-    const end = i === spans.length - 1 ? Math.min(duration, span.end + tail) : cuts[i] + pad;
+    // The voice sometimes stretches the last letter's timing over seconds of silence: a letter
+    // lasts at most `longestLetter`, then the tail for the fade of the voice.
+    const last = Number.isFinite(span.lastStart) ? Math.min(span.end, span.lastStart + longestLetter) : span.end;
+    const end = i === spans.length - 1 ? Math.min(duration, last + tail) : cuts[i] + pad;
     return { start: Math.max(0, round(start)), end: round(end) };
   });
   return segments.every(segment => segment.end - segment.start >= min) ? segments : null;
