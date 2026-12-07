@@ -6,6 +6,9 @@ name: First word, second opinion, child voices
 on:
   workflow_dispatch:
     inputs:
+      languages:
+        description: Languages (JSON list)
+        default: '["ru","kk","en"]'
       words:
         description: Book words per language
         default: "120"
@@ -29,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [ru, kk]
+        language: ${{ fromJSON(github.event.inputs.languages || '["ru","kk","en"]') }}
         shard: [0, 1, 2, 3]
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
@@ -55,7 +58,8 @@ jobs:
           curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
           mkdir -p voices && cd voices
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main
-          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium; do
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium \
+                   en/en_US/lessac/medium/en_US-lessac-medium; do
             curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
           done
       - name: Build the word benchmark
@@ -85,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        language: [ru, kk]
+        language: ${{ fromJSON(github.event.inputs.languages || '["ru","kk","en"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
