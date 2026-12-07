@@ -1,0 +1,42 @@
+name: Second opinion probe
+on:
+  push:
+    branches: [eval/asr-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q huggingface_hub onnxruntime numpy
+      - name: Files
+        run: |
+          python3 - <<'PY'
+          import json
+          from huggingface_hub import HfApi, hf_hub_download
+          import onnxruntime as rt
+          api = HfApi()
+          for repo in ["istupakov/gigaam-multilingual-ctc-onnx", "i2z1/gigaam-multilingual-ctc-onnx-int8"]:
+              try:
+                  info = api.model_info(repo, files_metadata=True)
+              except Exception as e:
+                  print("REPO", repo, "error", e); continue
+              print("REPO", repo, info.sha)
+              for s in info.siblings:
+                  print("FILE", repo, s.rfilename, s.size, s.lfs.sha256 if s.lfs else None)
+              for s in info.siblings:
+                  if s.rfilename.endswith((".json", ".txt", ".md", ".yaml")):
+                      p = hf_hub_download(repo, s.rfilename, revision=info.sha)
+                      import hashlib
+                      data = open(p, "rb").read()
+                      print("TEXT", repo, s.rfilename, hashlib.sha256(data).hexdigest(), len(data))
+                      print(data.decode("utf8", "replace")[:3000])
+              for s in info.siblings:
+                  if s.rfilename.endswith(".onnx") and "int8" in s.rfilename:
+                      p = hf_hub_download(repo, s.rfilename, revision=info.sha)
+                      sess = rt.InferenceSession(p)
+                      print("IO", repo, s.rfilename, [(i.name, i.shape, i.type) for i in sess.get_inputs()], [(o.name, o.shape, o.type) for o in sess.get_outputs()])
+          PY
