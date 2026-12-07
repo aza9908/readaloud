@@ -57,6 +57,7 @@ import { successFeedback } from "@/lib/haptics";
 import { RetellDialog } from "@/components/RetellDialog";
 import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
+import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 
 const AUTOSAVE_MS = 15_000; // READ-10
 /**
@@ -135,6 +136,8 @@ function ReadingSessionPage() {
   const priorSkipped = useRef(0);
   const priorStruggles = useRef<string[]>([]);
   const [book, setBook] = useState<Book | null>(null);
+  /** «Источник» sheet: who wrote, translated and drew the book, and its licence (CC BY asks for this). */
+  const [showSource, setShowSource] = useState(false);
   const [profile, setProfile] = useState<ChildProfile | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -291,6 +294,7 @@ function ReadingSessionPage() {
   // ── Derive words + paragraph sizes for the current page ──
   const pageOffsets = useMemo(() => pageWordOffsets(book?.pages ?? []), [book]);
   const illustrations = useMemo(() => book ? pageIllustrations(book) : [], [book]);
+  const source = useMemo(() => book ? bookSource(book) : null, [book]);
   const pageContent = book?.pages[pageIndex] ?? "";
   const { words, paragraphSizes } = useMemo(() => {
     const paras = pageContent.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
@@ -971,7 +975,8 @@ function ReadingSessionPage() {
           <BackButton onClick={stopAndExit} />
           <div className="reader-book">
             <h1 lang={book.language}>{book.title}</h1>
-            <p>{book.readingCategory === "reference" && "Справочный текст · "}Страница {pageIndex + 1} из {book.pages.length}</p>
+            <p>{book.readingCategory === "reference" && "Справочный текст · "}Страница {pageIndex + 1} из {book.pages.length}
+              {source && <> · <button type="button" className="reader-credit" onClick={() => setShowSource(true)}>Источник</button></>}</p>
           </div>
           <div className="type-controls" role="group" aria-label="Размер текста">
             <button type="button" disabled={fontSizePx <= 16} onClick={() => adjustType(-2)} aria-label="Меньше" title="Уменьшить текст">
@@ -1209,6 +1214,14 @@ function ReadingSessionPage() {
         />
       )}
 
+      {showSource && source && <RoomSheet title="Источник" onClose={() => setShowSource(false)} className="small-sheet space-y-3 source-sheet">
+        <h2 className="font-display font-extrabold text-xl text-ink dark:text-white" lang={book.language}>{book.title}</h2>
+        <p>{source.attribution}</p>
+        <p className="text-sm text-ink-faint">Лицензия: {LICENSE_NAME[source.license] ?? source.license}{source.licenseUrl ? ` (${source.licenseUrl})` : ""}</p>
+        {source.url && <p className="text-sm text-ink-faint">Источник: <span translate="no">{source.url}</span></p>}
+        <p className="text-sm text-ink-faint">Все источники библиотеки собраны на странице «Источники и лицензии» в кабинете родителя.</p>
+        <button type="button" className="btn-primary w-full" onClick={() => setShowSource(false)}>Понятно</button>
+      </RoomSheet>}
       {completionSave !== "idle" && <RoomSheet title="Результат чтения" className="small-sheet space-y-4">
         {completionSave === "saving" ? <p role="status">Сохраняем книгу и ответы…</p> : <>
           <p role="alert">Не удалось сохранить результат. Проверь соединение. Ответы можно отправить ещё раз.</p>
