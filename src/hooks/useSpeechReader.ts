@@ -24,6 +24,7 @@ import { canRecordWave } from "@/lib/recordWave";
 import { EXPECTED_WORDS } from "@/lib/expectedWords";
 import { ServerReading } from "@/lib/serverReading";
 import { LOCAL_DATA } from "@/lib/localData";
+import { fallsBackFromServer, prefersServerReading, serverDownKey } from "@/lib/readingEngine";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { normalizeWord, wordsPerMinute } from "@/lib/alignment";
 
@@ -417,7 +418,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     let preferred = supportsDevice && (!rec || language !== "en");
     try { preferred ||= supportsDevice && sessionStorage.getItem(storageKey) === "1"; } catch { /* Private tab. */ }
-    const preferServer = server && (language === "kk" || (LOCAL_DATA && language === "ru"));
+    let serverDown = false;
+    try { serverDown = sessionStorage.getItem(serverDownKey(language)) === "1"; } catch { /* Private tab. */ }
+    const preferServer = server && prefersServerReading(language, { localData: LOCAL_DATA, serverDown });
     let mode: SpeechReaderApi["engine"] = preferServer ? "server" : preferred ? "device" : rec ? "browser" : server ? "server" : "browser";
     let active = true;
     let timer: number | undefined;
@@ -425,6 +428,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     let watchdog: number | undefined;
     let results = new SpeechResults();
     let fellBackFromServer = false;
+    let serverGone = false;
     setEngine(mode);
     setDeviceStage(null);
     setSpeechError(null);
@@ -501,9 +505,26 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
             fellBackFromServer = true;
             server.stop();
             window.setTimeout(() => { if (active && wantListeningRef.current) startServer(); }, 800);
-          } else fail(message);
+          } else if (canFallback && fallsBackFromServer(language) && (rec || device)) leaveServer(message);
+          else fail(message);
         },
       });
+    }
+    /** The server is unreachable twice in a row: go on with the browser or device recogniser (English). */
+    function leaveServer(message: string) {
+      try { sessionStorage.setItem(serverDownKey(language), "1"); } catch { /* Session-only preference. */ }
+      serverGone = true;
+      server?.stop();
+      clearTimeout(watchdog);
+      setListeningHint(null);
+      if (!rec) { recover(message); return; }
+      mode = "browser";
+      stopClock();
+      alignerRef.current.beginRecognition();
+      listeningRef.current = false;
+      setEngine(mode);
+      setIsListening(false);
+      launchNative();
     }
     function startDevice() {
       if (!device) return;
@@ -536,7 +557,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       });
     }
     function recover(message: string) {
-      if (!device) { if (server) startServer(); else fail(message); return; }
+      if (!device) { if (server && !serverGone) startServer(); else fail(message); return; }
       window.clearTimeout(timer);
       window.clearTimeout(watchdog);
       mode = "device";
