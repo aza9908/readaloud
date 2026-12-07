@@ -77,7 +77,8 @@ const TALE = `ЗАЮШКИНА ИЗБУШКА
 
 try {
   const context = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, reducedMotion: "reduce", locale: "ru-RU" });
-  await context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
+  // Init scripts also run in opaque frames (pdf/docx parsing), where localStorage throws.
+  await context.addInitScript(() => { try { localStorage.setItem("bookser.onboarding", "off"); } catch {} });
   const post = (route, data) => context.request.post(base + "/api/bookser/" + route, { headers: { Origin: base }, data });
   assert.equal((await post("auth/exchange", { token: "fixture-guest" })).status(), 200);
   const page = await context.newPage();
@@ -235,8 +236,10 @@ try {
   for (const [ui, copy] of Object.entries(tales)) {
     const other = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, reducedMotion: "reduce" });
     await other.addInitScript(language => {
-      localStorage.setItem("bookser.onboarding", "off");
-      localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language, spoken: false, effects: false, warmup: false }));
+      try {
+        localStorage.setItem("bookser.onboarding", "off");
+        localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language, spoken: false, effects: false, warmup: false }));
+      } catch {}
     }, ui);
     assert.equal((await other.request.post(base + "/api/bookser/auth/exchange", { headers: { Origin: base }, data: { token: "fixture-guest" } })).status(), 200);
     const tab = await other.newPage();
