@@ -22,6 +22,27 @@ export const SPEECH_LANG_TAGS: Record<Language, string> = {
   kk: "kk-KZ",
 };
 
+/**
+ * Where a built-in book comes from and how it may be used (CC BY requires this to be shown).
+ * Stored per book in seed/books.full.json and listed on the «Источники и лицензии» page.
+ */
+export interface BookSource {
+  title: string;
+  originalTitle?: string | null;
+  url: string | null;
+  textUrl?: string | null;
+  author: string;
+  adaptation?: string | null;
+  translator?: string | null;
+  illustrator?: string | null;
+  /** SPDX id, "public-domain" or "LicenseRef-Bookser-Original" for the team's own retellings. */
+  license: string;
+  licenseUrl: string | null;
+  attribution: string;
+  retrieved: string | null;
+  adapted: boolean;
+}
+
 export interface Book {
   id: string;
   title: string;
@@ -51,6 +72,8 @@ export interface Book {
   ownerId: string | null;
   isCustom: boolean;
   createdAt: number;
+  /** Built-in books only: source and licence, see BookSource. */
+  source?: BookSource;
 }
 
 export interface ChildProfile {
