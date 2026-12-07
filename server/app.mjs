@@ -8,6 +8,7 @@ import { telegramIdentity } from "./telegram.mjs";
 import { shyraqChat } from "./shyraqChat.mjs";
 import { talkTelemetry } from "./talkTelemetry.mjs";
 import { retellService } from "./retell.mjs";
+import { booksService } from "./books.mjs";
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -42,7 +43,7 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}) }) {
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}), books = booksService({}) }) {
   const db = openDatabase(file);
   const ready = db.prepare("SELECT value FROM migration WHERE key='snapshot'");
   if (requireSnapshot && !ready.get()) throw new Error("The migration snapshot is missing.");
@@ -94,8 +95,8 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check"].includes(route) && !current) throw unauthorized();
-      const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : 32768);
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover"].includes(route) && !current) throw unauthorized();
+      const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : 32768);
       let result;
       switch (route) {
         case "auth/guest":
@@ -138,6 +139,9 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         case "retell/evaluate":
         case "retell/questions":
         case "retell/check": result = await retell(current.user.uid, route.slice("retell/".length), body); break;
+        // A parent's own tale: proofreading and a drawn cover, each with its own daily allowance.
+        case "books/proofread":
+        case "books/cover": result = await books(current.user.uid, route.slice("books/".length), body); break;
         // Anonymous: no uid is passed on, only whether a session was there.
         case "talk/telemetry": result = telemetry(body, !!current); break;
         case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;

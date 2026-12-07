@@ -353,6 +353,26 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   dedupes them, and `updateStreakAndHardWords` banks them in `profile.hardWords`.
   Never fabricate this list — if empty, say there is not enough data yet.
 
+## Own tales («Своя сказка»)
+
+- `OwnTaleDialog` behind the parent code (`ParentGate purpose="upload"`): text (paste, TXT/DOCX/PDF with
+  a text layer/EPUB, Wikisource) → pages → cover, saved once at the end with `saveOwnTale` (books are
+  immutable). A scanned PDF comes back `noTextLayer` and the sheet says so; there is no OCR.
+- `src/lib/talePrep.ts` is pure and tested (`test/talePrep.test.mjs`): language by letters, cleaning
+  (page numbers, running heads, hyphenation, quotes and dashes per language), pages by band
+  (`PAGE_RULES`: 4-5 one or two sentences … 10-12 up to ~90 words). The band comes from
+  `bandForText`; never change its thresholds here.
+- `server/books.mjs`: `books/proofread` (JSON schema; every change must quote the text exactly and be a
+  small edit, so a rewrite is dropped) and `books/cover` (`GEMINI_IMAGE_MODEL`, default
+  `gemini-3.1-flash-lite-image`, then `gemini-2.5-flash-image`; 3:2, no text, no real people or known
+  characters). Caps: 12 proofreads and 9 covers per family a day, 3 covers per draft; failures are given
+  back. No key or any failure → `{ offline: true }` and the tale saves with its BookJacket cover.
+- `server/taleSafety.mjs` decides what may become a book (swearing, sex, hard drugs, self-harm) and is
+  enforced by the store too (`checkOwnBook`, 422 `unsafe-content`). It deliberately does not use
+  `childSafe` on the text: folk tales have wolves, swords and «мёд-пиво». The cover title does use it.
+- The cover is converted to WebP in the browser and stored inline in the family's own book document.
+- Browser check: `node test/ownTale.browser.mjs` after the local-data build (Gemini mocked).
+
 ## Shyraq's voice and talk (v3)
 
 - **Syllables come from one recording of the whole word.** `synthesizeSyllables` asks ElevenLabs

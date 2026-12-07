@@ -27,7 +27,9 @@ import { phraseRecordingAvailable } from "@/hooks/useRecordedPhrase";
 import { SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
 import { talkLines } from "@/lib/talkSession";
 import { VoiceCapture } from "@/lib/voiceCapture";
-import { UploadBookDialog } from "@/components/UploadBookDialog";
+import { OwnTaleDialog } from "@/components/OwnTaleDialog";
+import { ParentGate } from "@/components/ParentGate";
+import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
 import { ChevronLeft, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
@@ -80,6 +82,10 @@ export default function LibraryPage() {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [showProgress, setShowProgress] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
+  // Adding a book is a parent action: the parent code comes first unless it was just entered.
+  const [uploadGate, setUploadGate] = useState(false);
+  const parent = useParentAccess();
+  const startUpload = () => parent.unlocked ? setShowUpload(true) : setUploadGate(true);
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
   /** Book just added via the guide — pulled to the top and highlighted. */
@@ -429,7 +435,7 @@ export default function LibraryPage() {
 
           <div className="shelf-more">
             <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />Подобрать книгу</button>
-            <button className="btn-ghost add-book" onClick={() => setShowUpload(true)}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />Добавить свою книгу</button>
+            <button className="btn-ghost add-book" onClick={startUpload}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />Добавить свою книгу</button>
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />Свои книги: управление</button>}
           </div>
       </section>
@@ -468,7 +474,8 @@ export default function LibraryPage() {
         })}
       />
 
-      <UploadBookDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={reload} />
+      {uploadGate && <ParentGate purpose="upload" onUnlocked={() => { setUploadGate(false); setShowUpload(true); }} onCancel={() => setUploadGate(false)} />}
+      <OwnTaleDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={reload} />
 
       {showGuide && (
         <BookGuideDialog
