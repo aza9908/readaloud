@@ -106,15 +106,23 @@ export default function LibraryPage() {
   const [showOwn, setShowOwn] = useState(false);
   const wide = useIsWideScreen();
 
+  /**
+   * Only the latest request may fill the shelf. The shelf language changes right after the profile
+   * loads (ru → the child's language), and an earlier request that finishes later must not put the
+   * previous language's books back.
+   */
+  const latestLoad = useRef(0);
   const reload = useCallback(async () => {
     if (!user) return;
+    const request = ++latestLoad.current;
     setBooksUnavailable(false);
     try {
       const next = await getBooks(user.uid, language);
+      if (request !== latestLoad.current) return;
       setBooks(next);
       return next;
     } catch {
-      if (!document.hidden) setBooksUnavailable(true);
+      if (request === latestLoad.current && !document.hidden) setBooksUnavailable(true);
     }
   }, [user, language]);
 
