@@ -58,13 +58,17 @@ const conversations = {
 // the words of the clip being played that have started before the end of the received audio,
 // timed from the first voiced frame. No wall-clock timing, so the step is deterministic.
 const ENGLISH_SERVER_DOWN = "bookser.reading-server-down.en";
-/** Where the speech of this window starts: the first voiced frame after the last pause of 0.3 s or more. */
+/**
+ * Where the clip starts in this window: the first sounding frame after the last 0.3 s of digital
+ * silence. The virtual microphone is exactly silent between clips, while a recording never is, so
+ * quiet stretches inside speech (a stop before "channels") cannot move the start.
+ */
 function voicedFrom(samples) {
   let onset = -1, quiet = Infinity;
   for (let at = 0; at + 320 <= samples.length; at += 320) {
     let energy = 0;
     for (let k = 0; k < 320; k++) energy += samples[at + k] ** 2;
-    if (Math.sqrt(energy / 320) <= 0.004) { quiet++; continue; }
+    if (Math.sqrt(energy / 320) < 0.0001) { quiet++; continue; }
     // A word kept as context before a word read alone ends 0.4 s before the new speech.
     if (quiet >= 15) onset = at / 16000;
     quiet = 0;
