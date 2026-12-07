@@ -10,12 +10,24 @@
 //   node production-words.cjs latency LANG BOOK_DIR OUT.json
 //     decode time of 1 s, 2 s and 4 s windows per variant, with 1 and 4 threads
 //
+// BENCH_SET=levers decodes the levers of the second-opinion work instead (speech/context.js,
+// speech/pitch.js, speech/verify.js), all through the production recognizeReading:
+//   hot2:S     the shipped decoder (beam 2 + page words), no lever: the "before"
+//   ctxS:S     + the session tail before the window (the previous page word in the same voice)
+//   ctxV:S     + the fixed context word spoken by Piper (BOOKSER_CONTEXT_VOICE)
+//   sh2, sh3   + the window lowered by 2 / 3 semitones (always; word-score applies the F0 trigger)
+//   rb3        + lowered by 3 semitones with formants kept (ffmpeg rubberband), when available
+// and for the first three the second-opinion features of the word at the cursor (CTC model).
+//
 // The hotword list is realistic: the target plus the words around it on the page, as the client
 // sends them (the previous word, the target, the next nine).
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
-const { modelDir, openRecognizer, readingHotwords } = require("../model");
+const { spawnSync } = require("node:child_process");
+const { modelDir, openRecognizer, readingHotwords, recognizeReading, secondOpinion } = require("../model");
+const { estimateF0, shiftPitch } = require("../pitch");
+const ctc = require("../ctc-model");
 const { HotwordSpeller, normalizeExpected } = require("../hotwords");
 
 const [mode, language, dir, out, shardArg = "0/1", scoresArg = "1.5,3,4.5,6", everyArg = "1"] = process.argv.slice(2);
@@ -49,10 +61,90 @@ async function decodeOnce(recognizer, samples, hotwords) {
   return { t: result.text.trim(), k: result.tokens, p: (result.ys_log_probs ?? []).map(v => +v.toFixed(2)), ms: Math.round(performance.now() - started) };
 }
 
+/** ffmpeg rubberband pitch shift with formants preserved, or undefined when the build lacks it. */
+function rubberband(samples, semitones) {
+  const pcm = Buffer.alloc(samples.length * 2);
+  for (let i = 0; i < samples.length; i++) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2);
+  const run = spawnSync(process.env.BOOKSER_FFMPEG || "ffmpeg", ["-v", "error", "-f", "s16le", "-ar", "16000", "-ac", "1", "-i", "pipe:0",
+    "-af", `rubberband=pitch=${(2 ** (semitones / 12)).toFixed(5)}:formant=preserved`, "-f", "s16le", "pipe:1"], { input: pcm, maxBuffer: 64 << 20 });
+  if (run.status !== 0 || !run.stdout.length) return undefined;
+  const out = new Float32Array(samples.length);
+  for (let i = 0; i < Math.min(out.length, run.stdout.length >> 1); i++) out[i] = run.stdout.readInt16LE(i * 2) / 32768;
+  return out;
+}
+
+const OFF = { pitch: null, verify: null, contextSources: [] };
+const CHECK_ALL = { perLetter: 1e9, margin: 1e9 };
+
+/** One production decode with the given options; with `check`, also the second-opinion features. */
+async function lever(samples, expect, options, check) {
+  const started = performance.now();
+  const result = await recognizeReading(samples, language, expect, { ...OFF, ...options });
+  const answer = { t: result.text, ms: Math.round(performance.now() - started) };
+  if (check) {
+    let info;
+    const checked = await secondOpinion(samples, result, check.expect, check.at, CHECK_ALL, details => { info = details; });
+    if (info) { answer.vf = { l: info.loss, d: info.lead, f: info.frames, n: info.letters }; answer.vt = checked.text; }
+  }
+  return answer;
+}
+
+async function decodeLevers(cases, mine, vocabulary, scores) {
+  const score = scores[0] ?? 3;
+  // The fixed context word, spoken once by the production code (speech/context-voice.js).
+  const { synthesize } = require("../context-voice");
+  const word = await synthesize();
+  console.log("CONTEXTWORD " + JSON.stringify({ seconds: word ? +(word.length / 16000).toFixed(2) : null }));
+  const hasRubberband = !!rubberband(new Float32Array(16000), -3);
+  console.log("RUBBERBAND " + hasRubberband + " CTC " + ctc.available());
+  // A previous page word in the same voice and pitch: the session tail a reading session would hold.
+  const clips = new Map();
+  for (const row of cases) if (row.cls === "pos" && (row.sub === "plain" || row.sub.startsWith("pitch"))) {
+    const key = row.voice + "|" + row.pitch;
+    if (!clips.has(key)) clips.set(key, []);
+    clips.get(key).push(row);
+  }
+  const previousClip = row => {
+    const list = clips.get(row.voice + "|" + row.pitch) ?? clips.get([...clips.keys()][0]);
+    const pick = list.filter(other => other.target !== row.target && other.target !== row.said);
+    const other = pick[hash("tail:" + row.id) % pick.length];
+    const audio = load(path.join(dir, other.audio + ".s16"));
+    // The clip has 0.3 s of room noise on both sides; keep the word and its last 0.9 s.
+    const end = audio.length - Math.round(16000 * 0.3);
+    return { word: other.target, samples: audio.slice(Math.max(Math.round(16000 * 0.3), end - Math.round(16000 * 0.9)), end) };
+  };
+  const result = [];
+  let done = 0;
+  for (const row of mine) {
+    const samples = load(path.join(dir, row.audio + ".s16"));
+    const tail = row.context ? undefined : previousClip(row);
+    const previous = row.context ?? tail.word;
+    // The client sends the previous page word first, then the cursor word.
+    const expect = pageContext(row.target, vocabulary, row.said, previous);
+    const check = { expect: [previous, row.target].map(normalizeExpected), at: 1 };
+    const answer = { i: row.id, f0: Math.round(estimateF0(samples)), v: {} };
+    answer.v["hot2:" + score] = await lever(samples, expect, {}, check);
+    answer.v["ctxS:" + score] = await lever(samples, expect, { contextSources: ["session"], session: { recent: () => tail?.samples } }, check);
+    answer.v["ctxV:" + score] = await lever(samples, expect, { contextSources: ["voice"], contextWord: word }, check);
+    for (const semitones of [2, 3]) answer.v["sh" + semitones] = await lever(shiftPitch(samples, -semitones), expect, {});
+    if (hasRubberband) answer.v.rb3 = await lever(rubberband(samples, -3) ?? samples, expect, {});
+    result.push(answer);
+    if (++done % 25 === 0 || done === mine.length) {
+      fs.writeFileSync(out, JSON.stringify({ language, shard: shardArg, set: "levers", cases: result }));
+      console.log(`decoded ${done}/${mine.length} (last ${Object.entries(answer.v).map(([k, v]) => k + " " + v.ms + "ms").join(", ")})`);
+    }
+  }
+}
+
 async function decode() {
   const cases = JSON.parse(fs.readFileSync(path.join(dir, "cases.json"), "utf8"));
   const vocabulary = [...new Set(cases.filter(row => row.cls === "pos").map(row => row.target))];
   const scores = scoresArg.split(",").map(Number).filter(Boolean);
+  if (process.env.BENCH_SET === "levers") {
+    const every = Number(everyArg);
+    const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0).filter((_, i) => i % of === shard);
+    return decodeLevers(cases, mine, vocabulary, scores);
+  }
   const greedy = openRecognizer(modelDir, { beam: false });
   const beam = process.env.BENCH_FOUR_PATHS === "1" ? openRecognizer(modelDir, { beam: true, paths: 4 }) : undefined;
   const beam2 = openRecognizer(modelDir, { beam: true, paths: 2 });
@@ -100,10 +192,48 @@ async function decode() {
   console.log(`SPELLED ${spelled}/${spellable} correctly heard words use one of our spellings`);
 }
 
+/** Decode time of the levers on 2 s windows (1 thread, like production), and the memory they add. */
+async function leverLatency(speech, context) {
+  const rss = () => Math.round(process.memoryUsage().rss / 1048576);
+  const report = { rssBeforeMb: rss() };
+  const { synthesize } = require("../context-voice");
+  const word = await synthesize();
+  const tail = speech[1].subarray(0, Math.round(16000 * 0.9));
+  const median = async (fn) => {
+    const times = [];
+    await fn(speech[0]);
+    for (const clip of speech) { const started = performance.now(); await fn(clip); times.push(performance.now() - started); }
+    times.sort((a, b) => a - b);
+    return Math.round(times[Math.floor(times.length / 2)]);
+  };
+  const two = clip => clip.subarray(0, Math.min(clip.length, 32000));
+  report.base = await median(clip => recognizeReading(two(clip), language, context, OFF));
+  report.rssDecoderMb = rss();
+  report.contextWord = await median(clip => recognizeReading(two(clip), language, context, { ...OFF, contextSources: ["voice"], contextWord: word }));
+  report.contextTail = await median(clip => recognizeReading(two(clip), language, context, { ...OFF, contextSources: ["session"], session: { recent: () => tail } }));
+  report.pitchShiftOnly = await median(async clip => { shiftPitch(two(clip), -3); });
+  report.f0Only = await median(async clip => { estimateF0(two(clip)); });
+  if (ctc.available()) {
+    await ctc.open();
+    report.rssCtcLoadedMb = rss();
+    report.ctcSegment08 = await median(async clip => { await ctc.logProbs(clip.subarray(0, 12800)); });
+    report.ctcSegment12 = await median(async clip => { await ctc.logProbs(clip.subarray(0, 19200)); });
+    report.featuresOnly08 = await median(async clip => { ctc.features(clip.subarray(0, 12800)); });
+    report.rssCtcUsedMb = rss();
+  }
+  console.log("LEVERLATENCY " + JSON.stringify({ language, ...report }));
+  return report;
+}
+
 async function latency() {
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, "manifest.json"), "utf8")).filter(row => row.pacing === "fluent").slice(0, 8);
   const speech = manifest.map(row => load(path.join(dir, row.path + ".s16")));
   const context = pageContext("бала", manifest.flatMap(row => row.reference.split(/\s+/)).map(normalizeExpected).filter(Boolean));
+  if (process.env.BENCH_SET === "levers") {
+    const levers = await leverLatency(speech, context);
+    fs.writeFileSync(out, JSON.stringify({ language, levers }));
+    return;
+  }
   const report = {};
   for (const threads of [1, 4]) {
     const greedy = openRecognizer(modelDir, { beam: false, numThreads: threads });

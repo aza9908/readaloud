@@ -17,10 +17,45 @@ const language = JSON.parse(readFileSync(files[0], "utf8")).language;
 const normalize = text => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map(part => part.replace(/ё/gu, "е"));
 // A word alone must be heard alone; after a context word, the target must be the last word heard.
 const credited = (heard, target, context) => { const parts = normalize(heard); return context ? parts.length >= 2 && parts.at(-1) === target : parts.length === 1 && parts[0] === target; };
-const meanLogProb = probs => probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : -Infinity;
+const meanLogProb = (probs = []) => probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : -Infinity;
 
+// Levers (production-words.cjs BENCH_SET=levers): derive the F0-triggered pitch variants and the
+// second-opinion variants from what was decoded, so every threshold is scored on the same decodes.
+const levers = files.some(file => JSON.parse(readFileSync(file, "utf8")).set === "levers");
+const triggers = [0, 200, 220, 235, 250, 270];
+const checks = [];
+for (const perLetter of [0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1.1, 1.4]) for (const margin of [0, 1, 1e9]) checks.push({ perLetter, margin });
+const checkName = c => `+v${c.perLetter}/${c.margin > 1e8 ? "any" : c.margin}`;
+if (levers) {
+  for (const row of decoded) {
+    const base = Object.keys(row.v).find(key => key.startsWith("hot2:"));
+    for (const shift of ["sh2", "sh3", "rb3"]) {
+      if (!row.v[shift]) continue;
+      for (const above of triggers) row.v[`${shift}@${above}`] = { ...(row.f0 > above ? row.v[shift] : row.v[base]) };
+    }
+    for (const key of Object.keys(row.v)) {
+      const answer = row.v[key];
+      if (!("vt" in answer) && !key.startsWith("hot2:") && !key.startsWith("ctx")) continue;
+      for (const check of checks) {
+        const ok = answer.vf && answer.vf.l <= check.perLetter && (answer.vf.d === null || answer.vf.d >= -check.margin);
+        row.v[key + checkName(check)] = { t: ok ? answer.vt : answer.t, ms: answer.ms };
+      }
+    }
+  }
+  // F0 of the recordings by voice and pitch shift: where the trigger should sit.
+  const groups = {};
+  for (const row of decoded) {
+    const item = byId.get(row.i);
+    if (!item || item.cls !== "pos" || !row.f0) continue;
+    (groups[`${item.voice}+${item.pitch}`] ??= []).push(row.f0);
+  }
+  console.log("F0 " + JSON.stringify(Object.fromEntries(Object.entries(groups).map(([key, list]) => {
+    list.sort((a, b) => a - b);
+    return [key, { n: list.length, p10: list[Math.floor(list.length * .1)], median: list[Math.floor(list.length / 2)], p90: list[Math.floor(list.length * .9)] }];
+  }))));
+}
 const variants = [...new Set(decoded.flatMap(row => Object.keys(row.v)))];
-const guards = [-Infinity, Math.log(0.1), Math.log(0.2), Math.log(0.3), Math.log(0.45)];
+const guards = levers ? [-Infinity] : [-Infinity, Math.log(0.1), Math.log(0.2), Math.log(0.3), Math.log(0.45)];
 const pct = (a, b) => b ? +(100 * a / b).toFixed(1) : null;
 
 const table = [];
