@@ -25,10 +25,33 @@ test("spells a word from the pieces of tokens.txt, shortest spellings first, wit
 });
 
 test("expectedWords keeps up to twelve plain lowercase words and drops everything else", () => {
-  assert.deepEqual(expectedWords(["Кот,", "пошёл", "", 7, "кот", "x".repeat(40), "the-cat"]), ["кот", "пошел", "thecat"]);
+  assert.deepEqual(expectedWords(["Кот,", "пошёл", "", 7, "кот", "x".repeat(40), "the-cat"]), ["кот", "пошел", "the", "cat"]);
   assert.deepEqual(expectedWords("кот"), []);
   assert.deepEqual(expectedWords(undefined), []);
   assert.equal(expectedWords(Array.from({ length: 30 }, (_, i) => "w" + i)).length, 12);
+});
+
+test("English words are spelled with the model's Latin pieces: apostrophes and hyphens", () => {
+  const latin = ["<blk>", `${START}the`, `${START}do`, "n", "'", "t", `${START}it`, "s", `${START}jack`, `${START}in`, `${START}box`,
+    `${START}d`, "o", `${START}don`, `${START}two`, `${START}cat`];
+  const speller = new HotwordSpeller(latin);
+  // Lowercase, punctuation dropped, the inner apostrophe kept, curly ones straightened, hyphens split.
+  assert.deepEqual(expectedWords(["Don’t", "It's,", "jack-in-the-box", "'quoted'", "THE"]), ["don't", "it's", "jack", "in", "the", "box", "quoted"]);
+  // With and without the apostrophe: the model may write either.
+  const dont = speller.spellings("don't").map(pieces => pieces.join(" "));
+  assert.ok(dont.includes(`${START}don ' t`), dont.join(" | "));
+  assert.ok(dont.includes(`${START}don t`), dont.join(" | "));
+  assert.ok(dont.includes(`${START}do n ' t`), dont.join(" | "));
+  const without = new HotwordSpeller(latin.filter(piece => piece !== "'"));
+  assert.deepEqual(without.spellings("it's").map(pieces => pieces.join(" ")), [`${START}it s`]);
+  const phrases = speller.phrases(expectedWords(["jack-in-the-box"]), 3).split("/");
+  assert.deepEqual(phrases, [`${START}jack :3.000`, `${START}in :3.000`, `${START}the :3.000`, `${START}box :3.000`]);
+  assert.equal(speller.phrases(["кот"], 3), "", "a Cyrillic word has no spelling in a Latin-only vocabulary");
+});
+
+test("English is text-aware by default", () => {
+  const { textAwareLanguages } = require("../model");
+  assert.ok(["kk", "ru", "en"].every(language => textAwareLanguages.has(language)));
 });
 
 test("the reading endpoint passes the expected words to the decoder and works without them", async () => {
@@ -53,5 +76,9 @@ test("the reading endpoint passes the expected words to the decoder and works wi
   const second = await post({ language: "ru", session, prevLength: 16000, keep: 16000, pcm: "" });
   assert.equal(second.status, 200);
   assert.deepEqual(calls[1].expect, []);
+  // English reading goes through the same path, with its words as they are said.
+  const english = await post({ language: "en", session: "cd".repeat(12), prevLength: 0, keep: 0, pcm: pcm.toString("base64"), expect: ["Don't", "two", "jack-in-the-box"] });
+  assert.equal(english.status, 200);
+  assert.deepEqual(calls[2], { language: "en", expect: ["don't", "two", "jack", "in", "the", "box"], samples: 16000 });
   server.close();
 });

@@ -11,7 +11,7 @@ runners; the model is downloaded by `npm ci --prefix speech`. The numbers below 
 | `production-words.cjs` | Decodes the cases with `speech/model.js`: `greedy` (the old decoder), `beam2` (modified_beam_search, 2 paths, no text), `hot2:S` (beam + the page words as hotwords, total bonus S per word), `only:S` (only the target and the word before it). Also times 1 s / 2 s / 4 s windows with 1 and 4 threads. |
 | `word-score.mjs` | Acceptance (the cursor's exact match) and false acceptance per variant, with an optional guard on the model's token log-probabilities. |
 | `engine-sim.mjs` | Replays book sentences through the live engine (`ReadingAudio` → server decode → `VerifiedReadingCursor`) on a simulated clock: words credited, pages finished, how long after a word ends the cursor moves. |
-| `asr-bench.py`, `tts-reading.mjs`, `reading-prepare.py`, `fleurs.py` | Model comparison (FLEURS, book sentences, single words) across GigaAM v2/v3/v4 and others. Result: GigaAM Multilingual v2 stays the best choice for RU + KK. |
+| `asr-bench.py`, `tts-reading.mjs`, `reading-prepare.py`, `fleurs.py` | `tts-reading.mjs` speaks book sentences (RU, KK, EN) for the simulator and the word benchmark. Model comparison (FLEURS, book sentences, single words) across GigaAM v2/v3/v4 and others. Result: GigaAM Multilingual v2 stays the best choice for RU + KK. |
 | `ctc-verify-bench.py` | Exploration: CTC forced alignment of the expected word as a second check. Not wired into production. |
 
 ## Text-aware decoding (hotwords): what was measured
@@ -80,6 +80,23 @@ KK (1143 decoded cases)
 | beam 2 + hotwords 1.5 | 63.9 % | 76.7 % | 7.4 % | – |
 | only the target biased | 64.2 % | 80.8 % | 7.4 % | – |
 
+EN (1741 decoded cases, 200 book words, 7 Dec 2026; one Piper voice, lessac, with child-like
+pitch shifts: the other English voices on Hugging Face need a newer Piper than the pinned one)
+
+| Variant | alone | after a word | FA | near, after a word |
+| --- | --- | --- | --- | --- |
+| greedy | 62.2 % | 68.0 % | 6.8 % | 3.0 % |
+| beam 2 paths | 64.0 % | 68.0 % | 6.9 % | 3.6 % |
+| **beam 2 + hotwords 3 (shipped)** | 64.0 % | **82.0 %** | 6.8 % | 6.6 % |
+| beam 2 + hotwords 1.5 | 64.4 % | 75.5 % | 6.9 % | 5.4 % |
+| beam 2 + hotwords 4.5 | 63.8 % | 85.5 % | 6.5 % | 9.0 % |
+
+English behaves like Russian and Kazakh: the bias lifts a word read after another word from 68 %
+to 82 % with overall false acceptance unchanged; the price is again in near words after a page
+word (3.0 → 6.6 %). GigaAM's tokens.txt has 914 lowercase Latin pieces, none uppercase, and a "'"
+piece, so `hotwords.js` spells "don't" both as `don ' t` and as `dont`. Most English misses alone
+are a sound away («chelf» for «shelf», «toll» for «tall», «ear» for «your»).
+
 So the 80 % bar is reached for a word that follows another word (KK 81.7 %, RU 79.2 %), with
 false acceptance within 0.3 points of the old decoder overall (the KK FA baseline of 7.6 % is
 the model's own: most of it is synthetic near words the TTS cannot say distinctly). A word said
@@ -101,6 +118,19 @@ the model's token log-probabilities changes nothing (the sweep is in the workflo
 | RU, word by word | 51.7 % credit, 58 % pages, lag 1.41 s | 50.0 %, 54 %, 1.49 s | 54.1 %, 50 %, 1.43 s |
 | RU, fluent | 84.9 % credit, 83 % pages, lag 0.62 s | 85.5 %, 88 %, 0.66 s | **89.0 %, 92 %, 0.84 s** |
 
+English (7 Dec 2026, 24 sentences of the English books, Piper lessac, same settings):
+
+| Language, pacing | greedy | beam 2 paths | beam 2 + hotwords 3 (shipped) |
+| --- | --- | --- | --- |
+| EN, word by word | 59.0 % credit, 58 % pages, lag 1.04 s | 58.0 %, 71 %, 1.05 s | **66.8 %, 67 %, 1.24 s** |
+| EN, fluent | 83.9 % credit, 71 % pages, lag 0.63 s | 84.9 %, 75 %, 0.66 s | **94.6 %, 88 %, 0.78 s** |
+
+Decode time of a 2 s English window on the GitHub runner (one thread): greedy 410 ms, beam 2 paths
+470 ms, beam 2 + hotwords 717 ms. Short Latin pieces give each English word more spellings, so the
+hotword graph costs more than in Russian (+75 % over greedy against +41 %); scaled to the VPS that
+is about 0.4 s per 2 s window. The simulator's English decode mean with the shipped setting was
+272 ms at the VPS scale.
+
 Beam with 4 paths and hotwords gives the same credit at twice the decoder time (RU fluent lag
 1.18 s), so production uses 2 paths. `BOOKSER_TEXT_AWARE=0` restores the greedy decoder,
 `BOOKSER_TEXT_AWARE_LANGUAGES` limits the bias to some languages, `BOOKSER_HOTWORD_SCORE` and
@@ -115,5 +145,5 @@ Beam with 4 paths and hotwords gives the same credit at twice the decoder time (
 2. A second check for the word the cursor waits on when the hypothesis is one letter off:
    CTC forced alignment of the expected word (`ctc-verify-bench.py`) or a tolerant match in
    `verifiedReading.ts` for words the child has already failed once.
-3. English does not go through this server at all (the app uses the on-device and browser
-   engines for `en`), so none of the above changes English reading.
+3. English reading now goes through this server too (`src/lib/readingEngine.ts`), with the
+   same text-aware decoding; the device and browser engines are its fallback.
