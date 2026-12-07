@@ -54,9 +54,35 @@ const conversations = {
   },
 };
 
-async function play(page, file, startSeconds = 0, gain = 1) {
+// English live reading goes to the speech server. Its mock answers from what the window holds:
+// the words of the clip being played that have started before the end of the received audio,
+// timed from the first voiced frame. No wall-clock timing, so the step is deterministic.
+const ENGLISH_SERVER_DOWN = "bookser.reading-server-down.en";
+/** Where the speech of this window starts: the first voiced frame after the last pause of 0.3 s or more. */
+function voicedFrom(samples) {
+  let onset = -1, quiet = Infinity;
+  for (let at = 0; at + 320 <= samples.length; at += 320) {
+    let energy = 0;
+    for (let k = 0; k < 320; k++) energy += samples[at + k] ** 2;
+    if (Math.sqrt(energy / 320) <= 0.004) { quiet++; continue; }
+    // A word kept as context before a word read alone ends 0.4 s before the new speech.
+    if (quiet >= 15) onset = at / 16000;
+    quiet = 0;
+  }
+  return onset;
+}
+function englishAnswer(samples, speech) {
+  const onset = voicedFrom(samples);
+  const seconds = samples.length / 16000;
+  const words = onset < 0 || !speech ? [] : speech.filter(word => onset + word.at + 0.15 <= seconds);
+  const tokens = words.flatMap((word, i) => i ? [" ", word.text] : [word.text]);
+  const timestamps = words.flatMap((word, i) => i ? [onset + word.at - 0.01, onset + word.at] : [onset + word.at]);
+  return { text: words.map(word => word.text).join(" "), tokens, timestamps };
+}
+
+async function play(page, file, startSeconds = 0, gain = 1, endSeconds = Infinity) {
   const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
-  const bytes = pcm.subarray(2 * Math.floor(16000 * startSeconds)).toString("base64");
+  const bytes = pcm.subarray(2 * Math.floor(16000 * startSeconds), Math.min(pcm.length, 2 * Math.floor(16000 * endSeconds))).toString("base64");
   await page.evaluate(({bytes,gain}) => window.micTest.speak(bytes,gain), {bytes,gain});
 }
 
@@ -219,6 +245,9 @@ async function check(engine) {
     await page.goto(base);
     // The emulator injects a fixed footer over phone controls.
     await page.addStyleTag({ content: ".firebase-emulator-warning { pointer-events: none !important; }" });
+    // The speech server is not mocked yet: English reads on the device here, as it does once the
+    // server has failed in this tab. The server path for English is checked with the stories below.
+    await page.evaluate(key => sessionStorage.setItem(key, "1"), ENGLISH_SERVER_DOWN);
     await button("Продолжить к входу").click();
     await button("Попробовать без входа").click();
     await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
@@ -358,6 +387,7 @@ async function check(engine) {
 
     const readingWindows = [];
     const clips = [];
+    const englishClips = [];
     const narrated = [];
     const sampleAudio = await readFile(new URL("../src/assets/guide/kk-praise.mp3", import.meta.url));
     let wordPlayback;
@@ -366,6 +396,10 @@ async function check(engine) {
       "Access-Control-Allow-Methods":"POST, OPTIONS"};
     let liveTranscript = "ағаларының іздеуге шығады";
     const readingSessions = new Map();
+    const englishWindows = new Map();
+    const englishRequests = [];
+    // What the English clip being played says, with each word's start after the first voiced frame.
+    let englishSpeech;
     let delayReading;
     await context.route("https://bookser.airl.kz/api/speech/speak", async route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({status:204,headers:speechHeaders});
@@ -382,7 +416,7 @@ async function check(engine) {
       const data = route.request().postDataJSON();
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       assert.equal(data.profileId, undefined);
-      assert.equal(data.language,"kk");
+      assert.ok(["kk", "en"].includes(data.language));
       // Live reading sends only new 16 kHz PCM; the server joins it to the session's last window.
       assert.match(data.session, /^[a-f0-9]{16,64}$/);
       const previous = readingSessions.get(data.session) ?? 0;
@@ -392,10 +426,20 @@ async function check(engine) {
       assert.ok(data.keep >= 0 && data.keep <= data.prevLength);
       // Text-aware decoding: the page words around the cursor, plain lowercase, at most twelve.
       assert.ok(Array.isArray(data.expect) && data.expect.length >= 1 && data.expect.length <= 12, "expected words travel with the window");
-      for (const word of data.expect) assert.match(word, /^[\p{L}\p{M}\p{N}]+$/u);
+      for (const word of data.expect) assert.match(word, /^[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*$/u);
       const tail = Buffer.from(data.pcm,"base64");
       assert.ok(tail.length % 2 === 0);
       readingSessions.set(data.session, data.keep + tail.length / 2);
+      // The window itself, joined like the server does: the kept end of the last one and the new tail.
+      const before = englishWindows.get(data.session) ?? new Float32Array(0);
+      const window = new Float32Array(data.keep + tail.length / 2);
+      window.set(before.subarray(before.length - data.keep));
+      for (let i = 0; i < tail.length / 2; i++) window[data.keep + i] = tail.readInt16LE(2 * i) / 32768;
+      englishWindows.set(data.session, window);
+      if (data.language === "en") {
+        englishRequests.push(data.expect);
+        return route.fulfill({json:englishAnswer(window, englishSpeech),headers:speechHeaders}).catch(() => {});
+      }
       assert.ok(data.keep > 0 || tail.some(byte=>byte!==0));
       const seconds = (data.keep + tail.length / 2) / 16000;
       assert.ok(seconds <= 7.2);
@@ -412,7 +456,7 @@ async function check(engine) {
       const data = route.request().postDataJSON();
       assert.match(route.request().headers().authorization, /^Bearer \S+$/);
       assert.equal(data.profileId, undefined);
-      assert.equal(data.language,"kk");
+      assert.ok(["kk", "en"].includes(data.language));
       const audio = Buffer.from(data.audioBase64,"base64");
       assert.ok(audio.length >= 1024, "The real recorder supplies microphone bytes");
       assert.match(data.mimeType, /^audio\/(wav|mp4|webm|ogg)/u);
@@ -421,6 +465,10 @@ async function check(engine) {
         assert.equal(audio.toString("ascii",0,4),"RIFF");
         assert.equal(audio.readUInt32LE(24),16000);
         assert.ok(audio.subarray(44).some(byte=>byte!==0));
+      }
+      if (data.language === "en") {
+        englishClips.push(data.mimeType);
+        return route.fulfill({json:{transcript:"people on the internet complain about slow communication"},headers:speechHeaders});
       }
       const transcript = transcripts[clips.length];
       assert.ok(transcript);
@@ -554,34 +602,74 @@ async function check(engine) {
     for (const { lang } of samples) {
       const { buttons: copy, passage, following, first, last } = conversations[lang];
       const id = "retell-" + engine + "-" + lang;
+      const english = lang === "en";
+      // English reads through the speech server (mocked above), Russian on the device.
+      if (english) await page.evaluate(key => sessionStorage.removeItem(key), ENGLISH_SERVER_DOWN);
       await openStory(id, lang, [passage, ...following]);
-      await button("Читать на устройстве").click();
-      await waitForListening(page);
+      if (english) {
+        await button("Читать вслух").click();
+        await button("Пауза").waitFor();
+        englishSpeech = "people everywhere share pictures online every single day".split(" ").map((text, i) => ({ text, at: 0.1 + 0.6 * i }));
+      } else {
+        await button("Читать на устройстве").click();
+        await waitForListening(page);
+      }
       await play(page, "sentence-" + lang);
       await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
-      await play(page, "fluent-" + lang);
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       const next = button("Следующая страница");
-      if (lang === "en") {
-        // Repeat the remaining words if an engine was unsure of a sound. Every word must still be credited by speech.
-        const starts = [0,1.05,1.23,1.35,1.46,1.70,2.48];
-        for (let repeat = 0; repeat < 2; repeat++) {
-          const held = page.locator(".reader-controls [role=status]").filter({hasText:/Повтори «(?:due|to|the|slow|communication|channels)»/i});
-          await next.or(held).first().waitFor({timeout:20000});
-          if (await next.isVisible()) break;
-          const index = Number(await page.locator(".word-current").getAttribute("data-word-index"));
-          assert.ok(index > 0 && index < starts.length);
-          await play(page, "fluent-en", starts[index]);
-          await page.waitForFunction(i => !!document.querySelector('.reader-page-arrow[data-ready="true"]') ||
-            Number(document.querySelector(".word-current")?.getAttribute("data-word-index")) > i, index, {timeout:12000});
-        }
-      }
+      if (english) {
+        // "However," then a pause, then the rest of the sentence: two phrases, as the clip is spoken.
+        // The second starts more than 3 s later, so it is decoded without the first as context.
+        englishSpeech = [{ text: "however", at: 0 }];
+        await play(page, "fluent-en", 0, 1, 0.95);
+        await page.locator('.word-current[data-word-index="1"]').waitFor({ timeout: 15000 });
+        await page.waitForTimeout(3500);
+        englishSpeech = [["due", 0], ["to", 0.11], ["the", 0.23], ["slow", 0.34], ["communication", 0.58], ["channels", 1.36]]
+          .map(([text, at]) => ({ text, at }));
+        await play(page, "fluent-en", 1.05);
+        await next.waitFor({ timeout: 20000 });
+        englishSpeech = undefined;
+        assert.ok(englishRequests.length >= 3);
+        // Text-aware decoding: the page words travel with every English window.
+        assert.ok(englishRequests.every(expect => expect.includes("communication") || expect.includes("channels")));
+      } else await play(page, "fluent-" + lang);
       await next.click({ timeout: 20000 });
       await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       const modelRequests = downloads.length;
       const tell = name => dialog.getByRole("button", { name, exact: true });
+      if (english) {
+        // Reading was on the server, so the retelling is recorded and transcribed there too.
+        await tell(copy[1]).click();
+        await tell(copy[2]).waitFor();
+        await play(page, "retell-en");
+        await tell(copy[2]).click();
+        await dialog.locator("[data-retell-transcript]").filter({ hasText: first }).waitFor({ timeout: 20000 });
+        assert.equal(englishClips.length, 1);
+        const voiceReply = page.waitForRequest(request => request.url().endsWith("/api/speech/speak") &&
+          request.method() === "POST" && request.postDataJSON().language === lang);
+        await tell("Finish retelling").click();
+        await voiceReply;
+        const answer = await dialog.locator('p[lang="en"]').filter({ hasText: first }).first().innerText();
+        assert.match(answer, first);
+        assert.match(answer, last);
+        assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
+        await tell("Keep reading").click();
+        await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
+        assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
+        assert.equal(downloads.length, modelRequests, "Server reading downloads no language pack");
+        await button("Остановиться и продолжить позже").click();
+        await page.waitForURL("**/library?profile=*");
+        const saved = (await profile.collection("sessions").where("bookId", "==", id).get()).docs[0].data();
+        assert.equal(saved.wordsRead, passage.split(/\s+/u).length);
+        assert.equal(saved.skippedWords || 0, 0);
+        console.log(engine, "en server reading", saved.wordsRead, "confirmed, 0 skipped; retelling transcribed on the server:", answer);
+        // The English stories below use the browser engine, as after a server failure in this tab.
+        await page.evaluate(key => sessionStorage.setItem(key, "1"), ENGLISH_SERVER_DOWN);
+        continue;
+      }
       await tell(copy[1]).click();
       await tell(copy[2]).waitFor();
       await page.waitForTimeout(900);
