@@ -72,6 +72,17 @@ if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
   echo "Set ELEVENLABS_API_KEY"
 fi
 
+# Nginx: painted covers for own tales take up to ~35 s, so the data API needs a 60 s read timeout.
+# Only the proxy_read_timeout line inside the /api/bookser/ location is touched; nginx -t guards it.
+DATA_CONF="$(grep -Rl 'location \^~ /api/bookser/' /etc/nginx 2>/dev/null | head -1 || true)"
+[ -n "$DATA_CONF" ] && DATA_CONF="$(readlink -f "$DATA_CONF")"
+if [ -n "$DATA_CONF" ] && awk '/location \^~ \/api\/bookser\//{f=1} f&&/proxy_read_timeout/{gsub(/[^0-9]/,"",$2); if ($2+0 < 60) bad=1} f&&/}/{f=0} END{exit !bad}' "$DATA_CONF"; then
+  cp -a "$DATA_CONF" "$DATA_CONF.backup-$STAMP"
+  awk '/location \^~ \/api\/bookser\//{f=1} f&&/proxy_read_timeout/{sub(/proxy_read_timeout[^;]*;/,"proxy_read_timeout 60s;")} f&&/}/{f=0} {print}' "$DATA_CONF.backup-$STAMP" > "$DATA_CONF"
+  if nginx -t 2>/dev/null; then systemctl reload nginx; echo "nginx: data API read timeout set to 60s"
+  else cp -a "$DATA_CONF.backup-$STAMP" "$DATA_CONF"; echo "nginx: timeout change rejected by nginx -t, left as it was" >&2; fi
+fi
+
 # Nginx: the iPhone app loads on-device speech models from /assets/speech/.
 # sites-enabled holds symlinks: -R follows them, and readlink edits the real file so the backup is a copy, not a link.
 CONF="$(grep -Rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
