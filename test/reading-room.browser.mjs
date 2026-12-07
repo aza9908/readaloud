@@ -284,6 +284,8 @@ async function check(screen) {
     await upload.getByLabel("Текст сказки").fill("Посадил дед репку. Выросла репка большая-пребольшая. Стал дед репку из земли тянуть: тянет-потянет, вытянуть не может. Позвал дед бабку. Бабка за дедку, дедка за репку: тянут-потянут, вытянуть не могут. Позвала бабка внучку. Внучка за бабку, бабка за дедку, дедка за репку. Тянут-потянут и вытянули репку.");
     await upload.getByLabel("Название").fill("Моя репка");
     await upload.getByText(/Это моя сказка или книга в общественном достоянии/).click();
+    // The sheet needs at least 20 words; a shorter tale left «Дальше» disabled and the step timed out.
+    assert.equal(await upload.getByText(/нужно хотя бы/).count(), 0, "the tale is long enough to continue");
     await upload.getByRole("button", { name: "Дальше: страницы", exact: true }).click();
     await upload.locator(".tale-fits").waitFor();
     await upload.getByRole("button", { name: "Дальше: обложка", exact: true }).click();
