@@ -84,7 +84,12 @@ try {
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=saved-reader");
-  await page.locator(`[data-book-id="${story}"]`).waitFor();
+  try { await page.locator(`[data-book-id="${story}"]`).waitFor({ timeout: 15000 }); } catch (error) {
+    console.log("DEBUG errors", JSON.stringify(unexpected));
+    console.log("DEBUG ids", JSON.stringify(await page.locator("[data-book-id]").evaluateAll(els => els.map(e => e.dataset.bookId))));
+    console.log("DEBUG text", (await page.locator("main").first().innerText()).slice(0, 1500));
+    throw error;
+  }
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
