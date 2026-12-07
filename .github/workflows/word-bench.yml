@@ -47,7 +47,7 @@ jobs:
           mkdir -p voices && cd voices
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main
           for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium \
-                   en/en_US/lessac/medium/en_US-lessac-medium en/en_US/ryan/medium/en_US-ryan-medium; do
+                   en/en_US/lessac/medium/en_US-lessac-medium en/en_US/amy/medium/en_US-amy-medium; do
             curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
           done
       - name: Build the word benchmark
