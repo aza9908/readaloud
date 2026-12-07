@@ -63,7 +63,7 @@ server.listen(0, "127.0.0.1", async () => {
   console.log("LOAD " + JSON.stringify({
     readers, text: text ?? "", concurrency: process.env.BOOKSER_DECODE_CONCURRENCY ?? "2", threads: process.env.BOOKSER_DECODE_THREADS ?? "auto",
     answers: times.length, perReaderPerSecond: +(times.length / readers / seconds).toFixed(2),
-    answerMedianS: +q(.5), answerP95S: +q(.95), statuses,
+    answerMedianS: +q(.5), answerP95S: +q(.95), statuses, rssMb: Math.round(process.memoryUsage().rss / 1048576),
   }));
   server.close();
   process.exit(0);

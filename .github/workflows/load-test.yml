@@ -32,3 +32,12 @@ jobs:
                 node speech/evaluation/load-test.cjs $readers 25 2>&1 | grep LOAD
             done
           done
+      - name: Load as the current app sends (session, page words, cursor word), production setting 4 x 1 thread
+        run: |
+          for variant in "BOOKSER_FIRST_WORD_CONTEXT=0 BOOKSER_SECOND_OPINION=0 LOAD_TEXT=1" "LOAD_TEXT=1" "LOAD_TEXT=near" "BOOKSER_PITCH_NORMALIZE=auto LOAD_TEXT=near"; do
+            echo "== $variant"
+            for readers in 4 8 16; do
+              env $variant BOOKSER_DECODE_CONCURRENCY=4 BOOKSER_DECODE_WAITING=40 BOOKSER_DECODE_THREADS=1 \
+                node speech/evaluation/load-test.cjs $readers 25 2>&1 | grep LOAD
+            done
+          done
