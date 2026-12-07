@@ -277,9 +277,17 @@ async function check(screen) {
     await progress.waitFor({ state: "hidden" });
     await button("Добавить свою книгу").click();
     const upload = page.getByRole("dialog", { name: "Добавить свою книгу" });
+    // Adding a book is a parent action: the family creates its code here (test/ownTale.browser.mjs covers the whole flow).
+    await passParentGate(page, upload);
+    await upload.getByLabel("Текст сказки").fill("Посадил дед репку. Выросла репка большая-пребольшая. Стал дед репку из земли тянуть: тянет-потянет, вытянуть не может. Позвал дед бабку.");
+    await upload.getByLabel("Название").fill("Моя репка");
+    await upload.getByText(/Это моя сказка или книга в общественном достоянии/).click();
+    await upload.getByRole("button", { name: "Дальше: страницы", exact: true }).click();
+    await upload.locator(".tale-fits").waitFor();
+    await upload.getByRole("button", { name: "Дальше: обложка", exact: true }).click();
     await upload.getByRole("button", { name: "Ракета", exact: true }).click();
     assert.equal(await upload.getByRole("button", { name: "Ракета" }).getAttribute("aria-pressed"), "true");
-    await upload.locator('.cover-composer > .book-jacket[data-art="rocket-garden"] img').evaluate(img => img.decode());
+    await upload.locator('.tale-cover-stage .book-jacket[data-art="rocket-garden"] img').evaluate(img => img.decode());
     await page.keyboard.press("Escape");
     await upload.waitFor({ state: "hidden" });
     await button("Подобрать книгу").first().click();
