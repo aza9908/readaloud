@@ -52,7 +52,9 @@ function stripContext(result, offset, margin = LATE_EMISSION) {
   const keepFrom = timedWords(tokens, timestamps).find(word => word.start >= offset + Math.min(margin, offset))?.first ?? tokens.length;
   const kept = tokens.slice(keepFrom);
   const times = timestamps.slice(keepFrom).map(time => Math.max(0, +(time - offset).toFixed(3)));
-  return { ...result, text: kept.join("").replace(/\s+/gu, " ").trim(), tokens: kept, timestamps: times };
+  const stripped = { ...result, text: kept.join("").replace(/\s+/gu, " ").trim(), tokens: kept, timestamps: times };
+  if (Array.isArray(result.ys_log_probs) && result.ys_log_probs.length === tokens.length) stripped.ys_log_probs = result.ys_log_probs.slice(keepFrom);
+  return stripped;
 }
 
 /** The voiced part of a stretch of audio: leading and trailing quiet (below a share of the peak) removed. */

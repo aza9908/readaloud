@@ -130,12 +130,13 @@ function decide(target, heard, letters, { perLetter, margin }) {
 }
 
 /**
- * BOOKSER_SECOND_OPINION: "0" off; otherwise "PER_LETTER[:MARGIN]" overrides the calibrated
- * thresholds. Returns undefined when off.
+ * BOOKSER_SECOND_OPINION: off unless set. "on" uses the defaults; "PER_LETTER[:MARGIN]" sets the
+ * thresholds. Off by default because on the benchmark no threshold kept the extra false
+ * acceptance under 2 points (speech/evaluation/README.md). Returns undefined when off.
  */
-function verifySetting(value = process.env.BOOKSER_SECOND_OPINION, defaults = { perLetter: 0.6, margin: 1 }) {
+function verifySetting(value = process.env.BOOKSER_SECOND_OPINION, defaults = { perLetter: 0.06, margin: 0 }) {
   const text = String(value ?? "").trim();
-  if (text === "0" || text === "off") return undefined;
+  if (!text || text === "0" || text === "off") return undefined;
   const match = /^(\d+(?:\.\d+)?)(?::(\d+(?:\.\d+)?))?$/u.exec(text);
   return match ? { perLetter: Number(match[1]), margin: Number(match[2] ?? defaults.margin) } : { ...defaults };
 }

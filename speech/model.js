@@ -139,6 +139,25 @@ const pitchConfig = pitchSetting();
 // Second opinion on a near-miss at the cursor (speech/verify.js, speech/ctc-model.js).
 const verifyConfig = verify.verifySetting();
 
+// BOOKSER_CONTEXT_GUARD: a page word heard first in a window with context is kept only when the
+// decoder's own mean token probability for it reaches this value (0 = no guard).
+const contextGuard = Number(process.env.BOOKSER_CONTEXT_GUARD ?? 0) || 0;
+
+/** Replaces an unsure first page word with "[unk]" (the cursor's "not understood"). */
+function guardFirstWord(result, expect, guard) {
+  const probs = result.ys_log_probs;
+  if (!Array.isArray(probs) || probs.length !== result.tokens.length) return result;
+  const words = answerWords(result);
+  const first = words[0];
+  if (!first || !expect.includes(verify.fold(first.text))) return result;
+  const pieces = probs.slice(first.first, first.last + 1);
+  const mean = pieces.reduce((sum, value) => sum + value, 0) / pieces.length;
+  if (mean >= Math.log(guard)) return result;
+  const tokens = ["[unk]", ...result.tokens.slice(first.last + 1)];
+  const timestamps = [result.timestamps[first.first], ...result.timestamps.slice(first.last + 1)];
+  return { ...result, tokens, timestamps, ys_log_probs: [0, ...probs.slice(first.last + 1)], text: tokens.join("").replace(/\s+/gu, " ").trim() };
+}
+
 /** The context to put before a window, or undefined (the client already sent context, or none is available). */
 function windowContext(options, sources = options.contextSources ?? contextSources) {
   if (options.lead >= 0.3) return undefined;
@@ -210,9 +229,16 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
   const biased = context && firstScore !== undefined && !options.hotwords ? readingHotwords(expect, firstScore) : hotwords;
   const stream = biased ? decoder.createStream(biased) : decoder.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples: joined.samples });
-  const { text, tokens, timestamps } = await decoder.decodeAsync(stream);
-  let result = stripContext({ text: text.trim(), tokens, timestamps }, joined.offset);
+  const raw = await decoder.decodeAsync(stream);
+  const { text, tokens, timestamps } = raw;
+  const probs = Array.isArray(raw.ys_log_probs) ? { ys_log_probs: Array.from(raw.ys_log_probs) } : {};
+  let result = stripContext({ text: text.trim(), tokens, timestamps, ...probs }, joined.offset);
   options.session?.remember?.(input, result);
+  // A first word the bias could pull (a context went in front) must also sound like itself.
+  const guard = options.guard === undefined ? contextGuard : options.guard;
+  if (context && guard) result = guardFirstWord(result, expect, guard);
+  options.inspect?.(result, { context: !!context });
+  delete result.ys_log_probs;
   const setting = options.verify === undefined ? verifyConfig : options.verify;
   if (setting && expect.length && Number.isInteger(options.at)) {
     try { result = await secondOpinion(samples, result, expect, options.at, setting, options.report); }

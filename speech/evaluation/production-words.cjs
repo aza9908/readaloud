@@ -79,9 +79,19 @@ const CHECK_ALL = { perLetter: 1e9, margin: 1e9 };
 /** One production decode with the given options; with `check`, also the second-opinion features. */
 async function lever(samples, expect, options, check) {
   const started = performance.now();
-  const result = await recognizeReading(samples, language, expect, { ...OFF, ...options });
-  const answer = { t: result.text, ms: Math.round(performance.now() - started) };
-  if (check) {
+  let firstProb, hadContext = false;
+  const inspect = (answer, info) => {
+    hadContext = info.context;
+    const words = answerWords(answer);
+    const probs = answer.ys_log_probs;
+    if (words[0] && probs?.length === answer.tokens.length) {
+      const pieces = probs.slice(words[0].first, words[0].last + 1);
+      firstProb = +(pieces.reduce((a, b) => a + b, 0) / pieces.length).toFixed(3);
+    }
+  };
+  const result = await recognizeReading(samples, language, expect, { ...OFF, guard: 0, ...options, inspect });
+  const answer = { t: result.text, ms: Math.round(performance.now() - started), fp: firstProb, c: hadContext ? 1 : 0 };
+  if (check && process.env.BENCH_CHECK !== "0") {
     let info;
     const checked = await secondOpinion(samples, result, check.expect, check.at, CHECK_ALL, details => { info = details; });
     if (info) { answer.vf = { l: info.loss, d: info.lead, f: info.frames, n: info.letters }; answer.vt = checked.text; }
@@ -236,6 +246,9 @@ async function leverLatency(speech, context) {
   report.rssDecoderMb = rss();
   report.contextWord = await median(clip => recognizeReading(two(clip), language, context, { ...OFF, contextSources: ["voice"], contextWord: word }));
   report.contextTail = await median(clip => recognizeReading(two(clip), language, context, { ...OFF, contextSources: ["session"], session: { recent: () => tail } }));
+  const shortTail = tail.subarray(tail.length - Math.round(16000 * 0.45));
+  report.contextTail45 = await median(clip => recognizeReading(two(clip), language, context, { ...OFF, contextSources: ["session"], session: { recent: () => shortTail } }));
+  report.contextWordSeconds = word ? +(word.length / 16000).toFixed(2) : null;
   report.pitchShiftOnly = await median(async clip => { shiftPitch(two(clip), -3); });
   report.f0Only = await median(async clip => { estimateF0(two(clip)); });
   if (ctc.available()) {

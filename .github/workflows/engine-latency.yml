@@ -36,14 +36,14 @@ jobs:
           curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
           mkdir -p voices && cd voices
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main
-          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/denis/medium/ru_RU-denis-medium; do
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium; do
             curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
           done
       - name: Build the reading benchmark
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
       - name: Replay through the live engine (shipped decoder before and after the levers; greedy for reference)
         env:
-          BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/ru_RU-denis-medium.onnx
+          BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/kk_KZ-issai-high.onnx
         run: |
           for variant in "BOOKSER_TEXT_AWARE=0" \
                          "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2 BOOKSER_FIRST_WORD_CONTEXT=0 BOOKSER_SECOND_OPINION=0" \

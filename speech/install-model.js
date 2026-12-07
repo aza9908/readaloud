@@ -40,7 +40,7 @@ async function install(modelDir, baseUrl, files) {
 
 const phones = require("./phones");
 const ctc = require("./ctc-model");
-// The second-opinion model (speech/ctc-model.js) is skipped when BOOKSER_SECOND_OPINION=0.
+// The second-opinion model (speech/ctc-model.js, 225 MB) only when BOOKSER_SECOND_OPINION is switched on.
 install(modelDir, baseUrl, files).then(() => install(phones.directory, phones.url, phones.files))
-  .then(() => process.env.BOOKSER_SECOND_OPINION === "0" ? undefined : install(ctc.directory, ctc.url, ctc.files))
+  .then(() => ["", "0", "off"].includes(process.env.BOOKSER_SECOND_OPINION ?? "") ? undefined : install(ctc.directory, ctc.url, ctc.files))
   .catch((error) => { console.error(error.message); process.exitCode = 1; });

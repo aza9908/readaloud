@@ -12,9 +12,12 @@ on:
       every:
         description: Decode every N-th case (1 = all)
         default: "2"
+      check:
+        description: Also compute the CTC second-opinion features (1 = yes; downloads the CTC model)
+        default: "0"
       levers:
         description: Variants (production-words.cjs decodeLevers)
-        default: "hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS:1.5,ctxS45:2,ctxV:3,ctxV:2"
+        default: "hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS45:2,ctxV:3,ctxV:2"
   push:
     branches: [eval/asr-second-opinion]
 permissions:
@@ -32,10 +35,13 @@ jobs:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
       BOOKSER_DECODE_THREADS: "4"
       BENCH_SET: levers
-      BENCH_LEVERS: ${{ github.event.inputs.levers || 'hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS:1.5,ctxS45:2,ctxV:3,ctxV:2' }}
+      # The CTC second opinion was measured in an earlier run (BOOKSER_SECOND_OPINION=on and BENCH_CHECK=1 to repeat).
+      BENCH_CHECK: ${{ github.event.inputs.check || '0' }}
+      BOOKSER_SECOND_OPINION: ${{ github.event.inputs.check == '1' && 'on' || '' }}
+      BENCH_LEVERS: ${{ github.event.inputs.levers || 'hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS45:2,ctxV:3,ctxV:2' }}
       PIPER: ${{ github.workspace }}/piper/piper
       VOICES: ${{ github.workspace }}/voices
-      BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/ru_RU-denis-medium.onnx
+      BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/kk_KZ-issai-high.onnx
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,7 +55,7 @@ jobs:
           curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
           mkdir -p voices && cd voices
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main
-          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium ru/ru_RU/denis/medium/ru_RU-denis-medium; do
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium; do
             curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
           done
       - name: Build the word benchmark

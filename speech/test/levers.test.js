@@ -139,7 +139,8 @@ test("the decision accepts a small loss per letter, refuses when the heard word 
   assert.equal(decide({ free: -10, forced: -14 }, undefined, 5, setting).verified, false);         // 0.8 per letter
   assert.equal(decide({ free: -10, forced: -11 }, { free: -10, forced: -10 }, 5, { perLetter: 0.6, margin: 0.5 }).verified, false);
   assert.equal(decide(undefined, undefined, 5, setting).verified, false);
-  assert.deepEqual(verifySetting(undefined, { perLetter: 0.6, margin: 1 }), { perLetter: 0.6, margin: 1 });
+  assert.equal(verifySetting(undefined), undefined);
+  assert.deepEqual(verifySetting("on", { perLetter: 0.6, margin: 1 }), { perLetter: 0.6, margin: 1 });
   assert.deepEqual(verifySetting("0.8:2"), { perLetter: 0.8, margin: 2 });
   assert.equal(verifySetting("0"), undefined);
 });

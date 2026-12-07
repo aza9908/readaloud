@@ -17,6 +17,16 @@ const language = JSON.parse(readFileSync(files[0], "utf8")).language;
 const normalize = text => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map(part => part.replace(/ё/gu, "е"));
 // A word alone must be heard alone; after a context word, the target must be the last word heard.
 const credited = (heard, target, context) => { const parts = normalize(heard); return context ? parts.length >= 2 && parts.at(-1) === target : parts.length === 1 && parts[0] === target; };
+function distanceOf(a, b) {
+  const x = [...a], y = [...b];
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[y.length];
+}
 const meanLogProb = (probs = []) => probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : -Infinity;
 
 // Levers (production-words.cjs BENCH_SET=levers): derive the F0-triggered pitch variants and the
@@ -37,12 +47,31 @@ if (levers) {
     for (const key of Object.keys(row.v)) {
       const answer = row.v[key];
       if (!("vt" in answer) && !key.startsWith("hot2:") && !key.startsWith("ctx")) continue;
-      for (const check of checks) {
+      if ("vt" in answer || answer.vk !== undefined) for (const check of checks) {
         const ok = answer.vf && answer.vf.l <= check.perLetter && (answer.vf.d === null || answer.vf.d >= -check.margin);
         row.v[key + checkName(check)] = { t: ok ? answer.vt : answer.t, ms: answer.ms };
       }
+      // Guard: the first word of a window with context is dropped when the decoder's own mean token
+      // probability for it is below the bar (BOOKSER_CONTEXT_GUARD).
+      if (answer.fp !== undefined) for (const guard of [0.3, 0.45, 0.6, 0.7, 0.8, 0.9]) {
+        const drop = answer.c && answer.fp < Math.log(guard);
+        row.v[key + "~g" + guard] = { t: drop ? ["[unk]", ...answer.t.split(" ").slice(1)].join(" ") : answer.t, ms: answer.ms };
+      }
+      // Tolerant match at the cursor (no model): a near miss of a long word counts as the word.
+      const item = byId.get(row.i);
+      const heardWords = normalize(answer.t);
+      const lastHeard = heardWords.at(-1) ?? "";
+      const tolerant = (rule) => {
+        if (!item || !lastHeard || lastHeard === item.target) return answer.t;
+        const a = [...lastHeard], b = [...item.target];
+        let ok = false;
+        if (rule === "d1" && b.length >= 5) ok = distanceOf(lastHeard, item.target) === 1;
+        if (rule === "end" && b.length >= 5) ok = a.length >= b.length - 2 && b.slice(0, b.length - 2).join("") === a.slice(0, b.length - 2).join("") && distanceOf(lastHeard, item.target) <= 2;
+        return ok ? [...heardWords.slice(0, -1), item.target].join(" ") : answer.t;
+      };
+      for (const rule of ["d1", "end"]) row.v[key + "~tol-" + rule] = { t: tolerant(rule), ms: answer.ms };
       // Veto: a cursor word heard exactly is refused when its CTC loss per letter is above the bar.
-      for (const veto of vetoes) row.v[key + "-x" + veto] = { t: answer.vk !== undefined && answer.vk > veto ? "[unk]" : answer.t, ms: answer.ms };
+      if (answer.vk !== undefined || "vt" in answer) for (const veto of vetoes) row.v[key + "-x" + veto] = { t: answer.vk !== undefined && answer.vk > veto ? "[unk]" : answer.t, ms: answer.ms };
     }
   }
   // Distribution of the second-opinion loss (eligible near misses) and the veto loss (exact words), by class.
