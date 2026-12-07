@@ -190,7 +190,7 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
   stream.acceptWaveform({ sampleRate: 16000, samples: joined.samples });
   const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
   let result = stripContext({ text: text.trim(), tokens, timestamps }, joined.offset);
-  options.session?.remember(input, result);
+  options.session?.remember?.(input, result);
   const setting = options.verify === undefined ? verifyConfig : options.verify;
   if (setting && expect.length && Number.isInteger(options.at)) {
     try { result = await secondOpinion(samples, result, expect, options.at, setting, options.report); }

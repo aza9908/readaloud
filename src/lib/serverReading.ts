@@ -1,5 +1,5 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
-import { expectedWords } from "./expectedWords";
+import { expectedContext } from "./expectedWords";
 import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
@@ -18,6 +18,8 @@ interface ReadingEvents {
   level?: (level: number) => void;
   /** The page words around the cursor right now (the previous one and the next few), sent with each request. */
   expected?: () => string[];
+  /** Which of the `expected` words the cursor waits on (the server checks a near miss of it). */
+  expectedAt?: () => number;
 }
 
 interface Capture {
@@ -147,10 +149,13 @@ export class ServerReading {
           ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
         const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
         const usable = keep > 0 && dropped >= 0;
-        const expect = expectedWords(events.expected?.() ?? []);
+        const { expect, at } = expectedContext(events.expected?.() ?? [], events.expectedAt?.() ?? -1);
         return transcribeReading(this.language, {
           session: run.session, prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
           pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm), ...(expect.length ? { expect } : {}),
+          // Optional fields an older server ignores: the cursor word's place in `expect`, and how
+          // much context (seconds) the window already starts with, so the server adds none of its own.
+          ...(expect.length && at >= 0 ? { at } : {}), lead: snapshot.lead,
         }, controller.signal);
       };
       let result;

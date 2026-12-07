@@ -490,6 +490,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           const from = Math.max(0, cursor - 1);
           return Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => alignerRef.current.wordAt(from + i));
         },
+        expectedAt: () => alignerRef.current.cursor > 0 ? 1 : 0,
         transcript: (text, final) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);
         },
