@@ -89,17 +89,22 @@ function sessionTail(samples, result) {
   return speech.slice(Math.max(0, speech.length - Math.round(TAIL_SECONDS * SAMPLE_RATE)));
 }
 
-/** Per-session memory of the last word heard: kept briefly, in memory only. */
+/**
+ * Per-session memory of the last word heard: kept briefly, in memory only. The context for an
+ * utterance is frozen when it begins, so the later, longer windows of the same utterance never
+ * get a copy of their own words in front.
+ */
 class SessionContext {
   constructor(now = () => Date.now()) { this.now = now; }
+  /** A new utterance starts (the app sent a fresh window): its context is the last word heard before it. */
+  begin() {
+    this.current = this.tail && this.now() - this.at <= TAIL_TTL_MS ? this.tail : undefined;
+  }
   remember(samples, result) {
     const tail = sessionTail(samples, result);
     if (tail) { this.tail = tail; this.at = this.now(); }
   }
-  recent() {
-    if (this.tail && this.now() - this.at > TAIL_TTL_MS) this.tail = undefined;
-    return this.tail;
-  }
+  recent() { return this.current; }
 }
 
 module.exports = { prependContext, stripContext, timedWords, sessionTail, SessionContext, GAP_SECONDS, SAMPLE_RATE };

@@ -124,6 +124,7 @@ async function live(audio, reference) {
   let flight, requests = 0, decodeMs = 0, verified = 0, skippedWords = 0;
   // What the server keeps for the reading session (memory only): the end of the last word heard.
   const session = new SessionContext();
+  let utterance;
   const tail = new Float32Array(Math.round(RATE * 2.5));
   const total = audio.length + tail.length;
   for (let pos = 0; pos < total; pos += CHUNK) {
@@ -150,6 +151,8 @@ async function live(audio, reference) {
         const started = performance.now();
         // The same page context the app sends: the word before the cursor and the next few.
         const from = Math.max(0, cursor.cursor - 1);
+        // The app sends a fresh window (prevLength 0) when a new utterance starts.
+        if (snapshot.utterance !== utterance) { utterance = snapshot.utterance; session.begin(); }
         const { expect, at } = expectedContext(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)), cursor.cursor > 0 ? 1 : 0);
         const result = await recognizeReading(snapshot.samples, language, expect, { at: at >= 0 ? at : undefined, lead: snapshot.lead, session });
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's

@@ -53,12 +53,17 @@ test("the session keeps only the end of the last word heard, for a short time, i
   const window = new Float32Array(2 * RATE);
   window.set(voice(220, 0.5), Math.round(1.1 * RATE));
   memory.remember(window, { tokens: ["к", "от"], timestamps: [1.15, 1.3] });
+  // Nothing until the next utterance begins: a window never gets its own words in front.
+  assert.equal(memory.recent(), undefined);
+  memory.begin();
   const tail = memory.recent();
   assert.ok(tail.length >= 0.4 * RATE && tail.length <= 0.9 * RATE, String(tail.length));
   // Silence or an empty answer does not replace it.
   memory.remember(new Float32Array(RATE), { tokens: [], timestamps: [] });
+  memory.begin();
   assert.equal(memory.recent(), tail);
   now += 31000;
+  memory.begin();
   assert.equal(memory.recent(), undefined);
   assert.equal(sessionTail(new Float32Array(RATE), { tokens: ["а"], timestamps: [0.2] }), undefined);
 });
@@ -206,6 +211,7 @@ test("recognizeReading puts the session context before a window that starts with
   const tail = new Float32Array(2 * RATE);
   tail.set(voice(200, 0.5), RATE);
   session.remember(tail, { tokens: ["кот"], timestamps: [1.05] });
+  session.begin();
   const window = new Float32Array(RATE);
   const base = { recognizer, hotwords: "▁кот :3", pitch: null, verify: null, contextSources: ["session"] };
   const first = await recognizeReading(window, "ru", ["кот"], { ...base, session });

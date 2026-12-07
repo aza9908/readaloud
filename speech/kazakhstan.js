@@ -78,6 +78,7 @@ function readingWindows() {
     for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
     // The end of the last word heard stays with the window (memory only) as context for the next one.
     const context = previous?.context ?? new SessionContext();
+    if (!data.prevLength) context.begin();
     windows.set(key, { samples, at: now, context });
     return { samples, context };
   };
