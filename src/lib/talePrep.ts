@@ -113,7 +113,7 @@ export function cleanTaleText(raw: string, language: Language): string {
     .replace(/[​-‍⁠﻿­]/gu, "");
 
   const lines = text.split("\n").map(line => line.replace(/ +/gu, " ").trim());
-  const headers = lines.length >= 12 ? runningHeaders(lines) : new Set<string>();
+  const headers = lines.length >= 6 ? runningHeaders(lines) : new Set<string>();
   const kept = lines.filter(line => !isPageNumber(line) && !(line && headers.has(headerKey(line))));
 
   // A text without empty lines uses single line breaks for paragraphs; otherwise they are soft wraps.
@@ -190,14 +190,15 @@ function splitLong(sentence: string, maxWords: number): string[] {
   return chunks;
 }
 
-interface Unit { text: string; words: number; paragraphStart: boolean }
+interface Unit { text: string; words: number; paragraphStart: boolean; speech: boolean }
 
 export function paginateForBand(text: string, band: AgeBand): string[] {
   const rule = PAGE_RULES[band];
   const units: Unit[] = [];
   for (const paragraph of text.split(/\n\s*\n/u).map(p => p.replace(/\s+/gu, " ").trim()).filter(Boolean)) {
+    const speech = /^[—–«“"„]/u.test(paragraph);
     splitSentences(paragraph).flatMap(sentence => splitLong(sentence, rule.maxWords)).forEach((sentence, i) => {
-      units.push({ text: sentence, words: countWords(sentence), paragraphStart: i === 0 });
+      units.push({ text: sentence, words: countWords(sentence), paragraphStart: i === 0, speech });
     });
   }
 
@@ -208,7 +209,9 @@ export function paginateForBand(text: string, band: AgeBand): string[] {
     page = ""; sentences = 0; words = 0;
   };
   for (const unit of units) {
-    const full = sentences >= rule.maxSentences || words + unit.words > rule.maxWords;
+    // One speaker's line stays on one page while it still fits comfortably.
+    const sameLine = unit.speech && !unit.paragraphStart && words + unit.words <= rule.maxWords * 1.2;
+    const full = !sameLine && (sentences >= rule.maxSentences || words + unit.words > rule.maxWords);
     // A new paragraph is a natural place to turn the page once the page has enough.
     const niceBreak = unit.paragraphStart && sentences >= rule.minSentences && words + unit.words > rule.maxWords * 0.7;
     if (page && (full || niceBreak)) flush();

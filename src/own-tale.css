@@ -20,7 +20,7 @@
 .tale-label em { color: var(--muted); font: 600 .875rem var(--font-system, inherit); font-style: normal; }
 .tale-hint { margin: .35rem 0 0; color: var(--muted); font-size: .875rem; line-height: 1.4; }
 .tale-field .input { width: 100%; min-height: 48px; font-size: 1.0625rem; }
-.tale-textarea { min-height: 12rem; resize: vertical; line-height: 1.5; }
+.tale-field .tale-textarea { min-height: 12rem; resize: vertical; line-height: 1.5; }
 
 .tale-sources button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
 .tale-file .btn-ghost { min-height: 72px; border-style: dashed; }

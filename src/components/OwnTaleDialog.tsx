@@ -81,6 +81,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const [language, setLanguage] = useState<Language>(ui);
   const [languageAuto, setLanguageAuto] = useState(true);
   const [rights, setRights] = useState(false);
+  /** Ticked for a Wikisource text; typing another text takes the tick back. */
+  const rightsFromWiki = useRef(false);
   const [note, setNote] = useState<Note>(null);
   const [reading, setReading] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -105,6 +107,10 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const [coverNote, setCoverNote] = useState<string | null>(null);
   const coverTried = useRef(false);
   const [saving, setSaving] = useState(false);
+
+  const top = useRef<HTMLOListElement>(null);
+  // A new step starts at the top of the sheet, not where the last one was scrolled to.
+  useEffect(() => { top.current?.closest(".room-sheet")?.scrollTo({ top: 0 }); }, [step]);
 
   const words = useMemo(() => countWords(raw), [raw]);
   const textReady = title.trim().length > 0 && words >= MIN_TOTAL_WORDS && words <= MAX_TOTAL_WORDS && rights;
@@ -168,6 +174,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       setLanguageAuto(false);
       setLanguage(book.language);
       setRights(true);
+      rightsFromWiki.current = true;
     } catch {
       setNote({ tone: "bad", text: c.wikiFailed });
     } finally {
@@ -300,7 +307,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <CloseButton onClick={onClose} label={c.close} />
       </div>
 
-      <ol className="tale-steps" aria-hidden="true">
+      <ol className="tale-steps" aria-hidden="true" ref={top}>
         {steps.map(([id, label], i) => <li key={id} data-state={i < stepIndex ? "done" : i === stepIndex ? "current" : "next"}>
           <span>{i < stepIndex ? <Check size={14} strokeWidth={3} /> : i + 1}</span>{label}
         </li>)}
@@ -351,7 +358,12 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         {source === "text" && <div className="tale-field">
           <label className="tale-label" htmlFor="tale-text">{c.textLabel}</label>
           <textarea id="tale-text" className="input tale-textarea" placeholder={c.textPlaceholder} value={raw}
-            onChange={event => { setRaw(event.target.value); setBlocked(false); }} />
+            onChange={event => {
+              setRaw(event.target.value);
+              setBlocked(false);
+              setNote(null);
+              if (rightsFromWiki.current) { rightsFromWiki.current = false; setRights(false); }
+            }} />
           <p className="tale-hint">
             {c.words(words)}
             {words > 0 && words < MIN_TOTAL_WORDS && ` · ${c.tooShort(MIN_TOTAL_WORDS)}`}
@@ -373,7 +385,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         </div>
 
         <label className="tale-rights">
-          <input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} />
+          <input type="checkbox" checked={rights} onChange={event => { rightsFromWiki.current = false; setRights(event.target.checked); }} />
           <span className="tale-check" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>
           <span>{c.rights}</span>
         </label>
