@@ -279,7 +279,7 @@ async function check(screen) {
     const upload = page.getByRole("dialog", { name: "Добавить свою книгу" });
     // Adding a book is a parent action: the family creates its code here (test/ownTale.browser.mjs covers the whole flow).
     await passParentGate(page, upload);
-    await upload.getByLabel("Текст сказки").fill("Посадил дед репку. Выросла репка большая-пребольшая. Стал дед репку из земли тянуть: тянет-потянет, вытянуть не может. Позвал дед бабку.");
+    await upload.getByLabel("Текст сказки").fill("Посадил дед репку. Выросла репка большая-пребольшая. Стал дед репку из земли тянуть: тянет-потянет, вытянуть не может. Позвал дед бабку. Бабка за дедку, дедка за репку: тянут-потянут, вытянуть не могут. Позвала бабка внучку. Внучка за бабку, бабка за дедку, дедка за репку. Тянут-потянут и вытянули репку.");
     await upload.getByLabel("Название").fill("Моя репка");
     await upload.getByText(/Это моя сказка или книга в общественном достоянии/).click();
     await upload.getByRole("button", { name: "Дальше: страницы", exact: true }).click();
