@@ -147,7 +147,7 @@ export class ServerReading {
           ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
         const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
         const usable = keep > 0 && dropped >= 0;
-        const expect = expectedWords(events.expected?.() ?? []);
+        const expect = expectedWords(events.expected?.() ?? [], this.language);
         return transcribeReading(this.language, {
           session: run.session, prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
           pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm), ...(expect.length ? { expect } : {}),

@@ -1,8 +1,8 @@
 // Builds a reading benchmark from Bookser's own children's books: each sentence is spoken
 // (1) word by word, every word fully articulated, with child-like pauses of 0.35-1.1 s, and
 // (2) fluently. The word-by-word recordings carry the exact time each word ends.
-// Usage: node speech/evaluation/tts-reading.mjs ru|kk OUT_DIR [SENTENCES]
-// Needs PIPER (binary) and VOICES (dir with ru_RU-ruslan-medium / kk_KZ-issai-high .onnx).
+// Usage: node speech/evaluation/tts-reading.mjs ru|kk|en OUT_DIR [SENTENCES]
+// Needs PIPER (binary) and VOICES (dir with ru_RU-ruslan-medium / kk_KZ-issai-high / en_US-lessac-medium .onnx).
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { join } from "node:path";
 const [language, out, countArg] = process.argv.slice(2);
 const count = Number(countArg ?? 24);
 const RATE = 16000;
-const voice = language === "ru" ? "ru_RU-ruslan-medium" : "kk_KZ-issai-high";
+const voice = { ru: "ru_RU-ruslan-medium", kk: "kk_KZ-issai-high", en: "en_US-lessac-medium" }[language];
 const model = join(process.env.VOICES, voice + ".onnx");
 const config = JSON.parse(readFileSync(model + ".json", "utf8"));
 const source = config.audio.sample_rate;

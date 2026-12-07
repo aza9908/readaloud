@@ -1,4 +1,5 @@
 import { foldWord, isProfane } from "../../server/profanity.mjs";
+import { contractionCovers, englishWidth, isPluralSlip } from "./englishWords";
 
 // The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
 // ASR vocabularies often drop the dots over ё ("пошёл" comes back as "пошел", and server models
@@ -103,7 +104,9 @@ export class VerifiedReadingCursor {
     if (!parts?.length) return 0;
     if (parts.join("") === heard[offset]) return 1;
     if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
-    return parts.every((part,i) => part === heard[offset+i]) ? parts.length : 0;
+    if (parts.every((part,i) => part === heard[offset+i])) return parts.length;
+    // English: the same word in the recogniser's spelling (dont, do not, two, color).
+    return englishWidth(parts, heard, offset);
   }
 
   // Children often repeat the start of a line after a correction. Consume only a suffix
@@ -177,6 +180,20 @@ export class VerifiedReadingCursor {
         const after = this.wordWidth(next, heard, offset + 1);
         if (after && !this.wordWidth(next, [heard[offset]], 0)) { offset++; width = after; }
       }
+      // English: one heard contraction for two page words ("don't" read for "do not").
+      if (!width) {
+        const following = this.nextWord(next + 1);
+        if (contractionCovers(heard[offset], [this.parts[next], this.parts[following] ?? []])) {
+          offset++;
+          matched += 2;
+          next = this.nextWord(following + 1);
+          continue;
+        }
+      }
+      // The second attempt at a long English word: a plural ending added or dropped ("rocket" for
+      // "rockets") is how the recogniser hears it, not a new mistake, so it is credited this time.
+      if (!width && next === this.index && this.misses >= 1 && this.parts[next].length === 1 &&
+          isPluralSlip(this.parts[next][0], heard[offset])) width = 1;
       if (!width) {
         const jump = this.resync(heard, offset, next);
         if (!jump) break;
