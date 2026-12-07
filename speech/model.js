@@ -18,11 +18,11 @@ const files = {
 
 // Text-aware reading: the page words around the cursor are passed to the decoder as hotwords
 // (speech/hotwords.js), which needs modified_beam_search. BOOKSER_TEXT_AWARE=0 restores the
-// plain greedy decoder; BOOKSER_TEXT_AWARE_LANGUAGES (default "kk,ru") limits the hotwords to
+// plain greedy decoder; BOOKSER_TEXT_AWARE_LANGUAGES (default "kk,ru,en") limits the hotwords to
 // some languages. The bonus is the total a fully matched word receives (see
 // speech/evaluation/README.md for the measurements behind the defaults).
 const textAware = process.env.BOOKSER_TEXT_AWARE !== "0";
-const textAwareLanguages = new Set((process.env.BOOKSER_TEXT_AWARE_LANGUAGES || "kk,ru").split(",").map(item => item.trim()).filter(Boolean));
+const textAwareLanguages = new Set((process.env.BOOKSER_TEXT_AWARE_LANGUAGES || "kk,ru,en").split(",").map(item => item.trim()).filter(Boolean));
 const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
 // Two paths: four cost twice the decoder work for the same credit (speech/evaluation/README.md).
 const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 2;
@@ -146,4 +146,4 @@ async function recognize(samples, language) {
   return (await recognizer.decodeAsync(stream)).text.trim();
 }
 
-module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };
+module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };
