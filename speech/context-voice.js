@@ -33,19 +33,21 @@ function trim(samples) {
 function synthesize(model = process.env.BOOKSER_CONTEXT_VOICE || path.join(voices(), "ru", "voice.onnx")) {
   return new Promise((resolve) => {
     let config;
-    try { config = JSON.parse(readFileSync(model + ".json", "utf8")); } catch { resolve(undefined); return; }
+    try { config = JSON.parse(readFileSync(model + ".json", "utf8")); } catch (error) { failure = "config: " + error.code; resolve(undefined); return; }
     const rate = config.audio?.sample_rate;
     const piper = spawn(process.env.BOOKSER_GUIDE_PIPER || process.env.PIPER || path.join(voices(), "piper", "piper"),
-      ["--model", model, "--output_raw", "--length_scale", "1.0"], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, OMP_NUM_THREADS: "1" } });
+      ["--model", model, "--output_raw", "--length_scale", "1.0"], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, OMP_NUM_THREADS: "1" } });
     const chunks = [];
+    let errors = "";
+    piper.stderr.on("data", chunk => { errors = (errors + chunk).slice(-400); });
     const timer = setTimeout(() => piper.kill("SIGKILL"), 15000);
-    piper.once("error", () => { clearTimeout(timer); resolve(undefined); });
+    piper.once("error", error => { clearTimeout(timer); failure = "spawn: " + error.code; resolve(undefined); });
     piper.stdin.on("error", () => {});
     piper.stdout.on("data", chunk => chunks.push(chunk));
     piper.once("close", code => {
       clearTimeout(timer);
       const pcm = Buffer.concat(chunks);
-      if (code !== 0 || !rate || pcm.length < 2000) return resolve(undefined);
+      if (code !== 0 || !rate || pcm.length < 2000) { failure = `piper exit ${code}, ${pcm.length} bytes, rate ${rate}: ${errors}`; return resolve(undefined); }
       const raw = new Float32Array(pcm.length >> 1);
       for (let i = 0; i < raw.length; i++) raw[i] = pcm.readInt16LE(i * 2) / 32768;
       const speech = trim(toSixteen(raw, rate));
@@ -55,6 +57,8 @@ function synthesize(model = process.env.BOOKSER_CONTEXT_VOICE || path.join(voice
   });
 }
 
+// Why the last synthesis failed (for the evaluation scripts; the server never logs it).
+let failure;
 let pending, ready;
 /** The context word if it is ready; starts synthesising it on the first call. */
 function contextWord() {
@@ -64,4 +68,4 @@ function contextWord() {
 /** Resolves once the context word is ready (or known to be unavailable). */
 function warmContextWord() { contextWord(); return pending; }
 
-module.exports = { contextWord, warmContextWord, synthesize };
+module.exports = { contextWord, warmContextWord, synthesize, lastFailure: () => failure };

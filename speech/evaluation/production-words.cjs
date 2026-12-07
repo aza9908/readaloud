@@ -25,7 +25,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 const { spawnSync } = require("node:child_process");
-const { modelDir, openRecognizer, readingHotwords, recognizeReading, secondOpinion } = require("../model");
+const { modelDir, openRecognizer, readingHotwords, recognizeReading, secondOpinion, wordEvidence, answerWords } = require("../model");
 const { estimateF0, shiftPitch } = require("../pitch");
 const ctc = require("../ctc-model");
 const { HotwordSpeller, normalizeExpected } = require("../hotwords");
@@ -85,6 +85,14 @@ async function lever(samples, expect, options, check) {
     let info;
     const checked = await secondOpinion(samples, result, check.expect, check.at, CHECK_ALL, details => { info = details; });
     if (info) { answer.vf = { l: info.loss, d: info.lead, f: info.frames, n: info.letters }; answer.vt = checked.text; }
+    // Veto evidence: the cursor word heard exactly at the window's start (the place the context
+    // bias acts on); its CTC loss tells whether the audio really holds that word.
+    const words = answerWords(result);
+    const at = words.findIndex(word => normalizeExpected(word.text) === check.expect[check.at]);
+    if (at === 0 || (at > 0 && normalizeExpected(words[at - 1].text) === check.expect[check.at - 1])) {
+      const evidence = await wordEvidence(samples, words, at, check.expect[check.at], CHECK_ALL);
+      if (evidence) answer.vk = evidence.loss;
+    }
   }
   return answer;
 }
@@ -92,9 +100,9 @@ async function lever(samples, expect, options, check) {
 async function decodeLevers(cases, mine, vocabulary, scores) {
   const score = scores[0] ?? 3;
   // The fixed context word, spoken once by the production code (speech/context-voice.js).
-  const { synthesize } = require("../context-voice");
+  const { synthesize, lastFailure } = require("../context-voice");
   const word = await synthesize();
-  console.log("CONTEXTWORD " + JSON.stringify({ seconds: word ? +(word.length / 16000).toFixed(2) : null }));
+  console.log("CONTEXTWORD " + JSON.stringify({ seconds: word ? +(word.length / 16000).toFixed(2) : null, failure: word ? undefined : lastFailure() }));
   const hasRubberband = !!rubberband(new Float32Array(16000), -3);
   console.log("RUBBERBAND " + hasRubberband + " CTC " + ctc.available());
   // A previous page word in the same voice and pitch: the session tail a reading session would hold.
@@ -111,7 +119,8 @@ async function decodeLevers(cases, mine, vocabulary, scores) {
     const audio = load(path.join(dir, other.audio + ".s16"));
     // The clip has 0.3 s of room noise on both sides; keep the word and its last 0.9 s.
     const end = audio.length - Math.round(16000 * 0.3);
-    return { word: other.target, samples: audio.slice(Math.max(Math.round(16000 * 0.3), end - Math.round(16000 * 0.9)), end) };
+    const tail = seconds => audio.slice(Math.max(Math.round(16000 * 0.3), end - Math.round(16000 * seconds)), end);
+    return { word: other.target, samples: tail(0.9), short: tail(0.45) };
   };
   const result = [];
   let done = 0;
@@ -123,11 +132,27 @@ async function decodeLevers(cases, mine, vocabulary, scores) {
     const expect = pageContext(row.target, vocabulary, row.said, previous);
     const check = { expect: [previous, row.target].map(normalizeExpected), at: 1 };
     const answer = { i: row.id, f0: Math.round(estimateF0(samples)), v: {} };
-    answer.v["hot2:" + score] = await lever(samples, expect, {}, check);
-    answer.v["ctxS:" + score] = await lever(samples, expect, { contextSources: ["session"], session: { recent: () => tail?.samples } }, check);
-    answer.v["ctxV:" + score] = await lever(samples, expect, { contextSources: ["voice"], contextWord: word }, check);
-    for (const semitones of [2, 3]) answer.v["sh" + semitones] = await lever(shiftPitch(samples, -semitones), expect, {});
-    if (hasRubberband) answer.v.rb3 = await lever(rubberband(samples, -3) ?? samples, expect, {});
+    // Variants (BENCH_LEVERS picks some): context source and length, and the bonus of a window with context.
+    const session = (clip) => ({ contextSources: ["session"], session: { recent: () => clip } });
+    const variants = {
+      ["hot2:" + score]: [samples, {}],
+      ["ctxS:" + score]: [samples, session(tail?.samples)],
+      ["ctxS45:" + score]: [samples, session(tail?.short)],
+      ["ctxS:2"]: [samples, { ...session(tail?.samples), contextScore: 2 }],
+      ["ctxS:1.5"]: [samples, { ...session(tail?.samples), contextScore: 1.5 }],
+      ["ctxS45:2"]: [samples, { ...session(tail?.short), contextScore: 2 }],
+      ["ctxV:" + score]: [samples, { contextSources: ["voice"], contextWord: word }],
+      ["ctxV:2"]: [samples, { contextSources: ["voice"], contextWord: word, contextScore: 2 }],
+      sh2: [() => shiftPitch(samples, -2), {}],
+      sh3: [() => shiftPitch(samples, -3), {}],
+      rb3: [() => rubberband(samples, -3) ?? samples, {}],
+    };
+    const wanted = (process.env.BENCH_LEVERS ?? Object.keys(variants).join(",")).split(",");
+    for (const name of wanted) {
+      if (!variants[name] || (name === "rb3" && !hasRubberband)) continue;
+      const [audio, options] = variants[name];
+      answer.v[name] = await lever(typeof audio === "function" ? audio() : audio, expect, options, name.startsWith("sh") || name.startsWith("rb") ? undefined : check);
+    }
     result.push(answer);
     if (++done % 25 === 0 || done === mine.length) {
       fs.writeFileSync(out, JSON.stringify({ language, shard: shardArg, set: "levers", cases: result }));

@@ -24,7 +24,8 @@ const meanLogProb = (probs = []) => probs.length ? probs.reduce((a, b) => a + b,
 const levers = files.some(file => JSON.parse(readFileSync(file, "utf8")).set === "levers");
 const triggers = [0, 200, 220, 235, 250, 270];
 const checks = [];
-for (const perLetter of [0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1.1, 1.4]) for (const margin of [0, 1, 1e9]) checks.push({ perLetter, margin });
+for (const perLetter of [0.03, 0.06, 0.1, 0.15, 0.25, 0.4, 0.6]) for (const margin of [0, 1e9]) checks.push({ perLetter, margin });
+const vetoes = [0.1, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0];
 const checkName = c => `+v${c.perLetter}/${c.margin > 1e8 ? "any" : c.margin}`;
 if (levers) {
   for (const row of decoded) {
@@ -40,7 +41,26 @@ if (levers) {
         const ok = answer.vf && answer.vf.l <= check.perLetter && (answer.vf.d === null || answer.vf.d >= -check.margin);
         row.v[key + checkName(check)] = { t: ok ? answer.vt : answer.t, ms: answer.ms };
       }
+      // Veto: a cursor word heard exactly is refused when its CTC loss per letter is above the bar.
+      for (const veto of vetoes) row.v[key + "-x" + veto] = { t: answer.vk !== undefined && answer.vk > veto ? "[unk]" : answer.t, ms: answer.ms };
     }
+  }
+  // Distribution of the second-opinion loss (eligible near misses) and the veto loss (exact words), by class.
+  const spread = {};
+  for (const row of decoded) {
+    const item = byId.get(row.i);
+    if (!item) continue;
+    const kind = item.cls + (item.context ? "+ctx" : "");
+    for (const [key, answer] of Object.entries(row.v)) {
+      if (answer.vf) (spread[key + " check " + kind] ??= []).push(answer.vf.l);
+      if (answer.vk !== undefined) (spread[key + " veto " + kind] ??= []).push(answer.vk);
+    }
+  }
+  for (const [key, list] of Object.entries(spread)) {
+    if (/[+:]v|-x|@/u.test(key)) continue;
+    list.sort((a, b) => a - b);
+    const q = p => list[Math.min(list.length - 1, Math.floor(list.length * p))];
+    console.log(`SPREAD ${key}: n=${list.length} p10=${q(.1)} p25=${q(.25)} median=${q(.5)} p75=${q(.75)} p90=${q(.9)}`);
   }
   // F0 of the recordings by voice and pitch shift: where the trigger should sit.
   const groups = {};

@@ -12,6 +12,9 @@ on:
       every:
         description: Decode every N-th case (1 = all)
         default: "2"
+      levers:
+        description: Variants (production-words.cjs decodeLevers)
+        default: "hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS:1.5,ctxS45:2,ctxV:3,ctxV:2"
   push:
     branches: [eval/asr-second-opinion]
 permissions:
@@ -29,6 +32,7 @@ jobs:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
       BOOKSER_DECODE_THREADS: "4"
       BENCH_SET: levers
+      BENCH_LEVERS: ${{ github.event.inputs.levers || 'hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS:1.5,ctxS45:2,ctxV:3,ctxV:2' }}
       PIPER: ${{ github.workspace }}/piper/piper
       VOICES: ${{ github.workspace }}/voices
       BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/ru_RU-denis-medium.onnx

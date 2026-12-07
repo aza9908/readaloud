@@ -393,6 +393,9 @@ async function check(engine) {
       // Text-aware decoding: the page words around the cursor, plain lowercase, at most twelve.
       assert.ok(Array.isArray(data.expect) && data.expect.length >= 1 && data.expect.length <= 12, "expected words travel with the window");
       for (const word of data.expect) assert.match(word, /^[\p{L}\p{M}\p{N}]+$/u);
+      // Optional: where the cursor word is in `expect`, and how much context the window starts with.
+      assert.ok(data.at === undefined || (Number.isInteger(data.at) && data.at >= 0 && data.at < data.expect.length));
+      assert.ok(typeof data.lead === "number" && data.lead >= 0 && data.lead <= 2);
       const tail = Buffer.from(data.pcm,"base64");
       assert.ok(tail.length % 2 === 0);
       readingSessions.set(data.session, data.keep + tail.length / 2);
