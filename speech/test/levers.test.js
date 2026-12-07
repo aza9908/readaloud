@@ -152,3 +152,71 @@ test("a verified word is respelled as the page word with its first timestamp", (
   assert.deepEqual(fixed.tokens, ["се", "ро", "му", " ", "волку"]);
   assert.deepEqual(fixed.timestamps, [0.1, 0.2, 0.3, 0.4, 0.5]);
 });
+
+test("the reading endpoint passes the cursor index, the window's own context and one session memory per session", async () => {
+  const { mkdtempSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const path = require("node:path");
+  const { createSpeechServer, readingOptions } = require("../kazakhstan");
+  const calls = [];
+  const server = createSpeechServer({
+    verifyToken: async () => "family-1",
+    usageFile: path.join(mkdtempSync(path.join(tmpdir(), "bookser-speech-")), "usage.db"),
+    readAloud: async (samples, language, expect, options) => { calls.push({ expect, options }); return { text: "", tokens: [], timestamps: [] }; },
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  const pcm = Buffer.alloc(RATE * 2);
+  for (let i = 0; i < RATE; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin(i / 10)), i * 2);
+  const post = body => fetch(`http://127.0.0.1:${port}/api/speech/reading`, {
+    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer token" }, body: JSON.stringify(body),
+  });
+  const session = "cd".repeat(12);
+  assert.equal((await post({ language: "kk", session, prevLength: 0, keep: 0, pcm: pcm.toString("base64"), expect: ["бала", "кітап"], at: 1, lead: 0 })).status, 200);
+  assert.equal((await post({ language: "kk", session, prevLength: RATE, keep: RATE, pcm: "", expect: ["бала", "кітап"], at: 9, lead: "x" })).status, 200);
+  assert.equal((await post({ language: "kk", session: "ef".repeat(12), prevLength: 0, keep: 0, pcm: pcm.toString("base64") })).status, 200);
+  server.close();
+  assert.equal(calls[0].options.at, 1);
+  assert.equal(calls[0].options.lead, 0);
+  assert.ok(calls[0].options.session instanceof SessionContext);
+  // A malformed index or lead is ignored; the same session keeps the same memory.
+  assert.equal(calls[1].options.at, undefined);
+  assert.equal(calls[1].options.lead, undefined);
+  assert.equal(calls[1].options.session, calls[0].options.session);
+  assert.notEqual(calls[2].options.session, calls[0].options.session);
+  // Requests without a session (older apps) have no session memory.
+  assert.deepEqual(readingOptions({ at: 0 }, ["кот"], undefined), { session: undefined, at: 0 });
+});
+
+test("recognizeReading puts the session context before a window that starts with a word, and strips it", async () => {
+  const { recognizeReading } = require("../model");
+  const heard = [];
+  // A fake decoder: hears "вот" at the start of whatever it gets and "кот" 0.3 s before the end.
+  const recognizer = {
+    createStream: hotwords => { const stream = { hotwords, acceptWaveform: ({ samples }) => { stream.samples = samples; } }; return stream; },
+    decodeAsync: async stream => {
+      heard.push(stream);
+      const end = stream.samples.length / RATE;
+      return { text: "вот кот", tokens: ["вот", " ", "кот"], timestamps: [0.1, end - 0.31, end - 0.3] };
+    },
+  };
+  let now = 0;
+  const session = new SessionContext(() => now);
+  const tail = new Float32Array(2 * RATE);
+  tail.set(voice(200, 0.5), RATE);
+  session.remember(tail, { tokens: ["кот"], timestamps: [1.05] });
+  const window = new Float32Array(RATE);
+  const base = { recognizer, hotwords: "▁кот :3", pitch: null, verify: null, contextSources: ["session"] };
+  const first = await recognizeReading(window, "ru", ["кот"], { ...base, session });
+  assert.ok(heard[0].samples.length > window.length + 0.4 * RATE, "the context went in front");
+  assert.equal(heard[0].hotwords, "▁кот :3");
+  assert.equal(first.text, "кот");
+  assert.equal(first.timestamps[0], 0.7);
+  // The app says the window already starts with context: nothing is added.
+  const own = await recognizeReading(window, "ru", ["кот"], { ...base, session, lead: 0.96 });
+  assert.equal(heard[1].samples.length, window.length);
+  assert.equal(own.text, "вот кот");
+  // No hotwords (nothing to bias): nothing is added either.
+  await recognizeReading(window, "ru", [], { ...base, hotwords: "", session });
+  assert.equal(heard[2].samples.length, window.length);
+});

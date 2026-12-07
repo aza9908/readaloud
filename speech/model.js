@@ -179,16 +179,17 @@ async function secondOpinion(samples, result, expect, at, setting, report) {
  */
 async function recognizeReading(samples, language, expect = [], options = {}) {
   if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
-  recognizer ??= openRecognizer();
-  const hotwords = textAwareLanguages.has(language) ? readingHotwords(expect) : "";
+  // Tests pass their own recognizer and hotwords; production opens the model once.
+  const decoder = options.recognizer ?? (recognizer ??= openRecognizer());
+  const hotwords = options.hotwords ?? (textAwareLanguages.has(language) ? readingHotwords(expect) : "");
   const pitch = normalizePitch(samples, options.pitch === undefined ? pitchConfig : options.pitch);
   const input = pitch.samples;
   // Without hotwords there is nothing to bias, so no context is needed for the first word.
   const context = hotwords ? windowContext(options) : undefined;
   const joined = prependContext(input, context);
-  const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
+  const stream = hotwords ? decoder.createStream(hotwords) : decoder.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples: joined.samples });
-  const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
+  const { text, tokens, timestamps } = await decoder.decodeAsync(stream);
   let result = stripContext({ text: text.trim(), tokens, timestamps }, joined.offset);
   options.session?.remember?.(input, result);
   const setting = options.verify === undefined ? verifyConfig : options.verify;
