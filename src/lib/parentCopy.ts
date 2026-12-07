@@ -4,7 +4,7 @@
  */
 import type { RecoveryQuestion } from "./parentGate";
 
-export type GatePurpose = "dashboard" | "subscribe" | "delete" | "setup";
+export type GatePurpose = "dashboard" | "subscribe" | "delete" | "setup" | "upload";
 
 const ru = {
   loading: "Загружаю…",
@@ -21,6 +21,7 @@ const ru = {
     subscribe: "Введите код, чтобы оформить подписку",
     delete: "Введите код, чтобы удалить аккаунт",
     setup: "Введите код, чтобы продолжить",
+    upload: "Введите код, чтобы добавить свою сказку",
   } as Record<GatePurpose, string>,
   mismatch: "Коды не совпали. Попробуйте ещё раз",
   wrongCode: (left: number) => `Неверный код. Осталось попыток: ${left}`,
@@ -74,6 +75,7 @@ const kk: GateCopy = {
     subscribe: "Жазылымды рәсімдеу үшін кодты енгізіңіз",
     delete: "Аккаунтты жою үшін кодты енгізіңіз",
     setup: "Жалғастыру үшін кодты енгізіңіз",
+    upload: "Өз ертегіңізді қосу үшін кодты енгізіңіз",
   },
   mismatch: "Кодтар сәйкес келмеді. Қайта көріңіз",
   wrongCode: (left) => `Код қате. Қалған әрекет: ${left}`,
@@ -125,6 +127,7 @@ const en: GateCopy = {
     subscribe: "Enter the code to subscribe",
     delete: "Enter the code to delete the account",
     setup: "Enter the code to continue",
+    upload: "Enter the code to add your own tale",
   },
   mismatch: "The codes did not match. Please try again",
   wrongCode: (left) => `Wrong code. Tries left: ${left}`,

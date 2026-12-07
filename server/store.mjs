@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { taleProblem } from "./taleSafety.mjs";
 
 const roots = new Set(["users", "books", "leaderboard", "matches", "matchQueue"]);
 const unsafeKeys = new Set(["__proto__", "constructor", "prototype"]);
@@ -111,6 +112,19 @@ export function checkParentAccess(value) {
   if (!object(recovery) || !recoveryQuestions.includes(recovery.question) || !hashLike(recovery.answerHash)) throw bad();
 }
 
+/**
+ * A family's own book: never with swearing or adult content (taleSafety.mjs), and a cover is a
+ * web address or a picture stored inline (the drawn cover, WebP or JPEG), never another data type.
+ */
+const inlinePicture = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+export function checkOwnBook(value) {
+  if (taleProblem(value.title + "\n" + value.pages.join("\n"))) throw new RequestError(422, "unsafe-content");
+  const cover = value.coverUrl;
+  if (cover === undefined || cover === null) return;
+  if (typeof cover !== "string" || cover.length > 600000) throw bad();
+  if (cover.startsWith("data:") ? !inlinePicture.test(cover) : !/^https:\/\/\S+$/.test(cover) && !/^\/[\w./-]+$/.test(cover)) throw bad();
+}
+
 export function documentOwner(path, value) {
   if (path.startsWith("users/")) return path.split("/")[1];
   if (path.startsWith("books/")) return value.ownerId === null ? null : String(value.ownerId ?? "");
@@ -182,6 +196,7 @@ export function createStore(db) {
           typeof value.title !== "string" || value.title.length < 1 || value.title.length > 120 ||
           !["ru", "kk", "en"].includes(value.language) || !Array.isArray(value.pages) ||
           !value.pages.length || value.pages.length > 120 || !value.pages.every(page => typeof page === "string"))) throw denied();
+        if (parts[0] === "books") checkOwnBook(value);
         if (parts[0] === "users" && parts.length === 2) checkParentAccess(value);
         const body = JSON.stringify(value);
         if (Buffer.byteLength(body) > 1024 * 1024) throw new RequestError(413, "document-too-large");

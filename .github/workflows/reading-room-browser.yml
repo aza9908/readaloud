@@ -9,6 +9,7 @@ on:
       - "package*.json"
       - "test/reading-room.browser.mjs"
       - "test/vpsReading.browser.mjs"
+      - "test/ownTale.browser.mjs"
       - "test/parentCode.browser.mjs"
       - "firestore.rules"
       - "server/**"
@@ -142,3 +143,4 @@ jobs:
           node --test server/test/*.test.mjs
           npm run build
           node test/vpsReading.browser.mjs ${{ matrix.browser }}
+          node test/ownTale.browser.mjs ${{ matrix.browser }}
