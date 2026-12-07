@@ -11,7 +11,7 @@
 //   trunc   only the beginning of the word (first syllable spoken, or the recording cut off)
 //   noise   silence, hiss, hum, taps
 //
-// Usage: node speech/evaluation/word-cases.mjs ru|kk OUT_DIR [MAX_WORDS] [BASE_DIR]
+// Usage: node speech/evaluation/word-cases.mjs ru|kk|en OUT_DIR [MAX_WORDS] [BASE_DIR]
 //   BASE_DIR: output of tts-reading.mjs; its isolated.json words join as positives "base", so the
 //   numbers stay comparable with the model comparison (asr-bench.py).
 // Needs PIPER (binary), VOICES (dir with the .onnx voices) and ffmpeg.
@@ -46,6 +46,8 @@ function distance(a, b) {
 // ── voices ──
 const voiceFiles = language === "ru"
   ? [{ name: "ruslan", file: "ru_RU-ruslan-medium" }, { name: "irina", file: "ru_RU-irina-medium" }]
+  : language === "en"
+  ? [{ name: "lessac", file: "en_US-lessac-medium" }, { name: "ryan", file: "en_US-ryan-medium" }]
   : [{ name: "f3", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_F3", fallback: 2 },
      { name: "iseke", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_M1_Iseke", fallback: 1 }];
 const voices = voiceFiles.map(voice => {
@@ -164,13 +166,15 @@ const vocabulary = [...counts.keys()].sort((a, b) => hash(a) - hash(b));
 const words = vocabulary.slice(0, MAX_WORDS);
 const split = word => hash("split:" + word) % 2 ? "test" : "dev";
 
-const vowels = language === "ru" ? "аеиоуыэюя" : "аәеиоөуұүыіэюя";
+const vowels = { ru: "аеиоуыэюя", kk: "аәеиоөуұүыіэюя", en: "aeiou" }[language];
 const partner = language === "ru"
   ? { б: "п", п: "б", д: "т", т: "д", г: "к", к: "г", з: "с", с: "з", ж: "ш", ш: "ж", в: "ф", ф: "в", м: "н", н: "м", л: "р", р: "л", ч: "щ", щ: "ч", ц: "с", х: "к" }
+  : language === "en"
+  ? { b: "p", p: "b", d: "t", t: "d", g: "k", k: "g", z: "s", s: "z", v: "f", f: "v", m: "n", n: "m", l: "r", r: "l", c: "g", j: "ch" }
   : { б: "п", п: "б", д: "т", т: "д", г: "ғ", ғ: "г", к: "қ", қ: "к", з: "с", с: "з", ж: "ш", ш: "ж", м: "н", н: "ң", ң: "н", л: "р", р: "л", х: "қ", һ: "х" };
 // Kazakh vowel harmony pairs are the confusions that matter most (ұн/үн, қол/көл).
 const harmony = { а: "ә", ә: "а", о: "ө", ө: "о", ұ: "ү", ү: "ұ", ы: "і", і: "ы" };
-const endings = language === "ru" ? ["а", "и", "ы", "у", "е", "й", "м"] : ["ы", "і", "а", "е", "н", "ң", "м"];
+const endings = { ru: ["а", "и", "ы", "у", "е", "й", "м"], kk: ["ы", "і", "а", "е", "н", "ң", "м"], en: ["s", "y", "e", "d", "n", "t"] }[language];
 
 function substituted(word) {
   const chars = letters(word);
@@ -208,7 +212,13 @@ function firstSyllable(word) {
   return syllable.length >= 2 && syllable.length <= chars.length - 2 ? syllable : undefined;
 }
 
-const hand = language === "ru"
+// English pairs avoid homophones (sea/see, read/reed): no recogniser can tell those apart.
+const handEnglish = [["cat", "cut"], ["cat", "cap"], ["dog", "dig"], ["big", "bag"], ["sit", "seat"], ["ship", "chip"], ["three", "tree"],
+  ["fox", "box"], ["hat", "hot"], ["pen", "pin"], ["bear", "pear"], ["mouse", "house"], ["book", "look"], ["rocket", "pocket"],
+  ["star", "stars"], ["dragon", "dragons"], ["friend", "friends"], ["bunny", "funny"], ["ball", "bell"], ["fish", "dish"],
+  ["moon", "noon"], ["tail", "tall"], ["walk", "work"], ["light", "night"], ["quest", "guest"], ["jump", "bump"], ["little", "litter"],
+  ["under", "thunder"], ["loved", "lived"], ["sun", "sum"], ["bed", "bad"], ["wet", "vet"], ["sing", "sang"], ["fly", "flew"]];
+const hand = language === "en" ? handEnglish : language === "ru"
   ? [["кот", "кит"], ["дом", "дым"], ["стол", "стул"], ["сон", "сын"], ["сок", "сук"], ["мышка", "мишка"], ["дочка", "точка"],
      ["бочка", "почка"], ["коза", "коса"], ["лук", "люк"], ["был", "бил"], ["мыл", "мил"], ["рад", "ряд"], ["дом", "том"],
      ["мука", "муки"], ["муки", "муке"], ["старик", "старика"], ["старуха", "старухи"], ["лиса", "лисы"], ["волк", "волки"],

@@ -146,7 +146,7 @@ async function live(audio, reference) {
         const started = performance.now();
         // The same page context the app sends: the word before the cursor and the next few.
         const from = Math.max(0, cursor.cursor - 1);
-        const expect = expectedWords(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)));
+        const expect = expectedWords(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)), language);
         const result = await recognizeReading(snapshot.samples, language, expect);
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
         // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).
