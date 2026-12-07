@@ -47,7 +47,8 @@ function distance(a, b) {
 const voiceFiles = language === "ru"
   ? [{ name: "ruslan", file: "ru_RU-ruslan-medium" }, { name: "irina", file: "ru_RU-irina-medium" }]
   : language === "en"
-  ? [{ name: "lessac", file: "en_US-lessac-medium" }, { name: "amy", file: "en_US-amy-medium" }]
+  // One English voice: amy and ryan on Hugging Face now need a newer Piper than the pinned one.
+  ? [{ name: "lessac", file: "en_US-lessac-medium" }]
   : [{ name: "f3", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_F3", fallback: 2 },
      { name: "iseke", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_M1_Iseke", fallback: 1 }];
 const voices = voiceFiles.map(voice => {
