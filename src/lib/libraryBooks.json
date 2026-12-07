@@ -1,0 +1,2288 @@
+[
+ {
+  "id": "asp-0001-ru",
+  "title": "Очень высокий человек",
+  "language": "ru",
+  "band": "4-5",
+  "coverEmoji": "🧍",
+  "pages": [
+   "У него была слишком короткая тяпка.",
+   "У него была слишком низкая дверь.",
+   "У него была слишком короткая кровать.",
+   "У него был слишком низкий велосипед.",
+   "Просто этот человек был очень высокий!",
+   "Он сделал для тяпки очень длинную ручку.",
+   "Он сделал очень высокую дверь.",
+   "Он сделал очень длинную кровать.",
+   "Он купил очень высокий велосипед.",
+   "Он сидел на очень высоком стуле. Он ел очень длинной вилкой.",
+   "Потом он ушёл из своего дома и поселился в большом лесу. Там он прожил много лет."
+  ],
+  "images": {
+   "cover": "asp-0001-01",
+   "pages": [
+    "asp-0001-02",
+    "asp-0001-03",
+    "asp-0001-04",
+    "asp-0001-05",
+    "asp-0001-06",
+    "asp-0001-07",
+    "asp-0001-08",
+    "asp-0001-09",
+    "asp-0001-10",
+    "asp-0001-11",
+    "asp-0001-12"
+   ]
+  },
+  "source": {
+   "title": "Очень высокий человек",
+   "originalTitle": "A very tall man",
+   "url": "https://africanstorybook.org/stories/very-tall-man",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0001_очень-высокий-человек.md",
+   "author": "Cornelius Gulere",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Catherine Groenewald",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Очень высокий человек» (англ. «A very tall man»). Текст: Cornelius Gulere. Иллюстрации: Catherine Groenewald. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/very-tall-man), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0156-ru",
+  "title": "Голодный крокодил",
+  "language": "ru",
+  "band": "4-5",
+  "coverEmoji": "🐊",
+  "pages": [
+   "Жил-был очень голодный крокодил.",
+   "Он искал еду медленно и тихо. И вдруг…",
+   "Бам! Крокодил хватает добычу!",
+   "Теперь он сыт и счастлив.",
+   "Пока снова не проголодается."
+  ],
+  "images": {
+   "cover": "asp-0156-01",
+   "pages": [
+    "asp-0156-02",
+    "asp-0156-03",
+    "asp-0156-04",
+    "asp-0156-05",
+    "asp-0156-06"
+   ]
+  },
+  "source": {
+   "title": "Голодный крокодил",
+   "originalTitle": "The hungry crocodile",
+   "url": "https://africanstorybook.org/stories/hungry-crocodile",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0156_голодный-крокодил.md",
+   "author": "Christian G.",
+   "adaptation": null,
+   "translator": "Eve Mekhlis",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Голодный крокодил» (англ. «The hungry crocodile»). Текст: Christian G.. Иллюстрации: Wiehan de Jager. Перевод на русский: Eve Mekhlis (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0087-ru",
+  "title": "Я люблю читать!",
+  "language": "ru",
+  "band": "4-5",
+  "coverEmoji": "📖",
+  "pages": [
+   "Я люблю читать.",
+   "Кому бы мне почитать?",
+   "Сестрёнка спит.",
+   "Кому бы мне почитать?",
+   "Мама и бабушка заняты.",
+   "Кому бы мне почитать?",
+   "Папа и дедушка заняты.",
+   "Кому бы мне почитать? Почитаю самому себе!"
+  ],
+  "images": {
+   "cover": "asp-0087-01",
+   "pages": [
+    "asp-0087-02",
+    "asp-0087-03",
+    "asp-0087-04",
+    "asp-0087-05",
+    "asp-0087-06",
+    "asp-0087-07",
+    "asp-0087-08",
+    "asp-0087-09"
+   ]
+  },
+  "source": {
+   "title": "Я люблю читать!",
+   "originalTitle": "I like to read",
+   "url": "https://africanstorybook.org/stories/i-read",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0087_я-люблю-читать.md",
+   "author": "Letta Machoga",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Я люблю читать!» (англ. «I like to read»). Текст: Letta Machoga. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/i-read), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0327-ru",
+  "title": "Считаем животных",
+  "language": "ru",
+  "band": "4-5",
+  "coverEmoji": "🐘",
+  "pages": [
+   "Один слон идёт пить воду.",
+   "Два жирафа тоже идут пить воду.",
+   "Три буйвола и четыре птицы спешат к водопою.",
+   "Пять импал и шесть бородавочников идут к воде.",
+   "Семь зебр бегут к воде.",
+   "Восемь лягушек и девять рыб плавают в воде.",
+   "Рычит один лев: он тоже хочет пить. Кто же боится льва?",
+   "Один слон пьёт воду рядом со львом."
+  ],
+  "images": {
+   "cover": "asp-0327-01",
+   "pages": [
+    "asp-0327-02",
+    "asp-0327-03",
+    "asp-0327-04",
+    "asp-0327-05",
+    "asp-0327-06",
+    "asp-0327-07",
+    "asp-0327-08",
+    "asp-0327-09"
+   ]
+  },
+  "source": {
+   "title": "Считаем животных",
+   "originalTitle": "Counting animals",
+   "url": "https://africanstorybook.org/stories/counting-animals",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0327_считаем-животных.md",
+   "author": "Zanele Buthelezi, Thembani Dladla, Clare Verbeek",
+   "adaptation": null,
+   "translator": "Eve Mekhlis",
+   "illustrator": "Rob Owen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Считаем животных» (англ. «Counting animals»). Текст: Zanele Buthelezi, Thembani Dladla, Clare Verbeek. Иллюстрации: Rob Owen. Перевод на русский: Eve Mekhlis (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/counting-animals), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0008-ru",
+  "title": "Что ты делаешь?",
+  "language": "ru",
+  "band": "4-5",
+  "coverEmoji": "👋",
+  "pages": [
+   "Я пою.",
+   "Она машет рукой.",
+   "Я хлопаю.",
+   "Она потягивается.",
+   "Он зовёт.",
+   "Я отвечаю.",
+   "Она слушает.",
+   "А ты что делаешь?"
+  ],
+  "images": {
+   "cover": "asp-0008-01",
+   "pages": [
+    "asp-0008-02",
+    "asp-0008-03",
+    "asp-0008-04",
+    "asp-0008-05",
+    "asp-0008-06",
+    "asp-0008-07",
+    "asp-0008-08",
+    "asp-0008-09"
+   ]
+  },
+  "source": {
+   "title": "Что ты делаешь?",
+   "originalTitle": "What are you doing?",
+   "url": "https://africanstorybook.org/stories/what-are-you-doing",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0008_что-ты-делаешь.md",
+   "author": "Nina Orange",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Что ты делаешь?» (англ. «What are you doing?»). Текст: Nina Orange. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/what-are-you-doing), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0296-ru",
+  "title": "Продавец бананов Том",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🍌",
+  "pages": [
+   "Том несёт лоток со спелыми бананами.",
+   "Том идёт на рынок продавать бананы.",
+   "Люди на рынке покупают фрукты.",
+   "Но у Тома бананы никто не покупает. Люди привыкли покупать фрукты у женщин.",
+   "Люди говорят: «У нас фрукты продают только женщины». Они удивляются: «Что это за странный мужчина?»",
+   "Но Том не сдаётся. Он кричит: «Покупайте бананы! Сладкие спелые бананы!»",
+   "Одна женщина берёт с лотка гроздь бананов. Она внимательно их рассматривает.",
+   "И покупает бананы.",
+   "К прилавку подходят другие люди. Они покупают у Тома бананы и тут же их едят.",
+   "Скоро лоток пустеет. Том пересчитывает заработанные деньги.",
+   "Потом Том покупает мыло, сахар и хлеб. Он складывает покупки на лоток.",
+   "Том ставит лоток на голову и идёт домой."
+  ],
+  "images": {
+   "cover": "asp-0296-01",
+   "pages": [
+    "asp-0296-02",
+    "asp-0296-03",
+    "asp-0296-04",
+    "asp-0296-05",
+    "asp-0296-06",
+    "asp-0296-07",
+    "asp-0296-08",
+    "asp-0296-09",
+    "asp-0296-10",
+    "asp-0296-11",
+    "asp-0296-12",
+    "asp-0296-13"
+   ]
+  },
+  "source": {
+   "title": "Продавец бананов Том",
+   "originalTitle": "Tom the banana seller",
+   "url": "https://africanstorybook.org/stories/tom-banana-seller",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0296_продавец-бананов-том.md",
+   "author": "Humphreys Odunga",
+   "adaptation": null,
+   "translator": "Eve Mekhlis-Voyna",
+   "illustrator": "Zablon Alex Nguku",
+   "license": "CC-BY-4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "attribution": "«Продавец бананов Том» (англ. «Tom the banana seller»). Текст: Humphreys Odunga. Иллюстрации: Zablon Alex Nguku. Перевод на русский: Eve Mekhlis-Voyna (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/tom-banana-seller), CC BY 4.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0095-ru",
+  "title": "Зама молодец!",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🌞",
+  "pages": [
+   "Мой младший брат долго спит. А я встаю рано, потому что я молодец!",
+   "Это я впускаю в дом солнышко.",
+   "Мама говорит: «Ты моя утренняя звёздочка».",
+   "Я умываюсь сама, мне не нужна помощь.",
+   "Мне не страшны холодная вода и синее пахучее мыло.",
+   "Мама напоминает: «Не забудь почистить зубы». Я отвечаю: «Ни за что не забуду!»",
+   "Умывшись, я здороваюсь с дедушкой и тётей и желаю им хорошего дня.",
+   "Потом я одеваюсь и говорю: «Мама, я уже большая!»",
+   "Я сама застёгиваю пуговицы и туфли.",
+   "А ещё я рассказываю младшему брату все школьные новости.",
+   "На уроках я очень стараюсь.",
+   "Всё это я делаю каждый день. Но больше всего я люблю играть, играть и играть!"
+  ],
+  "images": {
+   "cover": "asp-0095-01",
+   "pages": [
+    "asp-0095-02",
+    "asp-0095-03",
+    "asp-0095-04",
+    "asp-0095-05",
+    "asp-0095-06",
+    "asp-0095-07",
+    "asp-0095-08",
+    "asp-0095-09",
+    "asp-0095-10",
+    "asp-0095-11",
+    "asp-0095-12",
+    "asp-0095-13"
+   ]
+  },
+  "source": {
+   "title": "Зама молодец!",
+   "originalTitle": "Zama is great!",
+   "url": "https://africanstorybook.org/stories/zama-great",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0095_зама-молодец.md",
+   "author": "Michael Oguttu",
+   "adaptation": "Nina Orange",
+   "translator": "Eve Mekhlis",
+   "illustrator": "Vusi Malindi",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Зама молодец!» (англ. «Zama is great!»). Текст: Michael Oguttu. Адаптация оригинала: Nina Orange. Иллюстрации: Vusi Malindi. Перевод на русский: Eve Mekhlis (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/zama-great), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0004-ru",
+  "title": "Козёл, Собака и Корова",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🐐",
+  "pages": [
+   "Козёл, Собака и Корова были большими друзьями. Однажды они вместе поехали на такси.",
+   "В конце пути водитель попросил их заплатить за проезд. Корова заплатила сколько нужно.",
+   "Собака дала больше, потому что у неё не было мелких денег.",
+   "Водитель уже хотел отдать Собаке сдачу. Но тут Козёл убежал и ничего не заплатил.",
+   "Водитель очень рассердился. Он уехал и так и не отдал Собаке сдачу.",
+   "Вот почему Собака и сегодня бросается к каждой машине и заглядывает внутрь. Она ищет водителя, который должен ей сдачу.",
+   "А Козёл убегает, едва услышит шум мотора. Он боится, что его арестуют за неоплаченный проезд.",
+   "А Корова не волнуется, когда едет машина. Она спокойно переходит дорогу. Ведь за проезд она заплатила сполна."
+  ],
+  "images": {
+   "cover": "asp-0004-01",
+   "pages": [
+    "asp-0004-02",
+    "asp-0004-03",
+    "asp-0004-04",
+    "asp-0004-05",
+    "asp-0004-06",
+    "asp-0004-07",
+    "asp-0004-08",
+    "asp-0004-09"
+   ]
+  },
+  "source": {
+   "title": "Козёл, Собака и Корова",
+   "originalTitle": "Goat, Dog, and Cow",
+   "url": "https://africanstorybook.org/stories/goat-dog-and-cow",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0004_козёл-собака-и-корова.md",
+   "author": "Fabian Wakholi",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Marleen Visser, Ingrid Schechter",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Козёл, Собака и Корова» (англ. «Goat, Dog, and Cow»). Текст: Fabian Wakholi. Иллюстрации: Marleen Visser, Ingrid Schechter. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/goat-dog-and-cow), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0342-ru",
+  "title": "Наказание",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🍎",
+  "pages": [
+   "Однажды мама принесла много фруктов.",
+   "Мы спрашиваем: «Когда можно будет поесть фруктов?» Мама отвечает: «Вечером».",
+   "Но мой брат Рахим жадный. Он пробует все фрукты подряд. Он съедает очень много.",
+   "Младший брат кричит: «Смотрите, что Рахим наделал!» А я говорю: «Рахим непослушный и жадный».",
+   "Мама сердится на Рахима.",
+   "Мы тоже сердимся на Рахима. Но Рахиму ничуть не стыдно.",
+   "Младший брат спрашивает: «Ты накажешь Рахима?»",
+   "Мама предупреждает: «Рахим, скоро ты сам об этом пожалеешь».",
+   "Рахиму становится плохо.",
+   "Рахим шепчет: «У меня так болит живот…»",
+   "Мама знала, что так будет. Фрукты сами наказали Рахима!",
+   "Потом Рахим просит у нас прощения. Он обещает: «Я больше никогда не буду жадничать». И мы ему верим."
+  ],
+  "images": {
+   "cover": "asp-0342-01",
+   "pages": [
+    "asp-0342-02",
+    "asp-0342-03",
+    "asp-0342-04",
+    "asp-0342-05",
+    "asp-0342-06",
+    "asp-0342-07",
+    "asp-0342-08",
+    "asp-0342-09",
+    "asp-0342-10",
+    "asp-0342-11",
+    "asp-0342-12",
+    "asp-0342-13"
+   ]
+  },
+  "source": {
+   "title": "Наказание",
+   "originalTitle": "Punishment",
+   "url": "https://africanstorybook.org/stories/punishment",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0342_наказание.md",
+   "author": "Adelheid Marie Bwire",
+   "adaptation": "Adelheid Marie Bwire",
+   "translator": "Eve Mekhlis-Voyna",
+   "illustrator": "Melany Pietersen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Наказание» (англ. «Punishment»). Текст: Adelheid Marie Bwire. Адаптация оригинала: Adelheid Marie Bwire. Иллюстрации: Melany Pietersen. Перевод на русский: Eve Mekhlis-Voyna (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/punishment), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0337-ru",
+  "title": "Восковые дети",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🕯️",
+  "pages": [
+   "Жила-была счастливая семья.",
+   "Дети никогда не ссорились. Они помогали родителям дома и в поле.",
+   "Но им нельзя было подходить к огню.",
+   "Всю работу они делали только ночью. Ведь они были сделаны из воска!",
+   "Но одному мальчику очень хотелось выйти на солнце.",
+   "Однажды желание стало таким сильным, что он не удержался. Братья предупреждали его…",
+   "Но было слишком поздно! Он растаял под жарким солнцем.",
+   "Восковые дети очень горевали, глядя, как тает их брат.",
+   "Но они придумали, что делать. Из растаявшего воска они слепили птицу.",
+   "Они отнесли брата-птицу на высокую гору.",
+   "И когда взошло солнце, он улетел, распевая песни в утренних лучах."
+  ],
+  "images": {
+   "cover": "asp-0337-01",
+   "pages": [
+    "asp-0337-02",
+    "asp-0337-03",
+    "asp-0337-04",
+    "asp-0337-05",
+    "asp-0337-06",
+    "asp-0337-07",
+    "asp-0337-08",
+    "asp-0337-09",
+    "asp-0337-10",
+    "asp-0337-11",
+    "asp-0337-12"
+   ]
+  },
+  "source": {
+   "title": "Восковые дети",
+   "originalTitle": "Children of wax",
+   "url": "https://africanstorybook.org/stories/children-wax",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0337_восковые-дети.md",
+   "author": "Southern African Folktale",
+   "adaptation": null,
+   "translator": "Eve Mekhlis-Voyna",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Восковые дети» (англ. «Children of wax»). Текст: Southern African Folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Eve Mekhlis-Voyna (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0006-ru",
+  "title": "Ананси и мудрость",
+  "language": "ru",
+  "band": "8-9",
+  "coverEmoji": "🕷️",
+  "pages": [
+   "Давным-давно люди ничего не умели. Они не знали, как выращивать урожай, как ткать полотно и как делать железные орудия. Вся мудрость мира была у бога Ньяме, который жил высоко на небе. Он хранил её в глиняном горшке.",
+   "Однажды Ньяме решил отдать горшок с мудростью паучку Ананси. Каждый раз, когда Ананси заглядывал в горшок, он узнавал что-то новое. Как же это было интересно!",
+   "Жадный Ананси подумал: «Спрячу-ка я горшок на верхушке высокого дерева. Тогда вся мудрость будет только моей!» Он сплёл длинную нить, обмотал ею горшок и привязал его к животу. Потом он полез на дерево. Но лезть было трудно: горшок всё время бил его по коленям.",
+   "Всё это время маленький сын Ананси стоял под деревом и смотрел. Он спросил: «А может, лучше привязать горшок к спине?» Ананси привязал горшок с мудростью к спине, и лезть стало гораздо легче.",
+   "Вскоре он добрался до верхушки. Но тут он остановился и подумал: «Это у меня должна быть вся мудрость, а мой сын оказался умнее меня!» Ананси так рассердился, что сбросил горшок с дерева.",
+   "Горшок упал на землю и разбился на кусочки. Теперь мудростью могли пользоваться все. Так люди научились выращивать урожай, ткать полотно, делать железные орудия и всему остальному, что они умеют."
+  ],
+  "images": {
+   "cover": "asp-0006-01",
+   "pages": [
+    "asp-0006-02",
+    "asp-0006-03",
+    "asp-0006-04",
+    "asp-0006-05",
+    "asp-0006-06",
+    "asp-0006-07"
+   ]
+  },
+  "source": {
+   "title": "Ананси и Мудрость",
+   "originalTitle": "Anansi and Wisdom",
+   "url": "https://africanstorybook.org/stories/anansi-and-wisdom",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0006_ананси-и-мудрость.md",
+   "author": "Ghanaian folktale",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Ананси и Мудрость» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0066-ru",
+  "title": "Нозибеле и три волоска",
+  "language": "ru",
+  "band": "8-9",
+  "coverEmoji": "🐕",
+  "pages": [
+   "Давным-давно три девочки пошли собирать хворост.",
+   "День был жаркий, и они спустились к реке искупаться. Девочки играли, брызгались и плавали.",
+   "Вдруг они заметили, что уже поздно. Девочки поспешили обратно в деревню.",
+   "Когда они почти дошли до дома, Нозибеле схватилась за шею. Она забыла у реки своё ожерелье! Она попросила подруг: «Пожалуйста, вернитесь со мной!» Но подруги сказали, что уже слишком поздно.",
+   "Нозибеле пошла к реке одна. Она нашла ожерелье и поспешила домой. Но в темноте она заблудилась.",
+   "Вдалеке она увидела свет в окне хижины. Нозибеле подбежала к хижине и постучала в дверь.",
+   "К её удивлению, дверь открыл пёс. Он спросил: «Чего тебе?» Нозибеле ответила: «Я заблудилась, мне негде переночевать». Пёс сказал: «Заходи, а не то укушу!» И Нозибеле вошла.",
+   "Потом пёс сказал: «Свари мне обед!» Нозибеле ответила: «Но я никогда не готовила для собаки». Пёс сказал: «Вари, а не то укушу!» И Нозибеле сварила ему обед.",
+   "Потом пёс сказал: «Застели мне постель!» Нозибеле ответила: «Я никогда не стелила постель для собаки». Пёс сказал: «Стели, а не то укушу!» И Нозибеле застелила постель.",
+   "Каждый день ей приходилось готовить, подметать и стирать для пса. Но однажды пёс сказал: «Нозибеле, сегодня я иду в гости к друзьям. Подмети в доме, приготовь еду и постирай мои вещи до моего возвращения».",
+   "Как только пёс ушёл, Нозибеле вырвала у себя три волоска. Один волосок она положила под кровать, другой за дверь, а третий в загон для скота. А потом со всех ног побежала домой.",
+   "Пёс вернулся и стал искать Нозибеле. Он закричал: «Нозибеле, где ты?» Первый волосок ответил: «Я здесь, под кроватью». Второй ответил: «Я здесь, за дверью». А третий ответил: «Я здесь, в загоне».",
+   "Тут пёс понял, что Нозибеле его обманула. Он бежал и бежал до самой деревни. Но там его уже ждали братья Нозибеле с большими палками. Пёс развернулся, убежал, и больше его никто не видел."
+  ],
+  "images": {
+   "cover": "asp-0066-01",
+   "pages": [
+    "asp-0066-02",
+    "asp-0066-03",
+    "asp-0066-04",
+    "asp-0066-05",
+    "asp-0066-06",
+    "asp-0066-07",
+    "asp-0066-08",
+    "asp-0066-09",
+    "asp-0066-10",
+    "asp-0066-11",
+    "asp-0066-12",
+    "asp-0066-13",
+    "asp-0066-14"
+   ]
+  },
+  "source": {
+   "title": "Нозибеле и три волосина",
+   "originalTitle": "Nozibele and the three hairs",
+   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0066_нозибеле-и-три-волосина.md",
+   "author": "Tessa Welch",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Нозибеле и три волосина» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0072-ru",
+  "title": "Месть медоуказчика",
+  "language": "ru",
+  "band": "10-12",
+  "coverEmoji": "🐦",
+  "pages": [
+   "Это история о Нгеде, птичке-медоуказчике, и о жадном юноше по имени Гингиле. Однажды Гингиле охотился и услышал, как зовёт Нгеде. При мысли о мёде у Гингиле потекли слюнки. Он остановился, прислушался и наконец разглядел птичку в ветвях над головой. Птичка щебетала «чити-чити-чити» и перелетала с дерева на дерево. Время от времени она останавливалась, чтобы убедиться, что Гингиле идёт следом.",
+   "Через полчаса они пришли к огромной дикой смоковнице. Нгеде заметался среди веток, потом уселся на одну из них и склонил голову набок, будто говоря: «Вот здесь! Иди же! Чего ты так долго?» Снизу Гингиле не видел ни одной пчелы, но он доверял Нгеде.",
+   "Гингиле положил под деревом охотничье копьё, собрал сухих веток и развёл небольшой костёр. Когда огонь хорошо разгорелся, он сунул в него длинную сухую палку. Такое дерево, когда горит, даёт много дыма. Гингиле полез на дерево, зажав в зубах холодный конец дымящейся палки.",
+   "Скоро он услышал громкое жужжание. Пчёлы влетали в дупло и вылетали из него: там был их улей. Добравшись до улья, Гингиле сунул в дупло дымящийся конец палки. Пчёлы вылетели наружу, злые и сердитые. Они улетели, потому что не любят дыма, но сначала успели больно ужалить Гингиле!",
+   "Когда пчёлы улетели, Гингиле запустил руки в улей. Он вытащил тяжёлые соты, с которых капал густой мёд. Он осторожно сложил соты в сумку на плече и начал спускаться.",
+   "Нгеде жадно следил за всем, что делал Гингиле. Он ждал, что юноша оставит ему кусочек сот в благодарность. Нгеде перепархивал с ветки на ветку всё ниже и ниже. Наконец Гингиле спустился на землю. Нгеде сел на камень рядом с ним и стал ждать награды.",
+   "Но Гингиле потушил костёр, поднял копьё и зашагал домой, не обращая на птичку никакого внимания. Нгеде сердито закричал: «Вик-торр! Вик-торр!» Гингиле остановился, посмотрел на птичку и громко рассмеялся. «Хочешь мёду, дружок? Ха! Это я всё сделал, и это меня покусали пчёлы. С какой стати мне с тобой делиться?» И он ушёл.",
+   "Нгеде был в ярости! Так с ним ещё никто не обходился! Он решил, что непременно отомстит.",
+   "Через несколько недель Гингиле снова услышал медовый зов Нгеде. Он вспомнил вкусный мёд и опять пошёл за птичкой. Нгеде провёл его вдоль опушки леса и уселся отдохнуть на большой зонтичной акации. Гингиле подумал: «Ага, значит, улей на этом дереве». Он быстро развёл костёр и полез наверх с дымящейся палкой в зубах. Нгеде сидел и смотрел.",
+   "Гингиле лез и удивлялся: почему не слышно привычного жужжания? Он подумал: «Наверное, улей глубоко в ветвях». Он подтянулся ещё на одну ветку. Но вместо улья увидел морду леопарда! Леопард очень рассердился, что его так грубо разбудили. Он прищурился и оскалил огромные острые зубы.",
+   "Прежде чем леопард успел замахнуться лапой, Гингиле бросился вниз. Второпях он промахнулся мимо ветки, тяжело упал на землю и подвернул ногу. Хромая, он побежал прочь со всех ног. К счастью, леопард был слишком сонный, чтобы гнаться за ним. Так медоуказчик Нгеде отомстил, а Гингиле получил хороший урок.",
+   "С тех пор, когда дети Гингиле слышат историю о Нгеде, они с уважением относятся к маленькой птичке. Собирая мёд, они всегда оставляют медоуказчику самый большой кусок сот!"
+  ],
+  "images": {
+   "cover": "asp-0072-01",
+   "pages": [
+    "asp-0072-02",
+    "asp-0072-03",
+    "asp-0072-04",
+    "asp-0072-05",
+    "asp-0072-06",
+    "asp-0072-07",
+    "asp-0072-08",
+    null,
+    "asp-0072-09",
+    "asp-0072-10",
+    "asp-0072-11",
+    "asp-0072-12"
+   ]
+  },
+  "source": {
+   "title": "Месть Нгиди",
+   "originalTitle": "The Honeyguide's revenge",
+   "url": "https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0072_месть-нгиди.md",
+   "author": "Zulu folktale",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Месть Нгиди» (англ. «The Honeyguide's revenge»). Текст: Zulu folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0052-ru",
+  "title": "Симбегвайр",
+  "language": "ru",
+  "band": "10-12",
+  "coverEmoji": "🧣",
+  "pages": [
+   "Когда у Симбегвайр умерла мама, девочке было очень грустно. Папа старался изо всех сил заботиться о дочке. Понемногу они снова научились радоваться, хотя мамы рядом уже не было. Каждое утро они садились и говорили о том, что их ждёт днём. Каждый вечер вместе готовили ужин. А после того как посуда была вымыта, папа помогал Симбегвайр с уроками.",
+   "Однажды папа вернулся домой позже обычного. Он позвал: «Где ты, доченька?» Симбегвайр подбежала к нему и вдруг замерла: папа держал за руку незнакомую женщину. Папа улыбнулся и сказал: «Я хочу познакомить тебя с одним очень дорогим мне человеком. Это Анита».",
+   "Анита сказала: «Здравствуй, Симбегвайр. Папа много о тебе рассказывал». Но она не улыбнулась и не взяла девочку за руку. А папа был счастлив и взволнован. Он рассказывал, как хорошо они будут жить втроём. Он сказал: «Доченька, я надеюсь, что Анита станет тебе мамой».",
+   "Жизнь Симбегвайр изменилась. По утрам у неё больше не было времени посидеть с папой. Анита давала ей столько работы по дому, что вечером девочка слишком уставала, чтобы делать уроки. После ужина она сразу ложилась спать. Утешало её только разноцветное одеяльце, которое ей подарила мама. А папа будто не замечал, что дочке плохо.",
+   "Через несколько месяцев папа сказал, что ему придётся надолго уехать. Он сказал: «Мне нужно ехать по работе. Но я знаю, что вы будете заботиться друг о друге». Симбегвайр совсем приуныла, но папа этого не заметил. Анита промолчала. Она тоже была недовольна.",
+   "Симбегвайр стало ещё тяжелее. Если она не успевала сделать всю работу или жаловалась, Анита её била. За ужином мачеха съедала почти всё, а девочке оставляла лишь объедки. Каждую ночь Симбегвайр плакала, пока не засыпала, обняв мамино одеяльце.",
+   "Однажды утром Симбегвайр проспала. Анита закричала: «Ах ты лентяйка!» Она стащила девочку с кровати. Драгоценное одеяльце зацепилось за гвоздь и порвалось пополам.",
+   "Симбегвайр очень расстроилась и решила уйти из дома. Она взяла половинки маминого одеяльца, немного еды и вышла за порог. Она пошла по той дороге, по которой уехал папа.",
+   "Когда наступил вечер, она забралась на высокое дерево у ручья и устроила себе постель среди веток. Засыпая, она пела: «Мама, мама, мама, ты меня оставила. Ты ушла и больше не вернулась. Папа меня больше не любит. Мама, когда же ты вернёшься? Ты меня оставила».",
+   "Наутро Симбегвайр снова запела свою песню. К ручью пришли женщины стирать бельё и услышали грустную песню с высокого дерева. Они решили, что это ветер шумит в листве, и продолжили работу. Но одна из женщин стала внимательно прислушиваться.",
+   "Она подняла глаза и увидела в ветвях девочку и обрывки разноцветного одеяльца. Она воскликнула: «Симбегвайр, дочка моего брата!» Другие женщины бросили стирку и помогли девочке спуститься. Тётя обняла Симбегвайр и постаралась её успокоить.",
+   "Тётя забрала племянницу к себе домой. Она накормила её горячей едой и укрыла маминым одеяльцем. В тот вечер Симбегвайр снова плакала перед сном, но это были слёзы облегчения. Она знала, что тётя о ней позаботится.",
+   "Когда папа вернулся домой, он увидел, что комната дочки пуста. С тяжёлым сердцем он спросил: «Что случилось, Анита?» Анита объяснила, что Симбегвайр ушла из дома. Она сказала: «Я хотела, чтобы она меня уважала. Но, наверное, я была слишком строгой».",
+   "Папа вышел из дома и пошёл к ручью. Оттуда он отправился в деревню своей сестры, чтобы узнать, не видела ли она Симбегвайр.",
+   "Симбегвайр играла с двоюродными братьями и сёстрами, когда издалека увидела папу. Она испугалась, что он рассердится, и убежала прятаться в дом. Но папа подошёл к ней и сказал: «Симбегвайр, ты нашла себе настоящую маму, которая любит и понимает тебя. Я горжусь тобой и очень тебя люблю». Они договорились, что Симбегвайр поживёт у тёти столько, сколько захочет.",
+   "Папа навещал её каждый день. Однажды он пришёл вместе с Анитой. Анита протянула девочке руку. Она сказала со слезами: «Прости меня, малышка, я была неправа. Ты позволишь мне попробовать ещё раз?» Симбегвайр посмотрела на встревоженное лицо отца. А потом медленно шагнула вперёд и обняла Аниту.",
+   "Через неделю Анита пригласила Симбегвайр, её тётю, двоюродных братьев и сестёр в гости. Вот это был пир! Анита приготовила все любимые блюда Симбегвайр, и все наелись досыта. Потом дети играли, а взрослые разговаривали. Симбегвайр было радостно, и она чувствовала себя смелой. Она решила, что скоро, совсем скоро вернётся домой и будет жить с папой и мачехой."
+  ],
+  "images": {
+   "cover": "asp-0052-01",
+   "pages": [
+    "asp-0052-02",
+    "asp-0052-03",
+    "asp-0052-04",
+    "asp-0052-05",
+    "asp-0052-06",
+    "asp-0052-07",
+    "asp-0052-08",
+    "asp-0052-09",
+    "asp-0052-10",
+    "asp-0052-11",
+    "asp-0052-12",
+    "asp-0052-13",
+    "asp-0052-14",
+    null,
+    "asp-0052-15",
+    "asp-0052-16",
+    "asp-0052-17"
+   ]
+  },
+  "source": {
+   "title": "Симбегвайр",
+   "originalTitle": "Simbegwire",
+   "url": "https://africanstorybook.org/stories/simbegwire",
+   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0052_симбегвайр.md",
+   "author": "Rukia Nantale",
+   "adaptation": null,
+   "translator": "Ania Voznaia",
+   "illustrator": "Benjamin Mitchley",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0001-en",
+  "title": "A Very Tall Man",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "🧍",
+  "pages": [
+   "His hoe was too short.",
+   "His doorway was too low.",
+   "His bed was too short.",
+   "His bicycle was too short.",
+   "This man was too tall!",
+   "He made a very long hoe handle.",
+   "He made very high door frames.",
+   "He made a very long bed.",
+   "He bought a very high bicycle.",
+   "He sat on a very high chair. He ate with a very long fork.",
+   "He left his house and lived in a big forest. He lived there for many years."
+  ],
+  "images": {
+   "cover": "asp-0001-01",
+   "pages": [
+    "asp-0001-02",
+    "asp-0001-03",
+    "asp-0001-04",
+    "asp-0001-05",
+    "asp-0001-06",
+    "asp-0001-07",
+    "asp-0001-08",
+    "asp-0001-09",
+    "asp-0001-10",
+    "asp-0001-11",
+    "asp-0001-12"
+   ]
+  },
+  "source": {
+   "title": "A very tall man",
+   "originalTitle": "A very tall man",
+   "url": "https://africanstorybook.org/stories/very-tall-man",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0001_a-very-tall-man.md",
+   "author": "Cornelius Gulere",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Catherine Groenewald",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“A very tall man”. Text: Cornelius Gulere. Illustrations: Catherine Groenewald. African Storybook (https://africanstorybook.org/stories/very-tall-man), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0156-en",
+  "title": "The Hungry Crocodile",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "🐊",
+  "pages": [
+   "Once there was a very hungry crocodile.",
+   "He searched for food slowly and quietly. And then…",
+   "POW! The crocodile strikes!",
+   "After that he is no longer hungry, and he is happy.",
+   "Until he gets hungry again."
+  ],
+  "images": {
+   "cover": "asp-0156-01",
+   "pages": [
+    "asp-0156-02",
+    "asp-0156-03",
+    "asp-0156-04",
+    "asp-0156-05",
+    "asp-0156-06"
+   ]
+  },
+  "source": {
+   "title": "The hungry crocodile",
+   "originalTitle": "The hungry crocodile",
+   "url": "https://africanstorybook.org/stories/hungry-crocodile",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0156_the-hungry-crocodile.md",
+   "author": "Christian G.",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“The hungry crocodile”. Text: Christian G.. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0087-en",
+  "title": "I Like to Read!",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "📖",
+  "pages": [
+   "I like to read.",
+   "Who can I read to?",
+   "My sister is asleep.",
+   "Who can I read to?",
+   "My mother and grandmother are busy.",
+   "Who can I read to?",
+   "My father and grandfather are busy.",
+   "Who can I read to? I can read to myself!"
+  ],
+  "images": {
+   "cover": "asp-0087-01",
+   "pages": [
+    "asp-0087-02",
+    "asp-0087-03",
+    "asp-0087-04",
+    "asp-0087-05",
+    "asp-0087-06",
+    "asp-0087-07",
+    "asp-0087-08",
+    "asp-0087-09"
+   ]
+  },
+  "source": {
+   "title": "I like to read!",
+   "originalTitle": "I like to read",
+   "url": "https://africanstorybook.org/stories/i-read",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0087_i-like-to-read.md",
+   "author": "Letta Machoga",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“I like to read”. Text: Letta Machoga. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/i-read), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0327-en",
+  "title": "Counting Animals",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "🐘",
+  "pages": [
+   "One elephant is going to drink water.",
+   "Two giraffes are going to drink water.",
+   "Three buffaloes and four birds are also going to drink water.",
+   "Five impalas and six warthogs are walking to the water.",
+   "Seven zebras are running to the water.",
+   "Eight frogs and nine fish are swimming in the water.",
+   "One lion roars, because he wants to drink too. Who is afraid of the lion?",
+   "One elephant is drinking water with the lion."
+  ],
+  "images": {
+   "cover": "asp-0327-01",
+   "pages": [
+    "asp-0327-02",
+    "asp-0327-03",
+    "asp-0327-04",
+    "asp-0327-05",
+    "asp-0327-06",
+    "asp-0327-07",
+    "asp-0327-08",
+    "asp-0327-09"
+   ]
+  },
+  "source": {
+   "title": "Counting animals",
+   "originalTitle": "Counting animals",
+   "url": "https://africanstorybook.org/stories/counting-animals",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0327_counting-animals.md",
+   "author": "Zanele Buthelezi, Thembani Dladla, Clare Verbeek",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Rob Owen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Counting animals”. Text: Zanele Buthelezi, Thembani Dladla, Clare Verbeek. Illustrations: Rob Owen. African Storybook (https://africanstorybook.org/stories/counting-animals), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0008-en",
+  "title": "What Are You Doing?",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "👋",
+  "pages": [
+   "I am singing.",
+   "She is waving.",
+   "I am clapping.",
+   "She is stretching.",
+   "He is calling.",
+   "I am answering.",
+   "She is listening.",
+   "What are you doing?"
+  ],
+  "images": {
+   "cover": "asp-0008-01",
+   "pages": [
+    "asp-0008-02",
+    "asp-0008-03",
+    "asp-0008-04",
+    "asp-0008-05",
+    "asp-0008-06",
+    "asp-0008-07",
+    "asp-0008-08",
+    "asp-0008-09"
+   ]
+  },
+  "source": {
+   "title": "What are you doing?",
+   "originalTitle": "What are you doing?",
+   "url": "https://africanstorybook.org/stories/what-are-you-doing",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0008_what-are-you-doing.md",
+   "author": "Nina Orange",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“What are you doing?”. Text: Nina Orange. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/what-are-you-doing), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0296-en",
+  "title": "Tom the Banana Seller",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🍌",
+  "pages": [
+   "Tom carries a tray of ripe bananas.",
+   "Tom goes to the market to sell bananas.",
+   "People at the market are buying fruit.",
+   "But no one buys Tom's bananas. People like to buy fruit from women.",
+   "“In our community, only women sell fruit,” people say. “What kind of man is this?” people ask.",
+   "But Tom does not give up. He calls, “Buy my bananas! Buy my sweet ripe bananas!”",
+   "One woman picks up a bunch of bananas from the tray. She looks at the bananas carefully.",
+   "The woman buys the bananas.",
+   "More people come to the stall. They buy Tom's bananas and eat them.",
+   "Soon the tray is empty. Tom counts the money he earned.",
+   "Then Tom buys soap, sugar and bread. He puts the things in his tray.",
+   "Tom puts the tray on his head and goes home."
+  ],
+  "images": {
+   "cover": "asp-0296-01",
+   "pages": [
+    "asp-0296-02",
+    "asp-0296-03",
+    "asp-0296-04",
+    "asp-0296-05",
+    "asp-0296-06",
+    "asp-0296-07",
+    "asp-0296-08",
+    "asp-0296-09",
+    "asp-0296-10",
+    "asp-0296-11",
+    "asp-0296-12",
+    "asp-0296-13"
+   ]
+  },
+  "source": {
+   "title": "Tom the banana seller",
+   "originalTitle": "Tom the banana seller",
+   "url": "https://africanstorybook.org/stories/tom-banana-seller",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0296_tom-the-banana-seller.md",
+   "author": "Humphreys Odunga",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Zablon Alex Nguku",
+   "license": "CC-BY-4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "attribution": "“Tom the banana seller”. Text: Humphreys Odunga. Illustrations: Zablon Alex Nguku. African Storybook (https://africanstorybook.org/stories/tom-banana-seller), CC BY 4.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0095-en",
+  "title": "Zama Is Great!",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🌞",
+  "pages": [
+   "My little brother sleeps very late. I wake early, because I am great!",
+   "I am the one who lets in the sun.",
+   "“You're my morning star,” says Ma.",
+   "I wash myself. I don't need any help.",
+   "I can cope with cold water and blue smelly soap.",
+   "Ma reminds me, “Don't forget your teeth.” I reply, “Never, not me!”",
+   "After washing, I greet Grandpa and Auntie and wish them a good day.",
+   "Then I dress myself. “I'm big now, Ma,” I say.",
+   "I can close my buttons and buckle my shoes.",
+   "And I make sure my little brother knows all the school news.",
+   "In class I do my best in every way.",
+   "I do all these good things every day. But the thing I like most is to play and play!"
+  ],
+  "images": {
+   "cover": "asp-0095-01",
+   "pages": [
+    "asp-0095-02",
+    "asp-0095-03",
+    "asp-0095-04",
+    "asp-0095-05",
+    "asp-0095-06",
+    "asp-0095-07",
+    "asp-0095-08",
+    "asp-0095-09",
+    "asp-0095-10",
+    "asp-0095-11",
+    "asp-0095-12",
+    "asp-0095-13"
+   ]
+  },
+  "source": {
+   "title": "Zama is great!",
+   "originalTitle": "Zama is great!",
+   "url": "https://africanstorybook.org/stories/zama-great",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0095_zama-is-great.md",
+   "author": "Michael Oguttu",
+   "adaptation": "Nina Orange",
+   "translator": null,
+   "illustrator": "Vusi Malindi",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Zama is great!”. Text: Michael Oguttu. Adaptation: Nina Orange. Illustrations: Vusi Malindi. African Storybook (https://africanstorybook.org/stories/zama-great), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0004-en",
+  "title": "Goat, Dog and Cow",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🐐",
+  "pages": [
+   "Goat, Dog and Cow were great friends. One day they went on a journey in a taxi.",
+   "At the end of the journey, the driver asked them to pay. Cow paid her fare.",
+   "Dog paid a bit extra, because he did not have the correct money.",
+   "The driver was about to give Dog his change. But Goat ran away without paying anything.",
+   "The driver was very annoyed. He drove away without giving Dog his change.",
+   "That is why, even today, Dog runs to cars to peep inside. He is looking for the driver who owes him his change.",
+   "Goat runs away from the sound of a car. She is afraid she will be arrested for not paying her fare.",
+   "And Cow is not bothered when a car is coming. Cow takes her time crossing the road. She knows she paid her fare in full."
+  ],
+  "images": {
+   "cover": "asp-0004-01",
+   "pages": [
+    "asp-0004-02",
+    "asp-0004-03",
+    "asp-0004-04",
+    "asp-0004-05",
+    "asp-0004-06",
+    "asp-0004-07",
+    "asp-0004-08",
+    "asp-0004-09"
+   ]
+  },
+  "source": {
+   "title": "Goat, Dog, and Cow",
+   "originalTitle": "Goat, Dog, and Cow",
+   "url": "https://africanstorybook.org/stories/goat-dog-and-cow",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0004_goat-dog-and-cow.md",
+   "author": "Fabian Wakholi",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Marleen Visser, Ingrid Schechter",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Goat, Dog, and Cow”. Text: Fabian Wakholi. Illustrations: Marleen Visser, Ingrid Schechter. African Storybook (https://africanstorybook.org/stories/goat-dog-and-cow), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0342-en",
+  "title": "Punishment",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🍎",
+  "pages": [
+   "One day, Mama got a lot of fruit.",
+   "“When can we have some fruit?” we ask. “We will have the fruit tonight,” says Mama.",
+   "My brother Rahim is greedy. He tastes all the fruit. He eats a lot of it.",
+   "“Look at what Rahim did!” shouts my little brother. “Rahim is naughty and selfish,” I say.",
+   "Mama is angry with Rahim.",
+   "We are also angry with Rahim. But Rahim is not sorry.",
+   "“Aren't you going to punish Rahim?” asks my little brother.",
+   "“Rahim, soon you will be sorry,” warns Mama.",
+   "Rahim starts to feel sick.",
+   "“My tummy is so sore,” whispers Rahim.",
+   "Mama knew this would happen. The fruit is punishing Rahim!",
+   "Later, Rahim says sorry to us. “I will never be so greedy again,” he promises. And we all believe him."
+  ],
+  "images": {
+   "cover": "asp-0342-01",
+   "pages": [
+    "asp-0342-02",
+    "asp-0342-03",
+    "asp-0342-04",
+    "asp-0342-05",
+    "asp-0342-06",
+    "asp-0342-07",
+    "asp-0342-08",
+    "asp-0342-09",
+    "asp-0342-10",
+    "asp-0342-11",
+    "asp-0342-12",
+    "asp-0342-13"
+   ]
+  },
+  "source": {
+   "title": "Punishment",
+   "originalTitle": "Punishment",
+   "url": "https://africanstorybook.org/stories/punishment",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0342_punishment.md",
+   "author": "Adelheid Marie Bwire",
+   "adaptation": "Adelheid Marie Bwire",
+   "translator": null,
+   "illustrator": "Melany Pietersen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Punishment”. Text: Adelheid Marie Bwire. Adaptation: Adelheid Marie Bwire. Illustrations: Melany Pietersen. African Storybook (https://africanstorybook.org/stories/punishment), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0337-en",
+  "title": "Children of Wax",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🕯️",
+  "pages": [
+   "Once upon a time, there lived a happy family.",
+   "The children never fought with each other. They helped their parents at home and in the fields.",
+   "But they were not allowed to go near a fire.",
+   "They had to do all their work at night. They were made of wax!",
+   "But one of the boys longed to go out in the sunlight.",
+   "One day he could not wait any more. His brothers warned him…",
+   "But it was too late! He melted in the hot sun.",
+   "The wax children were very sad to see their brother melt away.",
+   "But they made a plan. They shaped the melted wax into a bird.",
+   "They took their bird brother up to a high mountain.",
+   "And as the sun rose, he flew away singing into the morning light."
+  ],
+  "images": {
+   "cover": "asp-0337-01",
+   "pages": [
+    "asp-0337-02",
+    "asp-0337-03",
+    "asp-0337-04",
+    "asp-0337-05",
+    "asp-0337-06",
+    "asp-0337-07",
+    "asp-0337-08",
+    "asp-0337-09",
+    "asp-0337-10",
+    "asp-0337-11",
+    "asp-0337-12"
+   ]
+  },
+  "source": {
+   "title": "Children of wax",
+   "originalTitle": "Children of wax",
+   "url": "https://africanstorybook.org/stories/children-wax",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0337_children-of-wax.md",
+   "author": "Southern African Folktale",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Children of wax”. Text: Southern African Folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0006-en",
+  "title": "Anansi and Wisdom",
+  "language": "en",
+  "band": "8-9",
+  "coverEmoji": "🕷️",
+  "pages": [
+   "Long, long ago people didn't know anything. They didn't know how to plant crops. They didn't know how to weave cloth or make iron tools. The god Nyame up in the sky had all the wisdom of the world. He kept it safe in a clay pot.",
+   "One day, Nyame decided that he would give the pot of wisdom to Anansi. Every time Anansi looked in the clay pot, he learned something new. It was so exciting!",
+   "Greedy Anansi thought, “I'll keep the pot safe at the top of a tall tree. Then I can have it all to myself!” He spun a long thread and wound it round the clay pot. Then he tied it to his stomach and began to climb the tree. But it was hard to climb with the pot bumping him in the knees all the time.",
+   "All the time, Anansi's young son had been standing at the bottom of the tree, watching. He said, “Wouldn't it be easier to climb if you tied the pot to your back instead?” Anansi tied the clay pot full of wisdom to his back. It really was a lot easier.",
+   "In no time he reached the top of the tree. But then he stopped and thought, “I'm supposed to be the one with all the wisdom, and here my son was cleverer than me!” Anansi was so angry that he threw the clay pot down out of the tree.",
+   "It smashed into pieces on the ground. Now the wisdom was free for everyone to share. That is how people learned to farm, to weave cloth and to make iron tools. They learned all the other things that people know how to do, too."
+  ],
+  "images": {
+   "cover": "asp-0006-01",
+   "pages": [
+    "asp-0006-02",
+    "asp-0006-03",
+    "asp-0006-04",
+    "asp-0006-05",
+    "asp-0006-06",
+    "asp-0006-07"
+   ]
+  },
+  "source": {
+   "title": "Anansi and Wisdom",
+   "originalTitle": "Anansi and Wisdom",
+   "url": "https://africanstorybook.org/stories/anansi-and-wisdom",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0006_anansi-and-wisdom.md",
+   "author": "Ghanaian folktale",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Anansi and Wisdom”. Text: Ghanaian folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0066-en",
+  "title": "Nozibele and the Three Hairs",
+  "language": "en",
+  "band": "8-9",
+  "coverEmoji": "🐕",
+  "pages": [
+   "A long time ago, three girls went out to collect wood.",
+   "It was a hot day, so they went down to the river to swim. They played and splashed and swam in the water.",
+   "Suddenly, they realised that it was late. They hurried back to the village.",
+   "When they were nearly home, Nozibele put her hand to her neck. She had forgotten her necklace! “Please come back with me!” she begged her friends. But her friends said it was too late.",
+   "So Nozibele went back to the river alone. She found her necklace and hurried home. But she got lost in the dark.",
+   "In the distance she saw light coming from a hut. She hurried towards it and knocked at the door.",
+   "To her surprise, a dog opened the door and said, “What do you want?” “I'm lost and I need a place to sleep,” said Nozibele. “Come in, or I'll bite you!” said the dog. So Nozibele went in.",
+   "Then the dog said, “Cook for me!” “But I've never cooked for a dog before,” she answered. “Cook, or I'll bite you!” said the dog. So Nozibele cooked some food for the dog.",
+   "Then the dog said, “Make the bed for me!” Nozibele answered, “I've never made a bed for a dog.” “Make the bed, or I'll bite you!” the dog said. So Nozibele made the bed.",
+   "Every day she had to cook and sweep and wash for the dog. Then one day the dog said, “Nozibele, today I have to visit some friends. Sweep the house, cook the food and wash my things before I come back.”",
+   "As soon as the dog had gone, Nozibele took three hairs from her head. She put one hair under the bed, one behind the door and one in the kraal. Then she ran home as fast as she could.",
+   "When the dog came back, he looked for Nozibele. “Nozibele, where are you?” he shouted. “I'm here, under the bed,” said the first hair. “I'm here, behind the door,” said the second hair. “I'm here, in the kraal,” said the third hair.",
+   "Then the dog knew that Nozibele had tricked him. So he ran and ran all the way to the village. But Nozibele's brothers were waiting there with big sticks. The dog turned and ran away and has never been seen since."
+  ],
+  "images": {
+   "cover": "asp-0066-01",
+   "pages": [
+    "asp-0066-02",
+    "asp-0066-03",
+    "asp-0066-04",
+    "asp-0066-05",
+    "asp-0066-06",
+    "asp-0066-07",
+    "asp-0066-08",
+    "asp-0066-09",
+    "asp-0066-10",
+    "asp-0066-11",
+    "asp-0066-12",
+    "asp-0066-13",
+    "asp-0066-14"
+   ]
+  },
+  "source": {
+   "title": "Nozibele and the three hairs",
+   "originalTitle": "Nozibele and the three hairs",
+   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0066_nozibele-and-the-three-hairs.md",
+   "author": "Tessa Welch",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Nozibele and the three hairs”. Text: Tessa Welch. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0072-en",
+  "title": "The Honeyguide's Revenge",
+  "language": "en",
+  "band": "10-12",
+  "coverEmoji": "🐦",
+  "pages": [
+   "This is the story of Ngede, the Honeyguide, and a greedy young man named Gingile. One day while Gingile was out hunting, he heard the call of Ngede. Gingile's mouth began to water at the thought of honey. He stopped and listened carefully, searching until he saw the bird in the branches above his head.",
+   "“Chitik-chitik-chitik,” the little bird rattled, as he flew to the next tree, and the next. “Chitik, chitik, chitik,” he called, stopping from time to time to be sure that Gingile followed.",
+   "After half an hour, they reached a huge wild fig tree. Ngede hopped about madly among the branches. He then settled on one branch and cocked his head at Gingile as if to say, “Here it is! Come now! What is taking you so long?” Gingile couldn't see any bees from under the tree, but he trusted Ngede.",
+   "So Gingile put down his hunting spear under the tree, gathered some dry twigs and made a small fire. When the fire was burning well, he put a long dry stick into the heart of the fire. This wood was known to make lots of smoke while it burned. He began climbing, holding the cool end of the smoking stick in his teeth.",
+   "Soon he could hear the loud buzzing of the busy bees. They were coming in and out of a hollow in the tree trunk: their hive. When Gingile reached the hive, he pushed the smoking end of the stick into the hollow. The bees came rushing out, angry and mean. They flew away because they didn't like the smoke, but not before they had given Gingile some painful stings!",
+   "When the bees were out, Gingile pushed his hands into the nest. He took out handfuls of the heavy comb, dripping with rich honey. He put the comb carefully in the pouch he carried on his shoulder, and started to climb down the tree.",
+   "Ngede eagerly watched everything that Gingile was doing. He was waiting for him to leave a fat piece of honeycomb as a thank-you offering to the Honeyguide. Ngede flittered from branch to branch, closer and closer to the ground. Finally Gingile reached the bottom of the tree. Ngede perched on a rock near the boy and waited for his reward.",
+   "But Gingile put out the fire, picked up his spear and started walking home, ignoring the bird. Ngede called out angrily, “VIC-torr! VIC-torrr!” Gingile stopped, stared at the little bird and laughed aloud. “You want some honey, do you, my friend? Ha! But I did all the work, and got all the stings. Why should I share any of this lovely honey with you?” Then he walked off.",
+   "Ngede was furious! This was no way to treat him! But he would get his revenge.",
+   "One day several weeks later, Gingile again heard the honey call of Ngede. He remembered the delicious honey, and eagerly followed the bird once again. After leading Gingile along the edge of the forest, Ngede stopped to rest in a great umbrella thorn. “Ahh,” thought Gingile. “The hive must be in this tree.” He quickly made his small fire and began to climb, the smoking branch in his teeth. Ngede sat and watched.",
+   "Gingile climbed, wondering why he didn't hear the usual buzzing. “Perhaps the hive is deep in the tree,” he thought to himself. He pulled himself up another branch. But instead of the hive, he was staring into the face of a leopard! Leopard was very angry at having her sleep so rudely interrupted. She narrowed her eyes and opened her mouth to reveal her very large and very sharp teeth.",
+   "Before Leopard could take a swipe at Gingile, he rushed down the tree. In his hurry he missed a branch, and landed with a heavy thud on the ground, twisting his ankle. He hobbled off as fast as he could. Luckily for him, Leopard was still too sleepy to chase him. Ngede, the Honeyguide, had his revenge. And Gingile learned his lesson.",
+   "And so, when the children of Gingile hear the story of Ngede, they have respect for the little bird. Whenever they harvest honey, they make sure to leave the biggest part of the comb for Honeyguide!"
+  ],
+  "images": {
+   "cover": "asp-0072-01",
+   "pages": [
+    "asp-0072-02",
+    null,
+    "asp-0072-03",
+    "asp-0072-04",
+    "asp-0072-05",
+    "asp-0072-06",
+    "asp-0072-07",
+    "asp-0072-08",
+    null,
+    "asp-0072-09",
+    "asp-0072-10",
+    "asp-0072-11",
+    "asp-0072-12"
+   ]
+  },
+  "source": {
+   "title": "The Honeyguide's revenge",
+   "originalTitle": "The Honeyguide's revenge",
+   "url": "https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0072_the-honeyguides-revenge.md",
+   "author": "Zulu folktale",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“The Honeyguide's revenge”. Text: Zulu folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0052-en",
+  "title": "Simbegwire",
+  "language": "en",
+  "band": "10-12",
+  "coverEmoji": "🧣",
+  "pages": [
+   "When Simbegwire's mother died, she was very sad. Simbegwire's father did his best to take care of his daughter. Slowly, they learned to feel happy again, without Simbegwire's mother. Every morning they sat and talked about the day ahead. Every evening they made dinner together. After they washed the dishes, Simbegwire's father helped her with homework.",
+   "One day, Simbegwire's father came home later than usual. “Where are you, my child?” he called. Simbegwire ran to her father. She stopped still when she saw that he was holding a woman's hand. “I want you to meet someone special, my child. This is Anita,” he said, smiling.",
+   "“Hello, Simbegwire. Your father told me a lot about you,” said Anita. But she did not smile or take the girl's hand. Simbegwire's father was happy and excited. He talked about the three of them living together, and how good their life would be. “My child, I hope you will accept Anita as your mother,” he said.",
+   "Simbegwire's life changed. She no longer had time to sit with her father in the mornings. Anita gave her so many household chores that she was too tired to do her school work in the evenings. She went straight to bed after dinner. Her only comfort was the colourful blanket her mother gave her. Simbegwire's father did not seem to notice that his daughter was unhappy.",
+   "After a few months, Simbegwire's father told them that he would be away from home for a while. “I have to travel for my job,” he said. “But I know you will look after each other.” Simbegwire's face fell, but her father did not notice. Anita did not say anything. She was not happy either.",
+   "Things got worse for Simbegwire. If she didn't finish her chores, or she complained, Anita hit her. And at dinner, the woman ate most of the food, leaving Simbegwire with only a few scraps. Each night Simbegwire cried herself to sleep, hugging her mother's blanket.",
+   "One morning, Simbegwire was late getting out of bed. “You lazy girl!” Anita shouted. She pulled Simbegwire out of bed. The precious blanket caught on a nail and tore in two.",
+   "Simbegwire was very upset. She decided to run away from home. She took the pieces of her mother's blanket, packed some food and left the house. She followed the road her father had taken.",
+   "When it came to evening, she climbed a tall tree near a stream and made a bed for herself in the branches. As she went to sleep, she sang: “Maama, maama, maama, you left me. You left me and never came back. Father doesn't love me any more. Mother, when are you coming back? You left me.”",
+   "The next morning, Simbegwire sang the song again. When the women came to wash their clothes at the stream, they heard the sad song coming from the tall tree. They thought it was only the wind rustling the leaves, and carried on with their work. But one of the women listened very carefully to the song.",
+   "This woman looked up into the tree. When she saw the girl and the pieces of colourful blanket, she cried, “Simbegwire, my brother's child!” The other women stopped washing and helped Simbegwire to climb down from the tree. Her aunt hugged the little girl and tried to comfort her.",
+   "Simbegwire's aunt took the child to her own house. She gave Simbegwire warm food, and tucked her in bed with her mother's blanket. That night, Simbegwire cried as she went to sleep. But they were tears of relief. She knew her aunt would look after her.",
+   "When Simbegwire's father returned home, he found her room empty. “What happened, Anita?” he asked with a heavy heart. The woman explained that Simbegwire had run away. “I wanted her to respect me,” she said. “But perhaps I was too strict.”",
+   "Simbegwire's father left the house and went in the direction of the stream. He continued to his sister's village to find out if she had seen Simbegwire.",
+   "Simbegwire was playing with her cousins when she saw her father from far away. She was scared he might be angry, so she ran inside the house to hide. But her father went to her and said, “Simbegwire, you have found a perfect mother for yourself. One who loves you and understands you. I am proud of you and I love you.” They agreed that Simbegwire would stay with her aunt as long as she wanted to.",
+   "Her father visited her every day. Eventually, he came with Anita. She reached out for Simbegwire's hand. “I'm so sorry, little one, I was wrong,” she cried. “Will you let me try again?” Simbegwire looked at her father and his worried face. Then she stepped forward slowly and put her arms around Anita.",
+   "The next week, Anita invited Simbegwire, with her cousins and aunt, to the house for a meal. What a feast! Anita prepared all of Simbegwire's favourite foods, and everyone ate until they were full. Then the children played while the adults talked. Simbegwire felt happy and brave. She decided that soon, very soon, she would return home to live with her father and her stepmother."
+  ],
+  "images": {
+   "cover": "asp-0052-01",
+   "pages": [
+    "asp-0052-02",
+    "asp-0052-03",
+    "asp-0052-04",
+    "asp-0052-05",
+    "asp-0052-06",
+    "asp-0052-07",
+    "asp-0052-08",
+    "asp-0052-09",
+    "asp-0052-10",
+    "asp-0052-11",
+    "asp-0052-12",
+    "asp-0052-13",
+    "asp-0052-14",
+    null,
+    "asp-0052-15",
+    "asp-0052-16",
+    "asp-0052-17"
+   ]
+  },
+  "source": {
+   "title": "Simbegwire",
+   "originalTitle": "Simbegwire",
+   "url": "https://africanstorybook.org/stories/simbegwire",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0052_simbegwire.md",
+   "author": "Rukia Nantale",
+   "adaptation": null,
+   "translator": null,
+   "illustrator": "Benjamin Mitchley",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "“Simbegwire”. Text: Rukia Nantale. Illustrations: Benjamin Mitchley. African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Adapted by Bookser: typography and paging.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0001-kk",
+  "title": "Ұзын бойлы адам",
+  "language": "kk",
+  "band": "4-5",
+  "coverEmoji": "🧍",
+  "pages": [
+   "Кетпені оған тым қысқа еді.",
+   "Есігі оған тым аласа еді.",
+   "Төсегі оған тым қысқа еді.",
+   "Велосипеді оған тым аласа еді.",
+   "Өйткені бұл адамның бойы өте ұзын еді!",
+   "Ол кетпеніне өте ұзын сап жасады.",
+   "Ол өте биік есік жасады.",
+   "Ол өте ұзын төсек жасады.",
+   "Ол өте биік велосипед сатып алды.",
+   "Ол өте биік орындыққа отырды. Ол өте ұзын шанышқымен тамақ жеді.",
+   "Кейін ол үйінен кетіп, үлкен орманға қоныстанды. Сол жерде көп жыл өмір сүрді."
+  ],
+  "images": {
+   "cover": "asp-0001-01",
+   "pages": [
+    "asp-0001-02",
+    "asp-0001-03",
+    "asp-0001-04",
+    "asp-0001-05",
+    "asp-0001-06",
+    "asp-0001-07",
+    "asp-0001-08",
+    "asp-0001-09",
+    "asp-0001-10",
+    "asp-0001-11",
+    "asp-0001-12"
+   ]
+  },
+  "source": {
+   "title": "A very tall man",
+   "originalTitle": "A very tall man",
+   "url": "https://africanstorybook.org/stories/very-tall-man",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0001_a-very-tall-man.md",
+   "author": "Cornelius Gulere",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Catherine Groenewald",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Ұзын бойлы адам» (англ. «A very tall man»). Текст: Cornelius Gulere. Иллюстрации: Catherine Groenewald. Оригинал: African Storybook (https://africanstorybook.org/stories/very-tall-man), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0156-kk",
+  "title": "Аш қолтырауын",
+  "language": "kk",
+  "band": "4-5",
+  "coverEmoji": "🐊",
+  "pages": [
+   "Ертеде қарны қатты ашқан бір қолтырауын болыпты.",
+   "Ол жем іздеп, ақырын әрі дыбыссыз жүзді. Сосын кенет…",
+   "Шап! Қолтырауын олжасын қағып алды!",
+   "Енді оның қарны тоқ, көңілі шат.",
+   "Бірақ қарны қайта ашқанша ғана."
+  ],
+  "images": {
+   "cover": "asp-0156-01",
+   "pages": [
+    "asp-0156-02",
+    "asp-0156-03",
+    "asp-0156-04",
+    "asp-0156-05",
+    "asp-0156-06"
+   ]
+  },
+  "source": {
+   "title": "The hungry crocodile",
+   "originalTitle": "The hungry crocodile",
+   "url": "https://africanstorybook.org/stories/hungry-crocodile",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0156_the-hungry-crocodile.md",
+   "author": "Christian G.",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Аш қолтырауын» (англ. «The hungry crocodile»). Текст: Christian G.. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0087-kk",
+  "title": "Мен оқығанды жақсы көремін!",
+  "language": "kk",
+  "band": "4-5",
+  "coverEmoji": "📖",
+  "pages": [
+   "Мен оқығанды жақсы көремін.",
+   "Кімге оқып берсем екен?",
+   "Қарындасым ұйықтап жатыр.",
+   "Кімге оқып берсем екен?",
+   "Анам мен әжем бос емес.",
+   "Кімге оқып берсем екен?",
+   "Әкем мен атам бос емес.",
+   "Кімге оқып берсем екен? Өзіме-өзім оқимын!"
+  ],
+  "images": {
+   "cover": "asp-0087-01",
+   "pages": [
+    "asp-0087-02",
+    "asp-0087-03",
+    "asp-0087-04",
+    "asp-0087-05",
+    "asp-0087-06",
+    "asp-0087-07",
+    "asp-0087-08",
+    "asp-0087-09"
+   ]
+  },
+  "source": {
+   "title": "I like to read",
+   "originalTitle": "I like to read",
+   "url": "https://africanstorybook.org/stories/i-read",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0087_i-like-to-read.md",
+   "author": "Letta Machoga",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Мен оқығанды жақсы көремін!» (англ. «I like to read»). Текст: Letta Machoga. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/i-read), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0327-kk",
+  "title": "Жануарларды санайық",
+  "language": "kk",
+  "band": "4-5",
+  "coverEmoji": "🐘",
+  "pages": [
+   "Бір піл су ішуге келе жатыр.",
+   "Екі керік те су ішуге келе жатыр.",
+   "Үш буйвол мен төрт құс та су ішуге келе жатыр.",
+   "Бес импала мен алты сүйелшошқа суға қарай келе жатыр.",
+   "Жеті зебра суға қарай жүгіріп келеді.",
+   "Суда сегіз бақа мен тоғыз балық жүзіп жүр.",
+   "Бір арыстан ақырды: оның да су ішкісі келеді. Арыстаннан кім қорқады?",
+   "Бір піл арыстанмен қатар тұрып су ішіп жатыр."
+  ],
+  "images": {
+   "cover": "asp-0327-01",
+   "pages": [
+    "asp-0327-02",
+    "asp-0327-03",
+    "asp-0327-04",
+    "asp-0327-05",
+    "asp-0327-06",
+    "asp-0327-07",
+    "asp-0327-08",
+    "asp-0327-09"
+   ]
+  },
+  "source": {
+   "title": "Counting animals",
+   "originalTitle": "Counting animals",
+   "url": "https://africanstorybook.org/stories/counting-animals",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0327_counting-animals.md",
+   "author": "Zanele Buthelezi, Thembani Dladla, Clare Verbeek",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Rob Owen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Жануарларды санайық» (англ. «Counting animals»). Текст: Zanele Buthelezi, Thembani Dladla, Clare Verbeek. Иллюстрации: Rob Owen. Оригинал: African Storybook (https://africanstorybook.org/stories/counting-animals), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0008-kk",
+  "title": "Сен не істеп жатырсың?",
+  "language": "kk",
+  "band": "4-5",
+  "coverEmoji": "👋",
+  "pages": [
+   "Мен ән айтып жатырмын.",
+   "Ол қол бұлғап тұр.",
+   "Мен қол шапалақтап жатырмын.",
+   "Ол керіліп жатыр.",
+   "Ол шақырып жатыр.",
+   "Мен жауап беріп жатырмын.",
+   "Ол тыңдап тұр.",
+   "Ал сен не істеп жатырсың?"
+  ],
+  "images": {
+   "cover": "asp-0008-01",
+   "pages": [
+    "asp-0008-02",
+    "asp-0008-03",
+    "asp-0008-04",
+    "asp-0008-05",
+    "asp-0008-06",
+    "asp-0008-07",
+    "asp-0008-08",
+    "asp-0008-09"
+   ]
+  },
+  "source": {
+   "title": "What are you doing?",
+   "originalTitle": "What are you doing?",
+   "url": "https://africanstorybook.org/stories/what-are-you-doing",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0008_what-are-you-doing.md",
+   "author": "Nina Orange",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Сен не істеп жатырсың?» (англ. «What are you doing?»). Текст: Nina Orange. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/what-are-you-doing), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0296-kk",
+  "title": "Банан сатушы Том",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🍌",
+  "pages": [
+   "Том піскен банан салынған табақты көтеріп келеді.",
+   "Том банан сату үшін базарға бара жатыр.",
+   "Базардағы адамдар жеміс сатып алып жатыр.",
+   "Бірақ Томның бананын ешкім алмайды. Адамдар жемісті әйелдерден алғанды жөн көреді.",
+   "Адамдар былай дейді: «Біздің ауылда жемісті тек әйелдер сатады». Олар таңғалып сұрайды: «Мына біртүрлі еркек кім?»",
+   "Бірақ Том берілмейді. Ол айқайлайды: «Банан алыңыздар! Тәтті, піскен банан!»",
+   "Бір әйел табақтан бір шоқ банан алады. Ол бананды мұқият қарап шығады.",
+   "Сосын әйел бананды сатып алады.",
+   "Сөреге басқа адамдар да келеді. Олар Томнан банан сатып алып, бірден жеп жатыр.",
+   "Көп ұзамай табақ босайды. Том тапқан ақшасын санайды.",
+   "Сосын Том сабын, қант және нан сатып алады. Ол сатып алғандарын табаққа салады.",
+   "Том табақты басына қойып, үйіне қайтады."
+  ],
+  "images": {
+   "cover": "asp-0296-01",
+   "pages": [
+    "asp-0296-02",
+    "asp-0296-03",
+    "asp-0296-04",
+    "asp-0296-05",
+    "asp-0296-06",
+    "asp-0296-07",
+    "asp-0296-08",
+    "asp-0296-09",
+    "asp-0296-10",
+    "asp-0296-11",
+    "asp-0296-12",
+    "asp-0296-13"
+   ]
+  },
+  "source": {
+   "title": "Tom the banana seller",
+   "originalTitle": "Tom the banana seller",
+   "url": "https://africanstorybook.org/stories/tom-banana-seller",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0296_tom-the-banana-seller.md",
+   "author": "Humphreys Odunga",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Zablon Alex Nguku",
+   "license": "CC-BY-4.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+   "attribution": "«Банан сатушы Том» (англ. «Tom the banana seller»). Текст: Humphreys Odunga. Иллюстрации: Zablon Alex Nguku. Оригинал: African Storybook (https://africanstorybook.org/stories/tom-banana-seller), CC BY 4.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0095-kk",
+  "title": "Мықты Зама",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🌞",
+  "pages": [
+   "Інім ұзақ ұйықтайды. Ал мен ерте тұрамын, өйткені мен мықтымын!",
+   "Үйге күн сәулесін кіргізетін менмін.",
+   "Анам былай дейді: «Сен менің таңғы жұлдызымсың».",
+   "Мен өзім жуынамын, маған көмек керек емес.",
+   "Мен суық суға да, иісі өткір көк сабынға да шыдаймын.",
+   "Анам ескертеді: «Тісіңді тазалауды ұмытпа». Мен жауап беремін: «Ешқашан ұмытпаймын!»",
+   "Жуынып болған соң, атама және тәтеме сәлем беріп, күндерің сәтті өтсін деп тілеймін.",
+   "Сосын киініп алып, былай деймін: «Анашым, мен енді үлкенмін!»",
+   "Түймелерімді өзім түймелеймін, аяқкиімімнің ілгегін де өзім ілемін.",
+   "Інім мектептегі барлық жаңалықты білуі үшін бәрін айтып беремін.",
+   "Сабақта барынша тырысамын.",
+   "Мұның бәрін күн сайын істеймін. Бірақ маған бәрінен де ойнау ұнайды: ойнау, ойнау және ойнау!"
+  ],
+  "images": {
+   "cover": "asp-0095-01",
+   "pages": [
+    "asp-0095-02",
+    "asp-0095-03",
+    "asp-0095-04",
+    "asp-0095-05",
+    "asp-0095-06",
+    "asp-0095-07",
+    "asp-0095-08",
+    "asp-0095-09",
+    "asp-0095-10",
+    "asp-0095-11",
+    "asp-0095-12",
+    "asp-0095-13"
+   ]
+  },
+  "source": {
+   "title": "Zama is great!",
+   "originalTitle": "Zama is great!",
+   "url": "https://africanstorybook.org/stories/zama-great",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0095_zama-is-great.md",
+   "author": "Michael Oguttu",
+   "adaptation": "Nina Orange",
+   "translator": "команда Bookser",
+   "illustrator": "Vusi Malindi",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Мықты Зама» (англ. «Zama is great!»). Текст: Michael Oguttu. Адаптация оригинала: Nina Orange. Иллюстрации: Vusi Malindi. Оригинал: African Storybook (https://africanstorybook.org/stories/zama-great), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0004-kk",
+  "title": "Ешкі, Ит және Сиыр",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🐐",
+  "pages": [
+   "Ешкі, Ит және Сиыр жақсы дос болыпты. Бір күні олар таксимен бірге сапарға шығыпты.",
+   "Жолдың соңында жүргізуші олардан жол ақысын төлеуді сұрапты. Сиыр ақысын төлепті.",
+   "Иттің ұсақ ақшасы болмағандықтан, ол артығырақ беріпті.",
+   "Жүргізуші Итке қайтарымын бермек болыпты. Бірақ дәл сол сәтте Ешкі ештеңе төлемей қашып кетіпті.",
+   "Жүргізуші қатты ашуланыпты. Ол Итке қайтарымын бермей, жүріп кетіпті.",
+   "Сондықтан Ит бүгінге дейін көлікке қарай жүгіріп, ішіне үңіледі. Ол өзіне қайтарым беруге тиіс жүргізушіні іздейді.",
+   "Ал Ешкі көліктің дыбысын естісе болды, қашып кетеді. Ол ақы төлемегені үшін ұсталып қалудан қорқады.",
+   "Ал Сиыр көлік келе жатса да алаңдамайды. Ол жолды асықпай кесіп өтеді. Өйткені ол жол ақысын толық төлегенін біледі."
+  ],
+  "images": {
+   "cover": "asp-0004-01",
+   "pages": [
+    "asp-0004-02",
+    "asp-0004-03",
+    "asp-0004-04",
+    "asp-0004-05",
+    "asp-0004-06",
+    "asp-0004-07",
+    "asp-0004-08",
+    "asp-0004-09"
+   ]
+  },
+  "source": {
+   "title": "Goat, Dog, and Cow",
+   "originalTitle": "Goat, Dog, and Cow",
+   "url": "https://africanstorybook.org/stories/goat-dog-and-cow",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0004_goat-dog-and-cow.md",
+   "author": "Fabian Wakholi",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Marleen Visser, Ingrid Schechter",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Ешкі, Ит және Сиыр» (англ. «Goat, Dog, and Cow»). Текст: Fabian Wakholi. Иллюстрации: Marleen Visser, Ingrid Schechter. Оригинал: African Storybook (https://africanstorybook.org/stories/goat-dog-and-cow), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0342-kk",
+  "title": "Жаза",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🍎",
+  "pages": [
+   "Бір күні анам көп жеміс әкелді.",
+   "Біз сұрадық: «Жемісті қашан жейміз?» Анам жауап берді: «Кешке жейміз».",
+   "Бірақ бауырым Рахим ашкөз еді. Ол жемістің бәрінің дәмін татып көрді. Ол жемісті көп жеп қойды.",
+   "Кішкентай інім айқайлады: «Қараңдаршы, Рахим не істеген!» Мен былай дедім: «Рахим тентек әрі ашкөз».",
+   "Анам Рахимге ашуланды.",
+   "Біз де Рахимге ренжідік. Бірақ Рахим өзін кінәлі сезінбеді.",
+   "Кішкентай інім сұрады: «Рахимді жазалайсыз ба?»",
+   "Анам ескертті: «Рахим, көп ұзамай өкінесің».",
+   "Рахимнің жағдайы нашарлай бастады.",
+   "Рахим сыбырлады: «Ішім қатты ауырып тұр…»",
+   "Анам осылай боларын білген еді. Рахимді жемістің өзі жазалады!",
+   "Кейін Рахим бізден кешірім сұрады. Ол уәде берді: «Енді ешқашан ашкөздік етпеймін». Біз оған сендік."
+  ],
+  "images": {
+   "cover": "asp-0342-01",
+   "pages": [
+    "asp-0342-02",
+    "asp-0342-03",
+    "asp-0342-04",
+    "asp-0342-05",
+    "asp-0342-06",
+    "asp-0342-07",
+    "asp-0342-08",
+    "asp-0342-09",
+    "asp-0342-10",
+    "asp-0342-11",
+    "asp-0342-12",
+    "asp-0342-13"
+   ]
+  },
+  "source": {
+   "title": "Punishment",
+   "originalTitle": "Punishment",
+   "url": "https://africanstorybook.org/stories/punishment",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0342_punishment.md",
+   "author": "Adelheid Marie Bwire",
+   "adaptation": "Adelheid Marie Bwire",
+   "translator": "команда Bookser",
+   "illustrator": "Melany Pietersen",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Жаза» (англ. «Punishment»). Текст: Adelheid Marie Bwire. Адаптация оригинала: Adelheid Marie Bwire. Иллюстрации: Melany Pietersen. Оригинал: African Storybook (https://africanstorybook.org/stories/punishment), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0337-kk",
+  "title": "Балауыз балалар",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🕯️",
+  "pages": [
+   "Ертеде бір бақытты отбасы өмір сүріпті.",
+   "Балалар ешқашан ұрыспапты. Олар ата-аналарына үйде де, егістікте де көмектесіпті.",
+   "Бірақ оларға отқа жақындауға болмайды екен.",
+   "Олар жұмыстың бәрін түнде істейді екен. Өйткені олар балауыздан жасалған еді!",
+   "Бірақ ұлдардың бірі күн сәулесіне шығуды қатты армандапты.",
+   "Бір күні оның арманы тым күшейіп кетіпті. Ағалары оны сақтандырыпты…",
+   "Бірақ тым кеш еді! Ол ыстық күннің астында еріп кетіпті.",
+   "Балауыз балалар бауырларының еріп бара жатқанын көріп, қатты қайғырыпты.",
+   "Бірақ олар бір амал ойлап тауыпты. Еріген балауыздан құс жасапты.",
+   "Олар құс болған бауырын биік тауға алып шығыпты.",
+   "Күн шыққанда, ол таңғы шұғылада ән сала ұшып кетіпті."
+  ],
+  "images": {
+   "cover": "asp-0337-01",
+   "pages": [
+    "asp-0337-02",
+    "asp-0337-03",
+    "asp-0337-04",
+    "asp-0337-05",
+    "asp-0337-06",
+    "asp-0337-07",
+    "asp-0337-08",
+    "asp-0337-09",
+    "asp-0337-10",
+    "asp-0337-11",
+    "asp-0337-12"
+   ]
+  },
+  "source": {
+   "title": "Children of wax",
+   "originalTitle": "Children of wax",
+   "url": "https://africanstorybook.org/stories/children-wax",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0337_children-of-wax.md",
+   "author": "Southern African Folktale",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Балауыз балалар» (англ. «Children of wax»). Текст: Southern African Folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0006-kk",
+  "title": "Ананси мен даналық",
+  "language": "kk",
+  "band": "8-9",
+  "coverEmoji": "🕷️",
+  "pages": [
+   "Ертеде адамдар ештеңе білмепті. Олар егін егуді де, мата тоқуды да, темірден құрал жасауды да білмепті. Әлемдегі бүкіл даналық аспанда тұратын әмірші Ньямеде болыпты. Ол даналықты саз құмырада сақтапты.",
+   "Бір күні Ньяме даналық толы құмыраны өрмекші Анансиге бермек болыпты. Ананси құмыраға үңілген сайын жаңа бір нәрсе біліп отырыпты. Бұл қандай қызық еді!",
+   "Ашкөз Ананси былай деп ойлапты: «Құмыраны биік ағаштың басына тығып қояйын. Сонда даналық тек маған ғана тиесілі болады!» Ол ұзын жіп иіріп, құмыраны орап, ішіне байлапты. Сосын ағашқа өрмелей бастапты. Бірақ құмыра тізесіне соғыла беріп, өрмелеу қиынға түсіпті.",
+   "Осы уақыт бойы Анансидің кішкентай баласы ағаштың түбінде қарап тұрыпты. Ол былай деп сұрапты: «Құмыраны арқаңа байласаң, өрмелеу оңайырақ болмас па еді?» Ананси құмыраны арқасына байлап еді, шынында да әлдеқайда жеңіл болыпты.",
+   "Ол ағаштың басына тез жетіпті. Бірақ сол сәтте тоқтап, былай деп ойлапты: «Бүкіл даналық менде болуы керек еді, ал балам менен ақылды болып шықты!» Ананси қатты ашуланғаны сонша, құмыраны ағаштан лақтырып жіберіпті.",
+   "Құмыра жерге құлап, быт-шыт болыпты. Енді даналық бәріне ортақ болыпты. Адамдар егін егуді, мата тоқуды, темірден құрал жасауды және өздері білетін өзге де нәрселердің бәрін осылай үйреніпті."
+  ],
+  "images": {
+   "cover": "asp-0006-01",
+   "pages": [
+    "asp-0006-02",
+    "asp-0006-03",
+    "asp-0006-04",
+    "asp-0006-05",
+    "asp-0006-06",
+    "asp-0006-07"
+   ]
+  },
+  "source": {
+   "title": "Anansi and Wisdom",
+   "originalTitle": "Anansi and Wisdom",
+   "url": "https://africanstorybook.org/stories/anansi-and-wisdom",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0006_anansi-and-wisdom.md",
+   "author": "Ghanaian folktale",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Ананси мен даналық» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0066-kk",
+  "title": "Нозибеле және үш тал шаш",
+  "language": "kk",
+  "band": "8-9",
+  "coverEmoji": "🐕",
+  "pages": [
+   "Ертеде үш қыз отын теруге шығыпты.",
+   "Күн ыстық болғандықтан, олар өзенге шомылуға барыпты. Қыздар суда ойнап, бір-біріне су шашып, жүзіпті.",
+   "Кенет олар кеш болып қалғанын байқапты. Қыздар ауылға қарай асығыпты.",
+   "Үйге жақындағанда Нозибеле мойнын ұстап көріпті. Ол моншағын ұмытып кетіпті! Ол құрбыларына жалыныпты: «Өтінемін, менімен бірге қайтыңдаршы!» Бірақ құрбылары тым кеш болғанын айтыпты.",
+   "Нозибеле өзенге жалғыз қайтыпты. Ол моншағын тауып, үйіне асығыпты. Бірақ қараңғыда адасып кетіпті.",
+   "Алыстан ол бір лашықтан шыққан жарықты көріпті. Нозибеле соған қарай асығып барып, есікті қағыпты.",
+   "Таңғаларлығы, есікті ит ашыпты. Ол сұрапты: «Не керек?» Нозибеле жауап беріпті: «Мен адасып қалдым, түнейтін жер керек». Ит былай депті: «Кір, әйтпесе қабамын!» Нозибеле ішке кіріпті.",
+   "Сосын ит бұйырыпты: «Маған тамақ пісір!» Нозибеле жауап беріпті: «Мен итке тамақ пісіріп көрген емеспін». Ит былай депті: «Пісір, әйтпесе қабамын!» Сөйтіп Нозибеле итке тамақ пісіріпті.",
+   "Сосын ит бұйырыпты: «Маған төсек сал!» Нозибеле жауап беріпті: «Мен итке төсек салып көрген емеспін». Ит былай депті: «Сал, әйтпесе қабамын!» Сөйтіп Нозибеле төсек салыпты.",
+   "Күн сайын ол итке тамақ пісіріп, үй сыпырып, кір жуатын болыпты. Бір күні ит былай депті: «Нозибеле, бүгін мен достарыма қонаққа барамын. Мен келгенше үйді сыпырып, тамақ пісіріп, киімдерімді жуып қой».",
+   "Ит кетісімен, Нозибеле басынан үш тал шаш жұлып алыпты. Бір талын төсектің астына, бір талын есіктің артына, үшіншісін мал қораға қойыпты. Сосын үйіне қарай зыта жөнеліпті.",
+   "Ит қайтып келіп, Нозибелені іздепті. Ол айқайлапты: «Нозибеле, қайдасың?» Бірінші тал шаш жауап беріпті: «Мен мұндамын, төсектің астындамын». Екінші тал былай депті: «Мен мұндамын, есіктің артындамын». Үшінші тал былай депті: «Мен мұндамын, мал қорадамын».",
+   "Сонда ит Нозибеленің өзін алдағанын түсініпті. Ол ауылға дейін жүгіріп барыпты. Бірақ онда Нозибеленің ағалары үлкен таяқтарын ұстап күтіп тұр екен. Ит кері бұрылып қашыпты да, содан бері оны ешкім көрмепті."
+  ],
+  "images": {
+   "cover": "asp-0066-01",
+   "pages": [
+    "asp-0066-02",
+    "asp-0066-03",
+    "asp-0066-04",
+    "asp-0066-05",
+    "asp-0066-06",
+    "asp-0066-07",
+    "asp-0066-08",
+    "asp-0066-09",
+    "asp-0066-10",
+    "asp-0066-11",
+    "asp-0066-12",
+    "asp-0066-13",
+    "asp-0066-14"
+   ]
+  },
+  "source": {
+   "title": "Nozibele and the three hairs",
+   "originalTitle": "Nozibele and the three hairs",
+   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0066_nozibele-and-the-three-hairs.md",
+   "author": "Tessa Welch",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Нозибеле және үш тал шаш» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0072-kk",
+  "title": "Балкөрсеткіш құстың өші",
+  "language": "kk",
+  "band": "10-12",
+  "coverEmoji": "🐦",
+  "pages": [
+   "Бұл Нгеде есімді балкөрсеткіш құс пен Гингиле есімді ашкөз жігіт туралы әңгіме. Балкөрсеткіш адамдарды жабайы араның ұясына бастап апаратын кішкентай құс. Бір күні Гингиле аң аулап жүріп, Нгеденің шақырған дауысын естиді. Бал туралы ойлағанда, оның сілекейі шұбырып кетеді. Ол тоқтап, мұқият тыңдайды да, ақыры басының үстіндегі бұтақтан құсты көреді.",
+   "Кішкентай құс «шиқ-шиқ-шиқ» деп шықылықтап, бір ағаштан келесі ағашқа ұшады. Ол Гингиленің артынан келе жатқанына көз жеткізу үшін анда-санда тоқтап отырады.",
+   "Жарты сағаттан кейін олар алып жабайы інжір ағашына жетеді. Нгеде бұтақтардың арасында ары-бері секіріп жүреді. Сосын бір бұтаққа қонып, Гингилеге басын қисайтып қарайды. Ол былай дегендей болады: «Міне, осында! Тезірек кел! Неге сонша кешіктің?» Гингиле ағаштың түбінен бірде-бір араны көрмейді, бірақ ол Нгедеге сенеді.",
+   "Гингиле аңшылық найзасын ағаштың түбіне қойып, құрғақ шыбық жинап, шағын от жағады. От жақсы тұтанғанда, ол оттың ортасына ұзын құрғақ таяқ салады. Мұндай ағаш жанғанда, көп түтін шығарады. Гингиле түтіндеген таяқтың суық ұшын тісімен қыстырып, ағашқа өрмелей бастайды.",
+   "Көп ұзамай ол аралардың гуілін естиді. Аралар ағаш діңіндегі қуысқа кіріп-шығып жүр: ұясы сонда екен. Ұяға жеткенде, Гингиле таяқтың түтіндеген ұшын қуысқа тығады. Аралар ашуланып, сыртқа атылып шығады. Олар түтінді ұнатпайтындықтан ұшып кетеді, бірақ одан бұрын Гингилені ауыртып шағып үлгереді!",
+   "Аралар ұшып кеткен соң, Гингиле қолын ұяға салады. Ол қою бал тамшылаған ауыр балұяларын суырып алады. Балды иығындағы дорбасына абайлап салып, ағаштан түсе бастайды.",
+   "Нгеде Гингиленің әр қимылын асыға бақылап отырады. Ол жігіт алғыс ретінде өзіне бір кесек балұя қалдырады деп күтеді. Нгеде бұтақтан бұтаққа қонып, жерге жақындай түседі. Ақыры Гингиле ағаштың түбіне түседі. Нгеде жігіттің жанындағы тасқа қонып, сыйлығын күтеді.",
+   "Бірақ Гингиле отты сөндіріп, найзасын алып, құсқа көңіл бөлмей үйіне қарай жүре береді. Нгеде ашулана айқайлайды: «Вик-торр! Вик-торр!» Гингиле тоқтап, кішкентай құсқа қарап, қарқылдап күледі. «Бал жегің келе ме, досым? Ха! Барлық жұмысты мен істедім, араны да мен шақтырдым. Бұл тамаша балды саған неге бөліп беруім керек?» Сөйтіп, ол кетіп қалады.",
+   "Нгеде қатты ашуланады! Онымен бұрын ешкім бұлай қарым-қатынас жасамаған еді! Ол міндетті түрде кек аламын деп шешеді.",
+   "Бірнеше аптадан кейін Гингиле Нгеденің шақырған дауысын тағы естиді. Ол тәтті балды есіне алып, құстың соңынан қайта ереді. Нгеде оны орманның шетімен бастап барып, үлкен акацияға қонып демалады. Гингиле былай деп ойлайды: «Аһа, ұя осы ағашта болуы керек». Ол тез от жағып, түтіндеген бұтақты тісіне қыстырып, ағашқа өрмелейді. Нгеде қарап отырады.",
+   "Гингиле өрмелеп келе жатып, неге әдеттегі гуіл естілмейтініне таңғалады. Ол былай деп ойлайды: «Ұя бұтақтардың тереңінде шығар». Ол тағы бір бұтаққа көтеріледі. Бірақ ұяның орнына қабыланның тұмсығын көреді! Қабылан ұйқысын бұзғаны үшін қатты ашуланады. Ол көзін қысып, өткір азу тістерін ақсита ашады.",
+   "Қабылан табанын сілтегенше, Гингиле ағаштан тез төмен түседі. Асығыстықпен ол бір бұтақты баса алмай, жерге гүрс етіп құлап, аяғын шығарып алады. Ол ақсаңдап, қолынан келгенше жылдам қашады. Бақытына орай, қабылан әлі ұйқылы еді, сондықтан оны қуған жоқ. Балкөрсеткіш Нгеде өшін осылай алды. Ал Гингиле жақсы сабақ алды.",
+   "Содан бері Гингиленің балалары Нгеде туралы әңгімені естігенде, кішкентай құсты құрметтейді. Олар бал жинағанда, балұяның ең үлкен бөлігін балкөрсеткіш құсқа міндетті түрде қалдырады!"
+  ],
+  "images": {
+   "cover": "asp-0072-01",
+   "pages": [
+    "asp-0072-02",
+    null,
+    "asp-0072-03",
+    "asp-0072-04",
+    "asp-0072-05",
+    "asp-0072-06",
+    "asp-0072-07",
+    "asp-0072-08",
+    null,
+    "asp-0072-09",
+    "asp-0072-10",
+    "asp-0072-11",
+    "asp-0072-12"
+   ]
+  },
+  "source": {
+   "title": "The Honeyguide's revenge",
+   "originalTitle": "The Honeyguide's revenge",
+   "url": "https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0072_the-honeyguides-revenge.md",
+   "author": "Zulu folktale",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Wiehan de Jager",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Балкөрсеткіш құстың өші» (англ. «The Honeyguide's revenge»). Текст: Zulu folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "asp-0052-kk",
+  "title": "Симбегвайр",
+  "language": "kk",
+  "band": "10-12",
+  "coverEmoji": "🧣",
+  "pages": [
+   "Симбегвайрдың анасы қайтыс болғанда, қыз қатты қайғырды. Әкесі қызына барынша қамқор болуға тырысты. Біртіндеп олар ананың жоқтығына қарамастан қайтадан қуана білуді үйренді. Әр таң сайын олар бірге отырып, алдағы күн туралы әңгімелесетін. Әр кеш сайын кешкі асты бірге әзірлейтін. Ыдыс-аяқты жуып болған соң, әкесі Симбегвайрға сабағына көмектесетін.",
+   "Бір күні әкесі үйге әдеттегіден кеш келді. Ол шақырды: «Қызым, қайдасың?» Симбегвайр әкесіне қарай жүгіріп келді де, кенет тоқтап қалды: әкесі бір әйелдің қолынан ұстап тұр екен. Әкесі жымиып, былай деді: «Қызым, сені өзіме қымбат бір адаммен таныстырғым келеді. Бұл Анита».",
+   "Анита былай деді: «Сәлем, Симбегвайр. Әкең сен туралы көп айтты». Бірақ ол жымиған да жоқ, қыздың қолын да алмады. Ал әкесі бақытты әрі толқулы еді. Ол үшеуінің бірге қалай жақсы өмір сүретіні туралы айтты. Ол былай деді: «Қызым, Анитаны анаң ретінде қабылдайсың деп үміттенемін».",
+   "Симбегвайрдың өмірі өзгерді. Енді таңертең әкесімен бірге отыруға уақыты болмады. Анита оған үй шаруасын соншалықты көп жүктейтін, кешке қыз сабақ оқуға шамасы келмей, қатты шаршайтын. Кешкі астан кейін ол бірден ұйықтауға жататын. Оны тек анасы сыйлаған түрлі түсті көрпеше ғана жұбататын. Әкесі қызының бақытсыз екенін байқамаған сияқты.",
+   "Бірнеше айдан кейін әкесі біраз уақыт үйде болмайтынын айтты. Ол былай деді: «Жұмыс бабымен сапарға кетуім керек. Бірақ сендер бір-біріңе қамқор боласыңдар деп сенемін». Симбегвайрдың жүзі түнеріп кетті, бірақ әкесі оны байқамады. Анита ештеңе айтпады. Ол да риза емес еді.",
+   "Симбегвайрға одан әрі қиын болды. Егер ол үй шаруасын бітірмесе немесе шағымданса, Анита оны ұратын. Кешкі аста өгей шешесі тамақтың көбін өзі жеп, қызға тек қалдықтарды қалдыратын. Симбегвайр әр түні анасының көрпешесін құшақтап, жылап жүріп ұйықтайтын.",
+   "Бір күні таңертең Симбегвайр ұйықтап қалды. Анита айқайлады: «Әй, жалқау қыз!» Ол қызды төсектен сүйреп түсірді. Қымбат көрпеше шегеге ілініп, екіге айырылды.",
+   "Симбегвайр қатты қапаланды да, үйден кетуге бел буды. Ол анасының көрпешесінің екі бөлігін алып, аздап тамақ салып, үйден шықты. Ол әкесі кеткен жолмен жүріп отырды.",
+   "Кеш түскенде, ол бұлақтың жанындағы биік ағашқа өрмелеп шығып, бұтақтардың арасынан өзіне төсек жасады. Ұйықтар алдында ол ән салды: «Анашым, анашым, анашым, сен мені тастап кеттің. Тастап кетіп, қайтып оралмадың. Әкем мені енді жақсы көрмейді. Анашым, қашан қайтып келесің? Сен мені тастап кеттің».",
+   "Ертесіне таңертең Симбегвайр әнін тағы айтты. Бұлаққа кір жууға келген әйелдер биік ағаштан шыққан мұңды әнді естіді. Олар мұны жапырақтарды сыбдырлатқан жел шығар деп ойлап, жұмыстарын жалғастыра берді. Бірақ әйелдердің бірі әнге құлақ түре тыңдады.",
+   "Ол ағашқа қарап, бұтақтардың арасынан қызды және түрлі түсті көрпешенің жыртықтарын көрді. Ол дауыстап жіберді: «Симбегвайр, бауырымның қызы!» Басқа әйелдер кір жууды тоқтатып, Симбегвайрға ағаштан түсуге көмектесті. Апасы қызды құшақтап, жұбатуға тырысты.",
+   "Апасы қызды өз үйіне алып кетті. Ол Симбегвайрға ыстық тамақ беріп, анасының көрпешесімен жауып жатқызды. Сол түні Симбегвайр тағы жылап ұйықтады. Бірақ бұл жеңілдіктің көз жасы еді. Ол апасының өзіне қамқор болатынын білді.",
+   "Әкесі үйге оралғанда, қызының бөлмесі бос тұр екен. Ол ауыр күрсініп, сұрады: «Не болды, Анита?» Анита Симбегвайрдың үйден кетіп қалғанын түсіндірді. Анита былай деді: «Мен оның мені сыйлағанын қаладым. Бірақ мүмкін, тым қатал болған шығармын».",
+   "Әкесі үйден шығып, бұлаққа қарай беттеді. Сосын Симбегвайрды көрген-көрмегенін білу үшін әпкесінің ауылына барды.",
+   "Симбегвайр апасының балаларымен ойнап жүріп, әкесін алыстан көрді. Ол әкем ашуланады деп қорқып, үйге тығылуға жүгірді. Бірақ әкесі қасына келіп, былай деді: «Симбегвайр, сен өзіңді жақсы көріп, түсінетін нағыз ана тауыпсың. Мен сені мақтан тұтамын және сені жақсы көремін». Олар Симбегвайр апасының үйінде қалағанынша тұра беретін болып келісті.",
+   "Әкесі оған күн сайын келіп тұрды. Бір күні ол Анитамен бірге келді. Анита Симбегвайрға қолын созды. Ол жылап тұрып, былай деді: «Кешір мені, балақай, мен қателестім. Маған тағы бір мүмкіндік бересің бе?» Симбегвайр әкесінің алаңдаулы жүзіне қарады. Сосын ақырын алға басып, Анитаны құшақтады.",
+   "Келесі аптада Анита Симбегвайрды, оның апасын және апасының балаларын үйге қонаққа шақырды. Нағыз той болды! Анита Симбегвайр жақсы көретін тағамның бәрін әзірледі, бәрі тойып жеді. Сосын балалар ойнады, ал үлкендер әңгімелесті. Симбегвайрдың көңілі көтеріліп, өзін батыл сезінді. Ол жақында, өте жақында үйге оралып, әкесімен және өгей шешесімен бірге тұруды ұйғарды."
+  ],
+  "images": {
+   "cover": "asp-0052-01",
+   "pages": [
+    "asp-0052-02",
+    "asp-0052-03",
+    "asp-0052-04",
+    "asp-0052-05",
+    "asp-0052-06",
+    "asp-0052-07",
+    "asp-0052-08",
+    "asp-0052-09",
+    "asp-0052-10",
+    "asp-0052-11",
+    "asp-0052-12",
+    "asp-0052-13",
+    "asp-0052-14",
+    null,
+    "asp-0052-15",
+    "asp-0052-16",
+    "asp-0052-17"
+   ]
+  },
+  "source": {
+   "title": "Simbegwire",
+   "originalTitle": "Simbegwire",
+   "url": "https://africanstorybook.org/stories/simbegwire",
+   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0052_simbegwire.md",
+   "author": "Rukia Nantale",
+   "adaptation": null,
+   "translator": "команда Bookser",
+   "illustrator": "Benjamin Mitchley",
+   "license": "CC-BY-3.0",
+   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+   "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
+   "retrieved": "2026-12-07",
+   "adapted": true
+  }
+ },
+ {
+  "id": "pd-pushkin-rybak-ru",
+  "title": "Сказка о рыбаке и рыбке",
+  "language": "ru",
+  "band": "10-12",
+  "coverEmoji": "🐟",
+  "pages": [
+   "Жил старик со своею старухой\n\nУ самого синего моря;\n\nОни жили в ветхой землянке\n\nРовно тридцать лет и три года.\n\nСтарик ловил неводом рыбу,\n\nСтаруха пряла свою пряжу.\n\nРаз он в море закинул невод,\n\nПришёл невод с одною тиной.\n\nОн в другой раз закинул невод,\n\nПришёл невод с травой морскою.\n\nВ третий раз закинул он невод,\n\nПришёл невод с одною рыбкой,\n\nС непростою рыбкой, золотою.",
+   "Как взмолится золотая рыбка!\n\nГолосом молвит человечьим:\n\n«Отпусти ты, старче, меня в море,\n\nДорогой за себя дам откуп:\n\nОткуплюсь чем только пожелаешь».\n\nУдивился старик, испугался:\n\nОн рыбачил тридцать лет и три года\n\nИ не слыхивал, чтоб рыба говорила.\n\nОтпустил он рыбку золотую\n\nИ сказал ей ласковое слово:\n\n«Бог с тобою, золотая рыбка!\n\nТвоего мне откупа не надо;\n\nСтупай себе в синее море,\n\nГуляй там себе на просторе».",
+   "Воротился старик ко старухе,\n\nРассказал ей великое чудо.\n\n«Я сегодня поймал было рыбку,\n\nЗолотую рыбку, не простую;\n\nПо-нашему говорила рыбка,\n\nДомой в море синее просилась,\n\nДорогою ценою откупалась:\n\nОткупалась чем только пожелаю.\n\nНе посмел я взять с неё выкуп;\n\nТак пустил её в синее море».",
+   "Старика старуха забранила:\n\n«Дурачина ты, простофиля!\n\nНе умел ты взять выкупа с рыбки!\n\nХоть бы взял ты с неё корыто,\n\nНаше-то совсем раскололось».",
+   "Вот пошёл он к синему морю;\n\nВидит: море слегка разыгралось.\n\nСтал он кликать золотую рыбку,\n\nПриплыла к нему рыбка и спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй с поклоном старик отвечает:\n\n«Смилуйся, государыня рыбка,\n\nРазбранила меня моя старуха,\n\nНе даёт старику мне покою:\n\nНадобно ей новое корыто;\n\nНаше-то совсем раскололось».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом,\n\nБудет вам новое корыто».",
+   "Воротился старик ко старухе,\n\nУ старухи новое корыто.\n\nЕщё пуще старуха бранится:\n\n«Дурачина ты, простофиля!\n\nВыпросил, дурачина, корыто!\n\nВ корыте много ль корысти?\n\nВоротись, дурачина, ты к рыбке;\n\nПоклонись ей, выпроси уж избу».",
+   "Вот пошёл он к синему морю,\n\n(Помутилося синее море.)\n\nСтал он кликать золотую рыбку,\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй старик с поклоном отвечает:\n\n«Смилуйся, государыня рыбка!\n\nЕщё пуще старуха бранится,\n\nНе даёт старику мне покою:\n\nИзбу просит сварливая баба».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом,\n\nТак и быть: изба вам уж будет».",
+   "Пошёл он ко своей землянке,\n\nА землянки нет уж и следа;\n\nПеред ним изба со светёлкой,\n\nС кирпичною, беленою трубою,\n\nС дубовыми, тесовыми вороты.\n\nСтаруха сидит под окошком,\n\nНа чем свет стоит мужа ругает.\n\n«Дурачина ты, прямой простофиля!\n\nВыпросил, простофиля, избу!\n\nВоротись, поклонися рыбке:\n\nНе хочу быть чёрной крестьянкой,\n\nХочу быть столбовою дворянкой».",
+   "Пошёл старик к синему морю;\n\n(Не спокойно синее море.)\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй с поклоном старик отвечает:\n\n«Смилуйся, государыня рыбка!\n\nПуще прежнего старуха вздурилась,\n\nНе даёт старику мне покою:\n\nУж не хочет быть она крестьянкой,\n\nХочет быть столбовою дворянкой».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом».",
+   "Воротился старик ко старухе.\n\nЧто ж он видит? Высокий терем.\n\nНа крыльце стоит его старуха\n\nВ дорогой собольей душегрейке,\n\nПарчовая на маковке кичка,\n\nЖемчуги огрузили шею,\n\nНа руках золотые перстни,\n\nНа ногах красные сапожки.\n\nПеред нею усердные слуги;\n\nОна бьёт их, за чупрун таскает.\n\nГоворит старик своей старухе:\n\n«Здравствуй, барыня сударыня дворянка!\n\nЧай, теперь твоя душенька довольна».\n\nНа него прикрикнула старуха,\n\nНа конюшне служить его послала.",
+   "Вот неделя, другая проходит,\n\nЕщё пуще старуха вздурилась:\n\nОпять к рыбке старика посылает.\n\n«Воротись, поклонися рыбке:\n\nНе хочу быть столбовою дворянкой,\n\nА хочу быть вольною царицей».\n\nИспугался старик, взмолился:\n\n«Что ты, баба, белены объелась?\n\nНи ступить, ни молвить не умеешь,\n\nНасмешишь ты целое царство».\n\nОсердилася пуще старуха,\n\nПо щеке ударила мужа.\n\n«Как ты смеешь, мужик, спорить со мною,\n\nСо мною, дворянкой столбовою?\n\nСтупай к морю, говорят тебе честью,\n\nНе пойдёшь, поведут поневоле».",
+   "Старичок отправился к морю,\n\n(Почернело синее море.)\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй с поклоном старик отвечает:\n\n«Смилуйся, государыня рыбка!\n\nОпять моя старуха бунтует:\n\nУж не хочет быть она дворянкой,\n\nХочет быть вольною царицей».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом!\n\nДобро! будет старуха царицей!»",
+   "Старичок к старухе воротился.\n\nЧто ж? пред ним царские палаты.\n\nВ палатах видит свою старуху,\n\nЗа столом сидит она царицей,\n\nСлужат ей бояре да дворяне,\n\nНаливают ей заморские вины;\n\nЗаедает она пряником печатным;\n\nВкруг её стоит грозная стража,\n\nНа плечах топорики держат.",
+   "Как увидел старик, испугался!\n\nВ ноги он старухе поклонился,\n\nМолвил: «Здравствуй, грозная царица!\n\nНу, теперь твоя душенька довольна».\n\nНа него старуха не взглянула,\n\nЛишь с очей прогнать его велела.\n\nПодбежали бояре и дворяне,\n\nСтарика взашеи затолкали.\n\nА в дверях-то стража подбежала,\n\nТопорами чуть не изрубила.\n\nА народ-то над ним насмеялся:\n\n«Поделом тебе, старый невежа!\n\nВпредь тебе, невежа, наука:\n\nНе садися не в свои сани!»",
+   "Вот неделя, другая проходит,\n\nЕщё пуще старуха вздурилась:\n\nЦаредворцев за мужем посылает,\n\nОтыскали старика, привели к ней.\n\nГоворит старику старуха:\n\n«Воротись, поклонися рыбке.\n\nНе хочу быть вольною царицей,\n\nХочу быть владычицей морскою,\n\nЧтобы жить мне в Окияне-море,\n\nЧтоб служила мне рыбка золотая\n\nИ была б у меня на посылках».",
+   "Старик не осмелился перечить,\n\nНе дерзнул поперёк слова молвить.\n\nВот идёт он к синему морю,\n\nВидит, на море чёрная буря:\n\nТак и вздулись сердитые волны,\n\nТак и ходят, так воем и воют.\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй старик с поклоном отвечает:\n\n«Смилуйся, государыня рыбка!\n\nЧто мне делать с проклятою бабой?\n\nУж не хочет быть она царицей,\n\nХочет быть владычицей морскою;\n\nЧтобы жить ей в Окияне-море,\n\nЧтобы ты сама ей служила\n\nИ была бы у ней на посылках».",
+   "Ничего не сказала рыбка,\n\nЛишь хвостом по воде плеснула\n\nИ ушла в глубокое море.\n\nДолго у моря ждал он ответа,\n\nНе дождался, к старухе воротился,\n\nГлядь: опять перед ним землянка;\n\nНа пороге сидит его старуха,\n\nА пред нею разбитое корыто."
+  ],
+  "images": null,
+  "source": {
+   "title": "Сказка о рыбаке и рыбке",
+   "author": "Александр Сергеевич Пушкин (1799–1837)",
+   "url": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ },
+ {
+  "id": "pd-turgenev-vorobey-ru",
+  "title": "Воробей",
+  "language": "ru",
+  "band": "10-12",
+  "coverEmoji": "🐦",
+  "pages": [
+   "Я возвращался с охоты и шёл по аллее сада. Собака бежала впереди меня.\n\nВдруг она уменьшила свои шаги и начала красться, как бы зачуяв перед собою дичь.\n\nЯ глянул вдоль аллеи и увидел молодого воробья с желтизной около клюва и пухом на голове. Он упал из гнезда (ветер сильно качал берёзы аллеи) и сидел неподвижно, беспомощно растопырив едва прораставшие крылышки.",
+   "Моя собака медленно приближалась к нему, как вдруг, сорвавшись с близкого дерева, старый черногрудый воробей камнем упал перед самой её мордой и весь взъерошенный, искажённый, с отчаянным и жалким писком прыгнул раза два в направлении зубастой раскрытой пасти.\n\nОн ринулся спасать, он заслонил собою своё детище… но всё его маленькое тело трепетало от ужаса, голосок одичал и охрип, он замирал, он жертвовал собою!",
+   "Каким громадным чудовищем должна была ему казаться собака! И всё-таки он не мог усидеть на своей высокой, безопасной ветке… Сила, сильнее его воли, сбросила его оттуда.\n\nМой Трезор остановился, попятился… Видно, и он признал эту силу.\n\nЯ поспешил отозвать смущённого пса и удалился, благоговея.",
+   "Да; не смейтесь. Я благоговел перед той маленькой героической птицей, перед любовным её порывом.\n\nЛюбовь, думал я, сильнее смерти и страха смерти. Только ею, только любовью держится и движется жизнь."
+  ],
+  "images": null,
+  "source": {
+   "title": "Воробей (из цикла «Стихотворения в прозе»)",
+   "author": "Иван Сергеевич Тургенев (1818–1883)",
+   "url": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/Стихотворения%20в%20прозе.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "И. С. Тургенев, «Воробей» (1878). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё, тире), разбит на страницы.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/Стихотворения%20в%20прозе.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ },
+ {
+  "id": "pd-aesop-lion-mouse-en",
+  "title": "The Lion and the Mouse",
+  "language": "en",
+  "band": "8-9",
+  "coverEmoji": "🦁",
+  "pages": [
+   "Once when a Lion was asleep, a little Mouse began running up and down upon him. This soon wakened the Lion, who placed his huge paw upon him and opened his big jaws to swallow him.",
+   "“Pardon, O King,” cried the little Mouse. “Forgive me this time, I shall never forget it. Who knows but what I may be able to do you a turn some of these days?” The Lion was so tickled at the idea of the Mouse being able to help him that he lifted up his paw and let him go.",
+   "Some time after, the Lion was caught in a trap. The hunters, who wanted to carry him alive to the King, tied him to a tree while they went in search of a wagon to carry him on.",
+   "Just then the little Mouse happened to pass by. Seeing the sad plight the Lion was in, he went up to him and soon gnawed away the ropes that bound the King of the Beasts. “Was I not right?” said the little Mouse.\n\nLittle friends may prove great friends."
+  ],
+  "images": null,
+  "source": {
+   "title": "The Lion and the Mouse (The Fables of Aesop, Project Gutenberg #28)",
+   "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
+   "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "“The Lion and the Mouse”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Lightly modernised (spelling “waggon”, long sentences split) and paginated by Bookser.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ },
+ {
+  "id": "pd-aesop-hare-tortoise-en",
+  "title": "The Hare and the Tortoise",
+  "language": "en",
+  "band": "8-9",
+  "coverEmoji": "🐢",
+  "pages": [
+   "The Hare was once boasting of his speed before the other animals. “I have never yet been beaten,” said he, “when I put forth my full speed. I challenge any one here to race with me.”\n\nThe Tortoise said quietly, “I accept your challenge.”",
+   "“That is a good joke,” said the Hare. “I could dance round you all the way.”\n\n“Keep your boasting till you've beaten,” answered the Tortoise. “Shall we race?”",
+   "So a course was fixed and a start was made. The Hare darted almost out of sight at once, but soon stopped and, to show his contempt for the Tortoise, lay down to have a nap.",
+   "The Tortoise plodded on and plodded on. When the Hare awoke from his nap, he saw the Tortoise just near the winning-post and could not run up in time to save the race. Then said the Tortoise:\n\n“Plodding wins the race.”"
+  ],
+  "images": null,
+  "source": {
+   "title": "The Hare and the Tortoise (The Fables of Aesop, Project Gutenberg #28)",
+   "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
+   "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "“The Hare and the Tortoise”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ },
+ {
+  "id": "pd-aesop-crow-pitcher-en",
+  "title": "The Crow and the Pitcher",
+  "language": "en",
+  "band": "8-9",
+  "coverEmoji": "🐦‍⬛",
+  "pages": [
+   "A Crow, half-dead with thirst, came upon a Pitcher which had once been full of water. But when the Crow put its beak into the mouth of the Pitcher, he found that only very little water was left in it. He could not reach far enough down to get at it.",
+   "He tried, and he tried, but at last had to give up in despair. Then a thought came to him, and he took a pebble and dropped it into the Pitcher. Then he took another pebble and dropped it into the Pitcher. Then he took another pebble and dropped that into the Pitcher.",
+   "Then he took another pebble and dropped that into the Pitcher. Then he took another pebble and dropped that into the Pitcher. Then he took another pebble and dropped that into the Pitcher. At last, at last, he saw the water mount up near him. After casting in a few more pebbles, he was able to quench his thirst and save his life.\n\nLittle by little does the trick."
+  ],
+  "images": null,
+  "source": {
+   "title": "The Crow and the Pitcher (The Fables of Aesop, Project Gutenberg #28)",
+   "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
+   "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "“The Crow and the Pitcher”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ },
+ {
+  "id": "pd-andersen-emperor-en",
+  "title": "The Emperor's New Clothes",
+  "language": "en",
+  "band": "10-12",
+  "coverEmoji": "👑",
+  "pages": [
+   "Many years ago, there was an Emperor, who was so excessively fond of new clothes, that he spent all his money in dress. He did not trouble himself in the least about his soldiers; nor did he care to go either to the theatre or the chase, except for the opportunities then afforded him for displaying his new clothes.",
+   "He had a different suit for each hour of the day; and as of any other king or emperor, one is accustomed to say, “he is sitting in council,” it was always said of him, “The Emperor is sitting in his wardrobe.”",
+   "Time passed merrily in the large town which was his capital; strangers arrived every day at the court. One day, two rogues, calling themselves weavers, made their appearance. They gave out that they knew how to weave stuffs of the most beautiful colors and elaborate patterns, the clothes manufactured from which should have the wonderful property of remaining invisible to everyone who was unfit for the office he held, or who was extraordinarily simple in character.",
+   "“These must, indeed, be splendid clothes!” thought the Emperor. “Had I such a suit, I might at once find out what men in my realms are unfit for their office, and also be able to distinguish the wise from the foolish! This stuff must be woven for me immediately.” And he caused large sums of money to be given to both the weavers in order that they might begin their work directly.",
+   "So the two pretended weavers set up two looms, and affected to work very busily, though in reality they did nothing at all. They asked for the most delicate silk and the purest gold thread; put both into their own knapsacks; and then continued their pretended work at the empty looms until late at night.",
+   "“I should like to know how the weavers are getting on with my cloth,” said the Emperor to himself, after some little time had elapsed; he was, however, rather embarrassed, when he remembered that a simpleton, or one unfit for his office, would be unable to see the manufacture.",
+   "To be sure, he thought he had nothing to risk in his own person; but yet, he would prefer sending somebody else, to bring him intelligence about the weavers, and their work, before he troubled himself in the affair. All the people throughout the city had heard of the wonderful property the cloth was to possess; and all were anxious to learn how wise, or how ignorant, their neighbors might prove to be.",
+   "“I will send my faithful old minister to the weavers,” said the Emperor at last, after some deliberation, “he will be best able to see how the cloth looks; for he is a man of sense, and no one can be more suitable for his office than he is.”",
+   "So the faithful old minister went into the hall, where the knaves were working with all their might, at their empty looms. “What can be the meaning of this?” thought the old man, opening his eyes very wide. “I cannot discover the least bit of thread on the looms.” However, he did not express his thoughts aloud.",
+   "The impostors requested him very courteously to be so good as to come nearer their looms; and then asked him whether the design pleased him, and whether the colors were not very beautiful; at the same time pointing to the empty frames. The poor old minister looked and looked, he could not discover anything on the looms, for a very good reason, namely, that there was nothing there. “What!” thought he again.",
+   "“Is it possible that I am a simpleton? I have never thought so myself; and no one must know it now if I am so. Can it be, that I am unfit for my office? No, that must not be said either. I will never confess that I could not see the stuff.”\n\n“Well, Sir Minister!” said one of the knaves, still pretending to work. “You do not say whether the stuff pleases you.”",
+   "“Oh, it is excellent!” replied the old minister, looking at the loom through his spectacles. “This pattern, and the colors, yes, I will tell the Emperor without delay, how very beautiful I think them.”",
+   "“We shall be much obliged to you,” said the impostors, and then they named the different colors and described the pattern of the pretended stuff. The old minister listened attentively to their words, in order that he might repeat them to the Emperor; and then the knaves asked for more silk and gold, saying that it was necessary to complete what they had begun.",
+   "However, they put all that was given them into their knapsacks; and continued to work with as much apparent diligence as before at their empty looms.\n\nThe Emperor now sent another officer of his court to see how the men were getting on, and to ascertain whether the cloth would soon be ready. It was just the same with this gentleman as with the minister; he surveyed the looms on all sides, but could see nothing at all but the empty frames.",
+   "“Does not the stuff appear as beautiful to you, as it did to my lord the minister?” asked the impostors of the Emperor's second ambassador; at the same time making the same gestures as before, and talking of the design and colors which were not there.",
+   "“I certainly am not stupid!” thought the messenger. “It must be, that I am not fit for my good, profitable office! That is very odd; however, no one shall know anything about it.” And accordingly he praised the stuff he could not see, and declared that he was delighted with both colors and patterns. “Indeed, please your Imperial Majesty,” said he to his sovereign when he returned, “the cloth which the weavers are preparing is extraordinarily magnificent.”",
+   "The whole city was talking of the splendid cloth which the Emperor had ordered to be woven at his own expense.",
+   "And now the Emperor himself wished to see the costly manufacture, while it was still in the loom. Accompanied by a select number of officers of the court, among whom were the two honest men who had already admired the cloth, he went to the crafty impostors, who, as soon as they were aware of the Emperor's approach, went on working more diligently than ever; although they still did not pass a single thread through the looms.",
+   "“Is not the work absolutely magnificent?” said the two officers of the crown, already mentioned. “If your Majesty will only be pleased to look at it! What a splendid design! What glorious colors!” and at the same time they pointed to the empty frames; for they imagined that everyone else could see this exquisite piece of workmanship.",
+   "“How is this?” said the Emperor to himself. “I can see nothing! This is indeed a terrible affair! Am I a simpleton, or am I unfit to be an Emperor? That would be the worst thing that could happen. Oh! The cloth is charming,” said he, aloud. “It has my complete approbation.”",
+   "And he smiled most graciously, and looked closely at the empty looms; for on no account would he say that he could not see what two of the officers of his court had praised so much. All his retinue now strained their eyes, hoping to discover something on the looms, but they could see no more than the others; nevertheless, they all exclaimed, “Oh, how beautiful!” They advised his majesty to have some new clothes made from this splendid material, for the approaching procession.",
+   "“Magnificent! Charming! Excellent!” resounded on all sides; and everyone was uncommonly gay. The Emperor shared in the general satisfaction; and presented the impostors with the riband of an order of knighthood, to be worn in their button-holes, and the title of “Gentlemen Weavers.”",
+   "The rogues sat up the whole of the night before the day on which the procession was to take place, and had sixteen lights burning, so that everyone might see how anxious they were to finish the Emperor's new suit. They pretended to roll the cloth off the looms; cut the air with their scissors; and sewed with needles without any thread in them. “See!” cried they, at last. “The Emperor's new clothes are ready!”",
+   "And now the Emperor, with all the grandees of his court, came to the weavers; and the rogues raised their arms, as if in the act of holding something up, saying, “Here are your Majesty's trousers! Here is the scarf! Here is the mantle! The whole suit is as light as a cobweb; one might fancy one has nothing at all on, when dressed in it; that, however, is the great virtue of this delicate cloth.”",
+   "“Yes indeed!” said all the courtiers, although not one of them could see anything of this exquisite manufacture.\n\n“If your Imperial Majesty will be graciously pleased to take off your clothes, we will fit on the new suit, in front of the looking glass.”\n\nThe Emperor was accordingly undressed, and the rogues pretended to array him in his new suit; the Emperor turning round, from side to side, before the looking glass.",
+   "“How splendid his Majesty looks in his new clothes, and how well they fit!” everyone cried out. “What a design! What colors! These are indeed royal robes!”\n\n“The canopy which is to be borne over your Majesty, in the procession, is waiting,” announced the chief master of the ceremonies.\n\n“I am quite ready,” answered the Emperor. “Do my new clothes fit well?” asked he, turning himself round again before the looking glass, in order that he might appear to be examining his handsome suit.",
+   "The lords of the bedchamber, who were to carry his Majesty's train felt about on the ground, as if they were lifting up the ends of the mantle; and pretended to be carrying something; for they would by no means betray anything like simplicity, or unfitness for their office.",
+   "So now the Emperor walked under his high canopy in the midst of the procession, through the streets of his capital; and all the people standing by, and those at the windows, cried out, “Oh! How beautiful are our Emperor's new clothes! What a magnificent train there is to the mantle; and how gracefully the scarf hangs!”",
+   "In short, no one would allow that he could not see these much-admired clothes; because, in doing so, he would have declared himself either a simpleton or unfit for his office. Certainly, none of the Emperor's various suits, had ever made so great an impression, as these invisible ones.\n\n“But the Emperor has nothing at all on!” said a little child.\n\n“Listen to the voice of innocence!” exclaimed his father; and what the child had said was whispered from one to another.",
+   "“But he has nothing at all on!” at last cried out all the people. The Emperor was vexed, for he knew that the people were right; but he thought the procession must go on now! And the lords of the bedchamber took greater pains than ever, to appear holding up a train, although, in reality, there was no train to hold."
+  ],
+  "images": null,
+  "source": {
+   "title": "The Emperor's New Clothes (Andersen's Fairy Tales, Project Gutenberg #1597)",
+   "author": "Hans Christian Andersen (1805–1875); 19th-century English translation, translator not named in the Project Gutenberg edition",
+   "url": "https://github.com/GITenberg/Andersen-s-Fairy-Tales_1597/blob/master/1597-0.txt",
+   "license": "public-domain",
+   "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+   "attribution": "Hans Christian Andersen, “The Emperor's New Clothes”, from Andersen's Fairy Tales, Project Gutenberg eBook #1597 via GITenberg. Public domain. Lightly modernised (“viz.” replaced, dashes) and paginated by Bookser.",
+   "adapted": true,
+   "originalTitle": null,
+   "textUrl": "https://github.com/GITenberg/Andersen-s-Fairy-Tales_1597/blob/master/1597-0.txt",
+   "translator": null,
+   "illustrator": null,
+   "retrieved": "2026-12-07"
+  }
+ }
+]
