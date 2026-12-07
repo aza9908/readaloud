@@ -11,7 +11,7 @@
 //   trunc   only the beginning of the word (first syllable spoken, or the recording cut off)
 //   noise   silence, hiss, hum, taps
 //
-// Usage: node speech/evaluation/word-cases.mjs ru|kk OUT_DIR [MAX_WORDS] [BASE_DIR]
+// Usage: node speech/evaluation/word-cases.mjs ru|kk|en OUT_DIR [MAX_WORDS] [BASE_DIR]
 //   BASE_DIR: output of tts-reading.mjs; its isolated.json words join as positives "base", so the
 //   numbers stay comparable with the model comparison (asr-bench.py).
 // Needs PIPER (binary), VOICES (dir with the .onnx voices) and ffmpeg.
@@ -46,6 +46,9 @@ function distance(a, b) {
 // ── voices ──
 const voiceFiles = language === "ru"
   ? [{ name: "ruslan", file: "ru_RU-ruslan-medium" }, { name: "irina", file: "ru_RU-irina-medium" }]
+  : language === "en"
+  // One English voice: amy and ryan on Hugging Face now need a newer Piper than the pinned one.
+  ? [{ name: "lessac", file: "en_US-lessac-medium" }]
   : [{ name: "f3", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_F3", fallback: 2 },
      { name: "iseke", file: "kk_KZ-issai-high", speaker: "ISSAI_KazakhTTS2_M1_Iseke", fallback: 1 }];
 const voices = voiceFiles.map(voice => {
@@ -104,7 +107,9 @@ function speakAll(voice, texts) {
     single++;
     const args = ["--model", voice.model, "--output_raw", "--length_scale", "1.05", ...(voice.speaker === undefined ? [] : ["--speaker", String(voice.speaker)])];
     const one = spawnSync(process.env.PIPER, args, { input: text + "\n", maxBuffer: 64 << 20 });
-    if (one.status !== 0) throw new Error("piper failed: " + one.stderr);
+    // Some voices cannot phonemise an odd generated string (an English voice and "aɪ" in a made-up
+    // word): leave that recording out rather than stop the benchmark.
+    if (one.status !== 0) { console.log(`voice ${voice.name}: skipped «${text}»`); return; }
     const raw = new Float32Array(one.stdout.length >> 1);
     for (let k = 0; k < raw.length; k++) raw[k] = one.stdout.readInt16LE(k * 2) / 32768;
     spoken.set(text, tidy(raw, voice.rate));
@@ -164,13 +169,15 @@ const vocabulary = [...counts.keys()].sort((a, b) => hash(a) - hash(b));
 const words = vocabulary.slice(0, MAX_WORDS);
 const split = word => hash("split:" + word) % 2 ? "test" : "dev";
 
-const vowels = language === "ru" ? "аеиоуыэюя" : "аәеиоөуұүыіэюя";
+const vowels = { ru: "аеиоуыэюя", kk: "аәеиоөуұүыіэюя", en: "aeiou" }[language];
 const partner = language === "ru"
   ? { б: "п", п: "б", д: "т", т: "д", г: "к", к: "г", з: "с", с: "з", ж: "ш", ш: "ж", в: "ф", ф: "в", м: "н", н: "м", л: "р", р: "л", ч: "щ", щ: "ч", ц: "с", х: "к" }
+  : language === "en"
+  ? { b: "p", p: "b", d: "t", t: "d", g: "k", k: "g", z: "s", s: "z", v: "f", f: "v", m: "n", n: "m", l: "r", r: "l", c: "g", j: "ch" }
   : { б: "п", п: "б", д: "т", т: "д", г: "ғ", ғ: "г", к: "қ", қ: "к", з: "с", с: "з", ж: "ш", ш: "ж", м: "н", н: "ң", ң: "н", л: "р", р: "л", х: "қ", һ: "х" };
 // Kazakh vowel harmony pairs are the confusions that matter most (ұн/үн, қол/көл).
 const harmony = { а: "ә", ә: "а", о: "ө", ө: "о", ұ: "ү", ү: "ұ", ы: "і", і: "ы" };
-const endings = language === "ru" ? ["а", "и", "ы", "у", "е", "й", "м"] : ["ы", "і", "а", "е", "н", "ң", "м"];
+const endings = { ru: ["а", "и", "ы", "у", "е", "й", "м"], kk: ["ы", "і", "а", "е", "н", "ң", "м"], en: ["s", "y", "e", "d", "n", "t"] }[language];
 
 function substituted(word) {
   const chars = letters(word);
@@ -208,7 +215,13 @@ function firstSyllable(word) {
   return syllable.length >= 2 && syllable.length <= chars.length - 2 ? syllable : undefined;
 }
 
-const hand = language === "ru"
+// English pairs avoid homophones (sea/see, read/reed): no recogniser can tell those apart.
+const handEnglish = [["cat", "cut"], ["cat", "cap"], ["dog", "dig"], ["big", "bag"], ["sit", "seat"], ["ship", "chip"], ["three", "tree"],
+  ["fox", "box"], ["hat", "hot"], ["pen", "pin"], ["bear", "pear"], ["mouse", "house"], ["book", "look"], ["rocket", "pocket"],
+  ["star", "stars"], ["dragon", "dragons"], ["friend", "friends"], ["bunny", "funny"], ["ball", "bell"], ["fish", "dish"],
+  ["moon", "noon"], ["tail", "tall"], ["walk", "work"], ["light", "night"], ["quest", "guest"], ["jump", "bump"], ["little", "litter"],
+  ["under", "thunder"], ["loved", "lived"], ["sun", "sum"], ["bed", "bad"], ["wet", "vet"], ["sing", "sang"], ["fly", "flew"]];
+const hand = language === "en" ? handEnglish : language === "ru"
   ? [["кот", "кит"], ["дом", "дым"], ["стол", "стул"], ["сон", "сын"], ["сок", "сук"], ["мышка", "мишка"], ["дочка", "точка"],
      ["бочка", "почка"], ["коза", "коса"], ["лук", "люк"], ["был", "бил"], ["мыл", "мил"], ["рад", "ряд"], ["дом", "том"],
      ["мука", "муки"], ["муки", "муке"], ["старик", "старика"], ["старуха", "старухи"], ["лиса", "лисы"], ["волк", "волки"],
@@ -259,6 +272,7 @@ const clip = new Map(); // word|voice|pitch → audio path
 const clean = new Map(); // word|voice → trimmed samples
 for (const word of words) voices.forEach((voice, v) => {
   const audio = spoken[v].get(word);
+  if (!audio) return;
   clean.set(word + "|" + v, audio);
   const pitches = hash("p6:" + word) % 4 === 0 ? [0, 4, 6] : [0, 4];
   for (const pitch of pitches) {
@@ -282,7 +296,7 @@ function withContext(previous, samples) {
 for (const word of words) voices.forEach((voice, v) => {
   const previous = contextWord(word);
   const before = spoken[v].get(previous);
-  if (!before || previous === word) return;
+  if (!before || previous === word || !clean.get(word + "|" + v)) return;
   const audio = withContext(before, clean.get(word + "|" + v));
   const path = save(hash("cp:" + word) % 2 ? shift(audio, 4) : audio, { said: previous + " " + word, voice: voice.name, pitch: hash("cp:" + word) % 2 ? 4 : 0 });
   cases.push({ cls: "pos", sub: "context", target: word, said: word, context: previous, audio: path, voice: voice.name, pitch: hash("cp:" + word) % 2 ? 4 : 0, split: split(word) });
@@ -292,6 +306,7 @@ for (const word of words) voices.forEach((voice, v) => {
 nearPlan.forEach((row, i) => {
   const v = i % voices.length;
   const audio = spoken[v].get(row.said);
+  if (!audio) return;
   const pitch = i % 4 >= 2 ? 4 : 0;
   const path = save(pitch ? shift(audio, pitch) : audio, { said: row.said, voice: voices[v].name, pitch });
   cases.push({ cls: "near", sub: row.sub, target: row.target, said: row.said, audio: path, voice: voices[v].name, pitch, split: split(row.target) });
@@ -312,7 +327,8 @@ for (const target of words) {
     distance(other, target) >= Math.max(2, Math.ceil(0.6 * Math.max(size, letters(other).length))));
   for (let n = 0; n < 2 && others.length; n++) {
     const said = pick(others), v = Math.floor(random() * voices.length) % voices.length, pitch = random() < 0.5 ? 0 : 4;
-    cases.push({ cls: "random", sub: "word", target, said, audio: clip.get(`${said}|${v}|${pitch}`), voice: voices[v].name, pitch, split: split(target) });
+    const audio = clip.get(`${said}|${v}|${pitch}`);
+    if (audio) cases.push({ cls: "random", sub: "word", target, said, audio, voice: voices[v].name, pitch, split: split(target) });
   }
 }
 
@@ -321,6 +337,7 @@ truncPlan.forEach((row, i) => {
   const v = i % voices.length;
   const pitch = i % 4 >= 2 ? 4 : 0;
   const syllable = spoken[v].get(row.said);
+  if (!syllable || !clean.get(row.target + "|" + v)) return;
   const path = save(pitch ? shift(syllable, pitch) : syllable, { said: row.said, voice: voices[v].name, pitch });
   cases.push({ cls: "trunc", sub: "syllable", target: row.target, said: row.said, audio: path, voice: voices[v].name, pitch, split: split(row.target) });
   // The same word cut off in the middle, as when a child stops and starts again.

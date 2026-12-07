@@ -9,7 +9,7 @@
 
 import { collection, getDocs, query, where, writeBatch, doc } from "./bookserStore";
 import { db } from "./bookserStore";
-import { bandForText } from "./readingLevel";
+import { BAND_RANGE, bandForText, type AgeBand } from "./readingLevel";
 import { paginateText, countWords } from "./firestore";
 import type { Book, Language } from "./types";
 import starter from "./starterBooks.json";
@@ -19,6 +19,9 @@ interface StarterBook {
   language: string;
   coverEmoji?: string;
   text: string;
+  /** Reading pages sized for the band (seed/books.full.json); older seeds had only text. */
+  pages?: string[];
+  band?: AgeBand;
   difficulty?: string;
   ageMin?: number;
   ageMax?: number;
@@ -47,9 +50,10 @@ export async function installStarterLibrary(uid: string): Promise<number> {
   let created = 0;
 
   for (const b of STARTER) {
-    const pages = paginateText(b.text);
+    const pages = b.pages?.length ? b.pages : paginateText(b.text);
     if (!pages.length) continue;
-    const totalWords = countWords(b.text);
+    const totalWords = countWords(pages.join(" "));
+    const band = b.band ?? bandForText(pages.join(" "), b.language as Book["language"]);
     const ref = doc(collection(db, "books"));
     batch.set(ref, {
       title: b.title,
@@ -58,9 +62,9 @@ export async function installStarterLibrary(uid: string): Promise<number> {
       totalWords,
       estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
       difficulty: (b.difficulty ?? "easy") as Book["difficulty"],
-      band: bandForText(pages.join(" "), b.language as Book["language"]),
-      ageMin: b.ageMin ?? 6,
-      ageMax: b.ageMax ?? 10,
+      band,
+      ageMin: b.ageMin ?? BAND_RANGE[band].min,
+      ageMax: b.ageMax ?? BAND_RANGE[band].max,
       coverEmoji: b.coverEmoji ?? "📖",
       coverUrl: null,
       ownerId: uid,

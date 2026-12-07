@@ -4,6 +4,7 @@ import { createApp, firebaseIdentity } from "./app.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { shyraqChat } from "./shyraqChat.mjs";
 import { retellService } from "./retell.mjs";
+import { booksService } from "./books.mjs";
 import { fetchSubscriber } from "./subscriptions.mjs";
 
 const projectId = process.env.BOOKSER_FIREBASE_PROJECT || "readai-4f87b";
@@ -19,6 +20,9 @@ createApp({
   chat: shyraqChat({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }),
   // Retelling and questions checked by meaning; without the key the offline grader answers.
   retell: retellService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined }),
+  // Own tales: proofreading and drawn covers; without the key the app saves without them.
+  books: booksService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined,
+    imageModel: process.env.GEMINI_IMAGE_MODEL || undefined }),
   billing: {
     subscriber: revenueCatKey && fetchSubscriber(revenueCatKey),
     webhookAuth: process.env.REVENUECAT_WEBHOOK_AUTH,

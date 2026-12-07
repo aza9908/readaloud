@@ -153,7 +153,7 @@ async function live(audio, reference) {
         const from = Math.max(0, cursor.cursor - 1);
         // The app sends a fresh window (prevLength 0) when a new utterance starts.
         if (snapshot.utterance !== utterance) { utterance = snapshot.utterance; session.begin(); }
-        const { expect, at } = expectedContext(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)), cursor.cursor > 0 ? 1 : 0);
+        const { expect, at } = expectedContext(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)), cursor.cursor > 0 ? 1 : 0, language);
         const result = await recognizeReading(snapshot.samples, language, expect, { at: at >= 0 ? at : undefined, lead: snapshot.lead, session });
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
         // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).

@@ -1,0 +1,169 @@
+// Built-in books: licence, source, age band, page length and orthography.
+// seed/books.full.json is the source of truth; see scripts/build-library.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { AGE_BANDS, bandForText } from "../src/lib/readingLevel.ts";
+import { arrangeByAge } from "../src/lib/shelfAges.ts";
+
+const root = new URL("../", import.meta.url);
+const books = JSON.parse(readFileSync(new URL("seed/books.full.json", root), "utf8"));
+
+const LICENSES = new Set(["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain", "LicenseRef-Bookser-Original"]);
+// Pages a child reads at once: sentences per page for the young bands, words for all.
+const MAX_SENTENCES = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
+const MAX_WORDS = { "4-5": 20, "6-7": 40, "8-9": 70, "10-12": 90 };
+
+const UPPER = "[«“\"(]?[A-ZА-ЯЁӘҒҚҢӨҰҮҺІ0-9]";
+// A sentence ends at . ! ? … outside quotation marks, before a capital letter or an opening quote.
+function sentences(text) {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  const out = [];
+  let current = [], depth = 0;
+  tokens.forEach((token, i) => {
+    current.push(token);
+    depth += (token.match(/[«“]/g) ?? []).length - (token.match(/[»”]/g) ?? []).length;
+    const next = tokens[i + 1];
+    if (depth <= 0 && /[.!?…][»”"]?$/u.test(token) && (!next || new RegExp("^" + UPPER, "u").test(next))) {
+      out.push(current.join(" ")); current = []; depth = 0;
+    }
+  });
+  if (current.length) out.push(current.join(" "));
+  return out;
+}
+const words = text => text.split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+const label = book => `${book.language} «${book.title}»`;
+
+test("the files the app imports are generated from seed/books.full.json", () => {
+  execFileSync(process.execPath, [new URL("scripts/build-library.mjs", root).pathname, "--check"], { stdio: "pipe" });
+});
+
+test("every seed book has an id, a band, pages and the same text in text and pages", () => {
+  assert.ok(books.length >= 60);
+  assert.equal(new Set(books.map(b => b.id)).size, books.length, "ids are unique");
+  for (const book of books) {
+    assert.ok(["starter", "library"].includes(book.collection), label(book));
+    assert.ok(AGE_BANDS.includes(book.band), label(book) + " has a band");
+    assert.ok(Array.isArray(book.pages) && book.pages.length > 0, label(book));
+    assert.equal(book.text.replace(/\s+/g, " ").trim(), book.pages.join(" ").replace(/\s+/g, " ").trim(), label(book) + " text = pages");
+  }
+});
+
+test("at least ten library books per language, spread over all four bands", () => {
+  for (const language of ["ru", "kk", "en"]) {
+    const shelf = books.filter(b => b.collection === "library" && b.language === language);
+    assert.ok(shelf.length >= 10, `${language}: ${shelf.length} library books`);
+    const all = books.filter(b => b.language === language);
+    for (const band of AGE_BANDS) assert.ok(all.some(b => b.band === band), `${language} has ${band}`);
+  }
+});
+
+test("licence, source and attribution are recorded for every book", () => {
+  for (const book of books) {
+    const s = book.source;
+    assert.ok(s, label(book));
+    assert.ok(LICENSES.has(s.license), `${label(book)}: licence ${s.license}`);
+    assert.doesNotMatch(s.license, /NC|ND/, label(book));
+    assert.ok(s.attribution?.length > 20, label(book) + " attribution");
+    assert.ok(s.author, label(book) + " author");
+    if (s.license === "LicenseRef-Bookser-Original") {
+      assert.equal(book.collection, "starter", label(book) + ": only the team's own retellings");
+      continue;
+    }
+    assert.match(s.url, /^https:\/\//, label(book) + " source URL");
+    assert.match(s.retrieved, /^\d{4}-\d{2}-\d{2}$/, label(book) + " retrieval date");
+    if (s.license.startsWith("CC-")) {
+      assert.match(s.licenseUrl, /^https:\/\/creativecommons\.org\/licenses\//, label(book));
+      assert.ok(s.illustrator, label(book) + " illustrator");
+      assert.ok(s.attribution.includes(s.author), label(book) + " attribution names the author");
+      assert.ok(s.attribution.includes(s.illustrator), label(book) + " attribution names the illustrator");
+    }
+    if (s.adapted) assert.match(s.attribution, /адаптир|Адаптир|Adapted|adapted|modernised|Paginated|орфография осовременена|Перевод на казахский/u, label(book) + " says it was adapted");
+  }
+});
+
+test("illustrations come from the book's own CC BY source and exist as WebP", () => {
+  for (const book of books.filter(b => b.images)) {
+    assert.match(book.source.license, /^CC-BY/, label(book));
+    assert.equal(book.images.pages.length, book.pages.length, label(book) + " one picture slot per page");
+    for (const key of [book.images.cover, ...book.images.pages].filter(Boolean)) {
+      const file = new URL(`src/assets/library/${key}.webp`, root);
+      assert.ok(existsSync(file), key);
+      assert.equal(readFileSync(file).toString("ascii", 8, 12), "WEBP", key);
+    }
+  }
+});
+
+test("the band agrees with the text, or the book explains why its content belongs one band away", () => {
+  for (const book of books) {
+    const computed = bandForText(book.pages.join(" "), book.language);
+    if (computed === book.band) continue;
+    assert.ok(book.bandNote?.length > 30, `${label(book)}: ${book.band}, text says ${computed}, no bandNote`);
+    assert.equal(Math.abs(AGE_BANDS.indexOf(computed) - AGE_BANDS.indexOf(book.band)), 1, label(book) + " at most one band away");
+  }
+});
+
+test("pages fit the band: sentences per page and words per page", () => {
+  for (const book of books) for (const [i, page] of book.pages.entries()) {
+    const where = `${label(book)} p.${i + 1}`;
+    assert.ok(sentences(page).length <= MAX_SENTENCES[book.band], `${where}: ${sentences(page).length} sentences for ${book.band}`);
+    assert.ok(words(page) <= MAX_WORDS[book.band], `${where}: ${words(page)} words for ${book.band}`);
+  }
+});
+
+test("orthography and typography", () => {
+  for (const book of books) for (const [i, page] of [book.title, ...book.pages].entries()) {
+    const where = `${label(book)} ${i ? "p." + i : "title"}`;
+    assert.doesNotMatch(page, / {2}|\t|^\s|\s$/u, where + ": stray spaces");
+    assert.doesNotMatch(page, /\.\.\./u, where + ": use … instead of three dots");
+    assert.doesNotMatch(page, /(?:^|\s)[—–-](?=\s|$)/u, where + ": no standalone dash, the reader would stop on it");
+    if (i) assert.match(page, /[.!?…][»”"']?$/u, where + ": a page ends a sentence");
+    // Words never mix Latin and Cyrillic letters (a Latin "e" or "i" inside a Cyrillic word).
+    for (const word of page.match(/[\p{L}]+/gu) ?? []) {
+      assert.ok(!(/[A-Za-z]/.test(word) && /[Ѐ-ӿ]/.test(word)), `${where}: mixed script in «${word}»`);
+    }
+    if (book.language === "en") {
+      assert.doesNotMatch(page, /[Ѐ-ӿ«»"]/u, where + ": English uses “ ” and no Cyrillic");
+      assert.equal((page.match(/“/g) ?? []).length, (page.match(/”/g) ?? []).length, where + ": balanced quotes");
+    } else {
+      assert.doesNotMatch(page, /["“”„]/u, where + ": Russian and Kazakh use « »");
+      assert.equal((page.match(/«/g) ?? []).length, (page.match(/»/g) ?? []).length, where + ": balanced « »");
+      assert.doesNotMatch(page, book.language === "ru" ? /[ѣѳѵіїѢѲѴІЇ]/u : /[ѣѳѵѢѲѴ]/u, where + ": no pre-1918 letters");
+    }
+    if (book.language === "ru") {
+      // Common words that a children's text prints with ё.
+      assert.doesNotMatch(page, /(?<![\p{L}])(?:еще|пришел|пошел|нашел|ушел|шел|идет|живет|все-таки|ее)(?![\p{L}])/iu, where + ": ё is missing");
+      assert.doesNotMatch(page, /[әғқңөұүһ]/iu, where + ": Kazakh letters in Russian text");
+    }
+  }
+  for (const book of books.filter(b => b.language === "kk")) {
+    // Every Kazakh book uses Kazakh-specific letters; a book without them was typed with Russian letters.
+    assert.match(book.pages.join(" "), /[әғқңөұүһі]/iu, label(book));
+    // «и» and «у» are fine in Kazakh, but «ё», «щ», «ъ», «э» only appear in Russian loanwords.
+    assert.doesNotMatch(book.pages.join(" "), /[ёщъ]/iu, label(book) + ": Russian letters");
+  }
+});
+
+test("a reader sees their own band first, neighbouring bands labelled on their own shelf, and 10-12 never by default at 4-5", () => {
+  const shelf = AGE_BANDS.flatMap(band => [{ band, pinned: false, id: band + "a" }, { band, pinned: false, id: band + "b" }]);
+  const young = arrangeByAge(shelf, 4, false);
+  assert.deepEqual([...new Set(young.own.map(e => e.band))], ["4-5"]);
+  assert.deepEqual(young.others.map(e => e.band), ["6-7", "6-7"]);
+  assert.equal(young.hidden, 4);
+  assert.ok(!young.others.some(e => e.band === "10-12"));
+  const all = arrangeByAge(shelf, 4, true);
+  assert.deepEqual(all.others.map(e => e.band), ["6-7", "6-7", "8-9", "8-9", "10-12", "10-12"]);
+  // A seven-year-old sees the neighbours 4-5 and 8-9, not the 10-12 classics.
+  const seven = arrangeByAge(shelf, 7, false);
+  assert.deepEqual([...new Set(seven.others.map(e => e.band))], ["4-5", "8-9"]);
+  const older = arrangeByAge(shelf, 11, false);
+  assert.deepEqual([...new Set(older.own.map(e => e.band))], ["10-12"]);
+  assert.deepEqual([...new Set(older.others.map(e => e.band))], ["8-9"]);
+  // A started book or the family's own upload stays on the reader's shelf whatever its band.
+  const pinned = arrangeByAge([...shelf, { band: "10-12", pinned: true, id: "mine" }], 5, false);
+  assert.ok(pinned.own.some(e => e.id === "mine"));
+  // No books for this age in the language: the closest band takes the reader's shelf.
+  const gap = arrangeByAge(shelf.filter(e => e.band !== "6-7"), 7, false);
+  assert.deepEqual([...new Set(gap.own.map(e => e.band))].sort(), ["4-5", "8-9"]);
+});

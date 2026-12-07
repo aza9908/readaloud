@@ -185,7 +185,10 @@ async function decode() {
   const beam2 = openRecognizer(modelDir, { beam: true, paths: 2 });
   const tokens = fs.readFileSync(path.join(modelDir, "tokens.txt"), "utf8").split("\n").filter(Boolean).map(line => line.slice(0, line.lastIndexOf(" ")));
   const speller = HotwordSpeller.fromTokensFile(path.join(modelDir, "tokens.txt"));
-  const info = { tokens: tokens.length, head: tokens.slice(0, 24), tail: tokens.slice(-8), sample: readingHotwords(["кот", "бала"], 3) };
+  // Which scripts the vocabulary spells: English hotwords need lowercase Latin pieces (and "'" for don't).
+  const info = { tokens: tokens.length, head: tokens.slice(0, 24), tail: tokens.slice(-8), sample: readingHotwords(["кот", "бала"], 3),
+    latin: tokens.filter(token => /[a-z]/u.test(token)).length, upperLatin: tokens.filter(token => /[A-Z]/u.test(token)).length,
+    apostrophe: tokens.filter(token => /['’]/u.test(token)), english: readingHotwords(["don't", "rocket", "the"], 3) };
   console.log("HOTINFO " + JSON.stringify(info));
   const every = Number(everyArg);
   const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0).filter((_, i) => i % of === shard);

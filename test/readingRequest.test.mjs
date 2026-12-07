@@ -9,7 +9,8 @@ test("the request names the cursor word's place among the expected words", () =>
   // From the word before the cursor: the cursor word is second.
   assert.deepEqual(expectedContext(["Серому", "волку,", "сказала"], 1), { expect: ["серому", "волку", "сказала"], at: 1 });
   // At the start of a page there is no word before the cursor.
-  assert.deepEqual(expectedContext(["Жили-были", "дед"], 0), { expect: ["жилибыли", "дед"], at: 0 });
+  assert.deepEqual(expectedContext(["Жили-были", "дед"], 0), { expect: ["жили", "были", "дед"], at: 0 });
+  assert.deepEqual(expectedContext(["the", "dog's", "bone"], 1, "en"), { expect: ["the", "dog's", "bone"], at: 1 });
   // A repeated word is sent once; the index points at it.
   assert.deepEqual(expectedContext(["ну", "ну", "погоди"], 1), { expect: ["ну", "погоди"], at: 0 });
   // Punctuation only, or no cursor word: no index (the server then gives no second opinion).

@@ -14,19 +14,28 @@ const MAX_WORD = 32;
 // Segmentations per word: the model's own is usually among the first few shortest ones.
 const MAX_SEGMENTATIONS = 6;
 
-/** The same word folding the cursor applies: lowercase, letters only, ё → е (the raw head has no ё). */
+/**
+ * The same word folding the cursor applies: lowercase, letters only, ё → е (the raw head has no ё).
+ * An apostrophe inside a word stays as "'" (English don't, it's); see HotwordSpeller.spellings.
+ */
 function normalizeExpected(word) {
-  return String(word ?? "").normalize("NFKC").toLowerCase().replace(/ё/gu, "е").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+  return String(word ?? "").normalize("NFKC").toLowerCase().replace(/ё/gu, "е").replace(/[’‘ʼ]/gu, "'")
+    .replace(/[^\p{L}\p{M}\p{N}']/gu, "").replace(/'{2,}/gu, "'").replace(/^'+|'+$/gu, "");
 }
 
-/** Validates the `expect` field of a reading request: up to 12 plain words, anything else is dropped. */
+/**
+ * Validates the `expect` field of a reading request: up to 12 plain words, anything else is dropped.
+ * A hyphenated word becomes its parts ("jack-in-the-box"), as the cursor reads it.
+ */
 function expectedWords(value) {
   if (!Array.isArray(value)) return [];
   const words = [];
   for (const item of value.slice(0, MAX_EXPECTED)) {
     if (typeof item !== "string") continue;
-    const word = normalizeExpected(item);
-    if (word && [...word].length <= MAX_WORD && !words.includes(word)) words.push(word);
+    for (const part of item.split(/[-‐‑–—/]+/u)) {
+      const word = normalizeExpected(part);
+      if (word && [...word].length <= MAX_WORD && !words.includes(word) && words.length < MAX_EXPECTED) words.push(word);
+    }
   }
   return words;
 }
@@ -81,10 +90,21 @@ class HotwordSpeller {
    * list of tokens followed by its boosting score. `wordScore` is the total bonus a fully matched
    * word receives; it is divided over the pieces of each spelling.
    */
+  /**
+   * Spellings of a page word. An English word with an apostrophe is spelled with it (if the
+   * vocabulary has the piece) and without it: the model may write "don't" or "dont".
+   */
+  spellings(word) {
+    if (!word.includes("'")) return this.segmentations(word);
+    const seen = new Set();
+    return [...this.segmentations(word), ...this.segmentations(word.replace(/'/gu, ""))]
+      .filter(pieces => { const key = pieces.join(" "); return !seen.has(key) && seen.add(key); });
+  }
+
   phrases(words, wordScore) {
     const lines = [];
     for (const word of words) {
-      for (const pieces of this.segmentations(word)) {
+      for (const pieces of this.spellings(word)) {
         const perToken = wordScore / pieces.length;
         lines.push(pieces.join(" ") + " :" + perToken.toFixed(3));
       }

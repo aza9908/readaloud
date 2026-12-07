@@ -38,6 +38,7 @@ import { db } from "./bookserStore";
 import { awardForCompletion, awardForVerifiedWords, type AwardResult } from "./coins";
 import { mergeVerifiedWords } from "../../server/verified-words.mjs";
 import { isProfane, maskProfanity } from "../../server/profanity.mjs";
+import { taleProblem } from "../../server/taleSafety.mjs";
 import { scienceShelf } from "./scienceShelf";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -123,14 +124,19 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
   });
   const available = [...systemSnap.docs.map(toBook), ...ownSnap.docs.map(toBook)];
   const ids = new Set(available.map(book => book.id));
-  return [...available, ...scienceShelf.filter(book => book.language === language && !ids.has(book.id))].sort(
-    (a, b) => a.title.localeCompare(b.title),
-  );
+  const { libraryShelf } = await import("./licensedLibrary");
+  const builtIn = [...scienceShelf, ...libraryShelf].filter(book => book.language === language && !ids.has(book.id));
+  return [...available, ...builtIn].sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export async function getBook(bookId: string): Promise<Book | null> {
   const science = scienceShelf.find(book => book.id === bookId);
   if (science) return science;
+  if (bookId.startsWith("bookser-library-")) {
+    const { libraryShelf } = await import("./licensedLibrary");
+    const book = libraryShelf.find(entry => entry.id === bookId);
+    if (book) return book;
+  }
   const snap = await getDoc(doc(db, "books", bookId));
   return snap.exists() ? withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
 }
@@ -210,6 +216,42 @@ export async function createCustomBook(
     ageMax: 10,
     coverEmoji: data.coverEmoji || "📖",
     coverUrl: null,
+    ownerId: uid,
+    isCustom: true,
+    createdAt: Date.now(),
+  } satisfies Omit<Book, "id">);
+  return { id: ref.id, pageCount: pages.length };
+}
+
+/**
+ * Saves a parent's own tale prepared in the «Своя сказка» sheet: pages already split for the
+ * chosen band, an optional drawn cover (a WebP data URL) and the family as the only owner.
+ * Unsafe text is refused here as well as on the server (taleSafety.mjs).
+ */
+export async function saveOwnTale(
+  uid: string,
+  data: { title: string; language: Language; pages: string[]; band: AgeBand; coverEmoji: string; coverUrl: string | null },
+): Promise<{ id: string; pageCount: number }> {
+  const pages = data.pages.map(page => page.trim()).filter(Boolean);
+  const totalWords = countWords(pages.join(" "));
+  if (totalWords < MIN_TOTAL_WORDS || totalWords > MAX_TOTAL_WORDS) {
+    throw new Error(`Текст должен быть от ${MIN_TOTAL_WORDS} до ${MAX_TOTAL_WORDS} слов`);
+  }
+  const title = data.title.trim().slice(0, 120);
+  if (taleProblem(title + "\n" + pages.join("\n"))) throw new Error("unsafe-content");
+  const range = { "4-5": [4, 5], "6-7": [6, 7], "8-9": [8, 9], "10-12": [10, 12] }[data.band];
+  const ref = await addDoc(collection(db, "books"), {
+    title,
+    language: data.language,
+    pages,
+    totalWords,
+    estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
+    difficulty: "custom",
+    band: data.band,
+    ageMin: range[0],
+    ageMax: range[1],
+    coverEmoji: data.coverEmoji || "📖",
+    coverUrl: data.coverUrl,
     ownerId: uid,
     isCustom: true,
     createdAt: Date.now(),
