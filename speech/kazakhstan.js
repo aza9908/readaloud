@@ -5,7 +5,9 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
 const { recognize, recognizeReading, hasRussianModel } = require("./model");
+const { warmContextWord } = require("./context-voice");
 const { expectedWords } = require("./hotwords");
+const { SessionContext } = require("./context");
 const { checkSounds } = require("./phones");
 const { synthesizeVoice, synthesizeSyllables, MOODS } = require("./guide-voice");
 const { usageLedger } = require("./usage");
@@ -74,9 +76,23 @@ function readingWindows() {
     const samples = new Float32Array(Math.min(maxSamples, kept.length + bytes.length / 2));
     samples.set(kept.subarray(0, samples.length));
     for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
-    windows.set(key, { samples, at: now });
-    return samples;
+    // The end of the last word heard stays with the window (memory only) as context for the next one.
+    const context = previous?.context ?? new SessionContext();
+    windows.set(key, { samples, at: now, context });
+    return { samples, context };
   };
+}
+
+/**
+ * Optional fields of a reading request (an older app sends none): `at`, the index in `expect` of
+ * the word the cursor waits on, and `lead`, the seconds of context the app already put at the
+ * start of the window. Anything malformed is ignored.
+ */
+function readingOptions(data, expect, session) {
+  const options = { session };
+  if (Number.isInteger(data.at) && data.at >= 0 && data.at < expect.length) options.at = data.at;
+  if (typeof data.lead === "number" && Number.isFinite(data.lead) && data.lead >= 0 && data.lead <= 30) options.lead = data.lead;
+  return options;
 }
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
@@ -169,7 +185,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         throw problem(400, sounds ? "failed-precondition" : "invalid-argument");
       }
       // Live reading may send only the new audio of its window (see readingWindows).
-      const joined = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
+      const held = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
+      const joined = held?.samples;
       const audio = joined ? undefined : readAudio(data);
       if (running < maxConcurrent) running++;
       else {
@@ -190,7 +207,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         // Swear words never leave the server as text (clean-transcript.js); page words are kept.
         if (reading) {
           const expect = expectedWords(data.expect);
-          answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+          answer = cleanReading(await readAloud(samples, data.language, expect, readingOptions(data, expect, held?.context)), expect);
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {
@@ -256,9 +273,11 @@ async function main() {
   await recognize(new Float32Array(SAMPLE_RATE));
   // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
   if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
+  // The context word for a first word after a pause (speech/context-voice.js); optional.
+  await warmContextWord();
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { createSpeechServer };
+module.exports = { createSpeechServer, readingOptions };
