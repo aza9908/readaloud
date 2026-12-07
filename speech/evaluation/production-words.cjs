@@ -89,7 +89,7 @@ async function lever(samples, expect, options, check) {
       firstProb = +(pieces.reduce((a, b) => a + b, 0) / pieces.length).toFixed(3);
     }
   };
-  const result = await recognizeReading(samples, language, expect, { ...OFF, guard: 0, ...options, inspect });
+  const result = await recognizeReading(samples, language, expect, { ...OFF, ...options, inspect });
   const answer = { t: result.text, ms: Math.round(performance.now() - started), fp: firstProb, c: hadContext ? 1 : 0 };
   if (check && process.env.BENCH_CHECK !== "0") {
     let info;

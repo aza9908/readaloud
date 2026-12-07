@@ -128,8 +128,10 @@ const russianReadingModel = process.env.BOOKSER_RU_READING === "zipformer" ? "zi
 
 // First word of a window (speech/context.js): BOOKSER_FIRST_WORD_CONTEXT lists the sources tried in
 // order, "session" (the end of the last word this reading session heard, kept in memory) and
-// "voice" (a fixed word spoken by the server's Piper voice); "0" turns it off.
-const contextSources = (process.env.BOOKSER_FIRST_WORD_CONTEXT ?? "session,voice").split(",").map(item => item.trim()).filter(item => item === "session" || item === "voice");
+// "voice" (a fixed word spoken by the server's Piper voice), e.g. "session,voice". Off by default:
+// it lifts a word said alone from 65-70 % to 78-83 % but also credits more near words (+4 to +7
+// points of false acceptance on the benchmark, speech/evaluation/README.md).
+const contextSources = (process.env.BOOKSER_FIRST_WORD_CONTEXT ?? "").split(",").map(item => item.trim()).filter(item => item === "session" || item === "voice");
 // The hotword bonus for a window that got a context (its first word is then biased too). A word said
 // alone is more easily pulled towards a near page word than one inside a phrase, so this can be
 // lower than BOOKSER_HOTWORD_SCORE (speech/evaluation/README.md).
@@ -138,25 +140,6 @@ const contextScore = process.env.BOOKSER_CONTEXT_HOTWORD_SCORE === undefined ? u
 const pitchConfig = pitchSetting();
 // Second opinion on a near-miss at the cursor (speech/verify.js, speech/ctc-model.js).
 const verifyConfig = verify.verifySetting();
-
-// BOOKSER_CONTEXT_GUARD: a page word heard first in a window with context is kept only when the
-// decoder's own mean token probability for it reaches this value (0 = no guard).
-const contextGuard = Number(process.env.BOOKSER_CONTEXT_GUARD ?? 0) || 0;
-
-/** Replaces an unsure first page word with "[unk]" (the cursor's "not understood"). */
-function guardFirstWord(result, expect, guard) {
-  const probs = result.ys_log_probs;
-  if (!Array.isArray(probs) || probs.length !== result.tokens.length) return result;
-  const words = answerWords(result);
-  const first = words[0];
-  if (!first || !expect.includes(verify.fold(first.text))) return result;
-  const pieces = probs.slice(first.first, first.last + 1);
-  const mean = pieces.reduce((sum, value) => sum + value, 0) / pieces.length;
-  if (mean >= Math.log(guard)) return result;
-  const tokens = ["[unk]", ...result.tokens.slice(first.last + 1)];
-  const timestamps = [result.timestamps[first.first], ...result.timestamps.slice(first.last + 1)];
-  return { ...result, tokens, timestamps, ys_log_probs: [0, ...probs.slice(first.last + 1)], text: tokens.join("").replace(/\s+/gu, " ").trim() };
-}
 
 /** The context to put before a window, or undefined (the client already sent context, or none is available). */
 function windowContext(options, sources = options.contextSources ?? contextSources) {
@@ -234,9 +217,7 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
   const probs = Array.isArray(raw.ys_log_probs) ? { ys_log_probs: Array.from(raw.ys_log_probs) } : {};
   let result = stripContext({ text: text.trim(), tokens, timestamps, ...probs }, joined.offset);
   options.session?.remember?.(input, result);
-  // A first word the bias could pull (a context went in front) must also sound like itself.
-  const guard = options.guard === undefined ? contextGuard : options.guard;
-  if (context && guard) result = guardFirstWord(result, expect, guard);
+  // The evaluation scripts look at the token probabilities; the app does not get them.
   options.inspect?.(result, { context: !!context });
   delete result.ys_log_probs;
   const setting = options.verify === undefined ? verifyConfig : options.verify;

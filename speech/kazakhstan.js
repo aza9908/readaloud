@@ -4,7 +4,7 @@ const { createServer } = require("node:http");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { readAudio, decodeAudio, SAMPLE_RATE } = require("./audio");
-const { recognize, recognizeReading, hasRussianModel } = require("./model");
+const { recognize, recognizeReading, hasRussianModel, contextSources } = require("./model");
 const { warmContextWord } = require("./context-voice");
 const { expectedWords } = require("./hotwords");
 const { SessionContext } = require("./context");
@@ -274,8 +274,8 @@ async function main() {
   await recognize(new Float32Array(SAMPLE_RATE));
   // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
   if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
-  // The context word for a first word after a pause (speech/context-voice.js); optional.
-  await warmContextWord();
+  // The context word for a first word after a pause (speech/context-voice.js), when switched on.
+  if (contextSources.includes("voice")) await warmContextWord();
   createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE })
     .listen(Number(process.env.BOOKSER_SPEECH_PORT || 8797), "127.0.0.1", () => console.log("Bookser speech ready"));
 }

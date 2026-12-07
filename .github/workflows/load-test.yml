@@ -20,7 +20,7 @@ jobs:
           node-version: 22
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
       - name: Install speech dependencies (downloads GigaAM)
-        run: npm ci --no-audit --no-fund --prefix speech
+        run: BOOKSER_SECOND_OPINION=on npm ci --no-audit --no-fund --prefix speech
       - name: Load
         run: |
           nproc
@@ -34,7 +34,8 @@ jobs:
           done
       - name: Load as the current app sends (session, page words, cursor word), production setting 4 x 1 thread
         run: |
-          for variant in "BOOKSER_FIRST_WORD_CONTEXT=0 BOOKSER_SECOND_OPINION=0 LOAD_TEXT=1" "LOAD_TEXT=1" "LOAD_TEXT=near" "BOOKSER_PITCH_NORMALIZE=auto LOAD_TEXT=near"; do
+          for variant in "LOAD_TEXT=1" "BOOKSER_FIRST_WORD_CONTEXT=session LOAD_TEXT=1" "BOOKSER_SECOND_OPINION=on LOAD_TEXT=near" \
+                         "BOOKSER_PITCH_NORMALIZE=auto:3:100 LOAD_TEXT=1" "BOOKSER_FIRST_WORD_CONTEXT=session BOOKSER_SECOND_OPINION=on BOOKSER_PITCH_NORMALIZE=auto:3:100 LOAD_TEXT=near"; do
             echo "== $variant"
             for readers in 4 8 16; do
               env $variant BOOKSER_DECODE_CONCURRENCY=4 BOOKSER_DECODE_WAITING=40 BOOKSER_DECODE_THREADS=1 \

@@ -13,8 +13,9 @@ const GAP_SECONDS = 0.16;
 // A context word emitted late (RNN-T emits a token a little after its sound) still belongs to the
 // context when its first piece comes within this margin after the join.
 const LATE_EMISSION = 0.08;
-// Session tail: at most this much speech, and only while it is recent.
-const TAIL_SECONDS = 0.9;
+// Session tail: at most this much speech, and only while it is recent. 0.45 s credits almost as
+// many first words as 0.9 s and costs +28 % decode time on a 2 s window instead of +50 %.
+const TAIL_SECONDS = 0.45;
 const TAIL_TTL_MS = 30000;
 
 /** [context, gap, window] and where the window starts in it (seconds). */

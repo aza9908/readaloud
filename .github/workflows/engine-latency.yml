@@ -30,7 +30,7 @@ jobs:
       - name: Install app and speech dependencies (downloads GigaAM)
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
-          npm ci --no-audit --no-fund --prefix speech
+          BOOKSER_SECOND_OPINION=on npm ci --no-audit --no-fund --prefix speech
       - name: Install Piper and voices
         run: |
           curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
@@ -41,15 +41,16 @@ jobs:
           done
       - name: Build the reading benchmark
         run: node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/reading 24
-      - name: Replay through the live engine (shipped decoder before and after the levers; greedy for reference)
+      - name: Replay through the live engine (shipped decoder, then each lever switched on; greedy for reference)
         env:
           BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/kk_KZ-issai-high.onnx
         run: |
           for variant in "BOOKSER_TEXT_AWARE=0" \
-                         "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2 BOOKSER_FIRST_WORD_CONTEXT=0 BOOKSER_SECOND_OPINION=0" \
-                         "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2 BOOKSER_SECOND_OPINION=0" \
                          "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2" \
-                         "BOOKSER_HOTWORD_SCORE=3 BOOKSER_BEAM_PATHS=2 BOOKSER_PITCH_NORMALIZE=auto"; do
+                         "BOOKSER_FIRST_WORD_CONTEXT=session,voice" \
+                         "BOOKSER_FIRST_WORD_CONTEXT=session,voice BOOKSER_CONTEXT_HOTWORD_SCORE=2" \
+                         "BOOKSER_SECOND_OPINION=on" \
+                         "BOOKSER_PITCH_NORMALIZE=auto"; do
             echo "== $variant"
             env $variant SIM_DECODE_SCALE=0.4 node --import tsx speech/evaluation/engine-sim.mjs ${{ matrix.language }} /tmp/reading 48
           done
