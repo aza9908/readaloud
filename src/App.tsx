@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { Route, Switch, Redirect } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -22,6 +22,8 @@ import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { GuidePreferences } from "@/components/GuidePreferences";
 import pagePal from "@/assets/avatars/page-pal.webp";
+
+const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 
 /**
  * Шаг «Придумайте родительский код» сразу после первого входа через Google,
@@ -81,6 +83,7 @@ export default function App() {
             <Route path="/math"><Redirect to={shelf} /></Route>
             <Route path="/arena"><Redirect to={shelf} /></Route>
             <Route path="/dashboard" component={DashboardPage} />
+            <Route path="/credits"><Suspense fallback={null}><CreditsPage /></Suspense></Route>
             <Route><Redirect to="/profiles" /></Route>
           </Switch>
           </SignInParentStep>

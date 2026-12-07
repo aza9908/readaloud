@@ -29,6 +29,7 @@ export const feedLabels: Record<Language, {
   read: string; resume: string; again: string; mission: string; done: string; fresh: string; challenge: string; mine: string;
   reference: string; locked: string; pages: (n: number) => string; ages: (band: AgeBand) => string;
   shelf: string; tales: string; adventure: string; science: string; games: string; position: (i: number, n: number) => string;
+  otherAges: string; allAges: (hidden: number) => string; fewerAges: string;
 }> = {
   ru: {
     read: "Читать", resume: "Продолжить", again: "Перечитать", mission: "Продолжить миссию", done: "Прочитано", fresh: "Новая", challenge: "вызов", mine: "своя",
@@ -36,6 +37,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} стр.`, ages: band => `${band.replace("-", "–")} лет`,
     shelf: "Моя полка", tales: "Сказки", adventure: "Приключения", science: "Наука", games: "Книги-игры",
     position: (i, n) => `Книга ${i} из ${n}`,
+    otherAges: "Для другого возраста", allAges: n => `Показать книги для всех возрастов (ещё ${n})`, fewerAges: "Скрыть книги для старших и младших",
   },
   kk: {
     read: "Оқу", resume: "Жалғастыру", again: "Қайта оқу", mission: "Миссияны жалғастыру", done: "Оқылды", fresh: "Жаңа", challenge: "сын", mine: "өз кітабың",
@@ -43,6 +45,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} бет`, ages: band => `${band.replace("-", "–")} жас`,
     shelf: "Менің сөрем", tales: "Ертегілер", adventure: "Шытырман оқиғалар", science: "Ғылым", games: "Ойын-кітаптар",
     position: (i, n) => `${n} кітаптың ${i}-сі`,
+    otherAges: "Басқа жасқа арналған", allAges: n => `Барлық жасқа арналған кітаптарды көрсету (тағы ${n})`, fewerAges: "Үлкендер мен кішілерге арналғанын жасыру",
   },
   en: {
     read: "Read", resume: "Continue", again: "Read again", mission: "Continue the mission", done: "Finished", fresh: "New", challenge: "challenge", mine: "yours",
@@ -50,6 +53,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} ${n === 1 ? "page" : "pages"}`, ages: band => `ages ${band.replace("-", "–")}`,
     shelf: "My shelf", tales: "Tales", adventure: "Adventures", science: "Science", games: "Game books",
     position: (i, n) => `Book ${i} of ${n}`,
+    otherAges: "For other ages", allAges: n => `Show books for all ages (${n} more)`, fewerAges: "Hide books for much older or younger readers",
   },
 };
 

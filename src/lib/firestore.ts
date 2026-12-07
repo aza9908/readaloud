@@ -124,14 +124,19 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
   });
   const available = [...systemSnap.docs.map(toBook), ...ownSnap.docs.map(toBook)];
   const ids = new Set(available.map(book => book.id));
-  return [...available, ...scienceShelf.filter(book => book.language === language && !ids.has(book.id))].sort(
-    (a, b) => a.title.localeCompare(b.title),
-  );
+  const { libraryShelf } = await import("./licensedLibrary");
+  const builtIn = [...scienceShelf, ...libraryShelf].filter(book => book.language === language && !ids.has(book.id));
+  return [...available, ...builtIn].sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export async function getBook(bookId: string): Promise<Book | null> {
   const science = scienceShelf.find(book => book.id === bookId);
   if (science) return science;
+  if (bookId.startsWith("bookser-library-")) {
+    const { libraryShelf } = await import("./licensedLibrary");
+    const book = libraryShelf.find(entry => entry.id === bookId);
+    if (book) return book;
+  }
   const snap = await getDoc(doc(db, "books", bookId));
   return snap.exists() ? withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
 }

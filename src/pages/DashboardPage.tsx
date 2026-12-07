@@ -26,6 +26,7 @@ import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { useParentAccess } from "@/components/ParentAccess";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
+import { CREDITS_PATH } from "@/lib/bookCredits";
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -219,6 +220,7 @@ export default function DashboardPage() {
         <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
         <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
         <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">Поддержка</a>
+        <button type="button" className="underline credits-link" onClick={() => navigate(CREDITS_PATH)}>Источники и лицензии</button>
       </nav>
     </main>
   );

@@ -619,3 +619,20 @@
   .library-shelf > .collection-heading { position: absolute; top: 0; right: 0; margin: 0; }
 }
 .shyraq-says .library-talk { justify-self: start; min-height: var(--tap); padding-inline: 1rem; font-size: 1rem; }
+
+/* Other ages, all ages toggle, credits */
+.all-ages { display: block; margin: .25rem auto 0; padding: .6rem 1rem; min-height: 44px; font-weight: 700; }
+.reader-credit { color: inherit; text-decoration: underline; text-underline-offset: .15em; min-height: 24px; }
+.credits-shell { display: grid; gap: 1.25rem; }
+.credits-intro { line-height: 1.5; }
+.credits-language { display: grid; gap: .75rem; }
+.credits-list { display: grid; gap: .75rem; }
+.credit-entry { padding: 1rem; display: grid; gap: .4rem; line-height: 1.45; scroll-margin: 5rem; }
+.credit-entry[data-focus="true"] { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
+.credit-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem .75rem; }
+.credit-tags { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .8125rem; }
+.credit-tags span { padding: .1rem .55rem; border-radius: var(--radius-pill); background: var(--accent-panel); color: var(--accent-ink); font-weight: 700; }
+.credit-address { font-size: .875rem; color: var(--muted); overflow-wrap: anywhere; }
+.credit-url { user-select: text; }
+.credits-shell > *, .credits-list > li { min-width: 0; }
+.credit-attribution { overflow-wrap: anywhere; }

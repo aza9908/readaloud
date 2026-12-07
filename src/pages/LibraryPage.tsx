@@ -41,7 +41,7 @@ import { CardCollection } from "@/components/CardCollection";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { StreakBadge } from "@/components/StreakBadge";
 import {
-  AGE_BANDS, bandForAge, bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
+  bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
 } from "@/lib/readingLevel";
 import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
@@ -50,6 +50,7 @@ import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
 import { localDay, missionActive, missionCardIndex, readFirstRun } from "@/lib/firstRun";
 import { idleLine } from "@/lib/shyraqLines";
 import { topicForBook, type ShelfTopic } from "@/lib/shelfTopics";
+import { arrangeByAge } from "@/lib/shelfAges";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 
 const shelfTopics = [
@@ -94,6 +95,8 @@ export default function LibraryPage() {
   const [showRating, setShowRating] = useState(false);
   const [showCards, setShowCards] = useState(false);
   const [topic, setTopic] = useState<ShelfTopic | "all">("all");
+  /** Books two or more age bands away are hidden until the reader asks for every age. */
+  const [allAges, setAllAges] = useState(false);
   /** Speech to speech with Shyraq, in the shelf language; the microphone is created inside the tap. */
   const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
   const guideVoice = useGuideVoice();
@@ -109,15 +112,23 @@ export default function LibraryPage() {
   const [showOwn, setShowOwn] = useState(false);
   const wide = useIsWideScreen();
 
+  /**
+   * Only the latest request may fill the shelf. The shelf language changes right after the profile
+   * loads (ru → the child's language), and an earlier request that finishes later must not put the
+   * previous language's books back.
+   */
+  const latestLoad = useRef(0);
   const reload = useCallback(async () => {
     if (!user) return;
+    const request = ++latestLoad.current;
     setBooksUnavailable(false);
     try {
       const next = await getBooks(user.uid, language);
+      if (request !== latestLoad.current) return;
       setBooks(next);
       return next;
     } catch {
-      if (!document.hidden) setBooksUnavailable(true);
+      if (request === latestLoad.current && !document.hidden) setBooksUnavailable(true);
     }
   }, [user, language]);
 
@@ -186,35 +197,34 @@ export default function LibraryPage() {
     });
   }, [books, profile]);
 
-  const visible = useMemo(() => {
+  const shelfBooks = useMemo(() => {
     if (!decorated || !profile) return null;
     const selected = topic === "all" ? decorated : decorated.filter(entry => entry.topic === topic);
-    const target = AGE_BANDS.indexOf(bandForAge(profile.age));
-    const distance = (band: (typeof AGE_BANDS)[number]) => Math.abs(AGE_BANDS.indexOf(band) - target);
-    const compare = (a: typeof selected[number], b: typeof selected[number]) => {
-      const priority = (id: string) => progressByBook.get(id)?.open ? 0 : 1;
-      return priority(a.book.id) - priority(b.book.id) || distance(a.band) - distance(b.band);
-    };
     // Bookmarks and a family's own uploads stay reachable when a reader's age changes.
-    const publicBooks = selected.filter(entry => !entry.book.isCustom && !progressByBook.get(entry.book.id)?.open);
-    const closest = Math.min(...publicBooks.map(entry => distance(entry.band)));
-    return selected.filter(entry => entry.book.isCustom || progressByBook.get(entry.book.id)?.open ||
-      distance(entry.band) === closest || (profile.age >= 13 && entry.book.ageMin >= 13)).sort(compare);
-  }, [decorated, profile, topic, progressByBook]);
+    const arranged = arrangeByAge(selected.map(entry => ({ ...entry,
+      pinned: entry.book.isCustom || !!progressByBook.get(entry.book.id)?.open, teen: entry.book.ageMin >= 13 })), profile.age, allAges);
+    const priority = (id: string) => progressByBook.get(id)?.open ? 0 : 1;
+    const own = arranged.own.sort((a, b) => priority(a.book.id) - priority(b.book.id) || arranged.distance(a.band) - arranged.distance(b.band));
+    return { own, others: arranged.others, hidden: arranged.hidden };
+  }, [decorated, profile, topic, progressByBook, allAges]);
   /**
    * Лента полок. «Моя полка» идёт первой и держит книги, которые ребёнок уже начал
    * (и только что добавленную), остальные расходятся по темам. Каждая книга встречается
    * на экране один раз, поэтому data-book-id остаётся уникальным.
    */
+  const visible = shelfBooks?.own ?? null;
   const shelves = useMemo(() => {
-    if (!visible) return null;
+    if (!visible || !shelfBooks) return null;
     const t = feedLabels[language] ?? feedLabels.ru;
-    const entries: FeedEntry[] = visible.map(({ book, band, fit, block }) => {
+    const toEntry = ({ book, band, fit, block }: NonNullable<typeof visible>[number]): FeedEntry => {
       const progress = progressByBook.get(book.id);
       const percent = progress?.open
         ? positionPercent(pageWordOffsets(book.pages), progress.open.currentPage, resumeWord(book, progress.open)) : 0;
       return { book, band, fit, block, progress, percent };
-    });
+    };
+    const entries: FeedEntry[] = visible.map(toEntry);
+    const otherAges = shelfBooks.others.length
+      ? [{ id: "other-ages", heading: t.otherAges, entries: shelfBooks.others.map(toEntry) }] : [];
     const missionAt = missionCardIndex(entries.map(entry => entry.book.id), firstRun);
     if (missionAt >= 0) {
       entries[missionAt] = { ...entries[missionAt], mission: true };
@@ -222,7 +232,7 @@ export default function LibraryPage() {
     }
     if (highlightId) entries.sort((a, b) => a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0);
     const topicName = (id: ShelfTopic) => t[id];
-    if (topic !== "all") return [{ id: topic, heading: topicName(topic), entries }];
+    if (topic !== "all") return [{ id: topic, heading: topicName(topic), entries }, ...otherAges];
     const mine = entries.filter(entry => entry.mission || entry.progress?.open || entry.book.id === highlightId);
     const rest = entries.filter(entry => !mine.includes(entry));
     const order: ShelfTopic[] = ["tales", "adventure", "science", "games"];
@@ -230,8 +240,9 @@ export default function LibraryPage() {
       ...(mine.length ? [{ id: "mine", heading: t.shelf, entries: mine }] : []),
       ...order.map(id => ({ id, heading: topicName(id), entries: rest.filter(entry => topicForBook(entry.book) === id) }))
         .filter(shelf => shelf.entries.length > 0),
+      ...otherAges,
     ];
-  }, [visible, progressByBook, highlightId, topic, language, firstRun]);
+  }, [visible, shelfBooks, progressByBook, highlightId, topic, language, firstRun]);
   // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
   useIdleNudge(!!profile && !!shelves && !talk, () => playingRef.current, () => {
     if (!profile) return;
@@ -246,6 +257,8 @@ export default function LibraryPage() {
     void idle.say(line, language, guide.spoken);
   });
   const ownBooks = (books ?? []).filter(book => book.isCustom);
+  /** Built-in books fill every shelf now, so the starter stories get their own offer until installed. */
+  const hasStarters = ownBooks.some(book => (book as Book & { starterTag?: string }).starterTag);
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
@@ -356,7 +369,7 @@ export default function LibraryPage() {
                 ))}
               </div>
             )}
-            {books && books.length > 0 && visible && visible.length === 0 && (
+            {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
               <div className="card p-8 text-center col-span-full space-y-4">
                 <JacketPreview books={books} />
                 <div>
@@ -407,6 +420,17 @@ export default function LibraryPage() {
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
+            {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
+              <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
+              <p className="font-display font-bold text-ink dark:text-white">Ещё {STARTER_COUNT} сказок от Bookser на трёх языках</p>
+              <button className="btn-primary w-full" disabled={installing} onClick={() => void addStarter()}>
+                {installing ? "Загружаю…" : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Загрузить {STARTER_COUNT} сказок</>}
+              </button>
+            </div>}
+            {shelfBooks && (shelfBooks.hidden > 0 || allAges) && <button type="button" className="bar-link all-ages"
+              aria-pressed={allAges} onClick={() => setAllAges(value => !value)}>
+              {allAges ? (feedLabels[language] ?? feedLabels.ru).fewerAges : (feedLabels[language] ?? feedLabels.ru).allAges(shelfBooks.hidden)}
+            </button>}
           </div>
 
           <div className="shelf-more">

@@ -47,8 +47,16 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
 4. **Every AI feature needs an offline fallback.** Cloud Functions require
    Blaze; the app must work without them. See `ai.ts` — each function tries
    the callable, then falls back to a local heuristic.
-5. **Only import public-domain text.** Wikisource only. Do not add general
-   web scraping — it would pull copyrighted books into the product.
+5. **Only import public-domain or openly licensed text.** In-app discovery is
+   Wikisource only. Do not add general web scraping — it would pull copyrighted
+   books into the product. Built-in books live in `seed/books.full.json` (single
+   source of truth; `node scripts/build-library.mjs` derives `starterBooks.json`
+   and `libraryBooks.json`): public domain or CC BY 3.0/4.0 / CC BY-SA / CC0 only,
+   never NC or ND, each with source URL, author, translator, illustrator, SPDX
+   licence and attribution, listed on `/credits` («Источники и лицензии»).
+   `test/libraryContent.test.mjs` enforces licence, band, page length and
+   orthography; reading pages carry no standalone dashes (dialogue is written
+   «Автор сказал: «…»» so the karaoke cursor never stops on «—»).
    The same rule covers artwork: never import third-party game skins or
    character art (Roblox, Minecraft, Disney and the like). Reward characters
    in `src/lib/avatars.ts` are original parametric SVG owned by the project.

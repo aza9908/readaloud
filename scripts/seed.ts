@@ -11,6 +11,9 @@
  *
  * Idempotency: doc id = `system-${language}-${slug(title)}` — re-running
  * overwrites the same docs instead of duplicating them.
+ *
+ * seed/books.full.json: books with `collection: "library"` already ship with the app
+ * (src/lib/licensedLibrary.ts) and are skipped here, so they never appear twice.
  */
 import { readFileSync, existsSync } from "node:fs";
 import { initializeApp, cert, applicationDefault } from "firebase-admin/app";
@@ -27,6 +30,8 @@ interface SeedBook {
   /** Either raw `text` (auto-paginated) or ready-made `pages`. */
   text?: string;
   pages?: string[];
+  band?: "4-5" | "6-7" | "8-9" | "10-12";
+  collection?: "starter" | "library";
 }
 
 const TARGET = 45;
@@ -90,6 +95,7 @@ async function main() {
   const db = getFirestore();
 
   for (const b of raw) {
+    if (b.collection === "library") continue;
     const pages = b.pages ?? paginate(b.text ?? "");
     if (!pages.length) {
       console.warn(`⚠️  Skipping "${b.title}" — no content`);
@@ -104,6 +110,7 @@ async function main() {
       totalWords,
       estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
       difficulty: b.difficulty ?? "easy",
+      ...(b.band ? { band: b.band } : {}),
       ageMin: b.ageMin ?? 6,
       ageMax: b.ageMax ?? 10,
       coverEmoji: b.coverEmoji ?? "📖",
