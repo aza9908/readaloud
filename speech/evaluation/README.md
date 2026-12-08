@@ -12,7 +12,8 @@ runners; the model is downloaded by `npm ci --prefix speech`. The numbers below 
 | `word-score.mjs` | Acceptance (the cursor's exact match) and false acceptance per variant, with an optional guard on the model's token log-probabilities. |
 | `engine-sim.mjs` | Replays book sentences through the live engine (`ReadingAudio` → server decode → `VerifiedReadingCursor`) on a simulated clock: words credited, pages finished, how long after a word ends the cursor moves. |
 | `asr-bench.py`, `tts-reading.mjs`, `reading-prepare.py`, `fleurs.py` | `tts-reading.mjs` speaks book sentences (RU, KK, EN) for the simulator and the word benchmark. Model comparison (FLEURS, book sentences, single words) across GigaAM v2/v3/v4 and others. Result: GigaAM Multilingual v2 stays the best choice for RU + KK. |
-| `ctc-verify-bench.py` | Exploration: CTC forced alignment of the expected word as a second check. Not wired into production. |
+| `ctc-verify-bench.py` | Exploration (Python, onnx-asr): CTC forced alignment of the expected word as a second check. The production version is `speech/verify.js` + `speech/ctc-model.js`. |
+| `production-words.cjs` with `BENCH_SET=levers` (`second-opinion.yml`) | The levers of 7 December through the production `recognizeReading`: context before the first word of a window, pitch normalisation, the CTC second opinion and a few guards; `word-score.mjs` derives F0 triggers and thresholds offline from the same decodes. |
 
 ## Text-aware decoding (hotwords): what was measured
 
@@ -136,14 +137,183 @@ Beam with 4 paths and hotwords gives the same credit at twice the decoder time (
 `BOOKSER_TEXT_AWARE_LANGUAGES` limits the bias to some languages, `BOOKSER_HOTWORD_SCORE` and
 `BOOKSER_BEAM_PATHS` change the operating point.
 
+## First word, second opinion, child voices (7 December 2026)
+
+Three levers aimed at the word said alone (64–70 % before), each behind a server switch and
+measured on the word benchmark through the production `recognizeReading`
+(`second-opinion.yml`, 120 book words per language, every second case, all variants decoded on the
+same cases in one run; numbers move by a few points between runs because Piper speaks a little
+differently each time, so only rows of the same run are compared). *alone* = a word said alone
+is credited, *after a word* = credited after the previous page word, *FA* = a different sound
+credited as the target over all negatives said alone (near words, random words, truncations, noise),
+*near* = the one-letter-off words among them.
+
+### Lever 1: context before the first word (`BOOKSER_FIRST_WORD_CONTEXT`)
+
+The server puts a short piece of speech before a window that starts with a word (the app says
+so with `lead`), so the first real word follows a `▁` and the page hotwords can bias it; the
+prepended words are dropped from the answer by their timestamps and the rest are shifted back
+(`speech/context.js`). Sources: `session` = the end of the last word this reading session heard
+(memory only, frozen when an utterance begins, gone after 30 s), `voice` = a fixed word spoken
+once by the server's Piper voice (`speech/context-voice.js`).
+
+| RU | alone | after a word | FA | near |
+| --- | --- | --- | --- | --- |
+| shipped decoder (before) | 64.6 % | 76.7 % | 3.9 % | 7.8 % |
+| + session tail 0.9 s | 82.9 % | 76.7 % | 11.1 % | 22.1 % |
+| + session tail 0.45 s | 81.2 % | 76.7 % | 10.0 % | 19.8 % |
+| + session tail 0.45 s, bonus 2 on such windows | 79.4 % | 76.7 % | 9.0 % | 17.8 % |
+| + Piper word | 78.0 % | 79.2 % | 8.0 % | 15.9 % |
+| + Piper word, bonus 2 | 73.0 % | 73.3 % | 6.8 % | 13.6 % |
+
+| KK | alone | after a word | FA | near |
+| --- | --- | --- | --- | --- |
+| shipped decoder (before) | 70.0 % | 84.2 % | 6.7 % | 10.5 % |
+| + session tail 0.9 s | 83.5 % | 84.2 % | 11.5 % | 17.2 % |
+| + session tail 0.45 s | 81.8 % | 84.2 % | 10.3 % | 15.0 % |
+| + session tail 0.45 s, bonus 2 on such windows | 80.4 % | 84.2 % | 9.2 % | 13.7 % |
+| + Piper word | 81.0 % | 86.7 % | 11.5 % | 17.6 % |
+| + Piper word, bonus 2 | 78.5 % | 82.5 % | 9.8 % | 15.2 % |
+
+| EN (one voice, lessac) | alone | after a word | FA | near |
+| --- | --- | --- | --- | --- |
+| shipped decoder (before) | 63.6 % | 85.0 % | 4.0 % | 6.8 % |
+| + session tail 0.9 s | 81.3 % | 85.0 % | 8.9 % | 15.0 % |
+| + session tail 0.45 s | 77.8 % | 85.0 % | 8.4 % | 14.2 % |
+| + session tail 0.45 s, bonus 2 on such windows | 76.0 % | 85.0 % | 7.7 % | 13.0 % |
+| + Piper word (Kazakh voice saying «вот») | 68.4 % | 83.3 % | 8.1 % | 13.6 % |
+
+English (separate run of the same day) behaves the same way: +14 points alone with the tail, +4.4
+points of false acceptance.
+
+The first word now gets the bias: a word said alone reaches 78–83 % in both languages (child-like
+voices too: RU 93 %, KK 82 % with the 0.9 s tail). The price is the same as for a word after a
+word, but larger: near words said alone are pulled to the page word (RU near 7.8 → 19.8 %, KK
+10.5 → 15.0 %), so overall false acceptance rises by 2.5–7 points, more than the 1-point bar set
+for this lever. Two guards were tried on the same decodes and dropped: refusing a first word whose
+own token probability is low (the decoder is as sure of the pulled near words as of the right
+ones; at p ≥ 0.6 the gain is gone before the FA is back), and a CTC veto (below). So the switch
+stays off by default; `BOOKSER_FIRST_WORD_CONTEXT=session,voice` turns it on, with
+`BOOKSER_CONTEXT_HOTWORD_SCORE=2` as the milder setting. The session tail is cut to 0.45 s: nearly
+the credit of 0.9 s at about half the extra decode time.
+
+### Lever 2: second opinion on a near miss at the cursor (`BOOKSER_SECOND_OPINION`)
+
+When the word heard at the cursor's place (`at`, sent by the app) is a near miss of the expected
+word (edit distance 1–2 for 4+ letters, or same first letter and similar length), its audio is
+checked with GigaAM Multilingual CTC (220M int8, MIT, letters of ru/kk/en; GigaAM v3 log-mel
+features in JS, checked against onnx-asr to 4e-6): the expected word forced onto the frames with
+free stretches around it against the model's own best path, as a loss per letter; a verified word
+is respelled as the page word so the cursor credits it (`speech/verify.js`, `speech/ctc-model.js`).
+
+| Variant (one run, 7 Dec) | RU alone | RU FA | KK alone | KK FA |
+| --- | --- | --- | --- | --- |
+| shipped decoder (before) | 64.9 % | 4.5 % | 63.9 % | 7.3 % |
+| + second opinion, loss ≤ 0.03 per letter, target fits at least as well as the heard word | 68.1 % | 7.6 % | 70.2 % | 10.6 % |
+| + second opinion, loss ≤ 0.25, same | 69.0 % | 7.6 % | 70.8 % | 10.9 % |
+| + second opinion, loss ≤ 0.6, same | 69.3 % | 8.2 % | 71.9 % | 11.5 % |
+| + second opinion, loss ≤ 0.6, no comparison with the heard word | 73.3 % | 10.9 % | 74.9 % | 12.9 % |
+
+A model-free tolerant match at the cursor (one edit away, 5+ letters) was scored on the decodes
+of the lever 1 run: RU 64.6 → 73.6 % alone with FA 3.9 → 15.0 %, KK 70.0 → 76.6 % with FA
+6.7 → 18.2 %.
+
+Even at the strictest threshold the extra false acceptance is about 3 points (the bar was 2): on
+these recordings the CTC model hears the expected word in many of the one-letter-off words too
+(the loss of right words and of near words overlaps: median 0.70 against 1.53 per letter in RU,
+and 10 % of near words cost nothing). Used the other way, as a veto on a first word heard exactly,
+it removes right words as fast as wrong ones. It costs 40–60 ms per checked word (0.8–1.2 s of
+audio, one thread) and +400 MB of resident memory (the server process went from 980 to 1383 MB
+with the model loaded). So it stays off; `BOOKSER_SECOND_OPINION=on` (or `PER_LETTER[:MARGIN]`)
+turns it on and makes `npm ci` install the model. The n-best fallback is not available: the
+sherpa-onnx 2.0.3 Node result has only the best path.
+
+### Lever 3: pitch normalisation for high voices (`BOOKSER_PITCH_NORMALIZE`)
+
+The window's F0 is estimated on its voiced frames (autocorrelation, 30 frames at most, 2–7 ms);
+above the trigger it is lowered by a few semitones before decoding, keeping its length (resample
+plus WSOLA in JS, the inverse of how the child-like test voices were made; 2–3 ms). Measured
+offline on the same decodes for every trigger (run of 7 Dec, 09:22):
+
+| | RU alone | RU child-like | RU adult | KK alone | KK child-like | KK adult |
+| --- | --- | --- | --- | --- | --- | --- |
+| shipped decoder (before) | 70.1 % | 69.0 % | 77.2 % | 68.6 % | 61.8 % | 68.4 % |
+| −3 semitones, always | 67.8 % | 71.4 % | 74.0 % | 53.2 % | 63.2 % | 51.0 % |
+| −3, only above 250 Hz | 70.1 % | 69.0 % | 77.2 % | 68.6 % | 64.7 % | 67.5 % |
+| −3 formant-kept (rubberband), above 250 Hz | 69.9 % | 69.0 % | 76.7 % | 68.9 % | 64.7 % | 68.0 % |
+| −2, only above 200 Hz | 70.7 % | 73.8 % | 77.2 % | 63.6 % | 61.8 % | 61.7 % |
+
+F0 of the test voices: RU child-like (male and female voices +4/+6 semitones) 158–206 Hz median,
+KK child-like 282–311 Hz, the adult Kazakh woman 222 Hz. No trigger works for both: at 250 Hz
+(where real children's voices are) Russian is untouched and Kazakh child-like words gain 2.9
+points with adult words 0.4–0.9 lower; at 200 Hz the adult woman is shifted and Kazakh drops 5
+points (adult words 7). Overall the gain is under the 2-point bar, so it stays off;
+`BOOKSER_PITCH_NORMALIZE=auto[:SEMITONES[:HZ]]` (default 3 semitones above 235 Hz) turns it on.
+English (child-like lessac 279–337 Hz, adult 225 Hz): −3 semitones always 63.6 → 60.4 %, above
+250 Hz 60.9 % (formant-kept 60.9 %), so it hurts there too.
+
+### Latency, load and pages
+
+Decode of a 2 s window with one thread (as production), medians of 8 windows, same runner:
+shipped decoder 572 ms (a slow runner; 299 ms on the runner of 4 Dec), with the Piper word
++22–24 %, with the 0.45 s session tail +28 %, with the 0.9 s tail +50 %. Scaled to the 4 Dec
+runner that is about 0.37 s, 0.38 s and 0.45 s, so the 0.45 s tail stays within the 0.40 s
+budget and the 0.9 s tail does not. Only windows that start with a word get the context; the
+app's own windows after a credited word or with its previous-word context get none.
+
+Load test (`load-test.yml`, the real server in one process, a 2.4 s Kazakh window per request,
+4 decodes × 1 thread as in production), median answer time:
+
+| Requests | 4 readers | 8 readers | 16 readers | RSS |
+| --- | --- | --- | --- | --- |
+| plain windows, release before this work | 0.58 s | 1.16 s | 2.34 s | |
+| plain windows, this branch (no lever touches them) | 0.61 s | 1.23 s | 2.47 s | 1.03 GB |
+| as the app sends them (session, page words, `at`), levers off | 0.75 s | 1.47 s | 2.96 s | 1.04 GB |
+| + first-word context (session tail) on every request | 1.05 s | 2.11 s | 4.22 s | 1.06 GB |
+| + second opinion on every request (each one a near miss) | 1.25 s | 1.89 s | 3.63 s | 1.41 GB |
+| + pitch shift on every request | 0.75 s | 1.52 s | 3.04 s | 1.06 GB |
+| all three on every request | 1.39 s | 2.25 s | 4.49 s | 1.48 GB |
+
+With the levers off (the default) 16 readers answer within 6 % of the release, inside the 20 %
+bar. The rows with a lever are the worst case (every request gets it); in reading only windows
+that start a new utterance get the context, and only near misses at the cursor get a CTC check.
+Even so the context alone would cost +43 % at 16 readers, another reason it stays a switch.
+
+Pages (engine simulator, `engine-latency.yml`, 24 book sentences per language, one run, VPS decode
+scale), word credit / pages finished / median lag:
+
+| | RU word by word | RU fluent | KK word by word | KK fluent | EN word by word | EN fluent |
+| --- | --- | --- | --- | --- | --- | --- |
+| shipped decoder (levers off, the default) | 63.9 %, 54 %, 0.95 s | 89.8 %, 88 %, 0.55 s | 78.7 %, 79 %, 1.34 s | 82.8 %, 71 %, 0.97 s | 66.9 %, 67 %, 1.23 s | 91.0 %, 88 %, 0.76 s |
+| + first-word context | 69.9 %, 58 %, 0.92 s | 89.8 %, 88 %, 0.58 s | 77.0 %, 79 %, 1.39 s | 82.8 %, 71 %, 1.10 s | 67.4 %, 58 %, 1.20 s | 89.3 %, 88 %, 0.94 s |
+| + context, bonus 2 | 62.0 %, 50 %, 0.93 s | 89.8 %, 88 %, 0.58 s | 75.3 %, 75 %, 1.46 s | 82.2 %, 67 %, 1.11 s | 55.1 %, 58 %, 1.27 s | 79.2 %, 79 %, 0.94 s |
+| + second opinion | 65.7 %, 58 %, 0.94 s | 89.8 %, 88 %, 0.55 s | 79.3 %, 79 %, 1.34 s | 82.8 %, 71 %, 0.94 s | 66.9 %, 67 %, 1.23 s | 91.0 %, 88 %, 0.76 s |
+| + pitch normalisation | 63.3 %, 50 %, 0.97 s | 89.8 %, 88 %, 0.55 s | 78.7 %, 79 %, 1.34 s | 82.8 %, 71 %, 0.97 s | 68.0 %, 67 %, 1.23 s | 91.0 %, 88 %, 0.76 s |
+
+On whole pages the context helps only Russian word-by-word reading (+6 points of credit) and
+costs lag elsewhere (KK fluent +0.13 s, EN fluent +0.18 s); the second opinion and the pitch shift
+move credit by about a point. Nothing here changes the decision to keep the three switches off.
+
+### Summary: what was kept and what was dropped
+
+| Lever | Alone, before → with it (RU / KK / EN) | FA change | Decision |
+| --- | --- | --- | --- |
+| Context before the first word (session tail 0.45 s, Piper word fallback) | 64.6 → 81.2 / 70.0 → 81.8 / 63.6 → 77.8 % | +6.1 / +3.6 / +4.4 | off by default (FA bar of +1 not met), `BOOKSER_FIRST_WORD_CONTEXT=session,voice` |
+| CTC second opinion on a near miss | 64.9 → 68.1 / 63.9 → 70.2 % | +3.1 / +3.3 | off (bar of +2 not met, +400 MB), `BOOKSER_SECOND_OPINION=on` |
+| Tolerant match at the cursor | 64.6 → 73.6 / 70.0 → 76.6 % | +11 / +11.5 | dropped, not in the code |
+| Decoder-probability guard on the first word | gain lost before FA returns | | dropped, not in the code |
+| Pitch normalisation above 250 Hz | 70.1 → 70.1 / 68.6 → 68.6–68.9 / 63.6 → 60.9 % | ±0.6 | off, `BOOKSER_PITCH_NORMALIZE=auto` |
+
+The app-side protocol (`at`, `lead`) and the server code stay in, so any lever can be switched on
+for a trial without a new release; with all switches off the server decodes exactly as before.
+
 ### Next steps the measurements point to
 
-1. The first word of a window cannot be biased with sherpa-onnx 2.0.3 hotwords. Prepending the
-   tail of the previous utterance on the server (it already holds the session's last window)
-   would turn most "alone" cases into "after a word" cases; it needs the token timestamps shifted
-   and the context tokens dropped before the answer goes back.
-2. A second check for the word the cursor waits on when the hypothesis is one letter off:
-   CTC forced alignment of the expected word (`ctc-verify-bench.py`) or a tolerant match in
-   `verifiedReading.ts` for words the child has already failed once.
-3. English reading now goes through this server too (`src/lib/readingEngine.ts`), with the
-   same text-aware decoding; the device and browser engines are its fallback.
+1. The false acceptance of the first-word bias is mostly synthetic near words. A consented set of
+   real children's recordings (wrong words included) would show whether the +4–7 points hold for
+   real speech; if they do not, `BOOKSER_FIRST_WORD_CONTEXT=session,voice` is the switch to try.
+2. A better second opinion needs a verifier that is strong on isolated words (GigaAM ML CTC
+   hears only 31 % of Kazakh single words exactly in `asr-bench`); the NVIDIA kk-ru FastConformer
+   CTC branch (73.6 % single words) is the candidate, through the same `ctcScores`.
+3. English reading goes through this server too (`src/lib/readingEngine.ts`), with the same
+   text-aware decoding; the device and browser engines are its fallback.
