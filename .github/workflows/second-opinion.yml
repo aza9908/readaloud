@@ -1,0 +1,106 @@
+name: First word, second opinion, child voices
+# The levers of the second-opinion work, measured on the word benchmark (word-cases.mjs) through
+# the production recognizeReading: context before the first word of a window (session tail or a
+# fixed Piper word), pitch normalisation of high voices, and the CTC second opinion on a near miss
+# at the cursor. word-score.mjs derives the F0 triggers and the verification thresholds offline.
+on:
+  workflow_dispatch:
+    inputs:
+      languages:
+        description: Languages (JSON list)
+        default: '["ru","kk","en"]'
+      words:
+        description: Book words per language
+        default: "120"
+      every:
+        description: Decode every N-th case (1 = all)
+        default: "2"
+      check:
+        description: Also compute the CTC second-opinion features (1 = yes; downloads the CTC model)
+        default: "0"
+      levers:
+        description: Variants (production-words.cjs decodeLevers)
+        default: "hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS45:2,ctxV:3,ctxV:2"
+  push:
+    branches: [eval/asr-second-opinion]
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(github.event.inputs.languages || '["ru","kk","en"]') }}
+        shard: [0, 1, 2, 3]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      BOOKSER_DECODE_THREADS: "4"
+      BENCH_SET: levers
+      # The CTC second opinion was measured in an earlier run (BOOKSER_SECOND_OPINION=on and BENCH_CHECK=1 to repeat).
+      BENCH_CHECK: ${{ github.event.inputs.check || '0' }}
+      BOOKSER_SECOND_OPINION: ${{ github.event.inputs.check == '1' && 'on' || '' }}
+      BENCH_LEVERS: ${{ github.event.inputs.levers || 'hot2:3,ctxS:3,ctxS45:3,ctxS:2,ctxS45:2,ctxV:3,ctxV:2' }}
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+      BOOKSER_CONTEXT_VOICE: ${{ github.workspace }}/voices/kk_KZ-issai-high.onnx
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && (ffmpeg -hide_banner -filters | grep -i rubberband || true)
+      - name: Speech server dependencies (downloads GigaAM and the CTC model)
+        run: npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium \
+                   en/en_US/lessac/medium/en_US-lessac-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+      - name: Build the word benchmark
+        run: |
+          node speech/evaluation/tts-reading.mjs ${{ matrix.language }} /tmp/book 24
+          node speech/evaluation/word-cases.mjs ${{ matrix.language }} /tmp/words ${{ github.event.inputs.words || 120 }} /tmp/book
+      - name: Lever latency and memory (1 thread, 2 s windows)
+        if: matrix.shard == 0
+        env:
+          BOOKSER_DECODE_THREADS: "1"
+        run: node speech/evaluation/production-words.cjs latency ${{ matrix.language }} /tmp/book /tmp/latency.json
+      - name: Decode the levers
+        timeout-minutes: 130
+        run: node speech/evaluation/production-words.cjs decode ${{ matrix.language }} /tmp/words /tmp/decoded-${{ matrix.shard }}.json ${{ matrix.shard }}/4 3 "${{ github.event.inputs.every || 2 }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: levers-${{ matrix.language }}-${{ matrix.shard }}
+          path: |
+            /tmp/decoded-${{ matrix.shard }}.json
+            /tmp/latency.json
+            /tmp/words/cases.json
+          if-no-files-found: warn
+  score:
+    needs: decode
+    if: always()
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        language: ${{ fromJSON(github.event.inputs.languages || '["ru","kk","en"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: levers-${{ matrix.language }}-*
+          path: /tmp/parts
+      - name: Score all shards
+        run: |
+          mkdir -p /tmp/words && cp /tmp/parts/levers-${{ matrix.language }}-0/words/cases.json /tmp/words/
+          node speech/evaluation/word-score.mjs /tmp/words /tmp/parts/levers-${{ matrix.language }}-*/decoded-*.json
+          cat /tmp/parts/levers-${{ matrix.language }}-0/latency.json || true; echo

@@ -2,6 +2,11 @@ const path = require("node:path");
 const { accessSync, existsSync } = require("node:fs");
 const { setImmediate: yieldToServer } = require("node:timers/promises");
 const { HotwordSpeller } = require("./hotwords");
+const { prependContext, stripContext, timedWords } = require("./context");
+const { contextWord } = require("./context-voice");
+const { normalizePitch, pitchSetting } = require("./pitch");
+const verify = require("./verify");
+const ctc = require("./ctc-model");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
@@ -121,18 +126,106 @@ async function recognizeRussian(samples, checkConfidence) {
 // restores the small streaming model.
 const russianReadingModel = process.env.BOOKSER_RU_READING === "zipformer" ? "zipformer" : "giga";
 
+// First word of a window (speech/context.js): BOOKSER_FIRST_WORD_CONTEXT lists the sources tried in
+// order, "session" (the end of the last word this reading session heard, kept in memory) and
+// "voice" (a fixed word spoken by the server's Piper voice), e.g. "session,voice". Off by default:
+// it lifts a word said alone from 65-70 % to 78-83 % but also credits more near words (+4 to +7
+// points of false acceptance on the benchmark, speech/evaluation/README.md).
+const contextSources = (process.env.BOOKSER_FIRST_WORD_CONTEXT ?? "").split(",").map(item => item.trim()).filter(item => item === "session" || item === "voice");
+// The hotword bonus for a window that got a context (its first word is then biased too). A word said
+// alone is more easily pulled towards a near page word than one inside a phrase, so this can be
+// lower than BOOKSER_HOTWORD_SCORE (speech/evaluation/README.md).
+const contextScore = process.env.BOOKSER_CONTEXT_HOTWORD_SCORE === undefined ? undefined : Number(process.env.BOOKSER_CONTEXT_HOTWORD_SCORE) || 0;
+// Child voices (speech/pitch.js): off unless BOOKSER_PITCH_NORMALIZE=auto[:SEMITONES[:HZ]].
+const pitchConfig = pitchSetting();
+// Second opinion on a near-miss at the cursor (speech/verify.js, speech/ctc-model.js).
+const verifyConfig = verify.verifySetting();
+
+/** The context to put before a window, or undefined (the client already sent context, or none is available). */
+function windowContext(options, sources = options.contextSources ?? contextSources) {
+  if (options.lead >= 0.3) return undefined;
+  for (const source of sources) {
+    const context = source === "session" ? options.session?.recent() : source === "voice" ? (options.contextWord ?? contextWord()) : undefined;
+    if (context?.length) return context;
+  }
+  return undefined;
+}
+
+/** Timed words of an answer with their text. */
+function answerWords(result) {
+  return timedWords(result.tokens ?? [], result.timestamps ?? [])
+    .map(word => ({ ...word, text: result.tokens.slice(word.first, word.last + 1).join("").trim() }));
+}
+
+/**
+ * CTC evidence for heard word `index` against `target`: the loss per letter of forcing the target
+ * onto the word's audio, and how much better the target fits than the heard spelling.
+ */
+async function wordEvidence(samples, words, index, target, setting) {
+  if (!ctc.available()) return undefined;
+  const span = verify.wordSpan(words, index, samples.length / 16000);
+  if (!span) return undefined;
+  const targetIds = ctc.encodeWord(verify.fold(target));
+  if (!targetIds) return undefined;
+  const probs = await ctc.logProbs(samples.subarray(Math.round(span.from * 16000), Math.round(span.to * 16000)));
+  if (!probs) return undefined;
+  const score = ids => ids && verify.ctcScores(probs.data, probs.frames, probs.vocabulary, probs.blank, ids);
+  const heard = verify.fold(words[index].text);
+  const decision = verify.decide(score(targetIds), heard === verify.fold(target) ? undefined : score(ctc.encodeWord(heard)), targetIds.length, setting);
+  return { ...decision, target: verify.fold(target), heard, frames: probs.frames, letters: targetIds.length };
+}
+
+/**
+ * Second opinion: when the word heard at the cursor is a near miss of the expected word, check its
+ * audio with the CTC model and respell it as the expected word if the audio supports that.
+ */
+async function secondOpinion(samples, result, expect, at, setting, report) {
+  const words = answerWords(result);
+  const index = verify.disputedWord(words, expect, at);
+  if (index < 0) return result;
+  const evidence = await wordEvidence(samples, words, index, expect[at], setting);
+  if (!evidence) return result;
+  report?.(evidence);
+  return evidence.verified ? verify.rewriteWord(result, words, index, expect[at]) : result;
+}
+
 /**
  * Recognises a live-reading window. `expect` holds the page words around the cursor (already
  * validated by expectedWords); with them the decoder is biased towards the text being read.
+ * Options (all optional, an older client sends none):
+ *   at       index in `expect` of the word the cursor waits on (enables the second opinion)
+ *   lead     seconds of context the client already put at the start of the window
+ *   session  this reading session's SessionContext (speech/context.js)
+ * The evaluation scripts may also pass pitch, verify, contextSources, contextWord and report.
  */
-async function recognizeReading(samples, language, expect = []) {
+async function recognizeReading(samples, language, expect = [], options = {}) {
   if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
-  recognizer ??= openRecognizer();
-  const hotwords = textAwareLanguages.has(language) ? readingHotwords(expect) : "";
-  const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
-  stream.acceptWaveform({ sampleRate: 16000, samples });
-  const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
-  return { text: text.trim(), tokens, timestamps };
+  // Tests pass their own recognizer and hotwords; production opens the model once.
+  const decoder = options.recognizer ?? (recognizer ??= openRecognizer());
+  const hotwords = options.hotwords ?? (textAwareLanguages.has(language) ? readingHotwords(expect) : "");
+  const pitch = normalizePitch(samples, options.pitch === undefined ? pitchConfig : options.pitch);
+  const input = pitch.samples;
+  // Without hotwords there is nothing to bias, so no context is needed for the first word.
+  const context = hotwords ? windowContext(options) : undefined;
+  const joined = prependContext(input, context);
+  const firstScore = options.contextScore === undefined ? contextScore : options.contextScore;
+  const biased = context && firstScore !== undefined && !options.hotwords ? readingHotwords(expect, firstScore) : hotwords;
+  const stream = biased ? decoder.createStream(biased) : decoder.createStream();
+  stream.acceptWaveform({ sampleRate: 16000, samples: joined.samples });
+  const raw = await decoder.decodeAsync(stream);
+  const { text, tokens, timestamps } = raw;
+  const probs = Array.isArray(raw.ys_log_probs) ? { ys_log_probs: Array.from(raw.ys_log_probs) } : {};
+  let result = stripContext({ text: text.trim(), tokens, timestamps, ...probs }, joined.offset);
+  options.session?.remember?.(input, result);
+  // The evaluation scripts look at the token probabilities; the app does not get them.
+  options.inspect?.(result, { context: !!context });
+  delete result.ys_log_probs;
+  const setting = options.verify === undefined ? verifyConfig : options.verify;
+  if (setting && expect.length && Number.isInteger(options.at)) {
+    try { result = await secondOpinion(samples, result, expect, options.at, setting, options.report); }
+    catch (error) { if (options.report) throw error; }
+  }
+  return result;
 }
 
 // Clips (a warm-up word, a question to Shyraq, a retelling) always use GigaAM, in every language
@@ -146,4 +239,5 @@ async function recognize(samples, language) {
   return (await recognizer.decodeAsync(stream)).text.trim();
 }
 
-module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };
+module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading,
+  contextSources, pitchConfig, verifyConfig, secondOpinion, wordEvidence, answerWords };

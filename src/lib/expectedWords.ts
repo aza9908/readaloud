@@ -26,3 +26,14 @@ export function expectedWords(words: string[], language?: Language) {
   }
   return seen;
 }
+
+/**
+ * The page words for the server and where the word the cursor waits on is among them (its first
+ * part; -1 when it is not there). `at` indexes `words` before folding. The server uses the index
+ * for its second opinion on a near miss of that word.
+ */
+export function expectedContext(words: string[], at: number, language?: Language) {
+  const expect = expectedWords(words, language);
+  const cursor = at >= 0 && at < words.length ? expectedWords([words[at] ?? ""], language)[0] : undefined;
+  return { expect, at: cursor ? expect.indexOf(cursor) : -1 };
+}

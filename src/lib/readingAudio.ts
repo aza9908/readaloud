@@ -30,6 +30,12 @@ interface Snapshot {
   offset: number;
   /** Taken at a pause: if nothing was said since, the whole phrase can be finished right away. */
   pause?: { length: number; quiet: number };
+  /**
+   * Seconds of context the window starts with: the previous word prepended to a word read alone,
+   * or (after credited words were trimmed) the credited audio kept on the left. 0 = the window
+   * starts with the first word heard.
+   */
+  lead: number;
 }
 
 /** Collect audio continuously and hand the decoder overlapping, ordered snapshots. */
@@ -170,8 +176,9 @@ export class ReadingAudio {
       samples.set(frame, offset);
       offset += frame.length;
     }
+    const lead = utterance.offset > 0 ? 1 : Math.round(utterance.reading.contextUntil * 100) / 100;
     return { utterance, samples, end, final: utterance.closed, offset: utterance.offset,
-      pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
+      pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined, lead };
   }
 
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,

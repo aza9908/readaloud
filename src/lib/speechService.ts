@@ -71,6 +71,10 @@ export interface ReadingDelta {
   session: string; prevLength: number; keep: number; pcm: string;
   /** Page words around the cursor; a text-aware server biases its decoder towards them, older servers ignore the field. */
   expect?: string[];
+  /** Index in `expect` of the word the cursor waits on (the server's second opinion on a near miss). */
+  at?: number;
+  /** Seconds of context the window already starts with; the server then prepends none. */
+  lead?: number;
 }
 
 export async function transcribeReading(language: Language, segment: RecordedSegment | ReadingDelta, signal: AbortSignal) {
