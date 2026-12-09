@@ -3,8 +3,10 @@
  * collection "library"). Like the science shelf, these books ship with the app: every
  * family sees them without installing anything, and no server or Firestore write is involved.
  *
- * Illustrations are CC BY artwork from the same books (African Storybook), stored as WebP in
- * src/assets/library. Each book carries its source and licence for the credits page.
+ * A book with openly licensed artwork of its own (CC BY) keeps it as WebP in src/assets/library;
+ * every other book shows the generated BookJacket cover. Since 2026-12-10 the shelf holds only
+ * public-domain texts and our own retellings, so the folder may be empty. Each book carries its
+ * source and licence for the credits page.
  * Loaded lazily by getBooks/getBook so the text does not weigh on the first screen.
  */
 import type { Book } from "./types";
@@ -15,7 +17,8 @@ export const LIBRARY_PREFIX = "bookser-library-";
 const pictures = import.meta.glob<string>("../assets/library/*.webp", { eager: true, import: "default" });
 const picture = (key: string | null | undefined) => key ? pictures[`../assets/library/${key}.webp`] ?? null : null;
 
-type Entry = (typeof entries)[number];
+// `images` is null for every book while the shelf has no licensed artwork; keep its shape typed.
+type Entry = Omit<(typeof entries)[number], "images"> & { images: { cover: string | null; pages: (string | null)[] } | null };
 
 function toBook(entry: Entry): Book {
   const totalWords = entry.pages.reduce((n, page) => n + (page.match(/\S+/gu)?.length ?? 0), 0);
@@ -42,4 +45,4 @@ function toBook(entry: Entry): Book {
   };
 }
 
-export const libraryShelf: Book[] = entries.map(toBook);
+export const libraryShelf: Book[] = (entries as Entry[]).map(toBook);

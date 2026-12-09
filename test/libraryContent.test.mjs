@@ -45,7 +45,7 @@ test("the files the app imports are generated from seed/books.full.json", () => 
 });
 
 test("every seed book has an id, a band, pages and the same text in text and pages", () => {
-  assert.ok(books.length >= 60);
+  assert.ok(books.length >= 45, `${books.length} books, the shelf needs at least 45`);
   assert.equal(new Set(books.map(b => b.id)).size, books.length, "ids are unique");
   for (const book of books) {
     assert.ok(["starter", "library"].includes(book.collection), label(book));
@@ -55,11 +55,12 @@ test("every seed book has an id, a band, pages and the same text in text and pag
   }
 });
 
-test("at least ten library books per language, spread over all four bands", () => {
+test("at least fifteen books per language, ten of them on the library shelf, spread over all four bands", () => {
   for (const language of ["ru", "kk", "en"]) {
     const shelf = books.filter(b => b.collection === "library" && b.language === language);
     assert.ok(shelf.length >= 10, `${language}: ${shelf.length} library books`);
     const all = books.filter(b => b.language === language);
+    assert.ok(all.length >= 15, `${language}: ${all.length} books`);
     for (const band of AGE_BANDS) assert.ok(all.some(b => b.band === band), `${language} has ${band}`);
   }
 });
@@ -298,7 +299,9 @@ test("content audit: every shelf picture was reviewed, withdrawn pictures are ne
     }
   }
   // Every file in src/assets/library is bundled, so a withdrawn or unreviewed picture must not stay there.
-  for (const file of readdirSync(new URL("src/assets/library/", root))) {
+  // The folder may be empty (and then absent from git): books without licensed art use the BookJacket cover.
+  const folder = new URL("src/assets/library/", root);
+  for (const file of existsSync(folder) ? readdirSync(folder) : []) {
     assert.ok(calm.has(file.replace(/\.webp$/u, "")), `src/assets/library/${file} is not a reviewed calm picture`);
   }
 });

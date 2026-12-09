@@ -545,317 +545,6 @@
    }
   ]
  },
- "asp-0006-ru": {
-  "glossary": [
-   {
-    "word": "мудрость",
-    "forms": [
-     "мудростью"
-    ],
-    "meaning": "Знания и умение поступать с умом.",
-    "synonyms": [
-     "ум",
-     "знания"
-    ]
-   },
-   {
-    "word": "урожай",
-    "meaning": "Всё, что выросло на поле или в огороде и что собирают люди.",
-    "synonyms": [
-     "плоды",
-     "сбор"
-    ]
-   },
-   {
-    "word": "ткать",
-    "meaning": "Делать ткань из ниток на особом станке.",
-    "synonyms": []
-   },
-   {
-    "word": "полотно",
-    "meaning": "Ткань, например льняная.",
-    "synonyms": [
-     "ткань",
-     "материя"
-    ]
-   },
-   {
-    "word": "орудия",
-    "meaning": "Инструменты для работы: топор, мотыга, нож.",
-    "synonyms": [
-     "инструменты"
-    ]
-   },
-   {
-    "word": "глиняный",
-    "forms": [
-     "глиняном"
-    ],
-    "meaning": "Сделанный из глины.",
-    "synonyms": []
-   }
-  ]
- },
- "asp-0072-ru": {
-  "glossary": [
-   {
-    "word": "медоуказчик",
-    "forms": [
-     "медоуказчику"
-    ],
-    "meaning": "Африканская птичка, которая приводит людей к гнёздам диких пчёл.",
-    "synonyms": []
-   },
-   {
-    "word": "смоковница",
-    "forms": [
-     "смоковнице"
-    ],
-    "meaning": "Дерево, на котором растёт инжир.",
-    "synonyms": [
-     "инжир",
-     "фиговое дерево"
-    ]
-   },
-   {
-    "word": "дупло",
-    "meaning": "Пустое место внутри ствола дерева.",
-    "synonyms": [
-     "углубление"
-    ]
-   },
-   {
-    "word": "соты",
-    "forms": [
-     "сот"
-    ],
-    "meaning": "Восковые ячейки, в которых пчёлы хранят мёд.",
-    "synonyms": [
-     "медовые соты"
-    ]
-   },
-   {
-    "word": "акация",
-    "forms": [
-     "акации"
-    ],
-    "meaning": "Колючее африканское дерево с плоской кроной, как зонтик.",
-    "synonyms": []
-   },
-   {
-    "word": "отомстить",
-    "forms": [
-     "отомстит",
-     "отомстил"
-    ],
-    "meaning": "Сделать в ответ неприятное тому, кто тебя обидел.",
-    "synonyms": [
-     "отплатить",
-     "поквитаться"
-    ]
-   },
-   {
-    "word": "ярость",
-    "forms": [
-     "ярости"
-    ],
-    "meaning": "Очень сильный гнев.",
-    "synonyms": [
-     "гнев",
-     "бешенство"
-    ]
-   },
-   {
-    "word": "опушка",
-    "forms": [
-     "опушки"
-    ],
-    "meaning": "Край леса.",
-    "synonyms": [
-     "кромка леса"
-    ]
-   }
-  ]
- },
- "asp-0006-en": {
-  "glossary": [
-   {
-    "word": "wisdom",
-    "meaning": "Knowing a lot and using it well.",
-    "synonyms": [
-     "knowledge",
-     "good sense"
-    ]
-   },
-   {
-    "word": "crops",
-    "meaning": "Plants grown on a farm for food.",
-    "synonyms": [
-     "harvest",
-     "plants"
-    ]
-   },
-   {
-    "word": "weave",
-    "meaning": "To make cloth by crossing threads over and under each other.",
-    "synonyms": []
-   },
-   {
-    "word": "clay",
-    "meaning": "Soft earth that becomes hard when it is baked.",
-    "synonyms": []
-   },
-   {
-    "word": "smashed",
-    "meaning": "Broke into many pieces.",
-    "synonyms": [
-     "shattered",
-     "broke"
-    ]
-   }
-  ]
- },
- "asp-0072-en": {
-  "glossary": [
-   {
-    "word": "honeyguide",
-    "meaning": "An African bird that leads people to wild bees' nests.",
-    "synonyms": []
-   },
-   {
-    "word": "hive",
-    "meaning": "A home where bees live and make honey.",
-    "synonyms": [
-     "nest"
-    ]
-   },
-   {
-    "word": "comb",
-    "meaning": "Wax cells where bees keep their honey.",
-    "synonyms": [
-     "honeycomb"
-    ]
-   },
-   {
-    "word": "revenge",
-    "meaning": "Doing something bad to someone because they hurt you.",
-    "synonyms": [
-     "payback"
-    ]
-   },
-   {
-    "word": "furious",
-    "meaning": "Very, very angry.",
-    "synonyms": [
-     "enraged",
-     "livid"
-    ]
-   },
-   {
-    "word": "hobbled",
-    "meaning": "Walked with difficulty because of a hurt leg.",
-    "synonyms": [
-     "limped"
-    ]
-   },
-   {
-    "word": "thorn",
-    "meaning": "Here: an umbrella thorn, a prickly African tree with a flat top like an umbrella.",
-    "synonyms": [
-     "acacia"
-    ]
-   }
-  ]
- },
- "asp-0006-kk": {
-  "glossary": [
-   {
-    "word": "даналық",
-    "meaning": "Терең білім және ақылмен өмір сүре білу.",
-    "synonyms": [
-     "ақыл",
-     "білім"
-    ]
-   },
-   {
-    "word": "егін",
-    "meaning": "Адамдар тамақ үшін еккен өсімдіктер.",
-    "synonyms": [
-     "дақыл"
-    ]
-   },
-   {
-    "word": "құмыра",
-    "forms": [
-     "құмыраны",
-     "құмыраға"
-    ],
-    "meaning": "Саздан жасалған ыдыс.",
-    "synonyms": [
-     "көзе"
-    ]
-   },
-   {
-    "word": "өрмекші",
-    "meaning": "Өрмек тоқитын сегіз аяқты кішкентай жәндік.",
-    "synonyms": []
-   },
-   {
-    "word": "быт-шыт",
-    "meaning": "Ұсақ-ұсақ бөлшектерге бөлініп.",
-    "synonyms": [
-     "күл-талқан"
-    ]
-   }
-  ]
- },
- "asp-0072-kk": {
-  "glossary": [
-   {
-    "word": "балкөрсеткіш",
-    "meaning": "Адамдарды жабайы араның ұясына бастап апаратын Африка құсы.",
-    "synonyms": []
-   },
-   {
-    "word": "балұя",
-    "forms": [
-     "балұяларын",
-     "балұяның"
-    ],
-    "meaning": "Аралардың балауыздан жасаған, ішінде балы бар ұяшықтары.",
-    "synonyms": []
-   },
-   {
-    "word": "інжір",
-    "meaning": "Тәтті жемісі бар оңтүстік ағашы.",
-    "synonyms": []
-   },
-   {
-    "word": "кек",
-    "meaning": "Өзіне жамандық жасағанға жамандықпен жауап беру ниеті.",
-    "synonyms": [
-     "өш"
-    ]
-   },
-   {
-    "word": "қабылан",
-    "forms": [
-     "қабыланның"
-    ],
-    "meaning": "Ағашқа өрмелейтін ірі жыртқыш мысық, леопард.",
-    "synonyms": [
-     "леопард"
-    ]
-   },
-   {
-    "word": "ақсаңдап",
-    "meaning": "Аяғы ауырып, сылтып басып.",
-    "synonyms": [
-     "сылтып"
-    ]
-   }
-  ]
- },
  "pd-pushkin-rybak-ru": {
   "glossary": [
    {
@@ -1701,6 +1390,884 @@
    {
     "word": "seed",
     "meaning": "A tiny part of a plant that grows into a new plant.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-ru-rukavichka": {
+  "glossary": [
+   {
+    "word": "обронил",
+    "meaning": "Уронил и не заметил.",
+    "synonyms": [
+     "уронил",
+     "потерял"
+    ]
+   },
+   {
+    "word": "рукавичка",
+    "forms": [
+     "рукавичку",
+     "рукавичкой"
+    ],
+    "meaning": "Тёплая варежка для руки.",
+    "synonyms": [
+     "варежка"
+    ]
+   },
+   {
+    "word": "просторно",
+    "meaning": "Много места, никому не тесно.",
+    "synonyms": [
+     "свободно"
+    ]
+   }
+  ]
+ },
+ "folk-ru-lisa-i-kuvshin": {
+  "glossary": [
+   {
+    "word": "косить",
+    "meaning": "Срезать траву косой.",
+    "synonyms": []
+   },
+   {
+    "word": "вылакала",
+    "meaning": "Выпила языком, как пьют кошки и собаки.",
+    "synonyms": [
+     "выпила"
+    ]
+   },
+   {
+    "word": "смутилась",
+    "meaning": "Ей стало неловко и стыдно.",
+    "synonyms": [
+     "застыдилась"
+    ]
+   }
+  ],
+  "stress": {
+   "головы": "головы́"
+  }
+ },
+ "folk-ru-petushok-zernyshko": {
+  "glossary": [
+   {
+    "word": "бобовые",
+    "meaning": "Бобовые зёрнышки: зёрна боба, похожие на крупную фасоль.",
+    "synonyms": []
+   },
+   {
+    "word": "охапку",
+    "meaning": "Столько, сколько можно унести в обеих руках.",
+    "synonyms": [
+     "ворох"
+    ]
+   },
+   {
+    "word": "сбила",
+    "forms": [
+     "собью"
+    ],
+    "meaning": "Сбить масло: долго мешать сливки, пока не получится масло.",
+    "synonyms": []
+   }
+  ],
+  "stress": {
+   "травы": "травы́"
+  }
+ },
+ "folk-ru-kolosok": {
+  "glossary": [
+   {
+    "word": "колосок",
+    "meaning": "Верхушка стебля пшеницы, где растут зёрна.",
+    "synonyms": [
+     "колос"
+    ]
+   },
+   {
+    "word": "обмолотить",
+    "forms": [
+     "обмолотил",
+     "молотил"
+    ],
+    "meaning": "Выбить зёрна из колоса.",
+    "synonyms": []
+   },
+   {
+    "word": "мельницу",
+    "meaning": "Мельница: место, где зерно мелют в муку.",
+    "synonyms": []
+   }
+  ],
+  "stress": {
+   "голосистое": "голоси́стое",
+   "горлышко": "го́рлышко"
+  }
+ },
+ "folk-ru-kasha-iz-topora": {
+  "glossary": [
+   {
+    "word": "путника",
+    "forms": [
+     "путник"
+    ],
+    "meaning": "Путник: человек, который идёт в дальнюю дорогу.",
+    "synonyms": [
+     "странник"
+    ]
+   },
+   {
+    "word": "лавкой",
+    "meaning": "Лавка: длинная деревянная скамья в избе.",
+    "synonyms": [
+     "скамья"
+    ]
+   },
+   {
+    "word": "избу",
+    "meaning": "Изба: деревянный крестьянский дом.",
+    "synonyms": [
+     "дом"
+    ]
+   },
+   {
+    "word": "крупы",
+    "forms": [
+     "крупу"
+    ],
+    "meaning": "Крупа: зёрна, из которых варят кашу.",
+    "synonyms": []
+   },
+   {
+    "word": "уварился",
+    "meaning": "Сварился до мягкости.",
+    "synonyms": [
+     "сварился"
+    ]
+   },
+   {
+    "word": "хитрость",
+    "meaning": "Ловкая выдумка, чтобы добиться своего.",
+    "synonyms": [
+     "уловка"
+    ]
+   }
+  ],
+  "stress": {
+   "воды": "воды́"
+  }
+ },
+ "folk-ru-verblyud-roga": {
+  "glossary": [
+   {
+    "word": "ветвистые",
+    "meaning": "С отростками, как ветки у дерева.",
+    "synonyms": [
+     "раскидистые"
+    ]
+   },
+   {
+    "word": "той",
+    "meaning": "Большой праздник с угощением у казахов.",
+    "synonyms": [
+     "праздник",
+     "пир"
+    ]
+   },
+   {
+    "word": "одолжи",
+    "meaning": "Дай на время.",
+    "synonyms": [
+     "дай взаймы"
+    ]
+   },
+   {
+    "word": "доверчивый",
+    "meaning": "Такой, кто легко верит другим.",
+    "synonyms": [
+     "простодушный"
+    ]
+   },
+   {
+    "word": "степь",
+    "forms": [
+     "степи"
+    ],
+    "meaning": "Широкая ровная земля, где растёт трава и почти нет леса.",
+    "synonyms": [
+     "равнина"
+    ]
+   }
+  ],
+  "stress": {
+   "горы": "го́ры"
+  }
+ },
+ "folk-ru-veter-i-solntse": {
+  "glossary": [
+   {
+    "word": "путник",
+    "forms": [
+     "путника"
+    ],
+    "meaning": "Человек, который едет или идёт в дальнюю дорогу.",
+    "synonyms": [
+     "странник"
+    ]
+   },
+   {
+    "word": "плащ",
+    "forms": [
+     "плаще"
+    ],
+    "meaning": "Длинная верхняя одежда от дождя и ветра.",
+    "synonyms": [
+     "накидка"
+    ]
+   },
+   {
+    "word": "кутался",
+    "meaning": "Плотнее заворачивался в одежду.",
+    "synonyms": [
+     "закутывался"
+    ]
+   },
+   {
+    "word": "подпоясался",
+    "meaning": "Завязал на себе пояс.",
+    "synonyms": []
+   },
+   {
+    "word": "седлу",
+    "meaning": "Седло: сиденье для всадника на спине лошади.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-ru-mysh-i-verblyud": {
+  "glossary": [
+   {
+    "word": "совет",
+    "meaning": "Собрание, где вместе решают важное дело.",
+    "synonyms": [
+     "сход"
+    ]
+   },
+   {
+    "word": "востоку",
+    "meaning": "Восток: сторона, где утром восходит солнце.",
+    "synonyms": []
+   },
+   {
+    "word": "горб",
+    "meaning": "Высокий бугор на спине верблюда.",
+    "synonyms": []
+   },
+   {
+    "word": "макушку",
+    "meaning": "Макушка: самый верх головы.",
+    "synonyms": [
+     "темя"
+    ]
+   },
+   {
+    "word": "золе",
+    "meaning": "Зола: серый мягкий порошок, который остаётся от костра.",
+    "synonyms": [
+     "пепел"
+    ]
+   },
+   {
+    "word": "смекалкой",
+    "meaning": "Смекалка: умение быстро сообразить, как поступить.",
+    "synonyms": [
+     "находчивость"
+    ]
+   },
+   {
+    "word": "уговор",
+    "meaning": "Договорённость, которую надо выполнять.",
+    "synonyms": [
+     "договор"
+    ]
+   }
+  ],
+  "stress": {
+   "травы": "травы́"
+  }
+ },
+ "folk-ru-zhirenshe-karashash": {
+  "glossary": [
+   {
+    "word": "шешеном",
+    "meaning": "Шешен: так в казахской степи называли мудрого и красноречивого человека.",
+    "synonyms": [
+     "оратор",
+     "мудрец"
+    ]
+   },
+   {
+    "word": "колодца",
+    "meaning": "Колодец: глубокая яма с водой, вырытая в земле.",
+    "synonyms": []
+   },
+   {
+    "word": "валяет",
+    "meaning": "Валять войлок: сбивать мокрую шерсть в плотный тёплый материал.",
+    "synonyms": []
+   },
+   {
+    "word": "войлок",
+    "meaning": "Плотный тёплый материал из шерсти, им покрывают юрту.",
+    "synonyms": [
+     "кошма"
+    ]
+   },
+   {
+    "word": "брод",
+    "meaning": "Мелкое место в реке, где можно перейти пешком или проехать на коне.",
+    "synonyms": []
+   },
+   {
+    "word": "аул",
+    "meaning": "Казахское село.",
+    "synonyms": [
+     "село"
+    ]
+   },
+   {
+    "word": "сватов",
+    "meaning": "Сваты: люди, которые приходят договориться о свадьбе.",
+    "synonyms": []
+   }
+  ],
+  "stress": {
+   "жиренше": "Жиренше́",
+   "карашаш": "Караша́ш",
+   "воды": "воды́",
+   "дорогой": "доро́гой",
+   "слова": "слова́"
+  }
+ },
+ "folk-kk-qolgap": {
+  "glossary": [
+   {
+    "word": "қолғап",
+    "forms": [
+     "қолғабын",
+     "қолғаптан"
+    ],
+    "meaning": "Қолға киетін жылы киім.",
+    "synonyms": [
+     "биялай"
+    ]
+   },
+   {
+    "word": "кірпі",
+    "meaning": "Арқасы тікенді кішкентай аң.",
+    "synonyms": []
+   },
+   {
+    "word": "тап-тар",
+    "meaning": "Өте тар, бос орын қалмаған.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-tuie-men-bugy": {
+  "glossary": [
+   {
+    "word": "бұғы",
+    "forms": [
+     "бұғының",
+     "бұғыны"
+    ],
+    "meaning": "Тауда тұратын, тармақты мүйізі бар аң.",
+    "synonyms": [
+     "марал"
+    ]
+   },
+   {
+    "word": "мүйізі",
+    "forms": [
+     "мүйізіңді",
+     "мүйізін",
+     "мүйізді",
+     "мүйізіне"
+    ],
+    "meaning": "Кейбір жануарлардың басында өсетін қатты өсінді.",
+    "synonyms": []
+   },
+   {
+    "word": "той",
+    "forms": [
+     "тойға"
+    ],
+    "meaning": "Көп қонақ жиналатын үлкен мереке.",
+    "synonyms": [
+     "мереке"
+    ]
+   }
+  ]
+ },
+ "folk-kk-qumyrsqa-kogershin": {
+  "glossary": [
+   {
+    "word": "шөлдеп",
+    "meaning": "Су ішкісі келіп.",
+    "synonyms": []
+   },
+   {
+    "word": "бұлаққа",
+    "meaning": "Бұлақ: жерден шығып жатқан таза су көзі.",
+    "synonyms": []
+   },
+   {
+    "word": "аңшы",
+    "forms": [
+     "аңшының"
+    ],
+    "meaning": "Аң мен құс аулайтын адам.",
+    "synonyms": []
+   },
+   {
+    "word": "тор",
+    "forms": [
+     "торын"
+    ],
+    "meaning": "Құс ұстау үшін жіптен тоқылған құрал.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-bidai-masagy": {
+  "glossary": [
+   {
+    "word": "масақ",
+    "forms": [
+     "масағын",
+     "масақты"
+    ],
+    "meaning": "Бидайдың дәні бар басы.",
+    "synonyms": []
+   },
+   {
+    "word": "бастыру",
+    "forms": [
+     "бастырыпты",
+     "бастырды"
+    ],
+    "meaning": "Масақтан дәнді ұрып шығару.",
+    "synonyms": []
+   },
+   {
+    "word": "диірменге",
+    "meaning": "Диірмен: дәнді ұнға айналдыратын орын.",
+    "synonyms": []
+   },
+   {
+    "word": "бәліш",
+    "forms": [
+     "бәлішті",
+     "бәлішпен",
+     "бәліштің"
+    ],
+    "meaning": "Пеште пісірілген тәтті нан тағамы.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-zhyl-basy": {
+  "glossary": [
+   {
+    "word": "ұйғарыпты",
+    "meaning": "Бір шешімге келіпті.",
+    "synonyms": [
+     "шешіпті"
+    ]
+   },
+   {
+    "word": "шеңбер",
+    "forms": [
+     "шеңбері"
+    ],
+    "meaning": "Басы мен аяғы түйісетін дөңгелек.",
+    "synonyms": [
+     "дөңгелек"
+    ]
+   },
+   {
+    "word": "сәулесін",
+    "forms": [
+     "сәуле"
+    ],
+    "meaning": "Сәуле: күннің жарығы, жарық жолағы.",
+    "synonyms": [
+     "нұр"
+    ]
+   },
+   {
+    "word": "күншығысқа",
+    "meaning": "Күншығыс: таңертең күн шығатын жақ.",
+    "synonyms": [
+     "шығыс"
+    ]
+   },
+   {
+    "word": "өркешіне",
+    "meaning": "Өркеш: түйенің арқасындағы биік томпақ.",
+    "synonyms": []
+   },
+   {
+    "word": "тапқырлықпен",
+    "meaning": "Тапқырлық: қиын жағдайда тез амал табу.",
+    "synonyms": [
+     "зеректік"
+    ]
+   }
+  ]
+ },
+ "folk-kk-zhirenshe-qarashash": {
+  "glossary": [
+   {
+    "word": "шешен",
+    "meaning": "Сөзді әдемі әрі дәл айтатын дана адам.",
+    "synonyms": [
+     "сөзуар"
+    ]
+   },
+   {
+    "word": "даулы",
+    "meaning": "Екі жақ келісе алмай жүрген.",
+    "synonyms": [
+     "талас"
+    ]
+   },
+   {
+    "word": "киіз",
+    "meaning": "Жүннен басылған қалың жылы төсеніш, онымен киіз үйді жабады.",
+    "synonyms": []
+   },
+   {
+    "word": "өткел",
+    "meaning": "Өзеннің жаяу не атпен өтуге болатын таяз жері.",
+    "synonyms": []
+   },
+   {
+    "word": "батпақты",
+    "forms": [
+     "батпаққа"
+    ],
+    "meaning": "Батпақ: аяқ батып кететін сазды, балшықты жер.",
+    "synonyms": [
+     "саз"
+    ]
+   },
+   {
+    "word": "тұяғы",
+    "meaning": "Тұяқ: жылқының аяғындағы мүйізді қабық.",
+    "synonyms": []
+   },
+   {
+    "word": "құда",
+    "meaning": "Құда түсу: үйлену үшін қыздың ата-анасымен келісу.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-asan-qaigy": {
+  "glossary": [
+   {
+    "word": "желмаясына",
+    "forms": [
+     "желмая"
+    ],
+    "meaning": "Желмая: аңыздағы желдей жүйрік түйе.",
+    "synonyms": []
+   },
+   {
+    "word": "жайлауына",
+    "meaning": "Жайлау: жазда мал бағатын шұрайлы жер.",
+    "synonyms": []
+   },
+   {
+    "word": "қыстауын",
+    "meaning": "Қыстау: қыста тұратын, малды қыстататын қоныс.",
+    "synonyms": []
+   },
+   {
+    "word": "белуардан",
+    "meaning": "Белуардан: адамның беліне дейін жететін.",
+    "synonyms": []
+   },
+   {
+    "word": "құнарлы",
+    "meaning": "Егін мен ағаш жақсы өсетін.",
+    "synonyms": [
+     "шұрайлы"
+    ]
+   },
+   {
+    "word": "қонақжайлығына",
+    "meaning": "Қонақжайлық: қонақты жылы қарсы алып, сыйлау.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-en-henny-penny": {
+  "glossary": [
+   {
+    "word": "acorn",
+    "meaning": "The small nut of an oak tree.",
+    "synonyms": [
+     "nut"
+    ]
+   },
+   {
+    "word": "oak",
+    "meaning": "A big, strong tree that grows acorns.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-en-camel-and-deer": {
+  "glossary": [
+   {
+    "word": "horns",
+    "meaning": "Hard, pointed things that grow on the heads of some animals.",
+    "synonyms": [
+     "antlers"
+    ]
+   },
+   {
+    "word": "lend",
+    "meaning": "To give something to someone for a short time.",
+    "synonyms": [
+     "loan"
+    ]
+   },
+   {
+    "word": "borrow",
+    "meaning": "To take something for a short time and give it back.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-en-mouse-new-year": {
+  "glossary": [
+   {
+    "word": "ray",
+    "meaning": "A thin line of light.",
+    "synonyms": [
+     "beam"
+    ]
+   },
+   {
+    "word": "hump",
+    "meaning": "The big round bump on a camel's back.",
+    "synonyms": []
+   },
+   {
+    "word": "steppe",
+    "meaning": "A wide, flat, grassy land with very few trees.",
+    "synonyms": [
+     "plain"
+    ]
+   },
+   {
+    "word": "cross",
+    "meaning": "A little angry.",
+    "synonyms": [
+     "grumpy",
+     "upset"
+    ]
+   }
+  ]
+ },
+ "folk-en-aldar-kose-coat": {
+  "glossary": [
+   {
+    "word": "herds",
+    "meaning": "Large groups of animals, such as horses or sheep, kept by one family.",
+    "synonyms": [
+     "flocks"
+    ]
+   },
+   {
+    "word": "bai",
+    "meaning": "A rich man who owned many herds in the old Kazakh steppe.",
+    "synonyms": []
+   },
+   {
+    "word": "outwit",
+    "meaning": "To win by being cleverer than someone.",
+    "synonyms": [
+     "outsmart"
+    ]
+   },
+   {
+    "word": "sheepskin",
+    "meaning": "The skin of a sheep with its wool still on, made into clothes.",
+    "synonyms": []
+   },
+   {
+    "word": "shivering",
+    "meaning": "Shaking because you are cold.",
+    "synonyms": [
+     "trembling"
+    ]
+   },
+   {
+    "word": "chattering",
+    "meaning": "Knocking together quickly because of the cold.",
+    "synonyms": [
+     "clattering"
+    ]
+   }
+  ]
+ },
+ "pd-aesop-fox-grapes-en": {
+  "glossary": [
+   {
+    "word": "orchard",
+    "meaning": "A garden of fruit trees.",
+    "synonyms": []
+   },
+   {
+    "word": "lofty",
+    "meaning": "Very high.",
+    "synonyms": [
+     "high",
+     "tall"
+    ]
+   },
+   {
+    "word": "quench",
+    "meaning": "To stop your thirst by drinking.",
+    "synonyms": [
+     "satisfy"
+    ]
+   },
+   {
+    "word": "quoth",
+    "meaning": "An old word for said.",
+    "synonyms": [
+     "said"
+    ]
+   },
+   {
+    "word": "morsel",
+    "meaning": "A small, tasty piece of food.",
+    "synonyms": [
+     "bite"
+    ]
+   },
+   {
+    "word": "despise",
+    "meaning": "To think something is worthless.",
+    "synonyms": [
+     "scorn"
+    ]
+   }
+  ]
+ },
+ "pd-aesop-wind-sun-en": {
+  "glossary": [
+   {
+    "word": "disputing",
+    "forms": [
+     "dispute"
+    ],
+    "meaning": "Arguing about something.",
+    "synonyms": [
+     "arguing",
+     "quarrelling"
+    ]
+   },
+   {
+    "word": "traveller",
+    "meaning": "Someone who is on a journey.",
+    "synonyms": [
+     "wanderer"
+    ]
+   },
+   {
+    "word": "cloak",
+    "meaning": "A long, loose coat without sleeves.",
+    "synonyms": [
+     "cape"
+    ]
+   },
+   {
+    "word": "retired",
+    "meaning": "Went away to a quiet place.",
+    "synonyms": [
+     "withdrew"
+    ]
+   },
+   {
+    "word": "despair",
+    "meaning": "The feeling of losing all hope.",
+    "synonyms": [
+     "hopelessness"
+    ]
+   },
+   {
+    "word": "severity",
+    "meaning": "Being hard and harsh.",
+    "synonyms": [
+     "harshness"
+    ]
+   }
+  ]
+ },
+ "pd-aesop-town-country-mouse-en": {
+  "glossary": [
+   {
+    "word": "heartily",
+    "meaning": "Warmly and with all your heart.",
+    "synonyms": [
+     "warmly"
+    ]
+   },
+   {
+    "word": "fare",
+    "meaning": "The food that is offered.",
+    "synonyms": [
+     "food"
+    ]
+   },
+   {
+    "word": "residence",
+    "meaning": "The place where someone lives.",
+    "synonyms": [
+     "home"
+    ]
+   },
+   {
+    "word": "refreshment",
+    "meaning": "Food and drink that make you feel better.",
+    "synonyms": [
+     "snack"
+    ]
+   },
+   {
+    "word": "mastiffs",
+    "meaning": "Very big, strong dogs.",
+    "synonyms": []
+   },
+   {
+    "word": "scamper",
+    "meaning": "To run quickly with small steps.",
+    "synonyms": [
+     "scurry"
+    ]
+   },
+   {
+    "word": "ale",
+    "meaning": "An old kind of drink made from grain.",
     "synonyms": []
    }
   ]

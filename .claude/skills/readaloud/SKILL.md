@@ -404,6 +404,11 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   being eaten, kidnapping, death, beating, menacing animals, monsters or dark silhouettes; when in
   doubt, remove. 10–12: mild classic tension only. Installed starter copies are never rewritten;
   when a starter text changes, add the previous edition to `starterArtEditions.json`.
+- **A local shelf** (owner, 2026-12-10): no African Storybook / Global-ASP books or art; all 30 are in
+  the audit's `removed`. The shelf is our own folk retellings (Kazakh, Russian, Ukrainian, English
+  tales) and public-domain classics, at least 15 books per language over all four bands, every cover
+  the generated BookJacket. A public-domain text goes in only typed from a source we fetched (GitHub
+  mirrors work here, Wikisource does not); otherwise write a retelling and say so in the attribution.
 
 ## Shyraq's voice and talk (v3)
 
