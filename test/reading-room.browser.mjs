@@ -255,6 +255,8 @@ async function check(screen) {
     await cover("photo").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('[data-book-id$="-photo"] .book-jacket img')?.src.endsWith("/icon-180.png"));
     // A lazy cover may swap its source while the feed scrolls; wait for the final picture instead of decode().
+    // WebKit never loads a lazy image that stays off screen, and the shelf is longer now: bring it into view first.
+    await cover("atlas").scrollIntoViewIfNeeded();
     await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
     await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
     await inspect("jackets");
