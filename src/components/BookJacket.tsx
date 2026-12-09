@@ -4,7 +4,7 @@ import { storySequences } from "@/lib/storySequences";
 import { useContext, useMemo, useState } from "react";
 import { assignedImage } from "@/lib/pageOriginals";
 import { pageIllustrations } from "@/lib/pageIllustrations";
-import { jacketArt, titleKey, type JacketBook } from "@/lib/storyArt";
+import { hasTitleArt, jacketArt, titleKey, type JacketBook } from "@/lib/storyArt";
 
 export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?: string }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -15,7 +15,9 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
   const first = opening?.kind === "scene" ? opening : !book.pages?.length ? storySequences[titleKey(book.language, book.title)]?.[0] : undefined;
   const edition = first && band !== "8-9" ? agePicture(first, band) : undefined;
   const src = edition && !broken.includes(edition) ? edition : art.cover;
-  const photo = [book.coverUrl, ...(book.pageImages ?? [])]
+  // A title with its own painted cover keeps it; page pictures stand in only for books without one.
+  const pagePictures = book.coverUrl || book.isCustom || !hasTitleArt(book) ? book.pageImages ?? [] : [];
+  const photo = [book.coverUrl, ...pagePictures]
     .map(url => assignedImage(book, url)).find(url => url && !broken.includes(url));
   return (
     <span className="book-jacket" aria-hidden="true" data-age-band={band} data-art={photo ? "original" : art.id} data-kind={photo ? "photo" : art.kind}>

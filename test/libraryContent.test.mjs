@@ -12,6 +12,8 @@ import { RU_HOMOGRAPHS, bookStressTable, stressDecided, stressKey } from "../src
 
 const root = new URL("../", import.meta.url);
 const books = JSON.parse(readFileSync(new URL("seed/books.full.json", root), "utf8"));
+const GENERATED_ILLUSTRATOR = "Bookser (сгенерировано ИИ)";
+const prompts = JSON.parse(readFileSync(new URL("seed/illustration-prompts.json", root), "utf8"));
 
 const LICENSES = new Set(["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain", "LicenseRef-Bookser-Original"]);
 // Pages a child reads at once: sentences per page for the young bands, words for all.
@@ -80,7 +82,8 @@ test("licence, source and attribution are recorded for every book", () => {
         assert.equal(s.basis, "folk-tale", label(book) + ": a library book of our own is a folk-tale retelling");
         assert.match(s.attribution, /^Bookser original/u, label(book) + " says it is our own text");
         assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
-        assert.ok(!book.images, label(book) + ": no third-party art, the cover is the generated jacket");
+        // No third-party art: either the generated BookJacket cover or our own generated pictures.
+        if (book.images) assert.equal(s.illustrator, GENERATED_ILLUSTRATOR, label(book) + ": only our own generated pictures");
       } else {
         assert.equal(book.collection, "starter", label(book) + ": only the team's own retellings");
       }
@@ -98,16 +101,51 @@ test("licence, source and attribution are recorded for every book", () => {
   }
 });
 
-test("illustrations come from the book's own CC BY source and exist as WebP", () => {
+// Pictures are either the book's own CC BY artwork or drawn for Bookser by a Gemini image model from
+// seed/illustration-prompts.json (scripts/art/illustrate.mjs). The same tale in RU/KK/EN shares one set.
+
+test("illustrations are openly licensed or our own generated art, and exist as small WebP", () => {
   for (const book of books.filter(b => b.images)) {
-    assert.match(book.source.license, /^CC-BY/, label(book));
+    const generated = book.source.illustrator === GENERATED_ILLUSTRATOR;
+    if (generated) {
+      assert.ok(book.source.attribution.includes("Иллюстрации: Bookser (сгенерировано ИИ)"), label(book) + " credits the generated pictures");
+      const plan = prompts.books[book.id];
+      assert.ok(plan, label(book) + " has its prompts in seed/illustration-prompts.json");
+      for (const key of [book.images.cover, ...book.images.pages].filter(Boolean)) {
+        assert.ok(key.startsWith(plan.set + "-"), `${label(book)}: ${key} belongs to its own set ${plan.set}`);
+      }
+    } else {
+      assert.match(book.source.license, /^CC-BY/, label(book));
+    }
     assert.equal(book.images.pages.length, book.pages.length, label(book) + " one picture slot per page");
     for (const key of [book.images.cover, ...book.images.pages].filter(Boolean)) {
       const file = new URL(`src/assets/library/${key}.webp`, root);
       assert.ok(existsSync(file), key);
-      assert.equal(readFileSync(file).toString("ascii", 8, 12), "WEBP", key);
+      const bytes = readFileSync(file);
+      assert.equal(bytes.toString("ascii", 8, 12), "WEBP", key);
+      assert.ok(bytes.length <= 64 * 1024, `${key}: ${bytes.length} bytes, keep each picture under 60 KB`);
     }
   }
+});
+
+test("every shelf book has its own cover and a picture on every page", () => {
+  // Sets listed as pending are still being drawn (prompts file, pending.reason): their books keep the
+  // title-pattern BookJacket cover for missing pictures. Every other shelf book is fully illustrated.
+  const pending = new Set(prompts.pending?.sets ?? []);
+  const covers = new Map();
+  for (const book of books.filter(b => b.collection === "library")) {
+    const plan = prompts.books[book.id];
+    assert.ok(plan, label(book) + " has illustration prompts");
+    if (pending.has(plan.set)) continue;
+    assert.ok(book.images, label(book) + " is illustrated");
+    assert.ok(book.images.pages.every(Boolean), label(book) + ": a picture on every page");
+    const cover = book.images.cover;
+    // A title with a painted catalogue cover (Сказка о рыбаке и рыбке) keeps it, see storyArt.ts.
+    if (!cover) { assert.equal(prompts.sets[plan.set].cover, false, label(book) + " has a cover"); continue; }
+    if (covers.has(cover)) assert.equal(covers.get(cover), plan.set, `${cover} is shared only by the same tale in another language`);
+    covers.set(cover, plan.set);
+  }
+  for (const set of pending) assert.ok(prompts.sets[set], `pending set ${set} exists`);
 });
 
 test("the band agrees with the text, or the book explains why its content belongs one band away", () => {

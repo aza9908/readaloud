@@ -6,7 +6,7 @@
  *
  * Reads seed/illustration-prompts.json: one set per tale (the same tale in RU/KK/EN shares it),
  * each with a setting, a character sheet and one prompt per scene. Writes
- * src/assets/library/<set>-cover.webp and <set>-NN.webp as 960×640 WebP (≤ 60 KB). A file that
+ * src/assets/library/<set>-cover.webp and <set>-NN.webp as 960×640 WebP (≤ 60 KB; a busy scene steps down to 864 or 768 px wide). A file that
  * already exists is skipped, so deleting a picture and running again redraws only that picture.
  * The cover is drawn first and sent with every scene as the reference picture, so the characters
  * look the same on every page. Needs sharp: from the project, or from SHARP_PATH (the workflow installs it outside the project).
@@ -90,11 +90,14 @@ async function draw(parts, label) {
 }
 
 async function toWebp(buffer) {
-  const base = sharp(buffer).resize(WIDTH, HEIGHT, { fit: "cover", position: "centre" });
+  // Busy scenes (a palace feast, a crowded street) do not fit 60 KB at 960 px: step the size down a little.
   let out;
-  for (const quality of [72, 68, 64, 60, 56, 52, 48]) {
-    out = await base.clone().webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
-    if (out.length <= MAX_BYTES) return out;
+  for (const width of [WIDTH, 864, 768]) {
+    const base = sharp(buffer).resize(width, Math.round(width * HEIGHT / WIDTH), { fit: "cover", position: "centre" });
+    for (const quality of [72, 66, 60, 55, 50]) {
+      out = await base.clone().webp({ quality, effort: 6, smartSubsample: true }).toBuffer();
+      if (out.length <= MAX_BYTES) return out;
+    }
   }
   return out;
 }

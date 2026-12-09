@@ -1039,6 +1039,34 @@
   },
   "pending": {
     "reason": "2026-12-10: Gemini prepaid credits ran out after 150 pictures (HTTP 402). Push to an illustrate/** branch after topping up; the workflow draws only the missing files.",
-    "sets": []
+    "sets": [
+      "lion-mouse",
+      "hare-tortoise",
+      "fox-crane",
+      "zayushkina",
+      "makta",
+      "aldar-shygaybai",
+      "qanbaq",
+      "bauyrsaq",
+      "red-hen",
+      "kolosok",
+      "gingerbread",
+      "goldilocks",
+      "turnip",
+      "rukavichka",
+      "kuvshin",
+      "petushok",
+      "kasha",
+      "camel-horns",
+      "wind-sun",
+      "mouse-year",
+      "zhirenshe",
+      "asan",
+      "henny-penny",
+      "aldar-coat",
+      "fox-grapes",
+      "town-mouse",
+      "ant-dove"
+    ]
   }
 }
