@@ -404,7 +404,8 @@ async function check(screen) {
     for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
     assert.equal(await button("Меньше").isDisabled(), true);
     assert.ok((await button("Больше").boundingBox()).height >= 44);
-    for (let size = 16; size < 30; size += 2) await button("Больше").click();
+    // Young bands may go up to 36 px (philologist review: bigger letters for the youngest readers).
+    for (let size = 16; size < 36; size += 2) await button("Больше").click();
     assert.equal(await button("Больше").isDisabled(), true);
     await inspect("large-type");
     await button("Включить светлую тему").click();
