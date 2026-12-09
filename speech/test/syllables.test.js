@@ -76,7 +76,10 @@ test("the cut filter trims, fades and pads every piece but the last, and slows p
   assert.doesNotMatch(filter, /atempo/u);
   assert.equal((cutFilter(segments, 0.3, 0.8).match(/atempo=0\.8/gu) ?? []).length, 3);
   assert.match(filter, /\[s0\]\[s1\]\[s2\]concat=n=3:v=0:a=1\[out\]$/u);
-  assert.doesNotMatch(cutFilter([{ start: 0, end: 1 }], 0.3), /asplit|apad/u);
+  assert.doesNotMatch(cutFilter([{ start: 0, end: 1 }], 0.3), /asplit|apad=pad_dur=0\.3/u);
+  // The word ends with 250 ms of quiet after its last fade, so the last letter is never lost.
+  assert.equal((filter.match(/apad=pad_dur=0\.25/gu) ?? []).length, 1, "one end pad, after the last piece");
+  assert.match(filter, /afade=t=in:st=0:d=0\.008,areverse,apad=pad_dur=0\.25\[s2\]/u, "the pad comes after the fade");
   // Only the outer edges of the word lose their quiet: the first piece's start, the last piece's end.
   const pieces = filter.split(";").slice(1, 4);
   assert.match(pieces[0], /silenceremove/u);

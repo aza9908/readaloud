@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, syllableSegments, cutFilter, TRIM_START, TRIM_END } = require("./syllable-align");
+const { syllableSpans, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -65,10 +65,11 @@ const SLOW_TEMPO = 0.8;
 const SYLLABLE_GAP = 0.3;
 /**
  * Version of syllable audio. v1 joined one request per syllable (every syllable got its own
- * stress: the accent pilot testers heard); v2 cuts one slow recording of the whole word. Part of
- * the cache key, so the old per-syllable audio is never served again.
+ * stress: the accent pilot testers heard); v2 cuts one slow recording of the whole word; v3 keeps the
+ * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s). Part
+ * of the cache key, so the old audio is never served again.
  */
-const SYLLABLE_VERSION = "aligned-v2";
+const SYLLABLE_VERSION = "aligned-v3";
 const speedSupported = model => model !== "eleven_v3";
 
 /**
@@ -123,6 +124,18 @@ function cacheKey(language, text, mode, mood) {
 }
 
 /**
+ * A line always ends with closing punctuation when it goes to the voice. Without it the model ends
+ * the audio on the last sound as if more were coming (eleven_v3 most of all: its Kazakh and English
+ * clips stopped right on the last letter, en-introHelp mid-sound). A line of several words that ends
+ * in a letter (a page sentence cut at a comma, a chat reply) gets a full stop; the cache key keeps
+ * the text as written.
+ */
+function closed(text) {
+  const line = String(text ?? "").replace(/\s+$/u, "");
+  return /[.!?…»"”')\]]$/u.test(line) ? line : line + ".";
+}
+
+/**
  * Request body for ElevenLabs. eleven_v3 is told the language (language_code); Multilingual v2 is
  * not: the API reference says it does not take language_code (it is ignored), and it reads Russian
  * from the text. A slow line asks v2 for SLOW_SPEED; a mood adds settings (v2) or a tag (v3).
@@ -131,8 +144,10 @@ function elevenRequest(language, text, slow, mood) {
   const { model } = SHYRAQ_VOICES[language];
   const { tag, settings } = slow ? { tag: "", settings: undefined } : moodVoice(model, mood);
   const voice_settings = slow && speedSupported(model) ? { speed: SLOW_SPEED } : settings;
+  // A taught word (slow) or a one-word line is sent as written: its tune is the word's own.
+  const said = slow || !/\s/u.test(text.trim()) ? text : closed(text);
   return {
-    text: tag ? `${tag} ${text}` : text, model_id: model,
+    text: tag ? `${tag} ${said}` : said, model_id: model,
     ...(model === "eleven_v3" ? { language_code: language } : {}),
     ...(voice_settings ? { voice_settings } : {}),
   };
@@ -183,10 +198,10 @@ const MP3_OUT = ["-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"];
 /**
  * The same audio slower, pitch kept (eleven_v3 has no speed setting), with the quiet around it
  * trimmed to 50 ms: v3 sometimes adds up to two seconds of silence after a single word, and the
- * microphone would wait through it.
+ * microphone would wait through it. Then 250 ms of quiet (PAD_END) so the last letter is never lost.
  */
 function slowDown(audio, signal, tempo = SLOW_TEMPO) {
-  return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${TRIM_END},atempo=${tempo}`, ...MP3_OUT], audio, signal);
+  return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${TRIM_END},atempo=${tempo},${PAD_END}`, ...MP3_OUT], audio, signal);
 }
 
 /** One recording of a word cut at `segments`, each piece slowed by `tempo`, SYLLABLE_GAP between them. */
@@ -387,5 +402,5 @@ async function piperVoice(language, text, slow, signal) {
   });
 }
 
-module.exports = { synthesizeVoice, synthesizeSyllables, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest,
+module.exports = { synthesizeVoice, synthesizeSyllables, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest, closed,
   slowDown, cutSyllables, sayAs, moodVoice, MOODS, V3_TAGS, SLOW_SPEED, SLOW_TEMPO, SYLLABLE_GAP, SYLLABLE_VERSION };

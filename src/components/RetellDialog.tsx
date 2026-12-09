@@ -160,7 +160,8 @@ interface Props {
   language: Language;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
-  play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
+  play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
   stopAudio: () => void;
   voiceProfile?: string;
   /** Shyraq can speak here (the speech service is on), even where the device cannot record clips. */
@@ -216,7 +217,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
       setGrade(result);
       setFeedback(result.feedback);
       onGraded?.(result);
-      if (voiceProfile || speak) void play([{ language, text: result.feedback }]);
+      if (voiceProfile || speak) void play([{ language, text: result.feedback }], { automatic: true });
     } finally {
       submitting.current = false;
     }

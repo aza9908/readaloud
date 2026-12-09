@@ -31,6 +31,7 @@ import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePref
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
 import { MISSION, stuckLine, WALLET } from "@/lib/shyraqLines";
+import { AUTO_TURN_AFTER_LINE_MS, AUTO_TURN_MS, AUTO_TURN_WAIT_LIMIT_MS } from "@/lib/spokenTiming";
 import { completeMission, earnedToday, localDay, markWalletShown, missionActive, missionReward, readFirstRun, shouldShowWallet, writeFirstRun, type FirstRunState } from "@/lib/firstRun";
 import { AvatarShop } from "@/components/AvatarShop";
 import { ShyraqDialog, shyraqCopy } from "@/components/ShyraqDialog";
@@ -227,6 +228,8 @@ function ReadingSessionPage() {
   const [missionDone, setMissionDone] = useState<{ page: number; coins: number } | null>(null);
   const [wallet, setWallet] = useState(false);
   const walletToSay = useRef(false);
+  /** The page whose praise (or wallet line) is promised but not yet said; the auto turn waits for it. */
+  const praisePending = useRef<number | null>(null);
   const [heroShop, setHeroShop] = useState(false);
   const coinsRef = useRef(0);
 
@@ -481,15 +484,15 @@ function ReadingSessionPage() {
     }
   }, []);
 
-  const playGuide = useCallback(async (parts: GuideAudio[]) => {
+  /**
+   * automatic: a line the child did not ask for (praise, the wallet, a hint). It waits until the
+   * line being said has finished instead of cutting it, and its words appear only when it starts.
+   */
+  const playGuide = useCallback(async (parts: GuideAudio[], { automatic = false }: { automatic?: boolean } = {}) => {
     if (!parts.length) return "stopped";
     // Short sound effects (page turn, coins) never close the microphone: muting it there threw
     // away the first words of every new page. Only Shyraq's spoken lines pause listening.
     if (parts.every(part => "effect" in part)) return speakGuide(parts);
-    const id = ++guideRun.current;
-    voiceInUse.current = true;
-    clearTimeout(releaseInput.current);
-    readerRef.current.pauseForGuide(true);
     // Everything Shyraq says appears in his bubble, lit word by word as he says it.
     const phrases: string[] = [];
     let offset = 0;
@@ -504,10 +507,20 @@ function ReadingSessionPage() {
       const inner = part.follow;
       return { ...part, follow: (word: number) => { inner?.(word); showSaid(first + word); } };
     });
-    if (phrases.length && language) setSaying({ phrases, language, key: id });
-    const status = await speakGuide(spoken);
-    if (guideRun.current !== id) return "stopped";
+    let id = 0;
+    const begin = () => {
+      id = ++guideRun.current;
+      voiceInUse.current = true;
+      clearTimeout(releaseInput.current);
+      readerRef.current.pauseForGuide(true);
+      if (phrases.length && language) setSaying({ phrases, language, key: id });
+    };
+    if (!automatic) begin();
+    const status = await speakGuide(spoken, automatic ? { automatic, onStart: begin } : {});
+    if (!id || guideRun.current !== id) return "stopped";
     setSaying(null);
+    // The audio ends with TAIL_PAD_MS of quiet (useGuideVoice), so the microphone opens only after
+    // the last sound has died away; on iPhone the switch to recording no longer eats it.
     releaseInput.current = window.setTimeout(() => {
       voiceInUse.current = false;
       readerRef.current.pauseForGuide(false);
@@ -617,23 +630,30 @@ function ReadingSessionPage() {
       }
     };
     const guideBeforeSave = guideRun.current;
+    // The page waits for the praise it was promised before it turns by itself (see the auto turn).
+    const promise = celebrate && !manually && guide.spoken ? page : null;
+    praisePending.current = promise;
+    const settle = () => { if (praisePending.current === promise) praisePending.current = null; };
     void note().then(earned => {
       const sayWallet = walletToSay.current;
       walletToSay.current = false;
-      if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) return;
+      if (!celebrate || manually || pageIndexRef.current !== page || guideRun.current !== guideBeforeSave) { settle(); return; }
       if (sayWallet) {
         // The first coins: Shyraq says what they are for instead of the usual praise.
         if (guide.spoken) window.setTimeout(() => {
-          if (guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, text: WALLET[guideLanguage].line }]);
+          if (guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, text: WALLET[guideLanguage].line }], { automatic: true }).finally(settle);
+          else settle();
         }, earned ? 650 : 0);
+        else settle();
         return;
       }
-      if (!completed || !guide.spoken) return;
+      if (!completed || !guide.spoken) { settle(); return; }
       // The coin sound has played at the moment the coins landed; the praise follows it.
       window.setTimeout(() => {
-        if (pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, line: "praise" }]);
+        if (pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, line: "praise" }], { automatic: true }).finally(settle);
+        else settle();
       }, earned ? 650 : 0);
-    }).catch(() => toast({ title: "Не удалось сохранить награду за страницу" }));
+    }).catch(() => { settle(); toast({ title: "Не удалось сохранить награду за страницу" }); });
     if (manually) nextPage();
   }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
 
@@ -670,18 +690,36 @@ function ReadingSessionPage() {
   readerRef.current = reader;
 
   // A finished page turns by itself after the praise, and listening resumes on the next page.
+  // The turn never cuts Shyraq: while he speaks (or the praise is still on its way) it waits, and
+  // it comes AUTO_TURN_AFTER_LINE_MS after he has finished. A tap on the arrow still turns at once.
   const autoResume = useRef(false);
+  // When the page was finished, and whether Shyraq spoke after that (the praise, the wallet line).
+  const doneAt = useRef(0);
+  const spokeAfterDone = useRef(false);
+  useEffect(() => { doneAt.current = pageDone ? Date.now() : 0; spokeAfterDone.current = false; }, [pageDone, pageIndex]);
+  useEffect(() => { if (guidePlaying && pageDone) spokeAfterDone.current = true; }, [guidePlaying, pageDone]);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop) return;
+    if (!pageDone || finished || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || guidePlaying) return;
     const page = pageIndexRef.current;
-    const timer = window.setTimeout(() => {
+    const since = Date.now();
+    // Never sooner than AUTO_TURN_MS after the page was done (as before), and when Shyraq spoke,
+    // AUTO_TURN_AFTER_LINE_MS after his last word.
+    const wait = Math.max(AUTO_TURN_MS - (since - (doneAt.current || since)), spokeAfterDone.current ? AUTO_TURN_AFTER_LINE_MS : 0);
+    let timer = 0;
+    const turn = () => {
       if (pageIndexRef.current !== page) return;
+      // A promised praise that has not started yet (the page reward is still saving): wait for it.
+      if ((praisePending.current === page || voiceInUse.current) && Date.now() - since < AUTO_TURN_WAIT_LIMIT_MS) {
+        timer = window.setTimeout(turn, 250);
+        return;
+      }
       autoResume.current = page + 1 < pagesLenRef.current;
       nextPage();
-    }, 2400);
+    };
+    timer = window.setTimeout(turn, wait);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop]);
+  }, [pageDone, finished, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -742,9 +780,9 @@ function ReadingSessionPage() {
     return playGuide(audio);
   }, [activateGuide, guide.effects, guide.spoken, playGuide]);
 
-  const playShyraq = useCallback((parts: GuideAudio[]) => {
+  const playShyraq = useCallback((parts: GuideAudio[], options?: { automatic?: boolean }) => {
     activateGuide();
-    return playGuide(parts);
+    return playGuide(parts, options);
   }, [activateGuide, playGuide]);
 
   /** The word sheet records the child's voice itself: live reading lets go of the microphone first. */
@@ -857,7 +895,7 @@ function ReadingSessionPage() {
           : { language: guideLanguage, line: "retry" }]
         : [{ language: guideLanguage, line: "idle" }];
       if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });
-      void playGuide(parts);
+      void playGuide(parts, { automatic: true });
       // Wait until the child has stopped trying: each new attempt restarts this timer, so Shyraq
       // never talks (and closes the microphone) while the child is still reading the word.
     }, repeat ? 2800 : 9200);
@@ -1147,7 +1185,7 @@ function ReadingSessionPage() {
       {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}
         words={tricky === "warmup" ? trickyWords.slice(0, 3) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
-        play={parts => { activateGuide(); return playGuide(parts); }} close={() => { stopGuide(); setTricky(null); }} />}
+        play={(parts, options) => { activateGuide(); return playGuide(parts, options); }} close={() => { stopGuide(); setTricky(null); }} />}
 
       {talk && <ShyraqTalk language={book.language} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}

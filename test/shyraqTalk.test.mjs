@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { childSafe, fitForChild, nextQuestion, scriptedReply, sentenceAbout, sentences, shortReply, spokenReply } from "../server/shyraq-talk.mjs";
+import { childSafe, completeSentences, fitForChild, nextQuestion, scriptedReply, sentenceAbout, sentences, SENTENCE_CHARS, shortReply, spokenReply, trimSpoken } from "../server/shyraq-talk.mjs";
 
 const count = text => sentences(text).length;
 const book = { title: "Репка", page: "Посадил дед репку. Выросла репка большая-пребольшая. Пошёл дед репку тянуть." };
@@ -107,7 +107,9 @@ test("a model's answer is cut to two sentences and an empty one becomes a script
   assert.equal(shortReply(long), "Молодец! Дед посадил репку.");
   assert.equal(count(fitForChild(long, { language: "ru", question: "что было" })), 2);
   assert.equal(shortReply("**Жарайсың!** Шалқан өсті."), "Жарайсың! Шалқан өсті.");
-  assert.ok(shortReply("а".repeat(300) + ". Второе.").length <= 241);
+  // One long sentence is said whole (up to SENTENCE_CHARS); only a runaway one is cut, at a word.
+  assert.equal(shortReply("а".repeat(300) + ". Второе."), "а".repeat(300) + ".");
+  assert.ok(shortReply("а".repeat(400) + ". Второе.").length <= 241);
   assert.match(fitForChild("", { language: "ru", question: "что дальше", ...book }), /следующей странице/u);
 });
 
@@ -265,4 +267,41 @@ test("Russian lines never use a past-tense 'ты' verb (the child's gender is un
     ...GAMES.ru.rhymes.map(r => r.q)];
   for (const line of lines) assert.doesNotMatch(line, /(?<!\p{L})ты (\p{L}+ )?\p{L}+(ал|ял|ил|ел|ул|ыл)(а|и)?(?!\p{L})/u, line);
   for (const line of lines) assert.doesNotMatch(line, /картин|рисун|иллюстрац/u, line);
+});
+
+// Owner review 2026-12-10: "иногда Шырак не договаривает свои слова". shortReply used to cut a
+// long reply at 240 characters in the middle of a sentence and add "…"; spokenReply could drop the
+// closing question. Now text is trimmed only between sentences.
+test("a spoken reply is trimmed only between sentences and keeps its closing question", () => {
+  const first = "Знаешь, у осьминога целых три сердца, а ещё голубая кровь, и он умеет менять цвет, когда прячется среди камней на дне моря.";
+  const middle = "Он очень умный и умеет открывать банки, если внутри лежит что-нибудь вкусное, например маленький краб или ракушка.";
+  const question = "А какое морское животное нравится тебе больше всех?";
+  const said = spokenReply([first, middle, question].join(" "));
+  assert.ok(said.endsWith(question), "the question stays: " + said);
+  for (const sentence of sentences(said)) assert.ok([first, middle, question].includes(sentence), "only whole sentences: " + sentence);
+  // Two sentences over the budget: the one before the question goes, the question stays whole.
+  assert.equal(trimSpoken(first + " " + middle + " " + question, { keepQuestion: true, chars: 120 }), question);
+  // Without a question the first whole sentence stays; nothing ends in "…".
+  const plain = shortReply(first + " " + middle + " " + first);
+  assert.ok(sentences(plain).every(sentence => [first, middle].includes(sentence)), plain);
+  assert.doesNotMatch(plain, /…$/u);
+  // A sentence longer than SENTENCE_CHARS is cut at a clause boundary and closed with a full stop.
+  const runaway = Array.from({ length: 12 }, (_, i) => `часть номер ${i + 1}`).join(", ") + ", и ещё много-много слов про огонёк " + "и лес ".repeat(30) + "конец.";
+  assert.ok(runaway.length > SENTENCE_CHARS);
+  const cut = shortReply(runaway);
+  assert.ok(cut.length <= 241 && /[.…]$/u.test(cut), cut);
+  assert.match(cut, /часть номер 12\.$/u, "cut after a whole clause, never inside a word");
+});
+
+test("completeSentences drops an unfinished tail, so a cut reply is never said to the middle of a word", () => {
+  assert.equal(completeSentences("Барсик, какое имя! Наверное, он любит спать на бата"), "Барсик, какое имя!");
+  assert.equal(completeSentences("Привет! Как дела?"), "Привет! Как дела?");
+  assert.equal(completeSentences("Half a sen"), "");
+});
+
+test("a page quote is said whole, not cut at a fixed length", () => {
+  const page = "Жил-был дед, и посадил он однажды весной в своём огороде маленькое зёрнышко репки, поливал его каждое утро тёплой водой из колодца, а вечером рассказывал ему сказки про солнце и дождь.";
+  const reply = scriptedReply({ language: "ru", question: "что тут написано", page });
+  assert.ok(reply.includes("поливал его каждое утро тёплой водой"), reply);
+  assert.doesNotMatch(reply, /…/u);
 });
