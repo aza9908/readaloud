@@ -20,12 +20,8 @@ import {
 } from "@/lib/types";
 import { LibraryDock } from "@/components/LibraryDock";
 import { ShyraqSays } from "@/components/ShyraqSays";
-import { ShyraqTalk } from "@/components/ShyraqTalk";
+import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
-import { phraseRecordingAvailable } from "@/hooks/useRecordedPhrase";
-import { SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
-import { talkLines } from "@/lib/talkSession";
-import { VoiceCapture } from "@/lib/voiceCapture";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { ParentGate } from "@/components/ParentGate";
 import { useParentAccess } from "@/components/ParentAccess";
@@ -97,8 +93,6 @@ export default function LibraryPage() {
   const [topic, setTopic] = useState<ShelfTopic | "all">("all");
   /** Books two or more age bands away are hidden until the reader asks for every age. */
   const [allAges, setAllAges] = useState(false);
-  /** Speech to speech with Shyraq, in the shelf language; the microphone is created inside the tap. */
-  const [talk, setTalk] = useState<{ capture: VoiceCapture | null } | null>(null);
   const guideVoice = useGuideVoice();
   const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel, playing: voicePlaying } = guideVoice;
   const guide = useGuidePreferences();
@@ -107,7 +101,8 @@ export default function LibraryPage() {
   const idle = useSpokenLine(guideVoice);
   const playingRef = useRef(false);
   playingRef.current = voicePlaying;
-  const canTalk = SPEECH_SERVICE_ENABLED && !!user && phraseRecordingAvailable();
+  /** Talk with Shyraq in the shelf language: hands-free where recording works, the text chat elsewhere. */
+  const chat = useShyraqChat({ language, profileId, voice: guideVoice });
   /** Parent-only list of the family's own books (delete lives here, not on a card). */
   const [showOwn, setShowOwn] = useState(false);
   const wide = useIsWideScreen();
@@ -244,7 +239,7 @@ export default function LibraryPage() {
     ];
   }, [visible, shelfBooks, progressByBook, highlightId, topic, language, firstRun]);
   // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
-  useIdleNudge(!!profile && !!shelves && !talk, () => playingRef.current, () => {
+  useIdleNudge(!!profile && !!shelves && !chat.active, () => playingRef.current, () => {
     if (!profile) return;
     const yesterday = localDay(new Date(Date.now() - 86400000));
     const streakAlive = profile.lastReadDay === localDay() || profile.lastReadDay === yesterday;
@@ -299,20 +294,17 @@ export default function LibraryPage() {
     <main className="world-shell library-shell child-shell">
       <ChildBar profile={profile} />
 
-      <ShyraqSays id="library-title" title="Что будем читать?" voice={{ subscribeVoiceLevel, playing: voicePlaying }}>
+      <ShyraqSays id="library-title" title="Что будем читать?" voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
+        action={<button type="button" className="talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
+          <Mic size={20} aria-hidden="true" />{chat.label}
+        </button>}>
         {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         <dl className="shelf-stats">
           <div><dt>Прочитано книг</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
           <div data-stat="coins"><dt>Монет</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString("ru")}</dd></div>
         </dl>
-        {canTalk && <button type="button" className="world-secondary library-talk"
-          onClick={() => { activateVoice(); setTalk({ capture: VoiceCapture.begin() }); }}>
-          <Mic size={20} aria-hidden="true" />{talkLines.ru.title}
-        </button>}
       </ShyraqSays>
-      {talk && <ShyraqTalk language={language} capture={talk.capture} profileId={profileId}
-        voice={{ activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel }}
-        close={() => { stopVoice(); setTalk(null); }} />}
+      {chat.sheet}
 
       <section className="library-shelf" aria-labelledby="bookshelf">
         <div className="collection-heading">

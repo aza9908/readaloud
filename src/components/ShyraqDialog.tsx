@@ -13,7 +13,7 @@ export const shyraqCopy = {
   ru: {
     open: "Спросить Шырақа", close: "Закрыть", hello: "Помочь со словом или прочитать тебе всю страницу?",
     word: "Как звучит слово?", page: "Прочитай страницу", story: "Что на картинке?",
-    placeholder: "Спроси о слове, странице или картинке", send: "Спросить",
+    placeholder: "Спроси о слове, странице или картинке", question: "Напиши свой вопрос", send: "Спросить",
     mic: "Спросить голосом", stopMic: "Готово", listening: "Говори, я слушаю…", wait: "Разбираю вопрос…",
     unknown: "Я помогу с выделенным словом, прочитаю страницу или расскажу о картинке. Что выбираешь?",
     noWord: "На этой странице больше нет выделенных слов.", noArt: "Давай представим сцену по тому, что прочитали.",
@@ -22,7 +22,7 @@ export const shyraqCopy = {
   kk: {
     open: "Шырақтан сұра", close: "Жабу", hello: "Сөзді айтып берейін бе, әлде бүкіл бетті оқып берейін бе?",
     word: "Сөз қалай айтылады?", page: "Бетті оқып бер", story: "Суретте не бар?",
-    placeholder: "Сөз, бет немесе сурет туралы сұра", send: "Сұрау",
+    placeholder: "Сөз, бет немесе сурет туралы сұра", question: "Сұрағыңды жаз", send: "Сұрау",
     mic: "Дауыстап сұрау", stopMic: "Дайын", listening: "Айта бер, тыңдап тұрмын…", wait: "Сұрағыңды тыңдап жатырмын…",
     unknown: "Белгіленген сөзді айта аламын, бетті оқып беремін немесе сурет туралы айтып беремін. Қайсысын таңдайсың?",
     noWord: "Бұл бетте белгіленген сөз қалмады.", noArt: "Оқығанымызды көз алдымызға елестетейік.",
@@ -31,7 +31,7 @@ export const shyraqCopy = {
   en: {
     open: "Ask Shyraq", close: "Close", hello: "Would you like to hear a word or the whole page?",
     word: "How do I say this word?", page: "Read the page", story: "What’s in the picture?",
-    placeholder: "Ask about the word, page, or picture", send: "Ask",
+    placeholder: "Ask about the word, page, or picture", question: "Type your question", send: "Ask",
     mic: "Ask by voice", stopMic: "Done", listening: "Go on, I'm listening…", wait: "Listening to your question…",
     unknown: "I can say the highlighted word, read the page, or tell you about the picture. Which one?",
     noWord: "There are no more highlighted words on this page.", noArt: "Let’s picture the scene from the words we’ve read.",
@@ -50,21 +50,25 @@ const commands = {
 interface Props {
   language: Language;
   profileId: string;
+  /** The highlighted word on the page; empty outside a book. */
   word: string;
   scene?: string;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
   play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
-  readPage: () => void;
+  /** Outside a book (home, the shelf) there is no page: the word/page/picture choices are hidden. */
+  readPage?: () => void;
+  /** His first line; by default the reading-screen offer of a word or the page. */
+  hello?: string;
   close: () => void;
   /** The story and the page, so Shyraq can talk about what the child is reading. */
   title?: string;
   page?: string;
 }
 
-export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page }: Props) {
+export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
   const c = shyraqCopy[language];
-  const [answer, setAnswer] = useState(c.hello);
+  const [answer, setAnswer] = useState(hello ?? c.hello);
   const [question, setQuestion] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Intent>();
@@ -72,7 +76,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   function reply(intent?: Intent) {
     setNotice("");
     setSelected(intent);
-    if (intent === "page") { readPage(); return; }
+    if (intent === "page") { readPage?.(); return; }
     if (intent === "word" && word) {
       setAnswer(`${c.wordReply} «${word}».`);
       void play([{ language, text: word, slow: true }]);
@@ -118,7 +122,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
       return;
     }
     const input = question.toLocaleLowerCase(language);
-    const intent = intents.find(intent => commands[language][intent].test(input));
+    const intent = readPage && intents.find(intent => commands[language][intent].test(input));
     if (intent) { reply(intent); return; }
     void converse(question);
   }
@@ -144,12 +148,12 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
       <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
         mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" || thinking ? "think" : selected ? "encourage" : "hello"} />
       <p className="shyraq-reply" role="status">{answer}</p>
-      <div className="shyraq-options">
+      {readPage && <div className="shyraq-options">
         {intents.map(intent => <button key={intent} type="button" aria-pressed={selected === intent}
           disabled={clip.stage !== "idle"} onClick={() => reply(intent)}>{c[intent]}</button>)}
-      </div>
+      </div>}
       <form className="shyraq-form" onSubmit={submit}>
-        <input aria-label={c.placeholder} placeholder={c.placeholder} value={question}
+        <input aria-label={readPage ? c.placeholder : c.question} placeholder={readPage ? c.placeholder : c.question} value={question}
           maxLength={180} onChange={event => setQuestion(event.target.value)} />
         <button className="round-control" aria-label={c.send} disabled={!question.trim() || clip.stage !== "idle"}>
           <ArrowUp size={20} aria-hidden="true" />

@@ -6,30 +6,37 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, ChevronLeft, House, Medal, Sparkles } from "lucide-react";
+import { BookOpen, ChevronLeft, Flame, House, Medal, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAchievements, getProfile, getSessions } from "@/lib/firestore";
-import { childTabs, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
+import { childTabs, liveStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
+import { dayCount } from "@/lib/childCopy";
 import type { Achievement, ChildProfile, ReadingSession } from "@/lib/types";
 import { ProfileAvatar } from "./ProfileAvatar";
-import { StreakBadge } from "./StreakBadge";
 import { GuideSettingsButton, useGuidePreferences } from "./GuidePreferences";
-import { ThemeToggle } from "./ThemeToggle";
 import { ShyraqSays } from "./ShyraqSays";
 
 const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, heroes: Sparkles, progress: Medal };
 const NAV_LABEL = { ru: "Разделы", kk: "Бөлімдер", en: "Sections" };
 
-/** The header of every child screen: back to the readers, who is reading, streak, settings, theme. */
+/**
+ * The header of every child screen: back to the readers, who is reading, the streak and settings.
+ * One button family: 44 px, round (the back button a pill where its word fits), a hairline border
+ * and a soft shadow. The theme switch lives in the settings sheet, so a child's header stays calm.
+ */
 export function ChildBar({ profile }: { profile: ChildProfile }) {
   const [, navigate] = useLocation();
+  const { language } = useGuidePreferences();
+  const streak = liveStreak(profile, new Date());
+  const streakLabel = { ru: "Серия", kk: "Серия", en: "Streak" }[language] + ": " + dayCount(language, streak);
   return <header className="world-bar library-bar child-bar">
-    <button className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={17} aria-hidden="true" /><span>Читатели</span></button>
+    <button className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={22} aria-hidden="true" /><span>Читатели</span></button>
     <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={34} /><span>{profile.name}</span></div>
     <div className="bar-actions">
-      <StreakBadge streak={profile.streak ?? 0} lastReadDay={profile.lastReadDay} />
+      {streak > 0 && <span className="bar-streak" role="img" aria-label={streakLabel} title={streakLabel}>
+        <Flame size={20} strokeWidth={2.4} fill="currentColor" aria-hidden="true" /><b aria-hidden="true">{streak}</b>
+      </span>}
       <GuideSettingsButton />
-      <ThemeToggle />
     </div>
   </header>;
 }

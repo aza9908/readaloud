@@ -12,16 +12,18 @@ export function useDarkAppearance() {
   return useSyncExternalStore(watchTheme, isDark, () => false);
 }
 
+/** Switch the whole app to the dark (evening) or light (day) theme and remember it on this device. */
+export function setDarkAppearance(next: boolean) {
+  document.documentElement.classList.toggle("dark", next);
+  try { localStorage.setItem("theme", next ? "dark" : "light"); } catch { /* Use this tab's theme. */ }
+}
+
 export function ThemeToggle() {
   const dark = useDarkAppearance();
   const label = dark ? "Включить светлую тему" : "Включить тёмную тему";
   return (
     <button type="button" className="theme-switch" aria-label={label} title={label}
-      onClick={() => {
-        const next = !isDark();
-        document.documentElement.classList.toggle("dark", next);
-        try { localStorage.setItem("theme", next ? "dark" : "light"); } catch { /* Use this tab's theme. */ }
-      }}>
+      onClick={() => setDarkAppearance(!isDark())}>
       {dark ? <Sun size={19} aria-hidden="true" /> : <Moon size={19} aria-hidden="true" />}
     </button>
   );

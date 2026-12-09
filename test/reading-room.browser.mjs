@@ -3,7 +3,7 @@ import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
 import { passParentGate } from "./parentCode.browser.mjs";
-import { dismissRewards, openShelf } from "./childShell.browser.mjs";
+import { clippedOnSmallPhone, dismissRewards, openShelf } from "./childShell.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -233,9 +233,13 @@ async function check(screen) {
     // A child's card opens the home tab with the reading path; the shelf is one tab away.
     await page.locator(".child-tabs").waitFor();
     await inspect("home");
+    // Talking with Shyraq starts from home as well, and a 360 px phone with a large font cuts nothing.
+    await button("Поговорить с Шыраком").waitFor();
+    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "home clips text at 360 px");
     await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
+    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "the shelf clips text at 360 px");
     const profileId = new URL(page.url()).searchParams.get("profile");
     const ownerId = await seedHistory(profileId);
     await button("Читатели").click();
@@ -336,7 +340,11 @@ async function check(screen) {
     assert.equal(await button("Математика").count(), 0);
     assert.equal(await button("Матч").count(), 0);
     await page.keyboard.press("Escape");
-    await button("Включить тёмную тему").click();
+    // A child's header keeps only back, streak and settings: the theme switch is in the settings sheet.
+    await button("Настройки помощника").click();
+    await page.getByLabel("Тёмная тема").check();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "Настройки помощника" }).waitFor({ state: "hidden" });
     await inspect("library-dark");
     await shelf.scrollIntoViewIfNeeded();
     await inspect("shelf");

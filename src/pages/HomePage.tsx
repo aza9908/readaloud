@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
-import { ArrowRight, Flame } from "lucide-react";
+import { ArrowRight, Flame, Mic } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getBooks } from "@/lib/firestore";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
@@ -22,6 +22,8 @@ import { BookserIcon } from "@/components/BookserIcon";
 import { RewardSheet, useRewardMoment } from "@/components/RewardSheet";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useToast } from "@/components/Toast";
+import { useShyraqChat } from "@/components/ShyraqChat";
+import { useGuideVoice } from "@/hooks/useGuideVoice";
 import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
 
 function GoalRing({ done, goal, label }: { done: number; goal: number; label: string }) {
@@ -56,6 +58,10 @@ export default function HomePage() {
     ? readingPath({ books, sessions, profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
   [books, sessions, profile, firstRun]);
   const byId = useMemo(() => new Map((books ?? []).map(book => [book.id, book])), [books]);
+  const guideVoice = useGuideVoice();
+  const currentTitle = path?.find(node => node.state === "current" && node.reason === "open")?.title;
+  /** Talking with Shyraq starts here too: tap him, his bubble or the button under it. */
+  const chat = useShyraqChat({ language, profileId, voice: guideVoice, title: currentTitle });
 
   if (unavailable) return <ReaderUnavailable />;
   if (!profile || !sessions || !achievements) return <ChildSkeleton cards={3} />;
@@ -81,31 +87,19 @@ export default function HomePage() {
   return <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
     <main className="world-shell child-shell home-shell">
       <ChildBar profile={profile} />
-      <ShyraqSays id="home-title" title={c.hello(profile.name)} mood={today.minutes >= goal ? "celebrate" : "hello"}>
+      <ShyraqSays id="home-title" title={c.hello(profile.name)} mood={today.minutes >= goal ? "celebrate" : "hello"}
+        voice={{ subscribeVoiceLevel: guideVoice.subscribeVoiceLevel, playing: guideVoice.playing }} talk={chat}
+        action={<button type="button" className="talk-pill home-talk shyraq-chat-trigger" onClick={chat.open}>
+          <Mic size={20} strokeWidth={2.4} aria-hidden="true" />{chat.label}
+        </button>}>
         <p className="home-line">{neverRead ? c.firstDay : today.minutes >= goal ? c.goalDone : c.goalLeft(goal - today.minutes)}</p>
       </ShyraqSays>
-
-      <section className="home-today" aria-label={c.today}>
-        <div className="kid-card home-goal">
-          <GoalRing done={today.minutes} goal={goal} label={`${c.goalLabel}: ${c.goal(today.minutes, goal)}`} />
-          <div><h2 className="kid-card-title">{c.goalLabel}</h2><p className="kid-card-meta" aria-hidden="true">{c.goal(today.minutes, goal)}</p></div>
-        </div>
-        <div className="kid-card home-streak" data-alive={streak > 0 || undefined}>
-          <span className="streak-flame" aria-hidden="true"><Flame size={30} strokeWidth={2.4} fill="currentColor" /><b>{streak}</b></span>
-          <div>
-            <h2 className="kid-card-title">{c.streak}</h2>
-            <p className="kid-card-meta">{streak > 0 ? c.streakDays(dayCount(language, streak)) : c.streakNone}</p>
-            <ol className="week-dots" aria-hidden="true">
-              {week.map(d => <li key={d.key} data-read={d.read || undefined} data-today={d.today || undefined}>{(WEEKDAYS[language] ?? WEEKDAYS.ru)[d.weekday]}</li>)}
-            </ol>
-          </div>
-        </div>
-      </section>
+      {chat.sheet}
 
       {path === null ? <span className="skeleton skeleton-card home-continue-skeleton" role="status" aria-label="Загрузка" />
         : current && <button type="button" className="kid-card home-continue" data-mission={current.reason === "mission" || undefined}
           onClick={() => open(current)}>
-          <span className="home-continue-cover">{currentBook && <BookJacket book={currentBook} sizes="(min-width: 40rem) 40vw, 100vw" />}</span>
+          <span className="home-continue-cover">{currentBook && <BookJacket book={currentBook} sizes="(min-width: 40rem) 40vw, 8rem" />}</span>
           <span className="home-continue-copy">
             <span className="pill-tag">{current.reason === "mission" ? c.mission : started ? c.continueKicker : c.startKicker}</span>
             <strong>{current.title}</strong>
@@ -114,6 +108,23 @@ export default function HomePage() {
           </span>
           <span className="home-continue-go world-primary" aria-hidden="true">{started ? c.continue : c.start}<ArrowRight size={22} strokeWidth={2.6} /></span>
         </button>}
+
+      <section className="home-today" aria-label={c.today}>
+        <div className="kid-card home-goal">
+          <GoalRing done={today.minutes} goal={goal} label={`${c.goalLabel}: ${c.goal(today.minutes, goal)}`} />
+          <div className="home-today-copy"><h2 className="kid-card-title">{c.goalLabel}</h2><p className="kid-card-meta" aria-hidden="true">{c.goal(today.minutes, goal)}</p></div>
+        </div>
+        <div className="kid-card home-streak" data-alive={streak > 0 || undefined}>
+          <span className="streak-flame" aria-hidden="true"><Flame size={30} strokeWidth={2.4} fill="currentColor" /><b>{streak}</b></span>
+          <div className="home-today-copy">
+            <h2 className="kid-card-title">{c.streak}</h2>
+            <p className="kid-card-meta">{streak > 0 ? c.streakDays(dayCount(language, streak)) : c.streakNone}</p>
+            <ol className="week-dots" aria-hidden="true">
+              {week.map(d => <li key={d.key} data-read={d.read || undefined} data-today={d.today || undefined}>{(WEEKDAYS[language] ?? WEEKDAYS.ru)[d.weekday]}</li>)}
+            </ol>
+          </div>
+        </div>
+      </section>
 
       <section className="home-path" aria-labelledby="home-path-title">
         <div className="section-heading">

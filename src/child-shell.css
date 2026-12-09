@@ -9,6 +9,36 @@
 .child-shell .library-dock { position: static; transform: none; box-shadow: var(--card-soft); }
 html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3)); scroll-padding-top: 5rem; }
 
+/* ── Header: one button family ─────────────────────────────────────────── */
+/* Back, streak and settings share one shape: 44 px tall, hairline border, soft shadow, no heavy
+   bottom edge (that edge belongs to the big actions of a screen). */
+.child-bar { gap: var(--s1); min-height: 4rem; }
+.child-bar :is(.library-back, .round-control, .bar-streak) {
+  box-sizing: border-box; height: 2.75rem; min-height: 2.75rem; border: 1.5px solid var(--line); background: var(--paper-raised); color: var(--text);
+  box-shadow: 0 1px 2px rgb(44 29 82 / .08), 0 4px 10px -6px rgb(44 29 82 / .28);
+}
+.dark .child-bar :is(.library-back, .round-control, .bar-streak) { box-shadow: 0 1px 2px rgb(0 0 0 / .35), 0 4px 10px -6px rgb(0 0 0 / .6); }
+.child-bar .round-control { width: 2.75rem; border-radius: 50%; }
+.child-bar .round-control > svg { width: 1.375rem; height: 1.375rem; }
+.child-bar > .library-back {
+  display: inline-flex; align-items: center; justify-content: center; gap: .2rem; min-width: 2.75rem; padding: 0 .9rem 0 .5rem;
+  border-radius: var(--radius-pill); font: 750 1rem/1 var(--font-display); color: var(--text);
+}
+.child-bar > .library-back > .lucide-chevron-left { box-sizing: border-box; width: 1.375rem; height: 1.375rem; padding: 0; background: none; color: var(--accent-ink); }
+.child-bar :is(.library-back, .round-control):active { transform: scale(.94); box-shadow: none; }
+.child-bar .bar-actions { gap: var(--s1); }
+.bar-streak {
+  display: inline-flex; align-items: center; gap: .3rem; padding: 0 .85rem 0 .65rem; border-radius: var(--radius-pill);
+  color: var(--flame); font: 800 1.125rem/1 var(--font-display); font-variant-numeric: tabular-nums;
+}
+.bar-streak b { color: var(--flame-text); font-weight: 800; }
+.child-bar .library-reader { gap: .5rem; }
+.child-bar .bar-streak { color: var(--flame); }
+@media (max-width: 30rem) {
+  .child-bar > .library-back { width: 2.75rem; padding: 0; }
+}
+@media (hover: hover) { .child-bar :is(.library-back, .round-control):hover { background: var(--lilac); } }
+
 /* ── Bottom tabs ───────────────────────────────────────────────────────── */
 .child-tabs {
   position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
@@ -44,6 +74,7 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 :is(button, a).kid-card { box-shadow: var(--lift); text-align: left; text-decoration: none; transition: transform 160ms var(--spring), box-shadow 140ms ease; }
 :is(button, a).kid-card:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line-deep); }
 :is(button, a).kid-card:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 3px; }
+.kid-card :is(h2, h3, strong, p, dt, dd) { overflow-wrap: anywhere; }
 .kid-card-title { margin: 0; font: 800 1.0625rem/1.2 var(--font-display); color: var(--text); }
 .kid-card-meta { display: block; margin: .25rem 0 0; font: 600 .9375rem/1.35 var(--font-display); color: var(--text-soft); }
 .pill-tag {
@@ -60,42 +91,73 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 .home-line { margin: .25rem 0 0; font: 650 1.0625rem/1.4 var(--font-display); color: var(--text-soft); text-wrap: pretty; }
 
 /* ── Home ──────────────────────────────────────────────────────────────── */
-.home-today { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); }
-.home-today .kid-card { display: flex; align-items: center; gap: .75rem; padding: .75rem; min-width: 0; }
-.home-today .kid-card > div { min-width: 0; }
-.goal-ring { flex: none; width: 4.5rem; height: 4.5rem; }
+/* Phone first: goal and streak are two full-width rows (ring or flame on the left, words on the
+   right), so a 360 px screen with a large system font never squeezes the words into a column one
+   word wide. Two columns only where each card has room for its words. */
+.home-today { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); }
+.home-today .kid-card { display: flex; align-items: center; gap: var(--s2); padding: var(--s2); min-width: 0; }
+.home-today-copy { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.home-today .kid-card-meta { text-wrap: pretty; }
+.goal-ring { flex: none; width: 4rem; height: 4rem; }
 .goal-ring circle { fill: none; stroke-width: 9; }
 .goal-ring-track { stroke: var(--line); }
 .goal-ring-fill { stroke: var(--flame); stroke-linecap: round; transition: stroke-dasharray .6s ease; }
-.goal-ring text { fill: var(--text); font: 800 1.5rem/1 var(--font-display); }
-.streak-flame { position: relative; flex: none; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; background: var(--line); color: var(--text-soft); }
-.streak-flame svg { width: 2.6rem; height: 2.6rem; }
-.streak-flame b { position: absolute; bottom: .2rem; right: .1rem; min-width: 1.75rem; padding: .1rem .35rem; border-radius: var(--radius-pill); background: var(--paper-raised); color: var(--text); font: 800 1rem/1.2 var(--font-display); border: 2px solid var(--line); text-align: center; }
+.goal-ring text { fill: var(--text); font: 800 1.625rem/1 var(--font-display); }
+.streak-flame { position: relative; flex: none; display: grid; place-items: center; width: 4rem; height: 4rem; border-radius: 50%; background: var(--line); color: var(--text-soft); }
+.streak-flame svg { width: 2.25rem; height: 2.25rem; }
+.streak-flame b { position: absolute; bottom: -.2rem; right: -.35rem; min-width: 1.75rem; padding: .1rem .35rem; border-radius: var(--radius-pill); background: var(--paper-raised); color: var(--text); font: 800 1rem/1.2 var(--font-display); border: 2px solid var(--line); text-align: center; }
 .home-streak[data-alive] .streak-flame { background: var(--glow); color: var(--flame); }
 .home-streak[data-alive] .streak-flame b { color: var(--flame-text); border-color: var(--flame); }
-.week-dots { display: flex; gap: .2rem; margin: .4rem 0 0; padding: 0; list-style: none; }
-.week-dots li { width: .7rem; height: .7rem; border-radius: 50%; background: var(--line); font-size: 0; }
+.week-dots { display: flex; flex-wrap: wrap; gap: .375rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+.week-dots li { flex: none; width: .875rem; height: .875rem; border-radius: 50%; background: var(--line); font-size: 0; }
 .week-dots li[data-read] { background: var(--flame); }
 .week-dots li[data-today] { box-shadow: 0 0 0 2px var(--paper-raised), 0 0 0 3.5px var(--text-soft); }
+@media (min-width: 36rem) {
+  .home-today { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
+/* «Продолжить» comes right under Shyraq: on a phone a small cover beside the title, the big button
+   below, so title and button are on the first screen of any phone. */
 .home-continue {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; width: 100%; padding: .75rem;
+  position: relative; display: grid; grid-template-columns: min(6rem, 26vw) minmax(0, 1fr); grid-template-areas: "cover copy" "go go";
+  align-items: center; gap: .75rem var(--s2); width: 100%; padding: var(--s2);
   border-color: var(--flame); box-shadow: 0 5px 0 var(--ember);
 }
 .home-continue:active { box-shadow: 0 2px 0 var(--ember); }
-.home-continue-cover { display: block; aspect-ratio: 3 / 2; border-radius: calc(var(--radius-l) - .5rem); overflow: hidden; background: var(--line); }
+.home-continue-cover { grid-area: cover; display: block; aspect-ratio: 4 / 5; border-radius: var(--radius-m); overflow: hidden; background: var(--line); }
 .home-continue-cover .book-jacket, .home-continue-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.home-continue-copy { display: grid; gap: .4rem; padding-inline: .25rem; }
-.home-continue-copy strong { font: 800 clamp(1.375rem, 5.4vw, 1.75rem)/1.15 var(--font-display); color: var(--text); overflow-wrap: anywhere; }
+.home-continue-copy { grid-area: copy; display: grid; gap: .4rem; min-width: 0; }
+.home-continue-copy strong { font: 800 clamp(1.125rem, 5.4vw, 1.75rem)/1.15 var(--font-display); color: var(--text); overflow-wrap: anywhere; text-wrap: balance; }
+.home-continue-copy .pill-tag { max-width: 100%; }
 .home-meter { display: block; height: .75rem; border-radius: var(--radius-pill); background: var(--line); overflow: hidden; }
-.home-continue-go { width: 100%; min-height: 3.5rem; font-size: 1.25rem; pointer-events: none; }
-.home-continue-skeleton { height: 20rem; }
+.home-continue-go { grid-area: go; width: 100%; min-height: 3.5rem; font-size: 1.25rem; pointer-events: none; }
+.home-continue-skeleton { height: 12rem; }
 @media (min-width: 40rem) {
-  .home-today { grid-template-columns: repeat(2, minmax(0, 18rem)); }
-  .home-continue { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; padding: var(--s2); }
-  .home-continue-go { grid-column: 2; }
-  .home-continue-cover { grid-row: 1 / span 2; }
+  .home-continue { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-areas: "cover copy" "cover go"; }
+  .home-continue-cover { aspect-ratio: 3 / 2; border-radius: calc(var(--radius-l) - .5rem); }
+  .home-continue-skeleton { height: 16rem; }
 }
+
+/* Talking with Shyraq: the button under his bubble, and Shyraq himself is a button. */
+.talk-pill {
+  display: inline-flex; align-items: center; gap: .55rem; justify-self: start; max-width: 100%; min-height: 3rem;
+  padding: .4rem 1.1rem .4rem .45rem; border: 0; border-radius: var(--radius-pill); background: var(--lilac); color: var(--accent-ink);
+  font: 800 1.0625rem/1.15 var(--font-display); text-align: left; box-shadow: 0 3px 0 color-mix(in srgb, var(--accent-ink) 30%, transparent);
+  -webkit-touch-callout: none; user-select: none; touch-action: manipulation; transition: transform 160ms var(--spring), box-shadow 140ms ease;
+}
+.talk-pill > svg { flex: none; box-sizing: content-box; width: 1.25rem; height: 1.25rem; padding: .4rem; border-radius: 50%; background: var(--accent-ink); color: var(--paper-raised); }
+.talk-pill:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--accent-ink) 30%, transparent); }
+.shyraq-says-action { grid-column: 2; min-width: 0; display: flex; }
+.shyraq-says-action > .talk-pill { min-height: 3.25rem; }
+@media (max-width: 30rem) {
+  /* Under Shyraq and the bubble together: a big font never squeezes the words out of the screen. */
+  .shyraq-says-action { grid-column: 1 / -1; }
+  .shyraq-says-action > .talk-pill { flex: 1; justify-content: center; }
+}
+.shyraq-says-tap { padding: 0; border: 0; cursor: pointer; -webkit-touch-callout: none; touch-action: manipulation; }
+.shyraq-says-tap:active { transform: scale(.95); }
+.shyraq-says[data-talk] .shyraq-says-bubble { cursor: pointer; }
+@media (hover: hover) { .talk-pill:hover { background: color-mix(in srgb, var(--lilac) 80%, var(--accent-ink)); } }
 
 /* The path: stops on a winding dashed trail. */
 .reading-path { position: relative; width: min(100%, 30rem); margin: 0 auto; }
@@ -142,7 +204,7 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 
 .home-badge { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); }
 .kid-card-art { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: var(--radius-m); background: var(--lilac); }
-.home-badge-copy { display: grid; gap: .3rem; }
+.home-badge-copy { display: grid; gap: .3rem; min-width: 0; }
 .home-badge-copy strong { font: 800 1.1875rem/1.2 var(--font-display); }
 .home-badge-go { color: var(--accent-ink); }
 
@@ -155,7 +217,11 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 /* ── Progress ──────────────────────────────────────────────────────────── */
 .kid-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); margin: 0; }
 @media (min-width: 40rem) { .kid-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.kid-stat { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art value" "art label"; align-items: center; column-gap: .75rem; padding: .75rem; }
+/* Phone: icon, number and words stacked, so «Слов прочитано» has the whole card width. */
+.kid-stat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "art" "value" "label"; justify-items: start; row-gap: .25rem; padding: var(--s2); }
+@media (min-width: 30rem) {
+  .kid-stat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "art value" "art label"; align-items: center; column-gap: .75rem; }
+}
 .kid-stat .bookser-icon { grid-area: art; }
 .kid-stat dt { grid-area: label; font: 650 .9375rem/1.2 var(--font-display); color: var(--text-soft); }
 .kid-stat dd { grid-area: value; margin: 0; font: 800 1.75rem/1.05 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
@@ -168,7 +234,7 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 .week-calendar li[data-today] .week-mark { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
 .badge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s1); margin: 0; padding: 0; list-style: none; }
 @media (min-width: 40rem) { .badge-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.badge-tile { display: grid; justify-items: center; align-content: start; gap: .4rem; padding: var(--s2) .75rem; text-align: center; }
+.badge-tile { display: grid; justify-items: center; align-content: start; gap: .4rem; padding: var(--s2); text-align: center; }
 .badge-tile strong { font: 800 1.0625rem/1.2 var(--font-display); color: var(--text); text-wrap: balance; }
 .badge-tile .kid-card-meta { margin: 0; font-size: .875rem; }
 .badge-tile .kid-meter { width: 100%; margin-top: .25rem; }
@@ -254,7 +320,8 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
 .feed-card-placeholder .feed-cover.skeleton { border-radius: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
-  .child-tab, .child-tab-icon, :is(button, a).kid-card, .goal-ring-fill { transition: none; }
+  .child-tab, .child-tab-icon, :is(button, a).kid-card, .goal-ring-fill, .talk-pill { transition: none; }
+  .talk-pill:active, .shyraq-says-tap:active { transform: none; }
   .child-tab:active, :is(button, a).kid-card:active, .path-node:active { transform: none !important; }
   .path-stop[data-state="current"] .path-node::after { animation: none; opacity: .5; transform: none; }
   .reward-rain { display: none; }
