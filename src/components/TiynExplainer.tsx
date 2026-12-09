@@ -1,5 +1,5 @@
 import { ChevronDown, Coins } from "lucide-react";
-import { COMPLETION_BONUS, DAILY_SOFT_CAP, OVER_CAP_RATE } from "@/lib/coins";
+import { COMPLETION_BONUS, DAILY_SOFT_CAP, OVER_CAP_RATE, WORD_VALUE_BY_AGE } from "@/lib/coins";
 
 const bonuses = Object.values(COMPLETION_BONUS);
 
@@ -15,7 +15,9 @@ export function TiynExplainer() {
       <ChevronDown className="tiyn-chevron" size={18} aria-hidden="true" />
     </summary>
     <div className="tiyn-explainer-body">
-      <p>Тиыны это награда за чтение вслух. Ребёнок получает 1 тиын за каждое верно прочитанное слово, сразу после страницы.
+      <p>Тиыны это награда за чтение вслух. Ребёнок получает тиыны за каждое верно прочитанное слово, сразу после страницы:
+        до 5 лет {WORD_VALUE_BY_AGE[0].value} за слово, в 6–7 лет {WORD_VALUE_BY_AGE[1].value}, с 8 лет {WORD_VALUE_BY_AGE[2].value}.
+        Малыш читает медленнее, поэтому слово стоит для него дороже, а минута чтения в любом возрасте приносит примерно одинаково.
         За дочитанную книгу есть бонус: от {Math.min(...bonuses)} до {Math.max(...bonuses)} тиынов, чем сложнее книга, тем больше.</p>
       <p>Повторное чтение уже оплаченной страницы тиынов не даёт, так что накрутить их нельзя.
         После {DAILY_SOFT_CAP} тиынов за день ставка снижается до {Math.round(OVER_CAP_RATE * 100)}%, а на следующий день снова полная.</p>

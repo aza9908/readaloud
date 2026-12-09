@@ -5,6 +5,8 @@
  *
  *   src/lib/starterBooks.json  the 14 Bookser retellings a family installs with one tap
  *   src/lib/libraryBooks.json  openly licensed and public-domain books shipped on the shelf
+ *   src/lib/bookAids.json      per book: the glossary (words a child may not know, a meaning and
+ *                              synonyms) and the narration stress overrides for Russian homographs
  *
  *   node scripts/build-library.mjs          write both files
  *   node scripts/build-library.mjs --check  fail if they are out of date (used by npm test)
@@ -22,9 +24,14 @@ const starters = books.filter(book => book.collection === "starter").map(({ id, 
 const library = books.filter(book => book.collection === "library").map(({ id, title, language, band, coverEmoji, pages, images, source }) =>
   ({ id, title, language, band, coverEmoji, pages, images: images ?? null, source }));
 
+// Reading aids ship apart from the texts, so the reading screen loads them without the whole shelf.
+const aids = Object.fromEntries(books.filter(book => book.glossary?.length || book.stress)
+  .map(book => [book.id, { ...(book.glossary?.length && { glossary: book.glossary }), ...(book.stress && { stress: book.stress }) }]));
+
 const outputs = {
   "src/lib/starterBooks.json": JSON.stringify(starters, null, 2) + "\n",
   "src/lib/libraryBooks.json": JSON.stringify(library, null, 1) + "\n",
+  "src/lib/bookAids.json": JSON.stringify(aids, null, 1) + "\n",
 };
 
 if (process.argv.includes("--check")) {

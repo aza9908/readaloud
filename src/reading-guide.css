@@ -849,3 +849,49 @@
 .question-mark { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%;
   background: var(--surface); color: var(--text); font-weight: 800; }
 .question-summary li[data-verdict="right"] .question-mark { color: var(--good); }
+
+/* Syllables for the youngest readers (4-5, 6-7): the syllables of a long word take turns between
+   the ink and a soft blue, inside the one word element the cursor lights. Once the word is the
+   current one or already read, it takes the state's colour like any other word. */
+.reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 45%, #2f6fd6); }
+.dark .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 40%, #8fb8ff); }
+.reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl:nth-child(n) { color: inherit; }
+.reading-canvas[data-band="4-5"] p, .reading-canvas[data-band="6-7"] p { letter-spacing: .01em; word-spacing: .12em; }
+.reading-canvas[data-band="4-5"] p { line-height: 1.85; }
+
+/* Words with a meaning in the book's glossary: a dotted teal underline; a tap opens the bubble. */
+.reading-canvas .word-gloss { text-decoration: underline dotted color-mix(in srgb, #0f8a7e, transparent 15%); text-decoration-thickness: .11em; text-underline-offset: .26em; }
+.dark .reading-canvas .word-gloss { text-decoration-color: #5fd3c4; }
+.reading-canvas .word-gloss.word-current { text-decoration: none; }
+
+.glossary-bubble {
+  position: fixed; z-index: 60; width: min(20rem, calc(100vw - 24px)); padding: .75rem .85rem .8rem;
+  border-radius: 1rem; background: var(--surface); color: var(--ink); border: 1.5px solid color-mix(in srgb, #0f8a7e, transparent 45%);
+  box-shadow: 0 14px 34px rgb(30 20 60 / .2), 0 2px 6px rgb(30 20 60 / .12); font-size: 1rem; line-height: 1.4;
+  animation: glossary-pop .16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.glossary-bubble::before {
+  content: ""; position: absolute; left: calc(var(--arrow) - 8px); top: -8px; width: 14px; height: 14px; rotate: 45deg;
+  background: var(--surface); border-left: 1.5px solid color-mix(in srgb, #0f8a7e, transparent 45%); border-top: 1.5px solid color-mix(in srgb, #0f8a7e, transparent 45%);
+}
+.glossary-bubble[data-above="true"]::before { top: auto; bottom: -8px; rotate: 225deg; }
+.glossary-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.glossary-bubble-head strong { font: 750 1.15rem/1.2 var(--font-display); color: #0b6f65; }
+.dark .glossary-bubble-head strong { color: #7fe0d3; }
+.glossary-bubble-close { display: grid; place-items: center; width: 2.2rem; height: 2.2rem; margin: -.4rem -.45rem -.4rem 0; border-radius: 999px; color: var(--muted); }
+.glossary-bubble-meaning { margin: .35rem 0 0; }
+.glossary-bubble-similar { margin: .4rem 0 0; font-size: .92rem; color: var(--text-soft, var(--muted)); }
+.glossary-bubble-similar span { font-weight: 700; }
+.glossary-bubble-listen {
+  display: inline-flex; align-items: center; gap: .4rem; margin-top: .6rem; min-height: 2.6rem; padding: .35rem .9rem;
+  border-radius: 999px; font-weight: 700; color: #fff; background: #0f8a7e; touch-action: manipulation;
+}
+.glossary-bubble-listen:disabled { opacity: .55; }
+@keyframes glossary-pop { from { opacity: 0; transform: translateY(4px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .glossary-bubble { animation: none; } }
+
+/* Parent dashboard: reading settings for one child. */
+.reader-settings-row { display: flex; align-items: flex-start; gap: .7rem; cursor: pointer; }
+.reader-settings-row input { flex: none; width: 1.3rem; height: 1.3rem; margin-top: .15rem; accent-color: #0f8a7e; }
+.reader-settings-row span { display: grid; gap: .2rem; }
+.reader-settings-row small { color: var(--muted); font-size: .86rem; line-height: 1.35; }

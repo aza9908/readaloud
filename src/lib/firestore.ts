@@ -35,7 +35,7 @@ import {
   where,
 } from "./bookserStore";
 import { db } from "./bookserStore";
-import { awardForCompletion, awardForVerifiedWords, type AwardResult } from "./coins";
+import { awardForCompletion, awardForVerifiedWords, readerWordValue, type AwardResult } from "./coins";
 import { mergeVerifiedWords } from "../../server/verified-words.mjs";
 import { isProfane, maskProfanity } from "../../server/profanity.mjs";
 import { taleProblem } from "../../server/taleSafety.mjs";
@@ -738,7 +738,8 @@ export async function awardPage(
     const verified = session.verifiedPages?.[pageIndex] ?? [];
     const paid = bookEntries[pageIndex] ?? [];
     const earnedToday = profile.coinsTodayDay === today ? (profile.coinsToday ?? 0) : 0;
-    const result = awardForVerifiedWords(verified, paid, earnedToday);
+    // A word is worth more to a younger reader (coins.ts readerWordValue): the same minute of reading pays alike.
+    const result = awardForVerifiedWords(verified, paid, earnedToday, readerWordValue(profile.age));
     if (result.paid.length > paid.length) {
       tx.update(profRef, {
         paidReadingWords: { ...entries, [bookId]: { ...bookEntries, [pageIndex]: result.paid } },

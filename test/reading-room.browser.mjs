@@ -183,6 +183,8 @@ async function check(screen) {
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + " overflows horizontally");
     await page.screenshot({ path: `${output}/${screen.label}-${name}.png`, scale: "css", animations: "disabled" });
+    // Progress in the job log: a stalled browser is found by its last screen.
+    console.log(`  ${screen.label}: ${name}`);
   }
 
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -261,6 +263,8 @@ async function check(screen) {
     await cover("photo").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('[data-book-id$="-photo"] .book-jacket img')?.src.endsWith("/icon-180.png"));
     // A lazy cover may swap its source while the feed scrolls; wait for the final picture instead of decode().
+    // WebKit never loads a lazy image that stays off screen, and the shelf is longer now: bring it into view first.
+    await cover("atlas").scrollIntoViewIfNeeded();
     await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
     await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
     await inspect("jackets");
@@ -313,7 +317,11 @@ async function check(screen) {
     await guide.getByRole("button", { name: /Как обычно/ }).click();
     await guide.getByRole("button", { name: "Дальше" }).click();
     await guide.getByRole("button", { name: "Подобрать книгу" }).click();
-    await guide.locator("button .book-jacket img").first().evaluate(img => img.decode());
+    // The first pick may be a library book whose cover swaps to its age edition: wait for the loaded
+    // picture (decode() is aborted by a source change on iPad WebKit).
+    const firstPick = guide.locator("button .book-jacket img").first();
+    await firstPick.scrollIntoViewIfNeeded();
+    await page.waitForFunction(img => img.complete && img.naturalWidth > 0, await firstPick.elementHandle());
     await guide.getByRole("button", { name: "Поискать в интернете" }).click();
     await guide.getByText("Карта путешественника", { exact: true }).waitFor();
     const onlineCover = '[role="dialog"] [data-art="teremok"] img';
@@ -412,7 +420,8 @@ async function check(screen) {
     for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
     assert.equal(await button("Меньше").isDisabled(), true);
     assert.ok((await button("Больше").boundingBox()).height >= 44);
-    for (let size = 16; size < 30; size += 2) await button("Больше").click();
+    // Young bands may go up to 36 px (philologist review: bigger letters for the youngest readers).
+    for (let size = 16; size < 36; size += 2) await button("Больше").click();
     assert.equal(await button("Больше").isDisabled(), true);
     await inspect("large-type");
     await button("Включить светлую тему").click();
