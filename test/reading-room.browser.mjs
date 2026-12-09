@@ -309,7 +309,11 @@ async function check(screen) {
     await guide.getByRole("button", { name: /Как обычно/ }).click();
     await guide.getByRole("button", { name: "Дальше" }).click();
     await guide.getByRole("button", { name: "Подобрать книгу" }).click();
-    await guide.locator("button .book-jacket img").first().evaluate(img => img.decode());
+    // The first pick may be a library book whose cover swaps to its age edition: wait for the loaded
+    // picture (decode() is aborted by a source change on iPad WebKit).
+    const firstPick = guide.locator("button .book-jacket img").first();
+    await firstPick.scrollIntoViewIfNeeded();
+    await page.waitForFunction(img => img.complete && img.naturalWidth > 0, await firstPick.elementHandle());
     await guide.getByRole("button", { name: "Поискать в интернете" }).click();
     await guide.getByText("Карта путешественника", { exact: true }).waitFor();
     const onlineCover = '[role="dialog"] [data-art="teremok"] img';
