@@ -35,7 +35,7 @@ interface ParentAccessValue {
 const Context = createContext<ParentAccessValue | null>(null);
 
 /** Пути ребёнка: стоит открыть полку или книгу, родительское разрешение снимается. */
-const childPath = (path: string) => path.startsWith("/library") || path.startsWith("/read/");
+const childPath = (path: string) => ["/library", "/read/", "/home", "/heroes", "/progress"].some(prefix => path.startsWith(prefix));
 
 export function ParentAccessProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const [access, setAccess] = useState<ParentAccess | null | undefined>(undefined);

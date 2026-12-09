@@ -11,6 +11,7 @@ on:
       - "test/vpsReading.browser.mjs"
       - "test/ownTale.browser.mjs"
       - "test/parentCode.browser.mjs"
+      - "test/childShell.browser.mjs"
       - "firestore.rules"
       - "server/**"
       - "test/ageIllustrations.browser.mjs"

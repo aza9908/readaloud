@@ -5,6 +5,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
+import { dismissRewards, openShelf } from "./childShell.browser.mjs";
 
 const firestore = process.env.FIRESTORE_EMULATOR_HOST;
 const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -243,6 +244,7 @@ async function check(engine) {
   });
   page.on("pageerror", err => console.error(engine, "page error", err.message));
   page.setDefaultTimeout(65000);
+  await dismissRewards(page);
   try {
     const firstDownload = downloads.length;
     const previous = new Set((await accounts.listUsers()).users.map(user => user.uid));
@@ -267,6 +269,7 @@ async function check(engine) {
         coverUrl: null, coverEmoji: "📖", band: "8-9", pages: [text], totalWords: 3, createdAt: Date.now() });
     }
     await page.getByRole("button", { name: /Тест чтения/ }).click();
+    await openShelf(page);
     const languageGroups = page.getByRole("group", { name: "Язык книг" });
     const names = { ru: /Русский/, kk: /Қазақша/, en: /English/ };
     for (const { lang, pack, file, before } of samples) {
@@ -325,6 +328,7 @@ async function check(engine) {
       // The shelf is fetched on entering the library, so reopen it after the fixture is saved.
       await button("Читатели").click();
       await page.getByRole("button", { name: /Тест чтения/ }).click();
+      await openShelf(page);
       await languageGroups.getByRole("button", { name: names[lang] }).click();
       await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
       // A fresh book opens with Shyraq's warm-up; while it is open the reader is hidden from

@@ -74,7 +74,7 @@ export default function ProfileSelectPage() {
       setFirstRun(reader);
       return;
     }
-    navigate(`/library?profile=${reader.id}`);
+    navigate(`/home?profile=${reader.id}`);
   }
   useEffect(() => {
     if (profiles?.length !== 0 || offeredFirstProfile.current) return;
@@ -142,7 +142,10 @@ export default function ProfileSelectPage() {
         <section className="reader-collection" aria-labelledby="readers-title">
           <h2 id="readers-title" className="sr-only">Читатели</h2>
           <div className="profile-grid">
-            {profiles === null && <p className="profile-loading" role="status">Загружаем читателей…</p>}
+            {profiles === null && <div className="profile-loading" role="status">
+              <span className="sr-only">Загружаем читателей…</span>
+              <span className="skeleton skeleton-ticket" aria-hidden="true" /><span className="skeleton skeleton-ticket" aria-hidden="true" />
+            </div>}
             {profiles?.map(p => (
               <button key={p.id} className="reader-ticket" onClick={() => openReader(p)}>
                 <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={72} /></span>

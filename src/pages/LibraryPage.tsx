@@ -18,7 +18,6 @@ import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES, type Achievement, type Book, type ChildProfile, type Language, type ReadingSession,
 } from "@/lib/types";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { LibraryDock } from "@/components/LibraryDock";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { ShyraqTalk } from "@/components/ShyraqTalk";
@@ -31,7 +30,7 @@ import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { ParentGate } from "@/components/ParentGate";
 import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
-import { ChevronLeft, Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -39,12 +38,13 @@ import { RewardsStore } from "@/components/RewardsStore";
 import { Leaderboard } from "@/components/Leaderboard";
 import { CardCollection } from "@/components/CardCollection";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
-import { StreakBadge } from "@/components/StreakBadge";
 import {
   bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
 } from "@/lib/readingLevel";
 import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
-import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
+import { useGuidePreferences } from "@/components/GuidePreferences";
+import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable } from "@/components/ChildShell";
+import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
 import { SpokenCaption } from "@/components/SpokenCaption";
 import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
 import { localDay, missionActive, missionCardIndex, readFirstRun } from "@/lib/firstRun";
@@ -262,13 +262,8 @@ export default function LibraryPage() {
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
-  if (profileUnavailable) return <main className="world-shell">
-    <p role="alert">Не удалось открыть профиль.</p>
-    <button className="bar-link" onClick={() => navigate("/profiles")}>К читателям</button>
-  </main>;
-  if (!user || !profile) {
-    return <div className="min-h-dvh grid place-items-center text-ink-faint">Загрузка…</div>;
-  }
+  if (profileUnavailable) return <ReaderUnavailable />;
+  if (!user || !profile) return <ChildSkeleton cards={2} />;
 
   const addStarter = async () => {
     if (!user || installing) return;
@@ -301,16 +296,8 @@ export default function LibraryPage() {
 
   return (
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    <main className="world-shell library-shell">
-      <header className="world-bar library-bar">
-        <button className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={17} aria-hidden="true" /><span>Читатели</span></button>
-        <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={34} /><span>{profile.name}</span></div>
-        <div className="bar-actions">
-          <StreakBadge streak={profile.streak ?? 0} lastReadDay={profile.lastReadDay} />
-          <GuideSettingsButton />
-          <ThemeToggle />
-        </div>
-      </header>
+    <main className="world-shell library-shell child-shell">
+      <ChildBar profile={profile} />
 
       <ShyraqSays id="library-title" title="Что будем читать?" voice={{ subscribeVoiceLevel, playing: voicePlaying }}>
         {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
@@ -359,27 +346,21 @@ export default function LibraryPage() {
             {books === null && !booksUnavailable && (
               <div className="book-feed" aria-hidden="true">
                 {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="feed-card book-tile feed-card-placeholder animate-pulse">
-                    <div className="feed-cover" />
+                  <div key={i} className="feed-card book-tile feed-card-placeholder">
+                    <div className="feed-cover skeleton" />
                     <div className="shelf-caption">
-                      <div className="h-6 w-2/3 rounded bg-black/5 dark:bg-white/5" />
-                      <div className="h-4 w-1/2 rounded bg-black/5 dark:bg-white/5" />
+                      <span className="skeleton skeleton-line" style={{ width: "66%" }} />
+                      <span className="skeleton skeleton-line skeleton-line-small" style={{ width: "48%" }} />
                     </div>
                   </div>
                 ))}
               </div>
             )}
             {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
-              <div className="card p-8 text-center col-span-full space-y-4">
-                <JacketPreview books={books} />
-                <div>
-                  <p className="font-display font-bold text-lg text-ink dark:text-white">
-                    На эту тему пока нет книг на выбранном языке
-                  </p>
-                  <p className="text-sm text-ink-faint mt-1">
-                    Выбери другую тему или подбери книгу для {profile.name}.
-                  </p>
-                </div>
+              <div className="kid-card empty-state col-span-full">
+                <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
+                <h3>На эту тему пока нет книг на выбранном языке</h3>
+                <p>Выбери другую тему или подбери книгу для {profile.name}.</p>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
                   <button className="btn-ghost flex-1" onClick={() => setTopic("all")}>
                     К моей полке
@@ -392,14 +373,10 @@ export default function LibraryPage() {
             )}
 
             {books?.length === 0 && (
-              <div className="card p-8 text-center col-span-full space-y-4">
-                <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
-                <div>
-                  <p className="font-display font-bold text-lg text-ink dark:text-white">Здесь пока пусто</p>
-                  <p className="text-sm text-ink-faint mt-1">
-                    Загрузи {STARTER_COUNT} готовых сказок на русском, казахском и английском
-                  </p>
-                </div>
+              <div className="kid-card empty-state col-span-full">
+                <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
+                <h3>Здесь пока пусто</h3>
+                <p>Загрузи {STARTER_COUNT} готовых сказок на русском, казахском и английском</p>
                 <button
                   className="btn-primary w-full"
                   disabled={installing}
@@ -407,7 +384,7 @@ export default function LibraryPage() {
                 >
                   {installing ? "Загружаю…" : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Загрузить {STARTER_COUNT} сказок</>}
                 </button>
-                <p className="text-xs text-ink-faint">или добавь свою книгу кнопкой ниже</p>
+                <p className="kid-card-meta">или добавь свою книгу кнопкой ниже</p>
               </div>
             )}
             {shelves?.map(shelf => wide
@@ -439,6 +416,7 @@ export default function LibraryPage() {
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />Свои книги: управление</button>}
           </div>
       </section>
+      <ChildTabBar profileId={profile.id} current="library" />
 
       <CardCollection
         open={showCards}

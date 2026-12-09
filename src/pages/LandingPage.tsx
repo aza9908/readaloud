@@ -12,6 +12,8 @@ import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
 import { bubblePhrases } from "@/lib/shyraqLines";
 import { APPLE_SIGN_IN, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
+import { LandingHero, LandingMore } from "@/components/LandingHero";
+import { LANDING } from "@/lib/landingCopy";
 
 const labels = {
   ru: {
@@ -110,6 +112,14 @@ export default function LandingPage() {
     setSpeaking(current => current === line ? null : current);
     setUnavailable(outcome === "unavailable");
   }
+  // «Попробовать бесплатно»: down to Shyraq's intro (or the sign-in step), focus on its first button.
+  function startHere() {
+    const target = document.getElementById("start");
+    if (!target) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+    target.querySelector<HTMLElement>(".shyraq-listen-hero, .guide-welcome-buttons button")?.focus({ preventScroll: true });
+  }
   async function listen() {
     if (voice.playing) { voice.stop(); return; }
     await say("intro");
@@ -121,7 +131,9 @@ export default function LandingPage() {
         <BookserWordmark />
         <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
-      <main className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
+      {!isNativeApp && <LandingHero language={language} onStart={startHere} appleMark={<AppleMark />} />}
+      <main id="start" className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
+        {!isNativeApp && <p className="pill-tag landing-meet">{LANDING[language].meet}</p>}
         {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
           {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
             aria-pressed={language === option.value} onClick={() => {
@@ -193,6 +205,7 @@ export default function LandingPage() {
           </>}
         </section>
       </main>
+      {!isNativeApp && <LandingMore language={language} />}
       <span className="sr-only" data-reading-room-edition>Bookser</span>
     </div>
   );

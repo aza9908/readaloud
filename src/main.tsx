@@ -10,6 +10,8 @@ import "./controls.css";
 import "./reading-guide.css";
 import "./onboarding.css";
 import "./own-tale.css";
+import "./child-shell.css";
+import "./polish.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 

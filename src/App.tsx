@@ -21,9 +21,14 @@ import { LOCAL_DATA } from "@/lib/localData";
 import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { GuidePreferences } from "@/components/GuidePreferences";
+import { ChildSkeleton } from "@/components/ChildShell";
 import pagePal from "@/assets/avatars/page-pal.webp";
 
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
+// The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
+const HomePage = lazy(() => import("@/pages/HomePage"));
+const HeroesPage = lazy(() => import("@/pages/HeroesPage"));
+const ProgressPage = lazy(() => import("@/pages/ProgressPage"));
 
 /**
  * Шаг «Придумайте родительский код» сразу после первого входа через Google,
@@ -78,7 +83,10 @@ export default function App() {
           <SignInParentStep signedIn={!user.isAnonymous}>
           <Switch>
             <Route path="/profiles" component={ProfileSelectPage} />
+            <Route path="/home"><Suspense fallback={<ChildSkeleton cards={3} />}><HomePage /></Suspense></Route>
             <Route path="/library" component={LibraryPage} />
+            <Route path="/heroes"><Suspense fallback={<ChildSkeleton cards={2} />}><HeroesPage /></Suspense></Route>
+            <Route path="/progress"><Suspense fallback={<ChildSkeleton cards={3} />}><ProgressPage /></Suspense></Route>
             <Route path="/read/:bookId" component={ReadingPage} />
             <Route path="/math"><Redirect to={shelf} /></Route>
             <Route path="/arena"><Redirect to={shelf} /></Route>
