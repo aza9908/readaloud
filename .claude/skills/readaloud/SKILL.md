@@ -303,6 +303,13 @@ Two motivation mechanics sit on top:
 If the earning rate changes, rebalance hero prices AND parent-reward presets in
 the same commit, or progression silently breaks.
 
+**A word is worth more to a younger reader** (`readerWordValue`, by the CHILD's age, not the
+book's band): 4 coins up to 5, 2 at 6-7, 1 from 8. A five-year-old reads ~15 words a minute aloud,
+a ten-year-old over 100, so one price per word paid the youngest five to seven times less for the
+same minute. The top rate (8+) is unchanged, so hero prices and parent presets were not touched;
+a ten-year-old on a picture book still earns 1 per word. `awardPage` and `missionReward` pass it.
+Coins never depend on page count; `MIN_PAGES_BY_BAND` (5/6/6/6) only keeps books of a band comparable.
+
 ## Reading level & coin economy
 
 Two pure, tested modules own these rules. Do not scatter the logic elsewhere.
@@ -372,6 +379,25 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   `childSafe` on the text: folk tales have wolves, swords and «мёд-пиво». The cover title does use it.
 - The cover is converted to WebP in the browser and stored inline in the family's own book document.
 - Browser check: `node test/ownTale.browser.mjs` after the local-data build (Gemini mocked).
+
+## Reading aids from the philologist review (2026-12-09)
+
+- **Type size by band** (`readerSettings.ts`): 4-5 opens at 30 px, 6-7 at 24, older at 20; the
+  child's A−/A+ choice is stored per band (`bookser.type.<pid>.<band>`), the old key still counts for 8+.
+- **Syllables** (`syllableDisplay.ts`): in 4-5 and 6-7 books a word of 3+ syllables is rendered as
+  `.syl` spans INSIDE its one word element; the pieces join back to exactly the token, so the
+  cursor, `data-word-index` and recognition are untouched. Parent switch in the dashboard
+  (`ReaderSettingsCard`, `bookser.syllables.<pid>`).
+- **Glossary** (`glossary` in seed → `src/lib/bookAids.json` → `glossary.ts`): every 8-9 and 10-12
+  book and every folk retelling has one, in the book's language, validated by
+  `test/libraryContent.test.mjs`. Words get `.word-gloss`; a tap opens `GlossaryBubble`, Shyraq reads
+  `glossarySpeech`. Installed starters find theirs through `creditId` (title + language).
+- **Narration stress** (`narrationStress.ts`): U+0301 goes into the text sent to the voice only,
+  from the book's `stress` overrides, then `NARRATION_STRESS`, then `pronunciation.ts`. Every Russian
+  word on `RU_HOMOGRAPHS` and every name in the library must have a decided stress (test). Kazakh
+  and English narration go as written.
+- **Our own folk retellings** may live on the library shelf: `LicenseRef-Bookser-Original`,
+  `source.basis: "folk-tale"`, attribution starting «Bookser original», no third-party art.
 
 ## Shyraq's voice and talk (v3)
 
