@@ -97,14 +97,6 @@
      "поднос",
      "тарелка"
     ]
-   },
-   {
-    "word": "объявил",
-    "meaning": "Сказал громко и твёрдо, чтобы все знали.",
-    "synonyms": [
-     "сообщил",
-     "заявил"
-    ]
    }
   ]
  },
@@ -604,70 +596,6 @@
    }
   ]
  },
- "asp-0066-ru": {
-  "glossary": [
-   {
-    "word": "хворост",
-    "meaning": "Сухие ветки для костра или печки.",
-    "synonyms": [
-     "сушняк",
-     "валежник"
-    ]
-   },
-   {
-    "word": "смеркаться",
-    "meaning": "Становиться темно вечером.",
-    "synonyms": [
-     "темнеть",
-     "вечереть"
-    ]
-   },
-   {
-    "word": "хижина",
-    "forms": [
-     "хижины",
-     "хижине"
-    ],
-    "meaning": "Маленький простой домик.",
-    "synonyms": [
-     "домик",
-     "лачуга"
-    ]
-   },
-   {
-    "word": "загон",
-    "forms": [
-     "загоне"
-    ],
-    "meaning": "Огороженное место, где держат скот.",
-    "synonyms": [
-     "загородка",
-     "кораль"
-    ]
-   },
-   {
-    "word": "скот",
-    "forms": [
-     "скота"
-    ],
-    "meaning": "Домашние животные: коровы, козы, овцы.",
-    "synonyms": [
-     "домашние животные"
-    ]
-   },
-   {
-    "word": "перехитрила",
-    "meaning": "Оказалась хитрее и обманула.",
-    "synonyms": [
-     "обхитрила",
-     "провела"
-    ]
-   }
-  ],
-  "stress": {
-   "реки": "реки́"
-  }
- },
  "asp-0072-ru": {
   "glossary": [
    {
@@ -749,71 +677,6 @@
    }
   ]
  },
- "asp-0052-ru": {
-  "glossary": [
-   {
-    "word": "мачеха",
-    "meaning": "Жена папы, которая ребёнку не родная мама.",
-    "synonyms": [
-     "неродная мать"
-    ]
-   },
-   {
-    "word": "приуныла",
-    "meaning": "Стала грустной.",
-    "synonyms": [
-     "загрустила",
-     "опечалилась"
-    ]
-   },
-   {
-    "word": "объедки",
-    "meaning": "Остатки еды после того, как поели другие.",
-    "synonyms": [
-     "остатки",
-     "крошки"
-    ]
-   },
-   {
-    "word": "облегчение",
-    "forms": [
-     "облегчения"
-    ],
-    "meaning": "Чувство, когда тяжёлое и страшное осталось позади.",
-    "synonyms": [
-     "покой",
-     "отрада"
-    ]
-   },
-   {
-    "word": "племянница",
-    "forms": [
-     "племянницу"
-    ],
-    "meaning": "Дочь брата или сестры.",
-    "synonyms": []
-   },
-   {
-    "word": "взволнован",
-    "meaning": "Сильно волнуется от радости или от тревоги.",
-    "synonyms": [
-     "возбуждён",
-     "растроган"
-    ]
-   },
-   {
-    "word": "пир",
-    "meaning": "Праздничное угощение для многих гостей.",
-    "synonyms": [
-     "праздник",
-     "застолье"
-    ]
-   }
-  ],
-  "stress": {
-   "сестры": "сестры́"
-  }
- },
  "asp-0006-en": {
   "glossary": [
    {
@@ -848,48 +711,6 @@
     "synonyms": [
      "shattered",
      "broke"
-    ]
-   }
-  ]
- },
- "asp-0066-en": {
-  "glossary": [
-   {
-    "word": "kraal",
-    "meaning": "A fenced place for cattle in southern Africa.",
-    "synonyms": [
-     "pen",
-     "enclosure"
-    ]
-   },
-   {
-    "word": "necklace",
-    "meaning": "Beads or a chain worn around the neck.",
-    "synonyms": [
-     "beads"
-    ]
-   },
-   {
-    "word": "hut",
-    "meaning": "A small, simple house.",
-    "synonyms": [
-     "shack",
-     "cabin"
-    ]
-   },
-   {
-    "word": "begged",
-    "meaning": "Asked again and again, very strongly.",
-    "synonyms": [
-     "pleaded"
-    ]
-   },
-   {
-    "word": "tricked",
-    "meaning": "Fooled someone.",
-    "synonyms": [
-     "fooled",
-     "outwitted"
     ]
    }
   ]
@@ -946,57 +767,6 @@
    }
   ]
  },
- "asp-0052-en": {
-  "glossary": [
-   {
-    "word": "comfort",
-    "meaning": "Something that makes you feel better when you are sad.",
-    "synonyms": [
-     "consolation",
-     "solace"
-    ]
-   },
-   {
-    "word": "chores",
-    "meaning": "Small jobs at home, like washing up or sweeping.",
-    "synonyms": [
-     "housework",
-     "tasks"
-    ]
-   },
-   {
-    "word": "scraps",
-    "meaning": "Small bits of food that are left over.",
-    "synonyms": [
-     "leftovers",
-     "crumbs"
-    ]
-   },
-   {
-    "word": "relief",
-    "meaning": "The good feeling when something hard or scary is over.",
-    "synonyms": [
-     "comfort",
-     "ease"
-    ]
-   },
-   {
-    "word": "strict",
-    "meaning": "Wanting rules to be followed exactly.",
-    "synonyms": [
-     "stern",
-     "harsh"
-    ]
-   },
-   {
-    "word": "feast",
-    "meaning": "A big, special meal.",
-    "synonyms": [
-     "banquet"
-    ]
-   }
-  ]
- },
  "asp-0006-kk": {
   "glossary": [
    {
@@ -1035,53 +805,6 @@
     "meaning": "Ұсақ-ұсақ бөлшектерге бөлініп.",
     "synonyms": [
      "күл-талқан"
-    ]
-   }
-  ]
- },
- "asp-0066-kk": {
-  "glossary": [
-   {
-    "word": "отын",
-    "meaning": "Отқа жағатын құрғақ ағаш, бұтақ.",
-    "synonyms": []
-   },
-   {
-    "word": "ымырт",
-    "meaning": "Күн батып, қараңғы түсе бастаған кез.",
-    "synonyms": [
-     "іңір"
-    ]
-   },
-   {
-    "word": "моншақ",
-    "forms": [
-     "моншағын"
-    ],
-    "meaning": "Жіпке тізілген әдемі тастар, әшекей.",
-    "synonyms": [
-     "алқа"
-    ]
-   },
-   {
-    "word": "лашық",
-    "forms": [
-     "лашықтан"
-    ],
-    "meaning": "Кішкентай қарапайым үй.",
-    "synonyms": [
-     "күрке"
-    ]
-   },
-   {
-    "word": "қора",
-    "forms": [
-     "қораға",
-     "қорадамын"
-    ],
-    "meaning": "Мал ұстайтын қоршалған жер.",
-    "synonyms": [
-     "қашар"
     ]
    }
   ]
@@ -1129,54 +852,6 @@
     "meaning": "Аяғы ауырып, сылтып басып.",
     "synonyms": [
      "сылтып"
-    ]
-   }
-  ]
- },
- "asp-0052-kk": {
-  "glossary": [
-   {
-    "word": "өгей",
-    "meaning": "Өгей шеше: әкенің әйелі, баланың туған анасы емес.",
-    "synonyms": []
-   },
-   {
-    "word": "шаруа",
-    "forms": [
-     "шаруасын"
-    ],
-    "meaning": "Үйдегі жұмыс.",
-    "synonyms": [
-     "жұмыс"
-    ]
-   },
-   {
-    "word": "қалдық",
-    "forms": [
-     "қалдықтарды"
-    ],
-    "meaning": "Тамақтан қалған бөлік.",
-    "synonyms": [
-     "сарқыт"
-    ]
-   },
-   {
-    "word": "көрпеше",
-    "forms": [
-     "көрпешесін",
-     "көрпешесінің",
-     "көрпешенің",
-     "көрпешесімен"
-    ],
-    "meaning": "Кішкентай жұқа көрпе.",
-    "synonyms": []
-   },
-   {
-    "word": "той",
-    "meaning": "Көп адам жиналатын мереке.",
-    "synonyms": [
-     "мереке",
-     "думан"
     ]
    }
   ]
@@ -1669,6 +1344,45 @@
    }
   ]
  },
+ "folk-ru-zayushkina-izbushka": {
+  "glossary": [
+   {
+    "word": "лубяная",
+    "forms": [
+     "лубяную"
+    ],
+    "meaning": "Сделанная из луба, то есть из коры дерева.",
+    "synonyms": [
+     "деревянная"
+    ]
+   },
+   {
+    "word": "гребешок",
+    "forms": [
+     "гребешком"
+    ],
+    "meaning": "Красный зубчатый нарост на голове у петуха.",
+    "synonyms": []
+   },
+   {
+    "word": "крылечко",
+    "forms": [
+     "крылечком"
+    ],
+    "meaning": "Маленькое крыльцо со ступеньками перед дверью.",
+    "synonyms": [
+     "крыльцо"
+    ]
+   },
+   {
+    "word": "новоселье",
+    "meaning": "Праздник, когда переезжают в новый дом.",
+    "synonyms": [
+     "праздник"
+    ]
+   }
+  ]
+ },
  "folk-kk-makta-qyz": {
   "glossary": [
    {
@@ -1846,6 +1560,37 @@
    }
   ]
  },
+ "folk-kk-bauyrsaq": {
+  "glossary": [
+   {
+    "word": "бауырсақ",
+    "forms": [
+     "бауырсақты",
+     "бауырсақпын"
+    ],
+    "meaning": "Майға пісірілген дөңгелек қамыр тағамы.",
+    "synonyms": []
+   },
+   {
+    "word": "қазан",
+    "forms": [
+     "қазанға"
+    ],
+    "meaning": "Ас пісіретін үлкен темір ыдыс.",
+    "synonyms": []
+   },
+   {
+    "word": "айла",
+    "forms": [
+     "айласын"
+    ],
+    "meaning": "Біреуді алдау үшін ойлап тапқан амал.",
+    "synonyms": [
+     "қулық"
+    ]
+   }
+  ]
+ },
  "folk-en-little-red-hen": {
   "glossary": [
    {
@@ -1943,6 +1688,20 @@
     "synonyms": [
      "asked"
     ]
+   }
+  ]
+ },
+ "folk-en-enormous-turnip": {
+  "glossary": [
+   {
+    "word": "turnip",
+    "meaning": "A round vegetable that grows under the ground.",
+    "synonyms": []
+   },
+   {
+    "word": "seed",
+    "meaning": "A tiny part of a plant that grows into a new plant.",
+    "synonyms": []
    }
   ]
  }

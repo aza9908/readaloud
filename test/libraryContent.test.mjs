@@ -2,7 +2,7 @@
 // seed/books.full.json is the source of truth; see scripts/build-library.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { AGE_BANDS, bandForText } from "../src/lib/readingLevel.ts";
 import { arrangeByAge } from "../src/lib/shelfAges.ts";
@@ -259,5 +259,46 @@ test("narration stress: every Russian homograph and every name in the library ha
       }
       sentenceStart = /[.!?…:][»"]?$/u.test(token);
     }
+  }
+});
+
+// Content audit, 2026-12-10 (owner: «убери страшные картинки и сказки»): every book and every picture
+// on the shelf was looked at for what could frighten a child. A new book or picture cannot ship
+// without its own entry in seed/content-audit.json, so it is reviewed before a child sees it.
+const audit = JSON.parse(readFileSync(new URL("seed/content-audit.json", root), "utf8"));
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+test("content audit: every book was reviewed and found calm for its band", () => {
+  const ids = new Set(books.map(b => b.id));
+  for (const book of books) {
+    const entry = audit.books[book.id];
+    assert.ok(entry, `${label(book)} (${book.id}) has no entry in seed/content-audit.json: review it for frightening content first`);
+    assert.equal(entry.calm, true, label(book) + " is marked calm");
+    assert.match(entry.reviewed, DATE, label(book) + " review date");
+    assert.equal(entry.title, book.title, label(book) + ": the audit entry names the same title");
+    assert.equal(entry.band, book.band, label(book) + ": reviewed for this band; a band change needs a new review");
+    assert.ok(["keep", "rewritten", "pictures", "new"].includes(entry.decision), label(book) + " decision");
+    assert.ok(entry.note?.length > 10, label(book) + " note");
+  }
+  for (const id of Object.keys(audit.books)) assert.ok(ids.has(id), `audit entry ${id} has no book: remove it`);
+  for (const [id, entry] of Object.entries(audit.removed)) {
+    assert.ok(!ids.has(id), `${id} was removed as frightening and must not come back without a new review`);
+    assert.match(entry.removed, DATE, id);
+    assert.ok(entry.reason?.length > 10, id + " reason");
+  }
+});
+
+test("content audit: every shelf picture was reviewed, withdrawn pictures are neither shown nor shipped", () => {
+  const calm = new Set(audit.pictures.calm);
+  const withdrawn = new Set(Object.keys(audit.pictures.withdrawn));
+  for (const key of calm) assert.ok(!withdrawn.has(key), key + " is both calm and withdrawn");
+  for (const book of books.filter(b => b.images)) {
+    for (const key of [book.images.cover, ...book.images.pages].filter(Boolean)) {
+      assert.ok(calm.has(key), `${label(book)}: picture ${key} is not in the content audit`);
+    }
+  }
+  // Every file in src/assets/library is bundled, so a withdrawn or unreviewed picture must not stay there.
+  for (const file of readdirSync(new URL("src/assets/library/", root))) {
+    assert.ok(calm.has(file.replace(/\.webp$/u, "")), `src/assets/library/${file} is not a reviewed calm picture`);
   }
 });
