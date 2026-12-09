@@ -5,7 +5,7 @@
     "gemini-nano-banana-2.1",
     "gemini-2.5-flash-image"
   ],
-  "style": "Children's picture-book illustration, soft watercolour and gouache on warm textured paper, gentle warm palette (honey yellow, sage green, sky blue, soft terracotta, cream), rounded friendly shapes, soft daylight, calm cosy mood, kind expressive faces, simple uncluttered composition with one clear action in the middle of the frame, wide landscape picture. Calm and not scary for children aged 4 to 12: no sharp teeth, no claws shown, no weapons, no blood, no injury, no dark menacing shadows, no nudity. Absolutely no text, no letters, no numbers, no words, no captions, no signs, no signature, no watermark anywhere in the picture. No real people and no characters from existing cartoons, films or games.",
+  "style": "Children's picture-book illustration, soft watercolour and gouache on warm textured paper, gentle warm palette (honey yellow, sage green, sky blue, soft terracotta, cream), rounded friendly shapes, soft daylight, calm cosy mood, kind expressive faces, simple uncluttered composition with one clear action in the middle of the frame, wide landscape picture. Calm and not scary for children aged 4 to 12: no sharp teeth, no claws shown, no weapons, no blood, no injury, no dark menacing shadows, no nudity. Every character appears only once in the picture (never repeated copies of the same character to show movement), and the picture is one single scene, not split into panels. Sacks, bags, jars, baskets, signs and books are plain, with no labels; no speech bubbles with words and no sound words. Absolutely no text, no letters, no numbers, no words, no captions, no signs, no signature, no watermark anywhere in the picture. No real people and no characters from existing cartoons, films or games.",
   "reference": "The attached picture is the cover of this same book. Keep exactly the same characters (same faces, body shapes, colours and clothes), the same place and the same watercolour painting style. Draw a new scene:",
   "sets": {
     "rybak": {
@@ -47,7 +47,7 @@
       "characters": "The lion: a big, friendly golden lion with a fluffy brown mane and kind amber eyes, mouth closed. The mouse: a tiny grey mouse with big round pink ears and a long thin tail.",
       "cover": "The big friendly golden lion lies under the acacia tree and smiles at the tiny grey mouse sitting on his paw.",
       "scenes": [
-        "The lion sleeps under the acacia tree; the tiny grey mouse runs up and down over his back and mane. The lion has just woken and opens one eye, resting his big paw gently in front of the mouse.",
+        "The lion sleeps under the acacia tree; only ONE tiny grey mouse sits on his fluffy mane. The lion has just woken and opens one eye, resting his big paw gently on the grass in front of the mouse.",
         "The tiny grey mouse stands on its hind legs in front of the lion's big face, paws clasped together, politely pleading; the lion listens with raised eyebrows.",
         "The lion laughs heartily and lifts his paw; the tiny grey mouse scampers away happily into the grass.",
         "Some days later: the lion is caught in a big rope net tied to the acacia tree, looking sad and helpless. No people in the picture, only wagon tracks in the grass.",
@@ -61,7 +61,7 @@
       "cover": "The lanky brown hare and the small calm tortoise stand side by side at the start of a meadow path, ready to race; a few animals watch from the grass.",
       "scenes": [
         "The brown hare stands on a tree stump and boasts with his chest puffed out in front of the other animals; the badger, squirrel and hedgehog listen.",
-        "The small tortoise quietly raises one foot to accept the challenge; the hare laughs and dances around the tortoise.",
+        "Only one hare in the picture: the small tortoise quietly raises one foot to accept the challenge, and the brown hare laughs and hops on one leg next to the tortoise.",
         "The animals mark a race course with little coloured flags (plain flags, no writing); the hare and the tortoise stand at the start line, the squirrel is ready to start the race.",
         "The hare is far ahead on the path and lies down for a nap under the oak tree, ears flopped, smiling in his sleep.",
         "The tortoise plods steadily along the path and is close to the finish ribbon; far behind, the hare wakes up and jumps in surprise.",
@@ -125,7 +125,7 @@
       "scenes": [
         "On a meadow the fox in her green apron warmly invites the tall grey crane to visit; the crane bows politely.",
         "In her cosy kitchen the fox spreads semolina porridge thinly over a big flat plate.",
-        "At the table the crane taps the flat plate with his long beak, tap tap, but gets nothing; the fox smiles and urges him to eat.",
+        "At the table the crane taps the flat plate with his long beak but gets nothing; the fox smiles and urges him to eat. No sound words, no letters.",
         "The fox licks the plate clean with her tongue; behind her the crane walks home through the door, hungry and disappointed.",
         "In his reed hut the crane pours soup into a tall jug with a narrow neck.",
         "The fox walks round the tall narrow jug, sniffing and touching it with her paw, but cannot get her nose inside.",
@@ -141,9 +141,9 @@
         "Winter forest: two little huts side by side, the fox's sparkling blue ice hut and the hare's wooden bark hut; the fox in her pink apron boasts, the hare listens.",
         "Spring sunshine: the ice hut has melted into a puddle; the fox knocks politely at the hare's wooden door.",
         "Inside the hare's hut the fox lies comfortably on top of the stove and waves the hare out; the hare stands at the door, sad.",
-        "The hare sits sadly on a tree stump; the friendly shaggy dog stops beside him and asks what is wrong.",
+        "The ice hut is gone, only a small puddle remains. The hare sits sadly on a tree stump in front of his wooden bark hut; the fox's face is seen in the hut's window. The friendly shaggy dog stops beside the hare and asks what is wrong.",
         "The big kind bear knocks at the window of the hut; inside, the fox turns her back towards the wall.",
-        "The proud rooster stands under the window and crows loudly with his head high; the hare stands beside him with hope.",
+        "The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
         "The fox looks out of the window thoughtfully and then apologises to the hare, paw on her heart.",
         "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
       ]
@@ -159,7 +159,7 @@
         "The grey cat stands in front of the brown-and-white cow near the yurts, politely asking for milk.",
         "The grey cat stands in a dry meadow and talks to the grass and flowers, which droop thirstily.",
         "The grey cat holds a small wooden bowl at a clear sparkling spring among stones; the water bubbles happily.",
-        "The grey cat waters the meadow so the grass grows fresh and green, then carries a bundle of fresh grass to the brown-and-white cow.",
+        "Only ONE grey cat in the picture: the cat carries a bundle of fresh green grass in its mouth to the brown-and-white cow; behind them the meadow is fresh and green, freshly watered.",
         "The grey cat brings a bowl of milk to Makta and bows; Makta kneels and hugs the cat.",
         "Makta and the grey cat play happily together outside the yurt in the evening sun."
       ]
@@ -175,7 +175,7 @@
         "Aldar Kose gestures upward; the dreamy picture-cloud shows him climbing a long rope into the sky to a pasture made of white clouds with sheep; the bai frowns.",
         "Aldar Kose laughs; the dreamy picture-cloud shows a sack of gold coins; Shygaybai's eyes go wide.",
         "Shygaybai jumps up from his cushion, red-faced and shouting with a pointing finger (comic, not frightening); Aldar Kose grins happily.",
-        "Aldar Kose rides away laughing on the fast chestnut horse; villagers laugh and wave; Shygaybai sulks in front of his yurt."
+        "Only one Aldar Kose in the picture: he rides away laughing on the fast chestnut horse across the steppe; villagers laugh and wave; Shygaybai stands alone in front of his yurt, sulking."
       ]
     },
     "qanbaq": {
@@ -183,7 +183,7 @@
       "characters": "Kanbak Shal: a tiny, very light old man with a white goatee, a big white felt kalpak hat and a patched brown chapan, round like a tumbleweed. The three giants: big, clumsy, comic giants with round friendly faces, shaggy hair and simple tunics; silly rather than scary.",
       "cover": "The tiny old man Kanbak Shal with a white goatee and a big felt hat stands bravely with his chest puffed out in front of three big, clumsy, comic giants who look down at him curiously.",
       "scenes": [
-        "A gust of wind rolls the tiny old man across the steppe like a tumbleweed, his big felt hat flying; he holds on to his hat, surprised.",
+        "No giants and no yurt in this picture: only the tiny old man, whom a gust of wind rolls across the empty steppe like a tumbleweed, his big felt hat flying; he reaches for his hat, surprised.",
         "The wind drops the tiny old man in front of the door of a huge yurt; he sits up and looks at the enormous door.",
         "The three big comic giants laugh and bend down to look at the tiny old man; he puffs out his chest bravely.",
         "The first giant squeezes a stone into dust in his fist; the tiny old man squeezes a piece of white curd cheese and white drops trickle out; the giants stare amazed.",
@@ -200,7 +200,7 @@
         "The old woman fries golden bauyrsaks in a big black kazan on the hearth; the old man smiles and waits.",
         "The little bauyrsak jumps from the window sill of the white clay house and rolls along the path into the steppe.",
         "On the path the grey-white hare meets the bauyrsak; the bauyrsak sings happily with its mouth open.",
-        "The bauyrsak rolls past a grey wolf with a friendly face who sits and listens to its song.",
+        "Only ONE grey wolf in the picture: the little bauyrsak rolls past a grey wolf with a friendly face who sits by the path and listens to its song.",
         "A big brown bear listens to the bauyrsak's song and nods his head kindly.",
         "The red fox sits by the path, cupping her ear with her paw and pointing at her nose, sweetly asking the bauyrsak to sing again.",
         "The bauyrsak notices the fox licking her lips and quickly rolls away home along the path; the fox looks surprised.",
@@ -216,12 +216,12 @@
         "The little red hen asks for help; the ginger cat, the brown dog and the white duck lazily shake their heads.",
         "The little red hen plants the wheat by herself, and the wheat grows tall and golden around her.",
         "The little red hen stands in the tall golden wheat and asks again; the cat, dog and duck snooze in the shade.",
-        "The little red hen carries a sack of wheat to the windmill on the hill; a friendly old miller hands her a sack of flour.",
-        "In the cottage kitchen the little red hen asks about baking; the cat, dog and duck turn away.",
-        "The little red hen takes a golden loaf out of the brick oven; a warm sweet smell swirls through the farm.",
+        "Only ONE hen in the picture: the little red hen holds a plain sack of flour (no label) next to the windmill on the hill; a friendly old miller waves goodbye.",
+        "In the cottage kitchen the little red hen stands at the table with a mixing bowl and a plain sack of flour (no label) and asks about baking; the cat, dog and duck turn away.",
+        "The little red hen takes a golden loaf out of the brick oven; soft wavy lines of warm smell (no words) swirl through the farm and the chicks sniff happily.",
         "The ginger cat, the brown dog and the white duck eagerly rush to the table, paws and wings raised.",
         "The little red hen and her yellow chicks eat the bread at a little table; the cat, dog and duck watch sheepishly.",
-        "Next spring: the cat, the dog and the duck all help the little red hen plant wheat together, smiling."
+        "Next spring: the cat, the dog and the duck all help the little red hen plant wheat together in a field, smiling; a plain woven basket of grain (no label)."
       ]
     },
     "kolosok": {
@@ -232,7 +232,7 @@
         "The two little mice in red and green vests sing and dance in the yard; the rooster in his white apron is already sweeping and working.",
         "The rooster finds a golden ear of wheat and shows it to the mice; they wave their paws and run off to play.",
         "The rooster threshes the ear of wheat with a wooden flail alone; a pile of golden grain lies before him; the mice shrug.",
-        "The rooster carries a sack to the little water mill, then kneads dough and bakes golden pies in the white stove.",
+        "Only ONE rooster in the picture: the rooster in his white apron puts a tray of golden pies into the white stove; a plain sack of flour (no label) stands beside him.",
         "The two mice sit at the table waiting for pies; the rooster stands with a tray of pies, asking who did the work.",
         "The two mice look down, ashamed, paws folded, saying sorry to the rooster.",
         "The rooster forgives them and shares the pies; next morning the mice carry firewood in first.",
@@ -244,7 +244,7 @@
       "characters": "The gingerbread man: a cookie man with raisin eyes, a cherry nose and white icing buttons. The little old woman: small, grey hair bun, round glasses, flowery apron. The little old man: bald, white beard, red braces. A brown cow, a white horse and a red fox with a bushy tail.",
       "cover": "The cheerful gingerbread man with raisin eyes and a cherry nose runs along a country road in the sunshine, a little cottage behind him.",
       "scenes": [
-        "The little old woman opens the oven door; the gingerbread man with raisin eyes and a cherry nose lies on the tray, smiling.",
+        "The little old woman opens the oven door; the gingerbread man with raisin eyes and a cherry nose lies on the tray, smiling; the little old man looks over her shoulder. Plain kitchen jars and bags without labels.",
         "The gingerbread man runs out of the kitchen and down the road; the old woman and the old man wave and call from the cottage door.",
         "The gingerbread man runs happily along the road, singing with a joyful open mouth, flowers and butterflies around.",
         "The gingerbread man runs past a brown cow in a pasture who calls after him.",
@@ -259,7 +259,7 @@
       "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce.",
       "cover": "The three bears (big Father Bear in a green waistcoat, Mother Bear in a flowered apron, tiny Baby Bear in red overalls) stand in front of their little cottage in the woods; little Goldilocks with golden curls peeks from behind a tree.",
       "scenes": [
-        "The three bears set three bowls of steaming porridge on the table and leave their cottage for a walk in the woods.",
+        "Only one of each bear: Father Bear, Mother Bear and tiny Baby Bear set three bowls of steaming porridge on the table and walk out of their cottage door for a walk in the woods.",
         "Goldilocks with golden curls finds the little cottage, knocks on the red door and pushes it open.",
         "Goldilocks tastes porridge from three bowls at the table and happily eats all of the tiny bowl.",
         "Goldilocks sits on the tiny chair and it breaks; she sits on the floor, surprised, among the chair pieces.",
@@ -1036,5 +1036,9 @@
         7
       ]
     }
+  },
+  "pending": {
+    "reason": "2026-12-10: Gemini prepaid credits ran out after 150 pictures (HTTP 402). Push to an illustrate/** branch after topping up; the workflow draws only the missing files.",
+    "sets": []
   }
 }

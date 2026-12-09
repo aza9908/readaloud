@@ -34,6 +34,8 @@ const only = new Set(process.argv.slice(2));
 const WIDTH = 960, HEIGHT = 640, MAX_BYTES = 60 * 1024;
 const stats = { drawn: 0, skipped: 0, failed: [], models: {} };
 const deadModels = new Set();
+// HTTP 402: the prepaid credits are used up. Nothing more can be drawn until someone tops them up.
+let outOfCredits = false;
 
 const pad = n => String(n).padStart(2, "0");
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -71,12 +73,14 @@ async function draw(parts, label) {
   for (let attempt = 0; attempt < 3; attempt++) {
     for (const model of models) {
       if (deadModels.has(model)) continue;
+      if (outOfCredits) return null;
       const result = await callModel(model, parts);
       if (result.image) {
         stats.models[model] = (stats.models[model] ?? 0) + 1;
         return result.image;
       }
       console.warn(`  ${label}: ${model} → ${result.status} ${result.error}`);
+      if (result.status === 402) { outOfCredits = true; console.error("Gemini credits are used up (402): stopping."); return null; }
       // An unknown model or a model this key cannot use: stop asking it.
       if (result.status === 404 || (result.status === 400 && /not found|not supported|invalid model/i.test(result.error))) deadModels.add(model);
       if (result.status === 429 || result.status >= 500) await sleep(5000 * (attempt + 1));
@@ -114,7 +118,7 @@ async function drawSet(id, set) {
   for (const job of jobs) {
     const path = outDir + job.file;
     if (existsSync(path)) { stats.skipped++; continue; }
-    if (budget <= 0) return;
+    if (budget <= 0 || outOfCredits) { stats.failed.push(job.file); continue; }
     budget--;
     const reference = job.file !== referenceFile && existsSync(outDir + referenceFile)
       ? await sharp(readFileSync(outDir + referenceFile)).png().toBuffer() : null;
