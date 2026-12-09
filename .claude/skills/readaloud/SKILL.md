@@ -351,7 +351,7 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
 
 ## Retention & parent value
 
-- **Streak** (`StreakBadge` + `updateStreakAndHardWords`): consecutive reading
+- **Streak** (`.bar-streak` in `ChildBar`, the streak card on home, `updateStreakAndHardWords`): consecutive reading
   days, counted by local date (not UTC). Grows if last read was yesterday,
   holds for same-day, resets on a gap.
 - **Weekly report** (`WeeklyReport`): minutes, books, WPM trend, and the words

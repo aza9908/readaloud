@@ -618,7 +618,6 @@
   .library-shelf { position: relative; }
   .library-shelf > .collection-heading { position: absolute; top: 0; right: 0; margin: 0; }
 }
-.shyraq-says .library-talk { justify-self: start; min-height: var(--tap); padding-inline: 1rem; font-size: 1rem; }
 
 /* Other ages, all ages toggle, credits */
 .all-ages { display: block; margin: .25rem auto 0; padding: .6rem 1rem; min-height: 44px; font-weight: 700; }
