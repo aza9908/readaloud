@@ -68,7 +68,16 @@ test("licence, source and attribution are recorded for every book", () => {
     assert.ok(s.attribution?.length > 20, label(book) + " attribution");
     assert.ok(s.author, label(book) + " author");
     if (s.license === "LicenseRef-Bookser-Original") {
-      assert.equal(book.collection, "starter", label(book) + ": only the team's own retellings");
+      // The team's own text: the starter retellings, and on the shelf only retellings of folk tales
+      // (the plot is public domain, the wording is ours), each saying so in its attribution.
+      if (book.collection === "library") {
+        assert.equal(s.basis, "folk-tale", label(book) + ": a library book of our own is a folk-tale retelling");
+        assert.match(s.attribution, /^Bookser original/u, label(book) + " says it is our own text");
+        assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
+        assert.ok(!book.images, label(book) + ": no third-party art, the cover is the generated jacket");
+      } else {
+        assert.equal(book.collection, "starter", label(book) + ": only the team's own retellings");
+      }
       continue;
     }
     assert.match(s.url, /^https:\/\//, label(book) + " source URL");
