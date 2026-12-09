@@ -398,6 +398,12 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   and English narration go as written.
 - **Our own folk retellings** may live on the library shelf: `LicenseRef-Bookser-Original`,
   `source.basis: "folk-tale"`, attribution starting «Bookser original», no third-party art.
+- **Nothing frightening** (owner, 2026-12-10): every book and every shelf picture has an entry in
+  `seed/content-audit.json` (`calm: true`, review date, decision); the test fails for a book or a
+  `src/assets/library` file without one, and removed books may not return. Ages 4–9: no violence,
+  being eaten, kidnapping, death, beating, menacing animals, monsters or dark silhouettes; when in
+  doubt, remove. 10–12: mild classic tension only. Installed starter copies are never rewritten;
+  when a starter text changes, add the previous edition to `starterArtEditions.json`.
 
 ## Shyraq's voice and talk (v3)
 

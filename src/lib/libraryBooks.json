@@ -51,45 +51,6 @@
   }
  },
  {
-  "id": "asp-0156-ru",
-  "title": "Голодный крокодил",
-  "language": "ru",
-  "band": "4-5",
-  "coverEmoji": "🐊",
-  "pages": [
-   "Жил-был очень голодный крокодил.",
-   "Он искал еду медленно и тихо. И вдруг…",
-   "Бам! Крокодил хватает добычу!",
-   "Теперь он сыт и счастлив.",
-   "Пока снова не проголодается."
-  ],
-  "images": {
-   "cover": "asp-0156-01",
-   "pages": [
-    "asp-0156-02",
-    "asp-0156-03",
-    "asp-0156-04",
-    "asp-0156-05",
-    "asp-0156-06"
-   ]
-  },
-  "source": {
-   "title": "Голодный крокодил",
-   "originalTitle": "The hungry crocodile",
-   "url": "https://africanstorybook.org/stories/hungry-crocodile",
-   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0156_голодный-крокодил.md",
-   "author": "Christian G.",
-   "adaptation": null,
-   "translator": "Eve Mekhlis",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Голодный крокодил» (англ. «The hungry crocodile»). Текст: Christian G.. Иллюстрации: Wiehan de Jager. Перевод на русский: Eve Mekhlis (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
   "id": "asp-0087-ru",
   "title": "Я люблю читать!",
   "language": "ru",
@@ -147,11 +108,11 @@
    "Пять антилоп и шесть бородавочников идут к воде.",
    "Зебры бегут к воде. Их семь!",
    "Восемь лягушек и девять рыб плавают в воде.",
-   "Рычит один лев: он тоже хочет пить. Кто же боится льва?",
+   "Пришёл и лев: он тоже хочет пить. Звери уступают ему место.",
    "Один слон пьёт воду рядом со львом."
   ],
   "images": {
-   "cover": "asp-0327-01",
+   "cover": "asp-0327-09",
    "pages": [
     "asp-0327-02",
     "asp-0327-03",
@@ -159,7 +120,7 @@
     "asp-0327-05",
     "asp-0327-06",
     "asp-0327-07",
-    "asp-0327-08",
+    null,
     "asp-0327-09"
    ]
   },
@@ -429,57 +390,6 @@
   }
  },
  {
-  "id": "asp-0337-ru",
-  "title": "Восковые дети",
-  "language": "ru",
-  "band": "6-7",
-  "coverEmoji": "🕯️",
-  "pages": [
-   "Жила-была счастливая семья.",
-   "Дети никогда не ссорились. Они помогали родителям дома и в поле.",
-   "Но им нельзя было подходить к огню.",
-   "Всю работу они делали только ночью. Ведь они были сделаны из воска!",
-   "Но одному мальчику очень хотелось выйти на солнце.",
-   "Однажды желание стало таким сильным, что мальчик не смог удержаться. Братья и сёстры просили его: «Подожди до вечера!»",
-   "Но было уже поздно. Под жарким солнцем мальчик растаял.",
-   "Восковые дети очень горевали, глядя, как тает их брат.",
-   "Но они придумали, что делать. Из растаявшего воска они слепили птицу.",
-   "Они отнесли брата-птицу на высокую гору.",
-   "Утром брат-птица взлетел к солнцу и запел. Дети грустили, но знали: теперь он может летать под солнцем, о котором так мечтал."
-  ],
-  "images": {
-   "cover": "asp-0337-01",
-   "pages": [
-    "asp-0337-02",
-    "asp-0337-03",
-    "asp-0337-04",
-    "asp-0337-05",
-    "asp-0337-06",
-    "asp-0337-07",
-    "asp-0337-08",
-    "asp-0337-09",
-    "asp-0337-10",
-    "asp-0337-11",
-    "asp-0337-12"
-   ]
-  },
-  "source": {
-   "title": "Восковые дети",
-   "originalTitle": "Children of wax",
-   "url": "https://africanstorybook.org/stories/children-wax",
-   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0337_восковые-дети.md",
-   "author": "Southern African Folktale",
-   "adaptation": null,
-   "translator": "Eve Mekhlis-Voyna",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Восковые дети» (англ. «Children of wax»). Текст: Southern African Folktale (южноафриканская народная сказка, так она подписана в African Storybook). Иллюстрации: Wiehan de Jager. Перевод на русский: Eve Mekhlis-Voyna (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы. Финал дописан: дети отпускают брата-птицу к солнцу, о котором он мечтал.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
   "id": "asp-0006-ru",
   "title": "Ананси и мудрость",
   "language": "ru",
@@ -494,13 +404,13 @@
    "Горшок упал на землю и разбился на кусочки. Теперь мудростью могли пользоваться все. Так люди научились выращивать урожай, ткать полотно, делать железные орудия и всему остальному, что они умеют."
   ],
   "images": {
-   "cover": "asp-0006-01",
+   "cover": "asp-0006-02",
    "pages": [
     "asp-0006-02",
-    "asp-0006-03",
-    "asp-0006-04",
-    "asp-0006-05",
-    "asp-0006-06",
+    null,
+    null,
+    null,
+    null,
     "asp-0006-07"
    ]
   },
@@ -516,59 +426,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "«Ананси и Мудрость» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0066-ru",
-  "title": "Нозибеле и три волоска",
-  "language": "ru",
-  "band": "8-9",
-  "coverEmoji": "🐕",
-  "pages": [
-   "Давным-давно три девочки пошли собирать хворост. День был жаркий, и они спустились к реке искупаться. Девочки играли, брызгались и плавали.",
-   "Подруги так заигрались, что не заметили, как солнце опустилось к самым холмам. Начало смеркаться. Девочки взяли хворост и поспешили в деревню.",
-   "До дома было уже недалеко, когда Нозибеле схватилась за шею. Она забыла у реки своё ожерелье! Она попросила подруг: «Пожалуйста, вернитесь со мной!» Но подруги сказали, что уже слишком поздно.",
-   "Нозибеле пошла к реке одна. Она нашла ожерелье и поспешила назад. Но пока она искала, совсем стемнело, и девочка сбилась с дороги.",
-   "Вдалеке она увидела свет в окне хижины. Нозибеле подбежала к хижине и постучала в дверь.",
-   "К её удивлению, дверь открыл пёс. Он спросил: «Чего тебе?» Нозибеле ответила: «Я заблудилась, мне негде переночевать». Пёс сказал: «Заходи, а не то укушу!» И Нозибеле вошла.",
-   "Потом пёс сказал: «Свари мне обед!» Нозибеле ответила: «Но я никогда не готовила для собаки». Пёс сказал: «Вари, а не то укушу!» И Нозибеле сварила ему обед.",
-   "Потом пёс сказал: «Застели мне постель!» Нозибеле ответила: «Я никогда не стелила постель для собаки». Пёс сказал: «Стели, а не то укушу!» И Нозибеле застелила постель.",
-   "Так прошло много дней. Нозибеле готовила, подметала и стирала для пса. Но однажды пёс сказал: «Нозибеле, сегодня я иду в гости к друзьям. Подмети в доме, приготовь еду и постирай мои вещи до моего возвращения».",
-   "Как только пёс ушёл, Нозибеле придумала, как спастись. Она вырвала у себя три волоска. Один волосок она положила под кровать, другой за дверь, а третий в загон для скота. А потом со всех ног побежала домой.",
-   "Пёс вернулся и стал искать Нозибеле. Он закричал: «Нозибеле, где ты?» Первый волосок ответил: «Я здесь, под кроватью». Второй ответил: «Я здесь, за дверью». А третий ответил: «Я здесь, в загоне».",
-   "Тут пёс понял, что Нозибеле его перехитрила. Он бежал и бежал до самой деревни. Но там его уже ждали братья Нозибеле с большими палками. Пёс развернулся, убежал, и больше его никто не видел. А Нозибеле с тех пор возвращалась домой засветло, вместе с подругами."
-  ],
-  "images": {
-   "cover": "asp-0066-01",
-   "pages": [
-    "asp-0066-03",
-    "asp-0066-04",
-    "asp-0066-05",
-    "asp-0066-06",
-    "asp-0066-07",
-    "asp-0066-08",
-    "asp-0066-09",
-    "asp-0066-10",
-    "asp-0066-11",
-    "asp-0066-12",
-    "asp-0066-13",
-    "asp-0066-14"
-   ]
-  },
-  "source": {
-   "title": "Нозибеле и три волосина",
-   "originalTitle": "Nozibele and the three hairs",
-   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
-   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0066_нозибеле-и-три-волосина.md",
-   "author": "Tessa Welch",
-   "adaptation": null,
-   "translator": "Ania Voznaia",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Нозибеле и три волосина» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы. Переходы смягчены (девочки не заметили, как стемнело), первые две страницы объединены, добавлена последняя фраза.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -605,7 +462,7 @@
     "asp-0072-08",
     null,
     "asp-0072-09",
-    "asp-0072-10",
+    null,
     "asp-0072-11",
     "asp-0072-12"
    ]
@@ -622,69 +479,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "«Месть Нгиди» (англ. «The Honeyguide's revenge»). Текст: Zulu folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0052-ru",
-  "title": "Симбегвайр",
-  "language": "ru",
-  "band": "10-12",
-  "coverEmoji": "🧣",
-  "pages": [
-   "Когда у Симбегвайр умерла мама, девочке было очень грустно. Папа старался изо всех сил заботиться о дочке. Понемногу они снова научились радоваться, хотя мамы рядом уже не было. Каждое утро они садились и говорили о том, что их ждёт днём. Каждый вечер вместе готовили ужин. А после того как посуда была вымыта, папа помогал Симбегвайр с уроками.",
-   "Однажды папа вернулся домой позже обычного. Он позвал: «Где ты, доченька?» Симбегвайр подбежала к нему и вдруг замерла: папа держал за руку незнакомую женщину. Папа улыбнулся и сказал: «Я хочу познакомить тебя с одним очень дорогим мне человеком. Это Анита».",
-   "Анита сказала: «Здравствуй, Симбегвайр. Папа много о тебе рассказывал». Но она не улыбнулась и не взяла девочку за руку. А папа был счастлив и взволнован. Он рассказывал, как хорошо они будут жить втроём. Он сказал: «Доченька, я надеюсь, что Анита станет тебе мамой».",
-   "Жизнь Симбегвайр изменилась. По утрам у неё больше не было времени посидеть с папой. Анита давала ей столько работы по дому, что вечером девочка слишком уставала, чтобы делать уроки. После ужина она сразу ложилась спать. Утешало её только разноцветное одеяльце, которое ей подарила мама. А папа будто не замечал, что дочке плохо.",
-   "Через несколько месяцев папа сказал, что ему придётся надолго уехать. Он сказал: «Мне нужно ехать по работе. Но я знаю, что вы будете заботиться друг о друге». Симбегвайр совсем приуныла, но папа этого не заметил. Анита промолчала. Она тоже была недовольна.",
-   "Симбегвайр стало ещё тяжелее. Если она не успевала сделать всю работу или жаловалась, Анита её била. За ужином мачеха съедала почти всё, а девочке оставляла лишь объедки. Каждую ночь Симбегвайр плакала, пока не засыпала, обняв мамино одеяльце.",
-   "Однажды утром Симбегвайр проспала. Анита закричала: «Ах ты лентяйка!» Она стащила девочку с кровати. Драгоценное одеяльце зацепилось за гвоздь и порвалось пополам.",
-   "Симбегвайр так расстроилась, что решила уйти к папе. Она никому ничего не сказала. Взяла половинки маминого одеяльца, немного еды и пошла по той дороге, по которой уехал папа. Дорога оказалась длинной, а папы всё не было видно.",
-   "Когда стемнело, Симбегвайр стало страшно и холодно. Она забралась на высокое дерево у ручья и устроила себе постель среди веток. Засыпая, она пела: «Мама, мама, мама, ты меня оставила. Ты ушла и больше не вернулась. Папа меня больше не любит. Мама, когда же ты вернёшься? Ты меня оставила».",
-   "Наутро Симбегвайр снова запела свою песню. К ручью пришли женщины стирать бельё и услышали грустную песню с высокого дерева. Они решили, что это ветер шумит в листве, и продолжили работу. Но одна из женщин стала внимательно прислушиваться.",
-   "Она подняла глаза и увидела в ветвях девочку и обрывки разноцветного одеяльца. Она воскликнула: «Симбегвайр, дочка моего брата!» Другие женщины бросили стирку и помогли девочке спуститься. Тётя обняла Симбегвайр и постаралась её успокоить.",
-   "Тётя забрала племянницу к себе домой. Она накормила её горячей едой и укрыла маминым одеяльцем. В тот вечер Симбегвайр снова плакала перед сном, но это были слёзы облегчения. Она знала, что тётя о ней позаботится.",
-   "Когда папа вернулся домой, он увидел, что комната дочки пуста. С тяжёлым сердцем он спросил: «Что случилось, Анита?» Анита объяснила, что Симбегвайр ушла из дома. Она сказала: «Я хотела, чтобы она меня уважала. Но, наверное, я была слишком строгой».",
-   "Папа вышел из дома и пошёл к ручью. Оттуда он отправился в деревню своей сестры, чтобы узнать, не видела ли она Симбегвайр.",
-   "Симбегвайр играла с двоюродными братьями и сёстрами, когда издалека увидела папу. Она испугалась, что он рассердится, и спряталась в доме. Но папа вошёл и крепко её обнял. Он сказал: «Как же я за тебя испугался! Прости, что не замечал, как тебе плохо». Симбегвайр прошептала: «И ты прости, что я ушла и ничего не сказала. Одной было очень страшно».",
-   "Они договорились, что Симбегвайр пока поживёт у тёти. Папа навещал её каждый день. Однажды он пришёл вместе с Анитой. Анита протянула девочке руку и сказала со слезами: «Прости меня, малышка, я была неправа. Ты позволишь мне попробовать ещё раз?» Симбегвайр посмотрела на папу. А потом медленно шагнула вперёд и обняла Аниту.",
-   "Через неделю Анита пригласила Симбегвайр, тётю, двоюродных братьев и сестёр в гости. Вот это был пир! Анита приготовила все любимые блюда Симбегвайр. Потом дети играли, а взрослые разговаривали. Симбегвайр было радостно и спокойно. Теперь она знала, что о беде нельзя молчать: папа и тётя помогут, если им рассказать. Скоро она вернётся домой, к папе и Аните."
-  ],
-  "images": {
-   "cover": "asp-0052-01",
-   "pages": [
-    "asp-0052-02",
-    "asp-0052-03",
-    "asp-0052-04",
-    "asp-0052-05",
-    "asp-0052-06",
-    "asp-0052-07",
-    "asp-0052-08",
-    "asp-0052-09",
-    "asp-0052-10",
-    "asp-0052-11",
-    "asp-0052-12",
-    "asp-0052-13",
-    "asp-0052-14",
-    null,
-    "asp-0052-15",
-    "asp-0052-16",
-    "asp-0052-17"
-   ]
-  },
-  "source": {
-   "title": "Симбегвайр",
-   "originalTitle": "Simbegwire",
-   "url": "https://africanstorybook.org/stories/simbegwire",
-   "textUrl": "https://github.com/global-asp/global-asp/blob/master/ru/0052_симбегвайр.md",
-   "author": "Rukia Nantale",
-   "adaptation": null,
-   "translator": "Ania Voznaia",
-   "illustrator": "Benjamin Mitchley",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы. Побег показан как страшный поступок, а не как способ добиться своего: папа не хвалит девочку за уход, они просят друг у друга прощения, в финале Симбегвайр понимает, что о беде нужно рассказывать взрослым.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -736,45 +530,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "“A very tall man”. Text: Cornelius Gulere. Illustrations: Catherine Groenewald. African Storybook (https://africanstorybook.org/stories/very-tall-man), CC BY 3.0. Adapted by Bookser: typography and paging. Ending retold from the book's own pictures (a tall house among trees, friends visiting).",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0156-en",
-  "title": "The Hungry Crocodile",
-  "language": "en",
-  "band": "4-5",
-  "coverEmoji": "🐊",
-  "pages": [
-   "Once there was a very hungry crocodile.",
-   "He searched for food slowly and quietly. And then…",
-   "POW! The crocodile strikes!",
-   "After that he is no longer hungry, and he is happy.",
-   "Until he gets hungry again."
-  ],
-  "images": {
-   "cover": "asp-0156-01",
-   "pages": [
-    "asp-0156-02",
-    "asp-0156-03",
-    "asp-0156-04",
-    "asp-0156-05",
-    "asp-0156-06"
-   ]
-  },
-  "source": {
-   "title": "The hungry crocodile",
-   "originalTitle": "The hungry crocodile",
-   "url": "https://africanstorybook.org/stories/hungry-crocodile",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0156_the-hungry-crocodile.md",
-   "author": "Christian G.",
-   "adaptation": null,
-   "translator": null,
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "“The hungry crocodile”. Text: Christian G.. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Adapted by Bookser: typography and paging.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -837,11 +592,11 @@
    "Five impalas and six warthogs are walking to the water.",
    "Seven zebras are running to the water.",
    "Eight frogs and nine fish are swimming in the water.",
-   "One lion roars, because he wants to drink too. Who is afraid of the lion?",
+   "One lion comes to drink too. The animals make room for him.",
    "One elephant is drinking water with the lion."
   ],
   "images": {
-   "cover": "asp-0327-01",
+   "cover": "asp-0327-09",
    "pages": [
     "asp-0327-02",
     "asp-0327-03",
@@ -849,7 +604,7 @@
     "asp-0327-05",
     "asp-0327-06",
     "asp-0327-07",
-    "asp-0327-08",
+    null,
     "asp-0327-09"
    ]
   },
@@ -1119,57 +874,6 @@
   }
  },
  {
-  "id": "asp-0337-en",
-  "title": "Children of Wax",
-  "language": "en",
-  "band": "6-7",
-  "coverEmoji": "🕯️",
-  "pages": [
-   "Once upon a time, there lived a happy family.",
-   "The children never fought with each other. They helped their parents at home and in the fields.",
-   "But they were not allowed to go near a fire.",
-   "They had to do all their work at night. They were made of wax!",
-   "But one of the boys longed to go out in the sunlight.",
-   "One day his wish grew so strong that he could not hold back. “Wait until evening!” his brothers and sisters begged.",
-   "But it was too late. He melted in the hot sun.",
-   "The wax children were very sad to see their brother melt away.",
-   "But they made a plan. They shaped the melted wax into a bird.",
-   "They took their bird brother up to a high mountain.",
-   "At sunrise their bird brother flew up, singing. The children were sad, but they knew he could now fly in the sunshine he had dreamed of."
-  ],
-  "images": {
-   "cover": "asp-0337-01",
-   "pages": [
-    "asp-0337-02",
-    "asp-0337-03",
-    "asp-0337-04",
-    "asp-0337-05",
-    "asp-0337-06",
-    "asp-0337-07",
-    "asp-0337-08",
-    "asp-0337-09",
-    "asp-0337-10",
-    "asp-0337-11",
-    "asp-0337-12"
-   ]
-  },
-  "source": {
-   "title": "Children of wax",
-   "originalTitle": "Children of wax",
-   "url": "https://africanstorybook.org/stories/children-wax",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0337_children-of-wax.md",
-   "author": "Southern African Folktale",
-   "adaptation": null,
-   "translator": null,
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "“Children of wax”. Text: Southern African Folktale (a folk tale from southern Africa, as African Storybook labels it). Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Adapted by Bookser: typography and paging. Ending extended: the children let their bird brother fly to the sun he dreamed of.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
   "id": "asp-0006-en",
   "title": "Anansi and Wisdom",
   "language": "en",
@@ -1184,13 +888,13 @@
    "It smashed into pieces on the ground. Now the wisdom was free for everyone to share. That is how people learned to farm, to weave cloth and to make iron tools. They learned all the other things that people know how to do, too."
   ],
   "images": {
-   "cover": "asp-0006-01",
+   "cover": "asp-0006-02",
    "pages": [
     "asp-0006-02",
-    "asp-0006-03",
-    "asp-0006-04",
-    "asp-0006-05",
-    "asp-0006-06",
+    null,
+    null,
+    null,
+    null,
     "asp-0006-07"
    ]
   },
@@ -1206,59 +910,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "“Anansi and Wisdom”. Text: Ghanaian folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Adapted by Bookser: typography and paging.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0066-en",
-  "title": "Nozibele and the Three Hairs",
-  "language": "en",
-  "band": "8-9",
-  "coverEmoji": "🐕",
-  "pages": [
-   "A long time ago, three girls went out to collect wood. It was a hot day, so they went down to the river to swim. They played and splashed and swam in the water.",
-   "The girls were having so much fun that they did not notice the sun sinking behind the hills. It was getting dark. They picked up their wood and hurried back to the village.",
-   "When they were nearly home, Nozibele put her hand to her neck. She had forgotten her necklace! “Please come back with me!” she begged her friends. But her friends said it was too late.",
-   "So Nozibele went back to the river alone. She found her necklace and hurried back. But while she was looking, night fell, and she lost her way in the dark.",
-   "In the distance she saw light coming from a hut. She hurried towards it and knocked at the door.",
-   "To her surprise, a dog opened the door and said, “What do you want?” “I'm lost and I need a place to sleep,” said Nozibele. “Come in, or I'll bite you!” said the dog. So Nozibele went in.",
-   "Then the dog said, “Cook for me!” “But I've never cooked for a dog before,” she answered. “Cook, or I'll bite you!” said the dog. So Nozibele cooked some food for the dog.",
-   "Then the dog said, “Make the bed for me!” Nozibele answered, “I've never made a bed for a dog.” “Make the bed, or I'll bite you!” the dog said. So Nozibele made the bed.",
-   "Many days went by. Nozibele cooked and swept and washed for the dog. Then one day the dog said, “Nozibele, today I have to visit some friends. Sweep the house, cook the food and wash my things before I come back.”",
-   "As soon as the dog had gone, Nozibele thought of a way to escape. She took three hairs from her head. She put one hair under the bed, one behind the door and one in the kraal. Then she ran home as fast as she could.",
-   "When the dog came back, he looked for Nozibele. “Nozibele, where are you?” he shouted. “I'm here, under the bed,” said the first hair. “I'm here, behind the door,” said the second hair. “I'm here, in the kraal,” said the third hair.",
-   "Then the dog knew that Nozibele had tricked him. So he ran and ran all the way to the village. But Nozibele's brothers were waiting there with big sticks. The dog turned and ran away and has never been seen since. And from then on, Nozibele always came home before dark, together with her friends."
-  ],
-  "images": {
-   "cover": "asp-0066-01",
-   "pages": [
-    "asp-0066-03",
-    "asp-0066-04",
-    "asp-0066-05",
-    "asp-0066-06",
-    "asp-0066-07",
-    "asp-0066-08",
-    "asp-0066-09",
-    "asp-0066-10",
-    "asp-0066-11",
-    "asp-0066-12",
-    "asp-0066-13",
-    "asp-0066-14"
-   ]
-  },
-  "source": {
-   "title": "Nozibele and the three hairs",
-   "originalTitle": "Nozibele and the three hairs",
-   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0066_nozibele-and-the-three-hairs.md",
-   "author": "Tessa Welch",
-   "adaptation": null,
-   "translator": null,
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "“Nozibele and the three hairs”. Text: Tessa Welch. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Adapted by Bookser: typography and paging. Smoother transitions (the girls did not notice it getting dark), the first two pages joined, a closing line added.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -1297,7 +948,7 @@
     "asp-0072-08",
     null,
     "asp-0072-09",
-    "asp-0072-10",
+    null,
     "asp-0072-11",
     "asp-0072-12"
    ]
@@ -1314,69 +965,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "“The Honeyguide's revenge”. Text: Zulu folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Adapted by Bookser: typography and paging.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0052-en",
-  "title": "Simbegwire",
-  "language": "en",
-  "band": "10-12",
-  "coverEmoji": "🧣",
-  "pages": [
-   "When Simbegwire's mother died, she was very sad. Simbegwire's father did his best to take care of his daughter. Slowly, they learned to feel happy again, without Simbegwire's mother. Every morning they sat and talked about the day ahead. Every evening they made dinner together. After they washed the dishes, Simbegwire's father helped her with homework.",
-   "One day, Simbegwire's father came home later than usual. “Where are you, my child?” he called. Simbegwire ran to her father. She stopped still when she saw that he was holding a woman's hand. “I want you to meet someone special, my child. This is Anita,” he said, smiling.",
-   "“Hello, Simbegwire. Your father told me a lot about you,” said Anita. But she did not smile or take the girl's hand. Simbegwire's father was happy and excited. He talked about the three of them living together, and how good their life would be. “My child, I hope you will accept Anita as your mother,” he said.",
-   "Simbegwire's life changed. She no longer had time to sit with her father in the mornings. Anita gave her so many household chores that she was too tired to do her school work in the evenings. She went straight to bed after dinner. Her only comfort was the colourful blanket her mother gave her. Simbegwire's father did not seem to notice that his daughter was unhappy.",
-   "After a few months, Simbegwire's father told them that he would be away from home for a while. “I have to travel for my job,” he said. “But I know you will look after each other.” Simbegwire's face fell, but her father did not notice. Anita did not say anything. She was not happy either.",
-   "Things got worse for Simbegwire. If she didn't finish her chores, or she complained, Anita hit her. And at dinner, the woman ate most of the food, leaving Simbegwire with only a few scraps. Each night Simbegwire cried herself to sleep, hugging her mother's blanket.",
-   "One morning, Simbegwire was late getting out of bed. “You lazy girl!” Anita shouted. She pulled Simbegwire out of bed. The precious blanket caught on a nail and tore in two.",
-   "Simbegwire was so upset that she decided to go and find her father. She did not tell anyone. She took the pieces of her mother's blanket, packed some food and followed the road her father had taken. The road was long, and there was no sign of her father.",
-   "When it got dark, Simbegwire was cold and frightened. She climbed a tall tree near a stream and made a bed for herself in the branches. As she went to sleep, she sang: “Maama, maama, maama, you left me. You left me and never came back. Father doesn't love me any more. Mother, when are you coming back? You left me.”",
-   "The next morning, Simbegwire sang the song again. When the women came to wash their clothes at the stream, they heard the sad song coming from the tall tree. They thought it was only the wind rustling the leaves, and carried on with their work. But one of the women listened very carefully to the song.",
-   "This woman looked up into the tree. When she saw the girl and the pieces of colourful blanket, she cried, “Simbegwire, my brother's child!” The other women stopped washing and helped Simbegwire to climb down from the tree. Her aunt hugged the little girl and tried to comfort her.",
-   "Simbegwire's aunt took the child to her own house. She gave Simbegwire warm food, and tucked her in bed with her mother's blanket. That night, Simbegwire cried as she went to sleep. But they were tears of relief. She knew her aunt would look after her.",
-   "When Simbegwire's father returned home, he found her room empty. “What happened, Anita?” he asked with a heavy heart. The woman explained that Simbegwire had run away. “I wanted her to respect me,” she said. “But perhaps I was too strict.”",
-   "Simbegwire's father left the house and went in the direction of the stream. He continued to his sister's village to find out if she had seen Simbegwire.",
-   "Simbegwire was playing with her cousins when she saw her father from far away. She was scared he might be angry, so she hid inside the house. But her father came in and hugged her tight. “I was so frightened for you!” he said. “I'm sorry I didn't see how unhappy you were.” “I'm sorry too,” Simbegwire whispered. “I left without telling anyone. It was so scary on my own.”",
-   "They agreed that Simbegwire would stay with her aunt for a while. Her father visited her every day. Then one day he came with Anita. She reached out for Simbegwire's hand. “I'm so sorry, little one, I was wrong,” she cried. “Will you let me try again?” Simbegwire looked at her father. Then she stepped forward slowly and put her arms around Anita.",
-   "The next week, Anita invited Simbegwire, her aunt and her cousins to the house for a meal. What a feast! Anita cooked all of Simbegwire's favourite foods. Then the children played while the adults talked. Simbegwire felt happy and safe. Now she knew that you must not keep trouble to yourself: her father and her aunt would help if she told them. Soon she would go home to her father and Anita."
-  ],
-  "images": {
-   "cover": "asp-0052-01",
-   "pages": [
-    "asp-0052-02",
-    "asp-0052-03",
-    "asp-0052-04",
-    "asp-0052-05",
-    "asp-0052-06",
-    "asp-0052-07",
-    "asp-0052-08",
-    "asp-0052-09",
-    "asp-0052-10",
-    "asp-0052-11",
-    "asp-0052-12",
-    "asp-0052-13",
-    "asp-0052-14",
-    null,
-    "asp-0052-15",
-    "asp-0052-16",
-    "asp-0052-17"
-   ]
-  },
-  "source": {
-   "title": "Simbegwire",
-   "originalTitle": "Simbegwire",
-   "url": "https://africanstorybook.org/stories/simbegwire",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0052_simbegwire.md",
-   "author": "Rukia Nantale",
-   "adaptation": null,
-   "translator": null,
-   "illustrator": "Benjamin Mitchley",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "“Simbegwire”. Text: Rukia Nantale. Illustrations: Benjamin Mitchley. African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Adapted by Bookser: typography and paging. Running away is shown as frightening, not as a way to get what you want: her father no longer praises her for leaving, they apologise to each other, and at the end Simbegwire learns to tell adults when something is wrong.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -1428,45 +1016,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "«Ұзын бойлы адам» (англ. «A very tall man»). Текст: Cornelius Gulere. Иллюстрации: Catherine Groenewald. Оригинал: African Storybook (https://africanstorybook.org/stories/very-tall-man), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Соңы кітаптың суреттері бойынша өзгертілді (биік үй, қонаққа келген достар).",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0156-kk",
-  "title": "Аш қолтырауын",
-  "language": "kk",
-  "band": "4-5",
-  "coverEmoji": "🐊",
-  "pages": [
-   "Ертеде қарны қатты ашқан бір қолтырауын болыпты.",
-   "Ол жем іздеп, ақырын әрі дыбыссыз жүзді. Сосын кенет…",
-   "Шап! Қолтырауын олжасын қағып алды!",
-   "Енді оның қарны тоқ, көңілі шат.",
-   "Бірақ қарны қайта ашқанша ғана."
-  ],
-  "images": {
-   "cover": "asp-0156-01",
-   "pages": [
-    "asp-0156-02",
-    "asp-0156-03",
-    "asp-0156-04",
-    "asp-0156-05",
-    "asp-0156-06"
-   ]
-  },
-  "source": {
-   "title": "The hungry crocodile",
-   "originalTitle": "The hungry crocodile",
-   "url": "https://africanstorybook.org/stories/hungry-crocodile",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0156_the-hungry-crocodile.md",
-   "author": "Christian G.",
-   "adaptation": null,
-   "translator": "команда Bookser",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Аш қолтырауын» (англ. «The hungry crocodile»). Текст: Christian G.. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/hungry-crocodile), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -1529,11 +1078,11 @@
    "Бес импала мен алты сүйелшошқа суға қарай келе жатыр.",
    "Жеті зебра суға қарай жүгіріп келеді.",
    "Суда сегіз бақа мен тоғыз балық жүзіп жүр.",
-   "Бір арыстан ақырды: оның да су ішкісі келеді. Арыстаннан кім қорқады?",
+   "Бір арыстан да келді: оның да су ішкісі келеді. Жануарлар оған су жағасынан орын береді.",
    "Бір піл арыстанмен қатар тұрып су ішіп жатыр."
   ],
   "images": {
-   "cover": "asp-0327-01",
+   "cover": "asp-0327-09",
    "pages": [
     "asp-0327-02",
     "asp-0327-03",
@@ -1541,7 +1090,7 @@
     "asp-0327-05",
     "asp-0327-06",
     "asp-0327-07",
-    "asp-0327-08",
+    null,
     "asp-0327-09"
    ]
   },
@@ -1811,57 +1360,6 @@
   }
  },
  {
-  "id": "asp-0337-kk",
-  "title": "Балауыз балалар",
-  "language": "kk",
-  "band": "6-7",
-  "coverEmoji": "🕯️",
-  "pages": [
-   "Ертеде бір бақытты отбасы өмір сүріпті.",
-   "Балалар ешқашан ұрыспапты. Олар ата-аналарына үйде де, егістікте де көмектесіпті.",
-   "Бірақ оларға отқа жақындауға болмайды екен.",
-   "Олар жұмыстың бәрін түнде істейді екен. Өйткені олар балауыздан жасалған еді!",
-   "Бірақ ұлдардың бірі күн сәулесіне шығуды қатты армандапты.",
-   "Бір күні оның арманы тым күшейіп, ол шыдай алмапты. Бауырлары оған: «Кешке дейін шыда!» деп жалыныпты.",
-   "Бірақ тым кеш еді. Ол ыстық күннің астында еріп кетіпті.",
-   "Балауыз балалар бауырларының еріп бара жатқанын көріп, қатты қайғырыпты.",
-   "Бірақ олар бір амал ойлап тауыпты. Еріген балауыздан құс жасапты.",
-   "Олар құс болған бауырын биік тауға алып шығыпты.",
-   "Таң атқанда құс болған бауыры ән сала көкке ұшыпты. Балалар мұңайса да, енді ол армандаған күн астында ұша алатынын біліпті."
-  ],
-  "images": {
-   "cover": "asp-0337-01",
-   "pages": [
-    "asp-0337-02",
-    "asp-0337-03",
-    "asp-0337-04",
-    "asp-0337-05",
-    "asp-0337-06",
-    "asp-0337-07",
-    "asp-0337-08",
-    "asp-0337-09",
-    "asp-0337-10",
-    "asp-0337-11",
-    "asp-0337-12"
-   ]
-  },
-  "source": {
-   "title": "Children of wax",
-   "originalTitle": "Children of wax",
-   "url": "https://africanstorybook.org/stories/children-wax",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0337_children-of-wax.md",
-   "author": "Southern African Folktale",
-   "adaptation": null,
-   "translator": "команда Bookser",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Балауыз балалар» (англ. «Children of wax»). Текст: Southern African Folktale (южноафриканская народная сказка, так она подписана в African Storybook). Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/children-wax), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Соңы толықтырылды: балалар құс болған бауырын ол армандаған күнге ұшырады.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
   "id": "asp-0006-kk",
   "title": "Ананси мен даналық",
   "language": "kk",
@@ -1876,13 +1374,13 @@
    "Құмыра жерге құлап, быт-шыт болыпты. Енді даналық бәріне ортақ болыпты. Адамдар егін егуді, мата тоқуды, темірден құрал жасауды және өздері білетін өзге де нәрселердің бәрін осылай үйреніпті."
   ],
   "images": {
-   "cover": "asp-0006-01",
+   "cover": "asp-0006-02",
    "pages": [
     "asp-0006-02",
-    "asp-0006-03",
-    "asp-0006-04",
-    "asp-0006-05",
-    "asp-0006-06",
+    null,
+    null,
+    null,
+    null,
     "asp-0006-07"
    ]
   },
@@ -1898,59 +1396,6 @@
    "license": "CC-BY-3.0",
    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
    "attribution": "«Ананси мен даналық» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
-  "id": "asp-0066-kk",
-  "title": "Нозибеле және үш тал шаш",
-  "language": "kk",
-  "band": "8-9",
-  "coverEmoji": "🐕",
-  "pages": [
-   "Ертеде үш қыз отын теруге шығыпты. Күн ыстық болғандықтан, олар өзенге шомылуға барыпты. Қыздар суда ойнап, бір-біріне су шашып, жүзіпті.",
-   "Қыздар ойынға беріліп, күннің төбенің артына қалай батқанын байқамай қалыпты. Ымырт үйіріле бастапты. Олар отынын алып, ауылға қарай асығыпты.",
-   "Үйге жақындағанда Нозибеле мойнын ұстап көріпті. Ол моншағын ұмытып кетіпті! Ол құрбыларына жалыныпты: «Өтінемін, менімен бірге қайтыңдаршы!» Бірақ құрбылары тым кеш болғанын айтыпты.",
-   "Нозибеле өзенге жалғыз қайтыпты. Ол моншағын тауып, кері асығыпты. Бірақ іздеп жүргенде қас қарайып кетіп, ол жолдан адасыпты.",
-   "Алыстан ол бір лашықтан шыққан жарықты көріпті. Нозибеле соған қарай асығып барып, есікті қағыпты.",
-   "Таңғаларлығы, есікті ит ашыпты. Ол сұрапты: «Не керек?» Нозибеле жауап беріпті: «Мен адасып қалдым, түнейтін жер керек». Ит былай депті: «Кір, әйтпесе қабамын!» Нозибеле ішке кіріпті.",
-   "Сосын ит бұйырыпты: «Маған тамақ пісір!» Нозибеле жауап беріпті: «Мен итке тамақ пісіріп көрген емеспін». Ит былай депті: «Пісір, әйтпесе қабамын!» Сөйтіп Нозибеле итке тамақ пісіріпті.",
-   "Сосын ит бұйырыпты: «Маған төсек сал!» Нозибеле жауап беріпті: «Мен итке төсек салып көрген емеспін». Ит былай депті: «Сал, әйтпесе қабамын!» Сөйтіп Нозибеле төсек салыпты.",
-   "Осылай көп күн өтіпті. Нозибеле итке тамақ пісіріп, үй сыпырып, кір жуыпты. Бір күні ит былай депті: «Нозибеле, бүгін мен достарыма қонаққа барамын. Мен келгенше үйді сыпырып, тамақ пісіріп, киімдерімді жуып қой».",
-   "Ит кетісімен, Нозибеле қалай құтылудың амалын ойлап тапты. Ол басынан үш тал шаш жұлып алыпты. Бір талын төсектің астына, бір талын есіктің артына, үшіншісін мал қораға қойыпты. Сосын үйіне қарай зыта жөнеліпті.",
-   "Ит қайтып келіп, Нозибелені іздепті. Ол айқайлапты: «Нозибеле, қайдасың?» Бірінші тал шаш жауап беріпті: «Мен мұндамын, төсектің астындамын». Екінші тал былай депті: «Мен мұндамын, есіктің артындамын». Үшінші тал былай депті: «Мен мұндамын, мал қорадамын».",
-   "Сонда ит Нозибеленің өзін алдағанын түсініпті. Ол ауылға дейін жүгіріп барыпты. Бірақ онда Нозибеленің ағалары үлкен таяқтарын ұстап күтіп тұр екен. Ит кері бұрылып қашыпты да, содан бері оны ешкім көрмепті. Ал Нозибеле содан бері үйіне күн батпай, құрбыларымен бірге қайтатын болыпты."
-  ],
-  "images": {
-   "cover": "asp-0066-01",
-   "pages": [
-    "asp-0066-03",
-    "asp-0066-04",
-    "asp-0066-05",
-    "asp-0066-06",
-    "asp-0066-07",
-    "asp-0066-08",
-    "asp-0066-09",
-    "asp-0066-10",
-    "asp-0066-11",
-    "asp-0066-12",
-    "asp-0066-13",
-    "asp-0066-14"
-   ]
-  },
-  "source": {
-   "title": "Nozibele and the three hairs",
-   "originalTitle": "Nozibele and the three hairs",
-   "url": "https://africanstorybook.org/stories/nozibele-and-three-hairs",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0066_nozibele-and-the-three-hairs.md",
-   "author": "Tessa Welch",
-   "adaptation": null,
-   "translator": "команда Bookser",
-   "illustrator": "Wiehan de Jager",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Нозибеле және үш тал шаш» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Өткелдер жұмсартылды, алғашқы екі бет біріктірілді, соңына бір сөйлем қосылды.",
    "retrieved": "2026-12-07",
    "adapted": true
   }
@@ -1989,7 +1434,7 @@
     "asp-0072-08",
     null,
     "asp-0072-09",
-    "asp-0072-10",
+    null,
     "asp-0072-11",
     "asp-0072-12"
    ]
@@ -2011,69 +1456,6 @@
   }
  },
  {
-  "id": "asp-0052-kk",
-  "title": "Симбегвайр",
-  "language": "kk",
-  "band": "10-12",
-  "coverEmoji": "🧣",
-  "pages": [
-   "Симбегвайрдың анасы қайтыс болғанда, қыз қатты қайғырды. Әкесі қызына барынша қамқор болуға тырысты. Біртіндеп олар ананың жоқтығына қарамастан қайтадан қуана білуді үйренді. Әр таң сайын олар бірге отырып, алдағы күн туралы әңгімелесетін. Әр кеш сайын кешкі асты бірге әзірлейтін. Ыдыс-аяқты жуып болған соң, әкесі Симбегвайрға сабағына көмектесетін.",
-   "Бір күні әкесі үйге әдеттегіден кеш келді. Ол шақырды: «Қызым, қайдасың?» Симбегвайр әкесіне қарай жүгіріп келді де, кенет тоқтап қалды: әкесі бір әйелдің қолынан ұстап тұр екен. Әкесі жымиып, былай деді: «Қызым, сені өзіме қымбат бір адаммен таныстырғым келеді. Бұл Анита».",
-   "Анита былай деді: «Сәлем, Симбегвайр. Әкең сен туралы көп айтты». Бірақ ол жымиған да жоқ, қыздың қолын да алмады. Ал әкесі бақытты әрі толқулы еді. Ол үшеуінің бірге қалай жақсы өмір сүретіні туралы айтты. Ол былай деді: «Қызым, Анитаны анаң ретінде қабылдайсың деп үміттенемін».",
-   "Симбегвайрдың өмірі өзгерді. Енді таңертең әкесімен бірге отыруға уақыты болмады. Анита оған үй шаруасын соншалықты көп жүктейтін, кешке қыз сабақ оқуға шамасы келмей, қатты шаршайтын. Кешкі астан кейін ол бірден ұйықтауға жататын. Оны тек анасы сыйлаған түрлі түсті көрпеше ғана жұбататын. Әкесі қызының бақытсыз екенін байқамаған сияқты.",
-   "Бірнеше айдан кейін әкесі біраз уақыт үйде болмайтынын айтты. Ол былай деді: «Жұмыс бабымен сапарға кетуім керек. Бірақ сендер бір-біріңе қамқор боласыңдар деп сенемін». Симбегвайрдың жүзі түнеріп кетті, бірақ әкесі оны байқамады. Анита ештеңе айтпады. Ол да риза емес еді.",
-   "Симбегвайрға одан әрі қиын болды. Егер ол үй шаруасын бітірмесе немесе шағымданса, Анита оны ұратын. Кешкі аста өгей шешесі тамақтың көбін өзі жеп, қызға тек қалдықтарды қалдыратын. Симбегвайр әр түні анасының көрпешесін құшақтап, жылап жүріп ұйықтайтын.",
-   "Бір күні таңертең Симбегвайр ұйықтап қалды. Анита айқайлады: «Әй, жалқау қыз!» Ол қызды төсектен сүйреп түсірді. Қымбат көрпеше шегеге ілініп, екіге айырылды.",
-   "Симбегвайр қатты қапаланып, әкесін іздеп баруға бел буды. Ол ешкімге ештеңе айтпады. Анасының көрпешесінің екі бөлігін алып, аздап тамақ салып, әкесі кеткен жолмен жүріп кетті. Жол ұзақ екен, ал әкесі көрінбеді.",
-   "Қас қарайғанда, Симбегвайр тоңып, қорқа бастады. Ол бұлақтың жанындағы биік ағашқа өрмелеп шығып, бұтақтардың арасынан өзіне төсек жасады. Ұйықтар алдында ол ән салды: «Анашым, анашым, анашым, сен мені тастап кеттің. Тастап кетіп, қайтып оралмадың. Әкем мені енді жақсы көрмейді. Анашым, қашан қайтып келесің? Сен мені тастап кеттің».",
-   "Ертесіне таңертең Симбегвайр әнін тағы айтты. Бұлаққа кір жууға келген әйелдер биік ағаштан шыққан мұңды әнді естіді. Олар мұны жапырақтарды сыбдырлатқан жел шығар деп ойлап, жұмыстарын жалғастыра берді. Бірақ әйелдердің бірі әнге құлақ түре тыңдады.",
-   "Ол ағашқа қарап, бұтақтардың арасынан қызды және түрлі түсті көрпешенің жыртықтарын көрді. Ол дауыстап жіберді: «Симбегвайр, бауырымның қызы!» Басқа әйелдер кір жууды тоқтатып, Симбегвайрға ағаштан түсуге көмектесті. Апасы қызды құшақтап, жұбатуға тырысты.",
-   "Апасы қызды өз үйіне алып кетті. Ол Симбегвайрға ыстық тамақ беріп, анасының көрпешесімен жауып жатқызды. Сол түні Симбегвайр тағы жылап ұйықтады. Бірақ бұл жеңілдіктің көз жасы еді. Ол апасының өзіне қамқор болатынын білді.",
-   "Әкесі үйге оралғанда, қызының бөлмесі бос тұр екен. Ол ауыр күрсініп, сұрады: «Не болды, Анита?» Анита Симбегвайрдың үйден кетіп қалғанын түсіндірді. Анита былай деді: «Мен оның мені сыйлағанын қаладым. Бірақ мүмкін, тым қатал болған шығармын».",
-   "Әкесі үйден шығып, бұлаққа қарай беттеді. Сосын Симбегвайрды көрген-көрмегенін білу үшін әпкесінің ауылына барды.",
-   "Симбегвайр апасының балаларымен ойнап жүріп, әкесін алыстан көрді. Ол әкем ашуланады деп қорқып, үйге тығылды. Бірақ әкесі ішке кіріп, оны қатты құшақтады. Ол былай деді: «Сен үшін қатты қорықтым! Саған қиын болғанын байқамағаным үшін кешір». Симбегвайр сыбырлады: «Сен де кешір, мен ешкімге айтпай кетіп қалдым. Жалғыз өзім қатты қорықтым».",
-   "Олар Симбегвайр әзірге апасының үйінде тұратын болып келісті. Әкесі оған күн сайын келіп тұрды. Бір күні ол Анитамен бірге келді. Анита Симбегвайрға қолын созып, жылап тұрып былай деді: «Кешір мені, балақай, мен қателестім. Маған тағы бір мүмкіндік бересің бе?» Симбегвайр әкесіне қарады. Сосын ақырын алға басып, Анитаны құшақтады.",
-   "Келесі аптада Анита Симбегвайрды, оның апасын және апасының балаларын үйге қонаққа шақырды. Нағыз той болды! Анита Симбегвайр жақсы көретін тағамның бәрін әзірледі. Сосын балалар ойнады, ал үлкендер әңгімелесті. Симбегвайрдың көңілі көтеріліп, жаны жай тапты. Енді ол басыңа іс түссе, үндемей жүрмеу керек екенін білді: әкесі мен апасына айтса, олар көмектеседі. Жақында ол үйіне, әкесі мен Анитаға оралады."
-  ],
-  "images": {
-   "cover": "asp-0052-01",
-   "pages": [
-    "asp-0052-02",
-    "asp-0052-03",
-    "asp-0052-04",
-    "asp-0052-05",
-    "asp-0052-06",
-    "asp-0052-07",
-    "asp-0052-08",
-    "asp-0052-09",
-    "asp-0052-10",
-    "asp-0052-11",
-    "asp-0052-12",
-    "asp-0052-13",
-    "asp-0052-14",
-    null,
-    "asp-0052-15",
-    "asp-0052-16",
-    "asp-0052-17"
-   ]
-  },
-  "source": {
-   "title": "Simbegwire",
-   "originalTitle": "Simbegwire",
-   "url": "https://africanstorybook.org/stories/simbegwire",
-   "textUrl": "https://github.com/global-asp/asp-source/blob/master/en/0052_simbegwire.md",
-   "author": "Rukia Nantale",
-   "adaptation": null,
-   "translator": "команда Bookser",
-   "illustrator": "Benjamin Mitchley",
-   "license": "CC-BY-3.0",
-   "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-   "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Үйден кету мақтауға лайық іс емес, қорқынышты қадам ретінде көрсетілді: әкесі қызын кеткені үшін мақтамайды, олар бір-бірінен кешірім сұрайды, соңында Симбегвайр басына іс түссе, үлкендерге айту керек екенін түсінеді.",
-   "retrieved": "2026-12-07",
-   "adapted": true
-  }
- },
- {
   "id": "pd-pushkin-rybak-ru",
   "title": "Сказка о рыбаке и рыбке",
   "language": "ru",
@@ -2089,11 +1471,11 @@
    "Вот пошёл он к синему морю,\n\n(Помутилося синее море.)\n\nСтал он кликать золотую рыбку,\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй старик с поклоном отвечает:\n\n«Смилуйся, государыня рыбка!\n\nЕщё пуще старуха бранится,\n\nНе даёт старику мне покою:\n\nИзбу просит сварливая баба».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом,\n\nТак и быть: изба вам уж будет».",
    "Пошёл он ко своей землянке,\n\nА землянки нет уж и следа;\n\nПеред ним изба со светёлкой,\n\nС кирпичною, беленою трубою,\n\nС дубовыми, тесовыми вороты.\n\nСтаруха сидит под окошком,\n\nНа чем свет стоит мужа ругает.\n\n«Дурачина ты, прямой простофиля!\n\nВыпросил, простофиля, избу!\n\nВоротись, поклонися рыбке:\n\nНе хочу быть чёрной крестьянкой,\n\nХочу быть столбовою дворянкой».",
    "Пошёл старик к синему морю;\n\n(Не спокойно синее море.)\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй с поклоном старик отвечает:\n\n«Смилуйся, государыня рыбка!\n\nПуще прежнего старуха вздурилась,\n\nНе даёт старику мне покою:\n\nУж не хочет быть она крестьянкой,\n\nХочет быть столбовою дворянкой».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом».",
-   "Воротился старик ко старухе.\n\nЧто ж он видит? Высокий терем.\n\nНа крыльце стоит его старуха\n\nВ дорогой собольей душегрейке,\n\nПарчовая на маковке кичка,\n\nЖемчуги огрузили шею,\n\nНа руках золотые перстни,\n\nНа ногах красные сапожки.\n\nПеред нею усердные слуги;\n\nОна бьёт их, за чупрун таскает.\n\nГоворит старик своей старухе:\n\n«Здравствуй, барыня сударыня дворянка!\n\nЧай, теперь твоя душенька довольна».\n\nНа него прикрикнула старуха,\n\nНа конюшне служить его послала.",
-   "Вот неделя, другая проходит,\n\nЕщё пуще старуха вздурилась:\n\nОпять к рыбке старика посылает.\n\n«Воротись, поклонися рыбке:\n\nНе хочу быть столбовою дворянкой,\n\nА хочу быть вольною царицей».\n\nИспугался старик, взмолился:\n\n«Что ты, баба, белены объелась?\n\nНи ступить, ни молвить не умеешь,\n\nНасмешишь ты целое царство».\n\nОсердилася пуще старуха,\n\nПо щеке ударила мужа.\n\n«Как ты смеешь, мужик, спорить со мною,\n\nСо мною, дворянкой столбовою?\n\nСтупай к морю, говорят тебе честью,\n\nНе пойдёшь, поведут поневоле».",
+   "Воротился старик ко старухе.\n\nЧто ж он видит? Высокий терем.\n\nНа крыльце стоит его старуха\n\nВ дорогой собольей душегрейке,\n\nПарчовая на маковке кичка,\n\nЖемчуги огрузили шею,\n\nНа руках золотые перстни,\n\nНа ногах красные сапожки.\n\nГоворит старик своей старухе:\n\n«Здравствуй, барыня сударыня дворянка!\n\nЧай, теперь твоя душенька довольна».\n\nНа него прикрикнула старуха,\n\nНа конюшне служить его послала.",
+   "Вот неделя, другая проходит,\n\nЕщё пуще старуха вздурилась:\n\nОпять к рыбке старика посылает.\n\n«Воротись, поклонися рыбке:\n\nНе хочу быть столбовою дворянкой,\n\nА хочу быть вольною царицей».\n\nИспугался старик, взмолился:\n\n«Что ты, баба, белены объелась?\n\nНи ступить, ни молвить не умеешь,\n\nНасмешишь ты целое царство».\n\n«Как ты смеешь, мужик, спорить со мною,\n\nСо мною, дворянкой столбовою?\n\nСтупай к морю, говорят тебе честью,\n\nНе пойдёшь, поведут поневоле».",
    "Старичок отправился к морю,\n\n(Почернело синее море.)\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй с поклоном старик отвечает:\n\n«Смилуйся, государыня рыбка!\n\nОпять моя старуха бунтует:\n\nУж не хочет быть она дворянкой,\n\nХочет быть вольною царицей».\n\nОтвечает золотая рыбка:\n\n«Не печалься, ступай себе с богом!\n\nДобро! будет старуха царицей!»",
    "Старичок к старухе воротился.\n\nЧто ж? пред ним царские палаты.\n\nВ палатах видит свою старуху,\n\nЗа столом сидит она царицей,\n\nСлужат ей бояре да дворяне,\n\nНаливают ей заморские вины;\n\nЗаедает она пряником печатным;\n\nВкруг её стоит грозная стража,\n\nНа плечах топорики держат.",
-   "Как увидел старик, испугался!\n\nВ ноги он старухе поклонился,\n\nМолвил: «Здравствуй, грозная царица!\n\nНу, теперь твоя душенька довольна».\n\nНа него старуха не взглянула,\n\nЛишь с очей прогнать его велела.\n\nПодбежали бояре и дворяне,\n\nСтарика взашеи затолкали.\n\nА в дверях-то стража подбежала,\n\nТопорами чуть не изрубила.\n\nА народ-то над ним насмеялся:\n\n«Поделом тебе, старый невежа!\n\nВпредь тебе, невежа, наука:\n\nНе садися не в свои сани!»",
+   "Как увидел старик, испугался!\n\nВ ноги он старухе поклонился,\n\nМолвил: «Здравствуй, грозная царица!\n\nНу, теперь твоя душенька довольна».\n\nНа него старуха не взглянула,\n\nЛишь с очей прогнать его велела.\n\nПодбежали бояре и дворяне,\n\nСтарика взашеи затолкали.\n\nА народ-то над ним насмеялся:\n\n«Поделом тебе, старый невежа!\n\nВпредь тебе, невежа, наука:\n\nНе садися не в свои сани!»",
    "Вот неделя, другая проходит,\n\nЕщё пуще старуха вздурилась:\n\nЦаредворцев за мужем посылает,\n\nОтыскали старика, привели к ней.\n\nГоворит старику старуха:\n\n«Воротись, поклонися рыбке.\n\nНе хочу быть вольною царицей,\n\nХочу быть владычицей морскою,\n\nЧтобы жить мне в Окияне-море,\n\nЧтоб служила мне рыбка золотая\n\nИ была б у меня на посылках».",
    "Старик не осмелился перечить,\n\nНе дерзнул поперёк слова молвить.\n\nВот идёт он к синему морю,\n\nВидит, на море чёрная буря:\n\nТак и вздулись сердитые волны,\n\nТак и ходят, так воем и воют.\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй старик с поклоном отвечает:\n\n«Смилуйся, государыня рыбка!\n\nЧто мне делать с проклятою бабой?\n\nУж не хочет быть она царицей,\n\nХочет быть владычицей морскою;\n\nЧтобы жить ей в Окияне-море,\n\nЧтобы ты сама ей служила\n\nИ была бы у ней на посылках».",
    "Ничего не сказала рыбка,\n\nЛишь хвостом по воде плеснула\n\nИ ушла в глубокое море.\n\nДолго у моря ждал он ответа,\n\nНе дождался, к старухе воротился,\n\nГлядь: опять перед ним землянка;\n\nНа пороге сидит его старуха,\n\nА пред нею разбитое корыто."
@@ -2105,7 +1487,7 @@
    "url": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы.",
+   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы. Сокращено для детского чтения: опущены шесть строк о том, как старуха бьёт слуг и мужа, и о страже с топорами.",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
@@ -2346,6 +1728,35 @@
   }
  },
  {
+  "id": "folk-ru-zayushkina-izbushka",
+  "title": "Заюшкина избушка",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🐰",
+  "pages": [
+   "Жили в лесу лиса и заяц. У лисы была избушка ледяная, а у зайца лубяная. Лиса хвасталась: «Моя избушка светлая, вся блестит!»",
+   "Пришла весна, пригрело солнышко. Ледяная избушка растаяла, осталась от неё одна лужица. Лиса попросилась к зайцу: «Пусти меня, заинька, погреться!»",
+   "Добрый заяц пустил лису. А лиса разлеглась на печке и говорит: «Мне тут нравится. Теперь это мой дом, а ты иди гуляй!»",
+   "Сидит заяц на пеньке и грустит. Идёт мимо собака: «О чём, зайка, грустишь?» Заяц рассказал ей про лису. Собака вежливо попросила лису уйти, но лиса не послушалась.",
+   "Потом пришёл медведь. Он постучал в окошко: «Лиса, верни зайцу его дом!» Но лиса только отвернулась к стенке.",
+   "Тут пришёл петушок с красным гребешком: «Не грусти, зайка, я помогу!» Петушок встал под окошком и запел звонко: «Ку-ка-ре-ку! Лиса, весна пришла, строй себе новый дом!»",
+   "Лиса выглянула в окошко и задумалась. Потом сказала зайцу: «Прости меня, зайка. Я поступила нечестно».",
+   "Звери все вместе построили лисе новую избушку, лубяную, с крылечком. Лиса позвала всех на новоселье. А заяц и петушок стали её добрыми соседями. Как думаешь, почему лиса извинилась?"
+  ],
+  "images": null,
+  "source": {
+   "title": "Заюшкина избушка",
+   "author": "Команда Bookser",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Заюшкина избушка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser: петушок не грозит лисе, а уговаривает её, и звери вместе строят ей новый дом.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "folk-tale"
+  }
+ },
+ {
   "id": "folk-kk-makta-qyz",
   "title": "Мақта қыз бен мысық",
   "language": "kk",
@@ -2353,14 +1764,14 @@
   "coverEmoji": "🐈",
   "pages": [
    "Ертеде Мақта қыз деген қыз болыпты. Оның бір сұр мысығы болыпты. Бір күні Мақта қыз бір тостаған қаймақ жинап, сөреге қойыпты.",
-   "Мысық қаймақты көріп, шыдай алмапты. Ол сөреге секіріп шығып, қаймақты жалап қойыпты. Мұны көрген Мақта қыз ашуланып, мысықтың құйрығын жұлып алыпты.",
-   "Құйрықсыз қалған мысық мұңайып, Мақта қызға келіпті: «Мақта қыз, құйрығымды берші!» Мақта қыз былай депті: «Маған сүт әкелсең, құйрығыңды беремін».",
-   "Мысық сиырға барыпты: «Сиыр, сиыр, маған сүт берші! Сүтті Мақта қызға апарамын, ол маған құйрығымды береді». Сиыр былай депті: «Маған шөп әкелсең, сүт беремін».",
+   "Мысық қаймақты көріп, шыдай алмапты. Ол сөреге секіріп шығып, қаймақты жалап қойыпты. Мұны көрген Мақта қыз ренжіп: «Енді сенімен ойнамаймын!» депті.",
+   "Мысық мұңайып, Мақта қызға келіпті: «Мақта қыз, кешірші, менімен тағы ойнашы!» Мақта қыз былай депті: «Маған сүт әкелсең, сені кешіремін».",
+   "Мысық сиырға барыпты: «Сиыр, сиыр, маған сүт берші! Сүтті Мақта қызға апарамын, ол мені кешіреді». Сиыр былай депті: «Маған шөп әкелсең, сүт беремін».",
    "Мысық шалғынға барыпты: «Шалғын, шалғын, маған шөп берші!» Шалғын былай депті: «Маған су әкелсең, шөп беремін».",
    "Мысық бұлаққа барыпты: «Бұлақ, бұлақ, маған су берші!» Бұлақ сылдырап: «Ал, ала ғой! Мен ешкімнен суымды аямаймын», депті.",
    "Мысық шалғынға су әкеліпті, шалғын оған шөп беріпті. Мысық сиырға шөп әкеліпті, сиыр оған сүт беріпті.",
-   "Мысық сүтті Мақта қызға әкеліп, кешірім сұрапты: «Енді рұқсатсыз ештеңе алмаймын». Мақта қыз мысықтың құйрығын қайтарып беріпті.",
-   "Содан бері екеуі тату тұрыпты. Ойлап көрші, мысық құйрығын қалай қайтарып алды?"
+   "Мысық сүтті Мақта қызға әкеліп, кешірім сұрапты: «Енді рұқсатсыз ештеңе алмаймын». Мақта қыз мысықты құшақтап, кешіріпті.",
+   "Содан бері екеуі тату тұрыпты. Ойлап көрші, мысық досымен қалай татуласты?"
   ],
   "images": null,
   "source": {
@@ -2441,7 +1852,7 @@
   "pages": [
    "Ертеде Қаңбақ шал деген кішкентай, жеп-жеңіл шал болыпты. Ол сондай жеңіл екен, жел соқса болды, оны қаңбақтай домалатып әкете береді.",
    "Бір күні қатты жел тұрып, Қаңбақ шалды алыс далаға ұшырып әкетіпті. Шал бір үлкен үйдің есігінің алдына келіп құлапты. Ол үйде үш дәу тұрады екен.",
-   "Дәулер шалды көріп, қарқылдап күліпті: «Мына кішкентай шалды бір асағанда жұтып қоямыз!» Қаңбақ шал қорықса да, сыр бермепті. Ол кеудесін керіп: «Мен батырмын! Күшімді сынап көріңдер», депті.",
+   "Дәулер шалды көріп, қарқылдап күліпті: «Мына кішкентай шал бізбен күш сынаспақ па?» Қаңбақ шал сасса да, сыр бермепті. Ол кеудесін керіп: «Мен батырмын! Күшімді сынап көріңдер», депті.",
    "Бірінші дәу жерден тас алып, оны қысып, күл-талқанын шығарыпты. Сонда Қаңбақ шал қалтасынан ақ ірімшік алып, қысып жіберіпті. Ірімшіктен ақ су сорғалапты. Шал: «Мен тастан су шығардым!» депті.",
    "Екінші дәу тасты аспанға лақтырыпты. Тас ұзақ ұшып, жерге қайта түсіпті. Қаңбақ шал қойнынан торғай шығарып, жоғары лақтырыпты. Торғай ұшып кетіп, қайтып оралмапты. Шал: «Менің тасым көкке жетті!» депті.",
    "Үшінші дәу айқайлағанда, ағаштың жапырақтары сыбдырлапты. Шал: «Енді мен айқайлайын, құлақтарыңды басыңдар!» депті. Дәл сол кезде жел гуілдеп соғыпты. Шал: «Міне, менің айқайым!» депті.",
@@ -2455,6 +1866,35 @@
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
    "attribution": "Bookser original: «Қаңбақ шал» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "folk-tale"
+  }
+ },
+ {
+  "id": "folk-kk-bauyrsaq",
+  "title": "Бауырсақ",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🟤",
+  "pages": [
+   "Ертеде бір шал мен кемпір болыпты. Бір күні кемпір қазанға бауырсақ пісіріпті. Бауырсақ қып-қызыл, майлы болып шығыпты.",
+   "Кемпір бауырсақты терезеге суытуға қойыпты. Бауырсақ жата-жата жалығыпты да, терезеден секіріп, жолға қарай домалапты.",
+   "Домалап келе жатса, алдынан қоян шығыпты: «Бауырсақ, қайда барасың?» Бауырсақ ән салыпты: «Мен бауырсақпын! Атамнан да кеттім, апамнан да кеттім, дүниені көргім келеді!»",
+   "Бауырсақ әрі қарай домалапты. Алдынан қасқыр шығыпты. Бауырсақ оған да әнін айтып, жолын жалғапты.",
+   "Сосын бауырсақ аюды кездестіріпті. Аю әнді тыңдап, басын изепті. Ал бауырсақ домалап кете беріпті.",
+   "Бір кезде алдынан түлкі шығыпты: «Әй, бауырсақ, әнің қандай әдемі! Құлағым нашар естиді, мұрныма отырып, тағы айтшы».",
+   "Бауырсақ түлкінің ернін жалағанын көріп, бәрін түсініпті. «Жоқ, түлкі, әнімді осы жерден де айтамын!» депті де, үйіне қарай домалапты.",
+   "Шал мен кемпір бауырсақты көріп, қатты қуаныпты. Содан бері бауырсақ алысқа жалғыз кетпейді екен. Қалай ойлайсың, бауырсақ түлкінің айласын қалай білді?"
+  ],
+  "images": null,
+  "source": {
+   "title": "Бауырсақ",
+   "author": "Bookser командасы",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: «Бауырсақ» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды: бауырсақ түлкінің айласын түсініп, үйіне аман қайтады.",
    "retrieved": null,
    "adapted": false,
    "basis": "folk-tale"
@@ -2505,7 +1945,7 @@
    "He ran past a horse. “Stop! I want to eat you!” neighed the horse. But the gingerbread man ran faster still and sang his song again.",
    "Then he came to a wide river, and he could not swim. A fox sat on the bank. “Climb on my tail,” said the fox. “I will carry you across.”",
    "The gingerbread man climbed on the fox's tail. “The water is deep,” said the fox. “Jump on my back.” Then he said, “Jump on my nose!”",
-   "The gingerbread man jumped on the fox's nose. “Snap!” went the fox. And that was the end of the gingerbread man. Why do you think he trusted the fox?"
+   "The gingerbread man jumped on the fox's nose. But the fox licked his lips, so the gingerbread man hopped onto a stone and ran up the bank. He ran all the way home! Why did he stop trusting the fox?"
   ],
   "images": null,
   "source": {
@@ -2545,6 +1985,34 @@
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
    "attribution": "Bookser original: a literary retelling based on the English folk tale “Goldilocks and the Three Bears”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "folk-tale"
+  }
+ },
+ {
+  "id": "folk-en-enormous-turnip",
+  "title": "The Enormous Turnip",
+  "language": "en",
+  "band": "4-5",
+  "coverEmoji": "🌱",
+  "pages": [
+   "Grandpa planted a little turnip seed. The turnip grew big, big, big!",
+   "Grandpa pulled and pulled. But the turnip did not come up.",
+   "Grandma came to help. They pulled and pulled, but it did not come up.",
+   "A girl came to help. They pulled and pulled, but it did not come up.",
+   "A dog came, and then a cat. They pulled and pulled, but it did not come up.",
+   "A little mouse came to help. They all pulled together, and up came the turnip!",
+   "Everyone had turnip soup. Even a little mouse can help!"
+  ],
+  "images": null,
+  "source": {
+   "title": "The Enormous Turnip",
+   "author": "Bookser team",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: a literary retelling based on the Russian folk tale “The Enormous Turnip”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
    "retrieved": null,
    "adapted": false,
    "basis": "folk-tale"
