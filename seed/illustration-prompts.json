@@ -1,0 +1,1072 @@
+{
+  "about": "Prompts for the library illustrations (scripts/art/illustrate.mjs, .github/workflows/illustrate.yml). A set is one tale; the same tale in RU/KK/EN shares one set. Files: src/assets/library/<set>-cover.webp and <set>-NN.webp. books maps every page of a library book to a scene number of its set (1-based). Delete a file and push to an illustrate/** branch to draw it again.",
+  "model": [
+    "gemini-3.1-flash-image",
+    "gemini-nano-banana-2.1",
+    "gemini-2.5-flash-image"
+  ],
+  "style": "Children's picture-book illustration, soft watercolour and gouache on warm textured paper, gentle warm palette (honey yellow, sage green, sky blue, soft terracotta, cream), rounded friendly shapes, soft daylight, calm cosy mood, kind expressive faces, simple uncluttered composition with one clear action in the middle of the frame, wide landscape picture. Calm and not scary for children aged 4 to 12: no sharp teeth, no claws shown, no weapons, no blood, no injury, no dark menacing shadows, no nudity. Every character appears only once in the picture (never repeated copies of the same character to show movement), and the picture is one single scene, not split into panels. Sacks, bags, jars, baskets, signs and books are plain, with no labels; no speech bubbles with words and no sound words. Absolutely no text, no letters, no numbers, no words, no captions, no signs, no signature, no watermark anywhere in the picture. No real people and no characters from existing cartoons, films or games.",
+  "reference": "The attached picture is the cover of this same book. Keep exactly the same characters (same faces, body shapes, colours and clothes), the same place and the same watercolour painting style. Draw a new scene:",
+  "sets": {
+    "rybak": {
+      "cover": false,
+      "setting": "Russian folk tale by the sea: a wide blue sea, a sandy shore with grass tufts, a poor turf dugout hut with a tiny window by the shore; later a log izba, a carved wooden tower-house (terem) and a Russian tsarist palace with onion domes.",
+      "characters": "The old fisherman: thin, kind old man with a long white beard, bushy white eyebrows, grey linen shirt with a rope belt, patched blue trousers, bare feet. The old woman: plump, grey hair under a faded blue headscarf, brown sarafan dress (later she wears rich clothes as described in the scene). The golden fish: a small shining golden fish with flowing fins and a tiny crown-like golden fin on its head, big gentle eyes.",
+      "scenes": [
+        "The old fisherman pulls his net out of the calm blue sea at the shore; in the net glows the small golden fish. The poor dugout hut stands on the shore behind him.",
+        "The old fisherman kneels at the water's edge and gently lets the golden fish go from his open palms back into the calm blue sea; the fish looks back at him gratefully.",
+        "In front of the poor dugout hut the old woman sits next to an old cracked wooden washing trough, hands on her hips, grumbling; the old fisherman stands before her shyly, telling about the fish.",
+        "The sea is slightly rippling. The old fisherman stands on the shore with his cap in his hands, bowing; the golden fish rises from the water to listen to him.",
+        "The old woman stands beside a brand-new wooden washing trough but is still frowning and pointing towards the sea; the old fisherman scratches his head in front of the dugout.",
+        "The sea has turned cloudy and green. The old fisherman bows on the shore, the golden fish listens from a wave.",
+        "Instead of the dugout there is now a neat log izba with a white brick chimney and oak gates; the old woman scolds from the little window, the old fisherman stands amazed in front of the house.",
+        "The sea is restless with small white crests. The old fisherman bows again, the golden fish listens patiently.",
+        "A tall carved wooden terem tower-house. On the porch stands the old woman as a rich lady in a sable fur vest, a brocade headdress, pearl necklaces, gold rings and red boots; the old fisherman bows to her from below the steps.",
+        "The sea is dark blue-grey and choppy under clouds. The old fisherman, worried, bows on the shore; the golden fish rises from the water.",
+        "A bright palace hall: the old woman as a tsaritsa in a golden gown and a jewelled crown sits at a feast table with gingerbread and fruit; noblemen in long embroidered coats serve her. The old fisherman stands small at the doorway, holding his cap.",
+        "The old woman as tsaritsa sits on a golden throne and imperiously points towards the sea; two noblemen in long coats politely lead the shy old fisherman before her.",
+        "Big grey-green waves roll under a cloudy sky; the old fisherman stands on the shore holding his cap against the wind, the golden fish appears in a wave. Dramatic weather but a calm, gentle picture-book mood.",
+        "Quiet evening by the sea: the golden fish's tail makes a small splash far out in the water. On the shore stands the old poor dugout hut again, the old woman sits on its threshold in her old brown sarafan in front of the cracked wooden trough, the old fisherman walks home."
+      ]
+    },
+    "vorobey": {
+      "setting": "A Russian country estate garden in summer: a long avenue (alley) of tall white birch trees swaying in the wind, a sandy path, green grass.",
+      "characters": "The narrator: a young man of the 19th century in a light hunting jacket, cap and tall boots, with a canvas bag over his shoulder (no gun). His dog Trezor: a friendly brown-and-white setter with floppy ears, mouth closed. The chick: a fluffy young sparrow with yellow corners of its beak and down on its head. The parent: a small brave old sparrow with a black breast.",
+      "cover": "The small brave black-breasted sparrow stands with ruffled feathers in front of the fluffy sparrow chick on a sandy path in a birch avenue; in the soft background a brown-and-white setter dog has stopped, surprised.",
+      "scenes": [
+        "The young man walks along the birch avenue of the garden; ahead of him the brown-and-white setter dog slows down and creeps forward carefully, sniffing.",
+        "Close view: a fluffy young sparrow chick with yellow beak corners sits on the sandy path, tiny wings spread; the birch trees above sway in the wind, an empty nest high on a branch.",
+        "The black-breasted old sparrow flutters down from a branch and lands bravely right in front of the setter's nose, feathers fluffed up; the dog stops in surprise, mouth closed.",
+        "Low view from the ground: the tiny old sparrow stands guard in front of its chick, wings out, very brave; the setter dog looks huge but only puzzled and gentle.",
+        "The setter dog steps back; the young man calls the dog and walks away respectfully along the avenue; the two sparrows stay together on the path.",
+        "Warm golden evening light: the parent sparrow and the chick sit together on a low birch branch, close to each other, peaceful and loving."
+      ]
+    },
+    "lion-mouse": {
+      "setting": "A sunny savanna with tall golden grass and a wide flat-topped acacia tree.",
+      "characters": "The lion: a big, friendly golden lion with a fluffy brown mane and kind amber eyes, mouth closed. The mouse: a tiny grey mouse with big round pink ears and a long thin tail.",
+      "cover": "The big friendly golden lion lies under the acacia tree and smiles at the tiny grey mouse sitting on his paw.",
+      "scenes": [
+        "The lion sleeps under the acacia tree; only ONE tiny grey mouse sits on his fluffy mane. The lion has just woken and opens one eye, resting his big paw gently on the grass in front of the mouse.",
+        "The tiny grey mouse stands on its hind legs in front of the lion's big face, paws clasped together, politely pleading; the lion listens with raised eyebrows.",
+        "The lion laughs heartily and lifts his paw; the tiny grey mouse scampers away happily into the grass.",
+        "Some days later: the lion is caught in a big rope net tied to the acacia tree, looking sad and helpless. No people in the picture, only wagon tracks in the grass.",
+        "The tiny grey mouse sits on the rope net and gnaws through the ropes; some ropes are already falling apart, the lion watches with hope.",
+        "The lion is free; the tiny grey mouse sits proudly on the lion's paw, both smile at each other as friends under the acacia tree."
+      ]
+    },
+    "hare-tortoise": {
+      "setting": "An English countryside meadow with a winding path, wild flowers, hedges and an old oak tree.",
+      "characters": "The hare: a lanky brown hare with very long ears and a cheeky grin. The tortoise: a small calm tortoise with a green-brown patterned shell and a gentle smile. Other animals watching: a badger, a squirrel, a hedgehog and some rabbits.",
+      "cover": "The lanky brown hare and the small calm tortoise stand side by side at the start of a meadow path, ready to race; a few animals watch from the grass.",
+      "scenes": [
+        "The brown hare stands on a tree stump and boasts with his chest puffed out in front of the other animals; the badger, squirrel and hedgehog listen.",
+        "Only one hare in the picture: the small tortoise quietly raises one foot to accept the challenge, and the brown hare laughs and hops on one leg next to the tortoise.",
+        "The animals mark a race course with little coloured flags (plain flags, no writing); the hare and the tortoise stand at the start line, the squirrel is ready to start the race.",
+        "The hare is far ahead on the path and lies down for a nap under the oak tree, ears flopped, smiling in his sleep.",
+        "The tortoise plods steadily along the path and is close to the finish ribbon; far behind, the hare wakes up and jumps in surprise.",
+        "The tortoise crosses the finish ribbon; the animals cheer and throw flower petals; the hare arrives behind, a little ashamed."
+      ]
+    },
+    "crow-pitcher": {
+      "setting": "A hot, dry Mediterranean garden with a low stone wall, olive trees and pale sunshine.",
+      "characters": "The crow: a glossy black crow with friendly bright eyes. The pitcher: a tall terracotta clay pitcher with a narrow neck and a simple painted band (no letters). Small round grey pebbles.",
+      "cover": "The glossy black crow sits on the rim of a tall terracotta pitcher in a sunny garden, holding a small pebble in its beak.",
+      "scenes": [
+        "The thirsty black crow, tired from the heat, finds a tall terracotta pitcher standing by a stone wall under the hot sun.",
+        "The crow pushes its beak into the narrow neck of the pitcher; a cut-away view shows only a little water far down at the bottom.",
+        "The crow sits and thinks with its head tilted, then picks up a small round pebble from the ground.",
+        "The crow drops a pebble into the pitcher; a small pile of pebbles lies next to the pitcher waiting.",
+        "Cut-away view: many pebbles inside the pitcher and the water has risen almost to the top; the crow looks in happily.",
+        "The crow drinks the cool water from the neck of the pitcher, refreshed and happy, feathers shining."
+      ]
+    },
+    "emperor": {
+      "setting": "A colourful storybook European old town and palace of long ago: cobbled streets, gabled houses, a palace hall with red curtains, a weaving hall with wooden looms.",
+      "characters": "The Emperor: plump, rosy-cheeked, with a curly brown moustache and a small golden crown. The two sly weavers: one tall and thin with a pointed beard and a green cap, one short and round with a red cap; both grin and are comic, not frightening. The old minister: elderly, round spectacles, grey side whiskers, black coat. The second courtier: a young man in a blue coat with a white curled wig. Courtiers in colourful coats.",
+      "cover": "The plump Emperor with a curly moustache and small golden crown admires himself in a tall mirror, while the two sly weavers (tall thin in a green cap and short round in a red cap) bow behind him holding up nothing at all.",
+      "scenes": [
+        "The Emperor stands in his huge wardrobe room full of colourful suits, cloaks and hats, admiring his new coat in a tall mirror.",
+        "The two sly weavers bow before the Emperor on his throne and show him their empty hands as if holding a marvellous cloth; the Emperor leans forward, curious, and a servant hands them a bag of gold coins.",
+        "Night in the weaving hall: the two weavers sit at two empty wooden looms pretending to work by candle light, while stuffing silk and gold thread into their own knapsacks.",
+        "The Emperor walks thoughtfully in his palace with his hand on his chin; through the window townspeople whisper to each other about the wonderful cloth.",
+        "The old minister with round spectacles enters the weaving hall and stares at the empty looms with very wide eyes.",
+        "The weavers point proudly at the empty loom frames; the old minister peers through his spectacles, worried and confused, a drop of sweat on his brow.",
+        "The old minister nods and praises with lifted hands; the weavers hold out their palms for more silk and gold.",
+        "The young courtier in a blue coat and white wig stares at the empty looms, puzzled, while the weavers describe colours with grand gestures.",
+        "A busy town square: townspeople gossip excitedly in small groups, pointing towards the palace.",
+        "The Emperor with his courtiers visits the weaving hall; the old minister and the young courtier point eagerly at the empty looms.",
+        "Close view of the Emperor's face looking at the empty loom: shocked eyes, then a forced polite smile.",
+        "All the courtiers clap and cheer in the weaving hall; the Emperor pins shiny ribbon medals on the two weavers.",
+        "Night: the two weavers work by sixteen candles, cutting the air with big scissors and sewing with needles without thread.",
+        "In front of a big mirror the weavers pretend to dress the Emperor; he stands in his plain white long-sleeved undershirt and long white underpants (fully covered, modest), turning proudly while courtiers admire the air.",
+        "A grand procession through the town street: the Emperor walks under a high red canopy in his plain white undershirt and long white underpants (fully covered, modest); lords behind him pretend to carry an invisible train; people at the windows cheer.",
+        "In the crowd a small child points and laughs; the people begin to laugh too; the Emperor in his white underclothes blushes but keeps walking proudly under the canopy."
+      ]
+    },
+    "kurochka": {
+      "setting": "A Russian folk village: a small log izba with carved window frames, a wooden porch, a Russian stove inside, a fence and birch trees.",
+      "characters": "Grandpa (ded): a small old man with a white beard, red embroidered shirt, blue trousers, bast shoes. Grandma (baba): a round old woman in a yellow polka-dot headscarf, green sarafan and white apron. Ryaba: a speckled black-and-white hen with a red comb. The mouse: a tiny grey mouse.",
+      "cover": "Grandpa and Grandma sit on the porch of their log izba; the speckled hen Ryaba stands proudly beside a shining golden egg in a straw nest.",
+      "scenes": [
+        "Grandpa and Grandma stand in front of their log izba smiling; the speckled hen Ryaba walks at their feet.",
+        "The speckled hen sits proudly next to a straw nest with a shining golden egg; Grandpa and Grandma look at it amazed.",
+        "At the wooden table Grandpa taps the golden egg with a wooden spoon, Grandma taps it too, both puzzled because it will not crack. Comic and gentle.",
+        "The tiny grey mouse runs across the table and flicks its tail; the golden egg rolls off the edge and cracks on the floor into golden shell pieces.",
+        "Grandpa and Grandma sit sadly with small gentle tears; the speckled hen pats Grandma's hand with her wing to comfort them.",
+        "The speckled hen stands on the table and speaks to Grandpa and Grandma, one wing raised as a promise.",
+        "The speckled hen sits on her nest beside a plain white egg; Grandpa and Grandma laugh happily together."
+      ]
+    },
+    "fox-crane": {
+      "setting": "A friendly forest edge by a lake with reeds; the fox lives in a cosy cottage under a tree root with a round door, the crane in a tall reed hut by the water.",
+      "characters": "The fox: an orange-red fox with a white chest and a green apron. The crane: a tall grey crane with a red cap of feathers, a very long thin beak, long legs and a blue vest.",
+      "cover": "The orange fox in a green apron and the tall grey crane in a blue vest stand face to face at a table: a flat plate in front of the fox's guest and a tall narrow jug between them.",
+      "scenes": [
+        "On a meadow the fox in her green apron warmly invites the tall grey crane to visit; the crane bows politely.",
+        "In her cosy kitchen the fox spreads semolina porridge thinly over a big flat plate.",
+        "At the table the crane taps the flat plate with his long beak but gets nothing; the fox smiles and urges him to eat. No sound words, no letters.",
+        "The fox licks the plate clean with her tongue; behind her the crane walks home through the door, hungry and disappointed.",
+        "In his reed hut the crane pours soup into a tall jug with a narrow neck.",
+        "The fox walks round the tall narrow jug, sniffing and touching it with her paw, but cannot get her nose inside.",
+        "The crane dips his long beak deep into the jug and eats; the fox watches, hungry.",
+        "At sunset the fox and the crane walk away from each other in opposite directions, both a little sad."
+      ]
+    },
+    "zayushkina": {
+      "setting": "A Russian birch and pine forest; the hare's little hut of wood and birch bark with a carved window and a stove inside; the fox's sparkling hut made of blue ice.",
+      "characters": "The hare: a grey-white hare with a blue vest. The fox: a red fox in a pink apron. The dog: a friendly shaggy brown dog. The bear: a big brown bear with a kind face. The rooster: a proud rooster with a red comb and a colourful tail (no scythe, nothing in his wings).",
+      "cover": "The grey-white hare in a blue vest and the proud rooster stand happily in front of a little wooden bark hut in a spring forest.",
+      "scenes": [
+        "Winter forest: two little huts side by side, the fox's sparkling blue ice hut and the hare's wooden bark hut; the fox in her pink apron boasts, the hare listens.",
+        "Spring sunshine: the ice hut has melted into a puddle; the fox knocks politely at the hare's wooden door.",
+        "Inside the hare's hut the fox lies comfortably on top of the stove and waves the hare out; the hare stands at the door, sad.",
+        "The ice hut is gone, only a small puddle remains. The hare sits sadly on a tree stump in front of his wooden bark hut; the fox's face is seen in the hut's window. The friendly shaggy dog stops beside the hare and asks what is wrong.",
+        "The big kind bear knocks at the window of the hut; inside, the fox turns her back towards the wall.",
+        "The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
+        "The fox looks out of the window thoughtfully and then apologises to the hare, paw on her heart.",
+        "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
+      ]
+    },
+    "makta": {
+      "setting": "A Kazakh aul in summer: white felt yurts with red and ochre koshkar-muiz ornaments, a painted wooden chest and shelf inside the yurt, a green meadow, a clear spring among stones, distant blue mountains.",
+      "characters": "Makta: a girl of about eight with two long black braids, a red velvet dress with golden ornament trim and a small embroidered skullcap (takiya). The cat: a grey cat with white paws and green eyes. The cow: a brown-and-white cow.",
+      "cover": "The girl Makta with long black braids and a red velvet dress hugs her grey cat with white paws in front of a white yurt with red ornaments.",
+      "scenes": [
+        "Inside the yurt Makta puts a wooden bowl of cream on a high painted shelf; the grey cat watches from below.",
+        "The grey cat sits on the shelf licking the cream; Makta stands below, upset, hands on her hips.",
+        "The grey cat sits sadly in front of Makta asking forgiveness; Makta, arms folded, points outside towards the meadow where a cow grazes.",
+        "The grey cat stands in front of the brown-and-white cow near the yurts, politely asking for milk.",
+        "The grey cat stands in a dry meadow and talks to the grass and flowers, which droop thirstily.",
+        "The grey cat holds a small wooden bowl at a clear sparkling spring among stones; the water bubbles happily.",
+        "Only ONE grey cat in the picture: the cat carries a bundle of fresh green grass in its mouth to the brown-and-white cow; behind them the meadow is fresh and green, freshly watered.",
+        "The grey cat brings a bowl of milk to Makta and bows; Makta kneels and hugs the cat.",
+        "Makta and the grey cat play happily together outside the yurt in the evening sun."
+      ]
+    },
+    "aldar-shygaybai": {
+      "setting": "A Kazakh aul on the steppe: white felt yurts with red ornaments, carpets, a low round table (dastarkhan), horses, wide steppe and distant hills.",
+      "characters": "Aldar Kose: a cheerful young beardless man with a sly smile, a worn striped chapan robe with patches and a white felt kalpak hat. Shygaybai: a fat stingy rich man (bai) with a long curled black moustache, a rich purple velvet chapan with gold trim and a fur hat. A beautiful fast chestnut horse with a light mane.",
+      "cover": "Cheerful young beardless Aldar Kose in a patched striped chapan sits laughing on a carpet before the fat rich Shygaybai with a curled moustache, in front of a yurt; a fine chestnut horse stands nearby.",
+      "scenes": [
+        "Fat rich Shygaybai sits in his rich yurt on cushions hugging a bowl of ayran to himself, turning away from poor travellers at the door.",
+        "Shygaybai stands beside his beautiful fast chestnut horse and loudly announces his challenge to a crowd of villagers; people tell him wonderful tales, he shrugs.",
+        "Aldar Kose sits before Shygaybai and tells a story; above them a dreamy picture-cloud shows a giant ant taller than a camel; the bai twirls his moustache.",
+        "Aldar Kose gestures upward; the dreamy picture-cloud shows him climbing a long rope into the sky to a pasture made of white clouds with sheep; the bai frowns.",
+        "Aldar Kose laughs; the dreamy picture-cloud shows a sack of gold coins; Shygaybai's eyes go wide.",
+        "Shygaybai jumps up from his cushion, red-faced and shouting with a pointing finger (comic, not frightening); Aldar Kose grins happily.",
+        "Only one Aldar Kose in the picture: he rides away laughing on the fast chestnut horse across the steppe; villagers laugh and wave; Shygaybai stands alone in front of his yurt, sulking."
+      ]
+    },
+    "qanbaq": {
+      "setting": "Wide windy Kazakh steppe with tumbleweeds, a few stones, and far mountains; a huge yurt of the giants.",
+      "characters": "Kanbak Shal: a tiny, very light old man with a white goatee, a big white felt kalpak hat and a patched brown chapan, round like a tumbleweed. The three giants: big, clumsy, comic giants with round friendly faces, shaggy hair and simple tunics; silly rather than scary.",
+      "cover": "The tiny old man Kanbak Shal with a white goatee and a big felt hat stands bravely with his chest puffed out in front of three big, clumsy, comic giants who look down at him curiously.",
+      "scenes": [
+        "No giants and no yurt in this picture: only the tiny old man, whom a gust of wind rolls across the empty steppe like a tumbleweed, his big felt hat flying; he reaches for his hat, surprised.",
+        "The wind drops the tiny old man in front of the door of a huge yurt; he sits up and looks at the enormous door.",
+        "The three big comic giants laugh and bend down to look at the tiny old man; he puffs out his chest bravely.",
+        "The first giant squeezes a stone into dust in his fist; the tiny old man squeezes a piece of white curd cheese and white drops trickle out; the giants stare amazed.",
+        "The second giant throws a stone high into the sky; the tiny old man throws a little sparrow up and it flies away over the clouds; the giants look up open-mouthed.",
+        "The tiny old man raises his arms; a strong wind blows the giants' hair and the tree leaves; the giants cover their ears.",
+        "The three giants run away towards the mountains; the tiny old man walks home happily, his pockets full of stones."
+      ]
+    },
+    "bauyrsaq": {
+      "setting": "A Kazakh aul: a small white clay house with a little wooden window next to a white felt yurt with red ornaments, a cast-iron kazan on a hearth, a path through the steppe towards a birch grove.",
+      "characters": "The old man (shal): white beard, white felt kalpak, blue chapan. The old woman (kempir): kind round face, white kimeshek headdress, long dark dress with an embroidered vest. Bauyrsak: a small round golden-brown fried dough ball with a cheerful face and tiny rosy cheeks. Animals: a grey-white hare, a grey wolf with a friendly face, a big brown bear, a red fox.",
+      "cover": "The little round golden bauyrsak with a cheerful face rolls along a steppe path past a white yurt with red ornaments.",
+      "scenes": [
+        "The old woman fries golden bauyrsaks in a big black kazan on the hearth; the old man smiles and waits.",
+        "The little bauyrsak jumps from the window sill of the white clay house and rolls along the path into the steppe.",
+        "On the path the grey-white hare meets the bauyrsak; the bauyrsak sings happily with its mouth open.",
+        "Only ONE grey wolf in the picture: the little bauyrsak rolls past a grey wolf with a friendly face who sits by the path and listens to its song.",
+        "A big brown bear listens to the bauyrsak's song and nods his head kindly.",
+        "The red fox sits by the path, cupping her ear with her paw and pointing at her nose, sweetly asking the bauyrsak to sing again.",
+        "The bauyrsak notices the fox licking her lips and quickly rolls away home along the path; the fox looks surprised.",
+        "The old man and the old woman happily welcome the bauyrsak back at their yurt."
+      ]
+    },
+    "red-hen": {
+      "setting": "An English farmyard with a red barn, a cottage kitchen with a brick oven, a wheat field and a windmill on a hill.",
+      "characters": "The little red hen: a small red-brown hen with a yellow beak and a blue kerchief. The cat: a lazy fat ginger cat. The dog: a sleepy brown dog with floppy ears. The duck: a white duck with an orange beak. The chicks: little yellow chicks.",
+      "cover": "The little red-brown hen in a blue kerchief holds a fresh loaf of bread, surrounded by her yellow chicks in a farmyard; the lazy ginger cat, sleepy brown dog and white duck look on.",
+      "scenes": [
+        "In the farmyard the little red hen finds a few grains of wheat; the ginger cat, the brown dog and the white duck laze in the sun.",
+        "The little red hen asks for help; the ginger cat, the brown dog and the white duck lazily shake their heads.",
+        "The little red hen plants the wheat by herself, and the wheat grows tall and golden around her.",
+        "The little red hen stands in the tall golden wheat and asks again; the cat, dog and duck snooze in the shade.",
+        "Only ONE hen in the picture: the little red hen holds a plain sack of flour (no label) next to the windmill on the hill; a friendly old miller waves goodbye.",
+        "In the cottage kitchen the little red hen stands at the table with a mixing bowl and a plain sack of flour (no label) and asks about baking; the cat, dog and duck turn away.",
+        "The little red hen takes a golden loaf out of the brick oven; soft wavy lines of warm smell (no words) swirl through the farm and the chicks sniff happily.",
+        "The ginger cat, the brown dog and the white duck eagerly rush to the table, paws and wings raised.",
+        "The little red hen and her yellow chicks eat the bread at a little table; the cat, dog and duck watch sheepishly.",
+        "Next spring: the cat, the dog and the duck all help the little red hen plant wheat together in a field, smiling; a plain woven basket of grain (no label)."
+      ]
+    },
+    "kolosok": {
+      "setting": "A cosy village house with a white clay stove, a wooden table, a yard and a small water mill by a stream.",
+      "characters": "The rooster: a hard-working rooster with a red comb, golden feathers and a little white apron. The two little mice: playful grey mice, one in a red vest, one in a green vest.",
+      "cover": "The hard-working golden rooster in a white apron holds a golden ear of wheat; the two little mice in red and green vests peek at it.",
+      "scenes": [
+        "The two little mice in red and green vests sing and dance in the yard; the rooster in his white apron is already sweeping and working.",
+        "The rooster finds a golden ear of wheat and shows it to the mice; they wave their paws and run off to play.",
+        "The rooster threshes the ear of wheat with a wooden flail alone; a pile of golden grain lies before him; the mice shrug.",
+        "Only ONE rooster in the picture: the rooster in his white apron puts a tray of golden pies into the white stove; a plain sack of flour (no label) stands beside him.",
+        "The two mice sit at the table waiting for pies; the rooster stands with a tray of pies, asking who did the work.",
+        "The two mice look down, ashamed, paws folded, saying sorry to the rooster.",
+        "The rooster forgives them and shares the pies; next morning the mice carry firewood in first.",
+        "The rooster and the two mice work happily together in the yard and then eat pies together at the table."
+      ]
+    },
+    "gingerbread": {
+      "setting": "An English country cottage with a kitchen oven, a country road through green fields, a cow pasture, a horse paddock and a wide river with a stone.",
+      "characters": "The gingerbread man: a cookie man with raisin eyes, a cherry nose and white icing buttons. The little old woman: small, grey hair bun, round glasses, flowery apron. The little old man: bald, white beard, red braces. A brown cow, a white horse and a red fox with a bushy tail.",
+      "cover": "The cheerful gingerbread man with raisin eyes and a cherry nose runs along a country road in the sunshine, a little cottage behind him.",
+      "scenes": [
+        "The little old woman opens the oven door; the gingerbread man with raisin eyes and a cherry nose lies on the tray, smiling; the little old man looks over her shoulder. Plain kitchen jars and bags without labels.",
+        "The gingerbread man runs out of the kitchen and down the road; the old woman and the old man wave and call from the cottage door.",
+        "The gingerbread man runs happily along the road, singing with a joyful open mouth, flowers and butterflies around.",
+        "The gingerbread man runs past a brown cow in a pasture who calls after him.",
+        "The gingerbread man runs even faster past a white horse in a paddock.",
+        "The gingerbread man stops at a wide river; a red fox sits on the bank and offers his bushy tail.",
+        "The gingerbread man rides across the river on the fox's back, climbing up towards the fox's nose.",
+        "The gingerbread man hops from the fox onto a stone and runs up the bank towards home; the fox looks surprised in the water."
+      ]
+    },
+    "goldilocks": {
+      "setting": "A little cottage in the woods with a red door, a kitchen table, three chairs, a staircase and a bedroom with three beds.",
+      "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce.",
+      "cover": "The three bears (big Father Bear in a green waistcoat, Mother Bear in a flowered apron, tiny Baby Bear in red overalls) stand in front of their little cottage in the woods; little Goldilocks with golden curls peeks from behind a tree.",
+      "scenes": [
+        "Only one of each bear: Father Bear, Mother Bear and tiny Baby Bear set three bowls of steaming porridge on the table and walk out of their cottage door for a walk in the woods.",
+        "Goldilocks with golden curls finds the little cottage, knocks on the red door and pushes it open.",
+        "Goldilocks tastes porridge from three bowls at the table and happily eats all of the tiny bowl.",
+        "Goldilocks sits on the tiny chair and it breaks; she sits on the floor, surprised, among the chair pieces.",
+        "Goldilocks sleeps peacefully in the tiny bed upstairs; the big and middle beds stand beside it.",
+        "The three bears come home and look at their bowls; Baby Bear holds up his empty little bowl.",
+        "The three bears look at their chairs; Baby Bear sadly holds a broken chair leg.",
+        "Upstairs the bears find Goldilocks in Baby Bear's bed; she wakes up startled and climbs out of the low window; the bears look surprised, not angry.",
+        "The bears mend the little chair together and make fresh porridge; far away Goldilocks walks home thoughtfully."
+      ]
+    },
+    "turnip": {
+      "setting": "A Russian village vegetable garden in front of a log izba with a fence and sunflowers.",
+      "characters": "Grandpa: an old man with a white beard, red shirt and straw hat. Grandma: round, in a blue headscarf and green sarafan. The girl: a little granddaughter with a blond braid and red sarafan. A shaggy brown dog, a grey striped cat and a tiny grey mouse.",
+      "cover": "A huge round yellow turnip with big green leaves in the garden; Grandpa, Grandma, the granddaughter, the dog, the cat and the tiny mouse stand around it smiling.",
+      "scenes": [
+        "Grandpa plants a little seed in the garden; next to him a huge round yellow turnip has grown with big green leaves.",
+        "Grandpa pulls the big turnip by its leaves with all his strength; it does not move.",
+        "Grandma holds on to Grandpa and they pull together; the turnip does not come up.",
+        "The little granddaughter holds on to Grandma; all three pull.",
+        "The shaggy brown dog and the striped cat join the line and pull too.",
+        "The tiny mouse joins at the end; they all pull together and the huge turnip pops out of the ground; everyone tumbles happily.",
+        "Everyone sits at a table eating turnip soup together; the tiny mouse has its own little bowl."
+      ]
+    },
+    "rukavichka": {
+      "setting": "A snowy winter forest with fir trees; later a big wooden house in the forest. Ukrainian folk style.",
+      "characters": "Grandpa: an old man with a grey moustache, a sheepskin coat and a tall fur hat. The mitten: a big red knitted mitten with white embroidery. The animals: a tiny mouse, a green frog in a little scarf, a white hare, a red fox, a hedgehog and a big kind brown bear.",
+      "cover": "A big red embroidered mitten lies in the snowy forest; a tiny mouse, a frog, a hare and a fox peek out of it.",
+      "scenes": [
+        "Grandpa in a sheepskin coat walks through the snowy forest; a big red embroidered mitten falls from his hand into the snow.",
+        "A tiny mouse runs up to the red mitten and peeks inside, delighted.",
+        "A green frog in a scarf hops up; the mouse lets her in; both look out of the mitten.",
+        "A white hare and a red fox squeeze into the red mitten too; everyone fits and smiles.",
+        "A hedgehog and a big brown bear come; the red mitten is stretched tight and full of animals.",
+        "Grandpa comes back for his mitten; the animals climb out and greet him politely.",
+        "Grandpa smiles and promises to build a house; the animals gather round him in the snow.",
+        "A big wooden house in the snowy forest with warm lit windows; the animals look out happily, smoke rises from the chimney."
+      ]
+    },
+    "kuvshin": {
+      "setting": "A Russian summer meadow by the forest edge, tall grass, bushes, a dirt path to the village.",
+      "characters": "The woman (baba): a kind village woman in a red headscarf, white embroidered blouse and blue sarafan, with a wooden rake. The fox: a slim red fox with a white tail tip. The jug: a brown clay milk jug with a narrow neck.",
+      "cover": "A slim red fox sits in the tall grass with a brown clay jug on her head, looking puzzled; a kind village woman with a rake smiles from the meadow.",
+      "scenes": [
+        "The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
+        "The red fox sneaks to the bushes and pushes her head into the clay jug, drinking the milk.",
+        "The fox shakes her head but the clay jug is stuck on it; she wobbles around.",
+        "The fox, with the jug on her head, sits and politely asks the jug to let her go.",
+        "The village woman comes back, laughs kindly and gently lifts the jug off the fox's head.",
+        "The village woman talks kindly to the fox, wagging her finger; the fox listens with her ears down.",
+        "The fox runs off into the forest, embarrassed; the woman walks home along the path with her empty jug."
+      ]
+    },
+    "petushok": {
+      "setting": "A Russian village yard: a log izba, a barn, a green pasture and haystacks.",
+      "characters": "The cockerel: a golden rooster with a red comb and a colourful tail. The hen: a brown speckled hen. The housewife: a village woman with a white headscarf and red sarafan. The farmer: a man with a brown beard, a linen shirt and a straw hat. The cow: a gentle brown cow.",
+      "cover": "The golden cockerel crows happily on a fence in a village yard; the brown speckled hen stands next to him.",
+      "scenes": [
+        "The golden cockerel hurries about the yard while the brown speckled hen, wing raised, tells him not to rush.",
+        "The cockerel pecks beans in a hurry, then stops with a surprised face, a bean stuck in his throat; he cannot crow.",
+        "The hen runs to the housewife at the izba door and asks for butter.",
+        "The hen asks the gentle brown cow in the pasture for milk.",
+        "The farmer gives the hen an armful of sweet-smelling grass.",
+        "The cow eats the grass and gives milk; the housewife churns butter in a wooden churn and gives some to the hen.",
+        "The hen gently gives the cockerel butter; the bean slips down and the cockerel crows loudly on the fence.",
+        "The cockerel now eats slowly and calmly next to the hen; everyone in the yard smiles."
+      ]
+    },
+    "kasha": {
+      "setting": "A Russian village in autumn with log izbas; inside an izba: a wooden bench, a Russian stove, a big iron pot on the fire, a wooden table.",
+      "characters": "The soldier: a cheerful young 19th-century soldier with a short moustache, a green coat, a peaked cap and a knapsack (no gun). The old woman: thin and stingy at first, in a brown headscarf and a grey sarafan, later laughing kindly.",
+      "cover": "The cheerful young soldier in a green coat stirs a big pot on the fire with a wooden spoon; the old woman in a brown headscarf watches curiously; an axe handle sticks out of the pot.",
+      "scenes": [
+        "The tired young soldier with a knapsack walks along a village road and knocks at the door of the last izba.",
+        "Inside the izba the old woman lets him sit on the bench but shrugs and shows empty hands: nothing to eat.",
+        "The soldier spots an axe under the bench and lifts it with a sly smile; the old woman throws up her hands in surprise.",
+        "The soldier puts the axe into a big pot of water over the fire and stirs; the old woman hands him salt.",
+        "The soldier tastes from a spoon; the old woman brings a small sack of grain and he pours it into the pot.",
+        "The old woman brings butter; then the soldier and the old woman sit at the table and eat the porridge.",
+        "The old woman asks about the axe; the soldier smiles and puts the axe back into his knapsack.",
+        "The old woman laughs heartily, understanding the trick; later she happily serves food to a traveller at her table."
+      ]
+    },
+    "camel-horns": {
+      "setting": "Kazakh steppe: golden grassland, a small blue lake, white felt yurts with red ornaments, and snowy blue mountains on the horizon.",
+      "characters": "The camel: a kind, sandy-coloured Bactrian camel with two humps and gentle eyes. The deer: a slender red-brown maral deer. The horns: big, branching, beautiful antlers (first on the camel, later on the deer). Other animals at the party: a horse, sheep, a fox, a hare.",
+      "cover": "The kind two-humped camel with big branching antlers admires himself in a small blue steppe lake; snowy mountains in the distance.",
+      "scenes": [
+        "The kind two-humped camel with big beautiful branching antlers stands by a small blue lake and admires his reflection.",
+        "The slender red-brown deer without any antlers walks up to the camel across the steppe.",
+        "The deer politely asks the camel to lend him the antlers for a party; the camel listens kindly.",
+        "The camel bows his head and gives the deer his antlers; the camel now has no antlers.",
+        "A cheerful party (toi) by the yurts: the deer wears the beautiful antlers and the animals admire him.",
+        "The deer with the antlers runs away up into the snowy mountains.",
+        "The camel without antlers drinks at the lake, raising his head to look towards the mountains, waiting.",
+        "Evening in the steppe: the camel without antlers rests by the yurts and gazes at the mountains in the sunset."
+      ]
+    },
+    "wind-sun": {
+      "setting": "Wide sunny steppe with a dusty road, a few bushes and trees, and distant hills.",
+      "characters": "The Wind: a puffy blue-grey cloud with round cheeks and a friendly face. The Sun: a round golden sun with a warm smiling face. The traveller: a man with a short brown beard in a long warm brown felt cloak and a felt hat, riding a calm chestnut horse.",
+      "cover": "Above the steppe the puffy blue-grey Wind cloud and the smiling golden Sun look down at a traveller in a long brown cloak riding a chestnut horse along a dusty road.",
+      "scenes": [
+        "High above the steppe the puffy Wind cloud and the smiling Sun argue; the Wind puffs his cheeks and the trees bend; the Sun smiles calmly.",
+        "A traveller in a long warm brown cloak rides a chestnut horse along the dusty steppe road.",
+        "The Sun and the Wind look down at the traveller together; the Sun points at him with a ray, suggesting the contest.",
+        "The Sun hides behind a cloud; the Wind blows as hard as he can, dust swirls and the traveller's cloak flaps.",
+        "The traveller wraps his cloak tightly around himself and raises his collar; the Wind cloud has become small and tired.",
+        "The Sun comes out and shines warmly over the whole steppe, the road and the traveller.",
+        "The warm traveller smiles, takes off his cloak and ties it to his saddle.",
+        "The Sun and the small Wind cloud sit side by side in the sky; the Sun smiles kindly, the Wind listens."
+      ]
+    },
+    "mouse-year": {
+      "setting": "Kazakh steppe with white felt yurts with red ornaments, a green hill, wide sky at dusk and dawn.",
+      "characters": "The wise old man (aksakal): long white beard, white felt kalpak, green chapan, wooden staff. The camel: a tall sandy two-humped Bactrian camel. The mouse: a tiny brown field mouse with big ears. Other animals: a cow, a horse, a sheep, a hare, a dog, a rooster, a monkey and a friendly snow leopard.",
+      "cover": "A tiny brown mouse sits on top of the head of a tall two-humped camel on a hill, watching the first golden sunrise over the steppe.",
+      "scenes": [
+        "In a Kazakh aul the wise old man in a white kalpak talks with people around a low round table outside the yurts; animals listen nearby.",
+        "Many animals (cow, horse, sheep, hare, dog, rooster, monkey, snow leopard, camel, mouse) argue noisily at a big meeting; the wise old man raises his staff to calm them.",
+        "At dusk the animals stand on a high hill facing east; the tall camel stands in front of them all, proud.",
+        "The tiny mouse quietly climbs up the camel's leg, over his hump and onto his head; the camel does not notice.",
+        "Dawn: the first golden ray shines over the edge of the steppe; the tiny mouse on the camel's head squeaks happily.",
+        "The animals laugh in surprise; the wise old man smiles and the animals line up in a big circle behind the mouse.",
+        "The camel, a little sulky, rolls in the warm grey ashes of an old campfire near the yurts.",
+        "The camel and the tiny mouse smile at each other as friends in the morning sun."
+      ]
+    },
+    "zhirenshe": {
+      "setting": "Kazakh steppe of long ago: white felt yurts with red ornaments, a stone well with a wooden frame, a river with a muddy ford and a sturdy wooden bridge, a field of wheat, felt-making.",
+      "characters": "Zhirenshe: a wise man of middle age with a neat black beard, a white felt kalpak with a black brim, a dark green chapan, riding a grey horse. Karashash: a young woman with long black braids decorated with silver pendants, a red dress, an embroidered dark blue velvet vest and a small skullcap with an owl feather. Her father: an elderly man with a grey beard in a brown chapan.",
+      "cover": "At a stone well in the steppe young Karashash with long black braids offers a bowl of water to wise Zhirenshe in a white kalpak, who sits on a grey horse.",
+      "scenes": [
+        "Inside a big yurt wise Zhirenshe sits on a carpet and people come to him for advice.",
+        "Zhirenshe rides up on his grey horse to a stone well where girls draw water; Karashash offers him a bowl of cool water.",
+        "Zhirenshe drinks and asks a question; a soft dream-picture above shows her father sowing wheat seeds in a field.",
+        "A soft dream-picture shows her mother and neighbour women rolling felt for a yurt together.",
+        "Karashash points at the river: straight ahead a muddy, slippery ford, a little further a sturdy wooden bridge.",
+        "Zhirenshe rides his grey horse over the wooden bridge; the horse's hooves stay clean.",
+        "In the evening in the aul, Zhirenshe talks with Karashash's father on a carpet by a dastarkhan with tea.",
+        "Zhirenshe and Karashash sit together in their yurt and people come to both of them for advice."
+      ]
+    },
+    "asan": {
+      "setting": "Kazakhstan's lands: Sary-Arka summer pastures with tall grass, Zhetysu with seven rivers and blossoming apple orchards, a sandy desert with a well, white yurts with red ornaments.",
+      "characters": "Asan: a wise old man with a long white beard, a simple brown chapan and a tall white felt hat, riding a slim swift camel (zhelmaya) with a red ornamented saddle cloth.",
+      "cover": "Wise old Asan with a long white beard rides his slim swift camel across the wide steppe towards blue mountains in the golden morning.",
+      "scenes": [
+        "Wise old Asan stands on a hill above an aul and dreams of a happy land; children play and herds graze below.",
+        "Asan rides his slim swift camel across wide steppe, past high mountains and big rivers.",
+        "Asan arrives at the Sary-Arka summer pasture: tall grass up to the waist, clear water, grazing horses and sheep.",
+        "Asan in Zhetysu: rivers, blossoming apple orchards and gardens; people planting young trees.",
+        "In a sandy desert people at a well with camels warmly welcome Asan with a bowl of tea.",
+        "Asan travels for many years, resting thoughtfully by his camel at sunset.",
+        "Asan returns home; the people of the aul gather around him and he smiles and talks to them.",
+        "The aul in harmony: people work together, plant trees, care for the land; children laugh."
+      ]
+    },
+    "henny-penny": {
+      "setting": "An English countryside lane with a big oak tree, hedges and a blue sky.",
+      "characters": "Henny Penny: a plump brown hen with a little straw bonnet. Cocky Locky: a rooster with a red comb. Ducky Lucky: a white duck. Goosey Loosey: a grey goose. The wise old owl: a brown owl with round eyes.",
+      "cover": "Henny Penny the plump brown hen in a straw bonnet marches down a country lane followed by a rooster, a white duck and a grey goose; a big oak tree stands behind.",
+      "scenes": [
+        "Under a big oak tree an acorn falls plop on Henny Penny's head; she looks up, startled.",
+        "Henny Penny flaps her wings in alarm, thinking the sky is falling.",
+        "Henny Penny meets Cocky Locky the rooster and waves him to follow her.",
+        "Ducky Lucky and Goosey Loosey join them, and all four march off down the lane.",
+        "A wise old brown owl on a branch asks the birds why they are running.",
+        "The birds flap and cry out; the owl looks up at the blue sky and smiles.",
+        "The owl holds up the acorn in his wing; the sky is blue and safe; the birds look relieved.",
+        "The birds laugh and plant the acorn in the ground; behind them a big oak tree has grown."
+      ]
+    },
+    "aldar-coat": {
+      "setting": "Snowy winter Kazakh steppe with white yurts with red ornaments in the distance, a frosty pale-blue sky.",
+      "characters": "Aldar Kose: a cheerful young beardless man with a sly smile, a white felt kalpak and a thin old sheepskin coat full of holes, riding an old slow brown horse. The bai: a fat rich man with a black moustache in a thick red-orange fox-fur coat and fur hat, riding a fine fast black horse.",
+      "cover": "Cheerful young beardless Aldar Kose in a holey sheepskin coat on an old brown horse meets a shivering fat bai in a thick fox-fur coat on a fine black horse in the snowy steppe.",
+      "scenes": [
+        "Aldar Kose tells a funny story to laughing villagers outside snowy yurts.",
+        "Aldar Kose rides an old slow brown horse across the snowy steppe in a thin coat full of holes; his nose is red but he sings happily.",
+        "A fat rich bai in a thick fox-fur coat rides a fine black horse towards him, shivering with chattering teeth.",
+        "The two meet; the bai asks in surprise; Aldar Kose proudly pats his holey coat and smiles.",
+        "The bai looks closely at the holes in the coat, thinking hard and becoming envious.",
+        "They exchange: Aldar Kose hands over the holey coat while the bai gives the fox-fur coat and the reins of his black horse.",
+        "Aldar Kose rides away in the warm fox-fur coat on the fast black horse, singing; the bai stands in the snow in the holey coat waiting for the wind."
+      ]
+    },
+    "fox-grapes": {
+      "setting": "A sunny Mediterranean orchard on a hot summer day, a grapevine climbing over a high branch.",
+      "characters": "The fox: a slender red fox with a bushy tail. The grapes: a bunch of ripe purple grapes hanging high.",
+      "cover": "A slender red fox sits in a sunny orchard looking up at a bunch of ripe purple grapes hanging high on a vine.",
+      "scenes": [
+        "The slender red fox strolls through the sunny orchard and notices a bunch of ripe purple grapes hanging high on a vine over a branch.",
+        "The fox takes a running jump towards the grapes and just misses them.",
+        "The fox turns round and jumps again with all his strength, but still cannot reach.",
+        "The fox, tired, sits down under the vine and gives up.",
+        "The fox walks away with his nose in the air, pretending not to care.",
+        "The bunch of grapes hangs high in the sun; far away the fox glances back over his shoulder."
+      ]
+    },
+    "town-mouse": {
+      "setting": "A country field with a little burrow under a tree; and a grand town house dining room with a long table of leftover cakes and jellies, a mouse hole in the wall.",
+      "characters": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Two big fluffy mastiff dogs with friendly faces, mouths closed.",
+      "cover": "The brown Country Mouse in a straw hat and the sleek grey Town Mouse in a red waistcoat stand side by side, one with a country field behind, the other with a grand town house.",
+      "scenes": [
+        "The Town Mouse in a red waistcoat arrives at the country burrow; the Country Mouse in a straw hat welcomes him with open arms.",
+        "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
+        "Late at night the two mice arrive at a grand town house and tiptoe into a grand dining room.",
+        "The two mice feast on jellies and cakes on the long table; suddenly they hear barking and prick up their ears.",
+        "The Country Mouse looks worried and holds his straw hat; the Town Mouse shrugs calmly.",
+        "The door opens and two big fluffy dogs run in; the two mice scamper down from the table into the mouse hole.",
+        "The Country Mouse waves goodbye and walks home happily to his peaceful field with his bundle."
+      ]
+    },
+    "ant-dove": {
+      "setting": "A Kazakh steppe river bank in summer: a clear stream with small waves, a tall willow tree, green grass and wild flowers, distant yurts with red ornaments.",
+      "characters": "The ant: a tiny friendly brown ant with big round eyes. The dove: a soft grey-white dove with a pink beak and kind eyes. The bird-catcher: a young man in a simple blue shirt, a white felt kalpak and boots, carrying a rope net (no weapon).",
+      "cover": "A tiny brown ant sits on a green leaf floating to the river bank while a grey-white dove watches kindly from a willow branch above.",
+      "scenes": [
+        "A tiny thirsty brown ant drinks at the edge of a clear stream; a small wave carries it away into the water.",
+        "The tiny ant spins in the water and cannot reach the bank; the grey-white dove in the willow tree notices it.",
+        "The dove drops a green leaf onto the water; the ant climbs onto the leaf and floats safely to the bank.",
+        "A young bird-catcher in a white kalpak quietly spreads a rope net under the willow tree, looking up at the dove.",
+        "The tiny ant sees this, walks up to the bird-catcher's boot and pinches his ankle.",
+        "The bird-catcher hops with a surprised comic face and drops his net; the dove flutters up and flies away safely.",
+        "The dove and the tiny ant sit together happily on the river bank as friends in the evening sun."
+      ]
+    }
+  },
+  "books": {
+    "pd-pushkin-rybak-ru": {
+      "set": "rybak",
+      "pages": [
+        1,
+        2,
+        3,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        9,
+        10,
+        11,
+        11,
+        12,
+        13,
+        14
+      ]
+    },
+    "pd-turgenev-vorobey-ru": {
+      "set": "vorobey",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "pd-aesop-lion-mouse-en": {
+      "set": "lion-mouse",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "pd-aesop-hare-tortoise-en": {
+      "set": "hare-tortoise",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "pd-aesop-crow-pitcher-en": {
+      "set": "crow-pitcher",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "pd-andersen-emperor-en": {
+      "set": "emperor",
+      "pages": [
+        1,
+        1,
+        2,
+        2,
+        3,
+        4,
+        4,
+        5,
+        5,
+        6,
+        6,
+        7,
+        7,
+        8,
+        8,
+        8,
+        9,
+        10,
+        10,
+        11,
+        11,
+        12,
+        13,
+        14,
+        14,
+        14,
+        15,
+        15,
+        16,
+        16
+      ]
+    },
+    "folk-ru-kurochka-ryaba": {
+      "set": "kurochka",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-ru-lisa-i-zhuravl": {
+      "set": "fox-crane",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-tulki-men-tyrna": {
+      "set": "fox-crane",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-zayushkina-izbushka": {
+      "set": "zayushkina",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-makta-qyz": {
+      "set": "makta",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "folk-kk-aldar-shygaybai": {
+      "set": "aldar-shygaybai",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-kk-qanbaq-shal": {
+      "set": "qanbaq",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-kk-bauyrsaq": {
+      "set": "bauyrsaq",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-little-red-hen": {
+      "set": "red-hen",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "folk-en-gingerbread-man": {
+      "set": "gingerbread",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-goldilocks": {
+      "set": "goldilocks",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "folk-en-enormous-turnip": {
+      "set": "turnip",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-ru-rukavichka": {
+      "set": "rukavichka",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-qolgap": {
+      "set": "rukavichka",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-lisa-i-kuvshin": {
+      "set": "kuvshin",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-ru-petushok-zernyshko": {
+      "set": "petushok",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-kolosok": {
+      "set": "kolosok",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-bidai-masagy": {
+      "set": "kolosok",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-qumyrsqa-kogershin": {
+      "set": "ant-dove",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "folk-ru-kasha-iz-topora": {
+      "set": "kasha",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-verblyud-roga": {
+      "set": "camel-horns",
+      "pages": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-tuie-men-bugy": {
+      "set": "camel-horns",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-camel-and-deer": {
+      "set": "camel-horns",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-veter-i-solntse": {
+      "set": "wind-sun",
+      "pages": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "pd-aesop-wind-sun-en": {
+      "set": "wind-sun",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7
+      ]
+    },
+    "folk-ru-mysh-i-verblyud": {
+      "set": "mouse-year",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-zhyl-basy": {
+      "set": "mouse-year",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-mouse-new-year": {
+      "set": "mouse-year",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-ru-zhirenshe-karashash": {
+      "set": "zhirenshe",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-zhirenshe-qarashash": {
+      "set": "zhirenshe",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-kk-asan-qaigy": {
+      "set": "asan",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-henny-penny": {
+      "set": "henny-penny",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    "folk-en-aldar-kose-coat": {
+      "set": "aldar-coat",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    "pd-aesop-fox-grapes-en": {
+      "set": "fox-grapes",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    },
+    "pd-aesop-town-country-mouse-en": {
+      "set": "town-mouse",
+      "pages": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  },
+  "pending": {
+    "reason": "2026-12-10: Gemini prepaid credits ran out after 150 pictures (HTTP 402). Push to an illustrate/** branch after topping up; the workflow draws only the missing files.",
+    "sets": [
+      "lion-mouse",
+      "hare-tortoise",
+      "fox-crane",
+      "zayushkina",
+      "makta",
+      "aldar-shygaybai",
+      "qanbaq",
+      "bauyrsaq",
+      "red-hen",
+      "kolosok",
+      "gingerbread",
+      "goldilocks",
+      "turnip",
+      "rukavichka",
+      "kuvshin",
+      "petushok",
+      "kasha",
+      "camel-horns",
+      "wind-sun",
+      "mouse-year",
+      "zhirenshe",
+      "asan",
+      "henny-penny",
+      "aldar-coat",
+      "fox-grapes",
+      "town-mouse",
+      "ant-dove"
+    ]
+  }
+}

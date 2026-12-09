@@ -3,10 +3,10 @@
  * collection "library"). Like the science shelf, these books ship with the app: every
  * family sees them without installing anything, and no server or Firestore write is involved.
  *
- * A book with openly licensed artwork of its own (CC BY) keeps it as WebP in src/assets/library;
- * every other book shows the generated BookJacket cover. Since 2026-12-10 the shelf holds only
- * public-domain texts and our own retellings, so the folder may be empty. Each book carries its
- * source and licence for the credits page.
+ * Pictures live as WebP in src/assets/library: since 2026-12-10 they are drawn for Bookser by a
+ * Gemini image model from seed/illustration-prompts.json (scripts/art/illustrate.mjs, one set per
+ * tale shared by its RU/KK/EN editions). A book or page without a picture shows the BookJacket
+ * cover, which varies by title. Each book carries its source and licence for the credits page.
  * Loaded lazily by getBooks/getBook so the text does not weigh on the first screen.
  */
 import type { Book } from "./types";

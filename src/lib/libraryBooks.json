@@ -24,19 +24,40 @@
    "Старик не осмелился перечить,\n\nНе дерзнул поперёк слова молвить.\n\nВот идёт он к синему морю,\n\nВидит, на море чёрная буря:\n\nТак и вздулись сердитые волны,\n\nТак и ходят, так воем и воют.\n\nСтал он кликать золотую рыбку.\n\nПриплыла к нему рыбка, спросила:\n\n«Чего тебе надобно, старче?»\n\nЕй старик с поклоном отвечает:\n\n«Смилуйся, государыня рыбка!\n\nЧто мне делать с проклятою бабой?\n\nУж не хочет быть она царицей,\n\nХочет быть владычицей морскою;\n\nЧтобы жить ей в Окияне-море,\n\nЧтобы ты сама ей служила\n\nИ была бы у ней на посылках».",
    "Ничего не сказала рыбка,\n\nЛишь хвостом по воде плеснула\n\nИ ушла в глубокое море.\n\nДолго у моря ждал он ответа,\n\nНе дождался, к старухе воротился,\n\nГлядь: опять перед ним землянка;\n\nНа пороге сидит его старуха,\n\nА пред нею разбитое корыто."
   ],
-  "images": null,
+  "images": {
+   "cover": null,
+   "pages": [
+    "rybak-01",
+    "rybak-02",
+    "rybak-03",
+    "rybak-03",
+    "rybak-04",
+    "rybak-05",
+    "rybak-06",
+    "rybak-07",
+    "rybak-08",
+    "rybak-09",
+    "rybak-09",
+    "rybak-10",
+    "rybak-11",
+    "rybak-11",
+    "rybak-12",
+    "rybak-13",
+    "rybak-14"
+   ]
+  },
   "source": {
    "title": "Сказка о рыбаке и рыбке",
    "author": "Александр Сергеевич Пушкин (1799–1837)",
    "url": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы. Сокращено для детского чтения: опущены шесть строк о том, как старуха бьёт слуг и мужа, и о страже с топорами.",
+   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы. Сокращено для детского чтения: опущены шесть строк о том, как старуха бьёт слуг и мужа, и о страже с топорами. Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -54,19 +75,29 @@
    "Мой Трезор остановился, попятился… Видно, и он признал эту силу.\n\nЯ поспешил отозвать смущённого пса и удалился, благоговея.",
    "Да; не смейтесь. Я благоговел перед той маленькой героической птицей, перед любовным её порывом.\n\nЛюбовь, думал я, сильнее смерти и страха смерти. Только ею, только любовью держится и движется жизнь."
   ],
-  "images": null,
+  "images": {
+   "cover": "vorobey-cover",
+   "pages": [
+    "vorobey-01",
+    "vorobey-02",
+    "vorobey-03",
+    "vorobey-04",
+    "vorobey-05",
+    "vorobey-06"
+   ]
+  },
   "source": {
    "title": "Воробей (из цикла «Стихотворения в прозе»)",
    "author": "Иван Сергеевич Тургенев (1818–1883)",
    "url": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/Стихотворения%20в%20прозе.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "И. С. Тургенев, «Воробей» (1878). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё, тире), разбит на страницы по смысловым частям. Адаптировано для детского чтения: «своё детище» заменено на «своего птенца».",
+   "attribution": "И. С. Тургенев, «Воробей» (1878). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё, тире), разбит на страницы по смысловым частям. Адаптировано для детского чтения: «своё детище» заменено на «своего птенца». Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/Стихотворения%20в%20прозе.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -84,19 +115,29 @@
    "Just then the little Mouse happened to pass by. Seeing the sad plight the Lion was in, he went up to him and soon gnawed away the ropes that bound the King of the Beasts.",
    "“Was I not right?” said the little Mouse.\n\nLittle friends may prove great friends."
   ],
-  "images": null,
+  "images": {
+   "cover": "lion-mouse-cover",
+   "pages": [
+    null,
+    "lion-mouse-02",
+    "lion-mouse-03",
+    "lion-mouse-04",
+    "lion-mouse-05",
+    "lion-mouse-06"
+   ]
+  },
   "source": {
    "title": "The Lion and the Mouse (The Fables of Aesop, Project Gutenberg #28)",
    "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
    "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "“The Lion and the Mouse”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Lightly modernised (spelling “waggon”, long sentences split) and paginated by Bookser.",
+   "attribution": "“The Lion and the Mouse”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Lightly modernised (spelling “waggon”, long sentences split) and paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -114,19 +155,29 @@
    "The Tortoise plodded on and plodded on. When the Hare awoke from his nap, he saw the Tortoise just near the winning-post and could not run up in time to save the race.",
    "Then said the Tortoise:\n\n“Plodding wins the race.”"
   ],
-  "images": null,
+  "images": {
+   "cover": "hare-tortoise-cover",
+   "pages": [
+    "hare-tortoise-01",
+    null,
+    "hare-tortoise-03",
+    "hare-tortoise-04",
+    "hare-tortoise-05",
+    "hare-tortoise-06"
+   ]
+  },
   "source": {
    "title": "The Hare and the Tortoise (The Fables of Aesop, Project Gutenberg #28)",
    "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
    "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "“The Hare and the Tortoise”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser.",
+   "attribution": "“The Hare and the Tortoise”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -144,19 +195,29 @@
    "Then he took another pebble and dropped that into the Pitcher. Then he took another pebble and dropped that into the Pitcher. At last, at last, he saw the water mount up near him.",
    "After casting in a few more pebbles, he was able to quench his thirst and save his life.\n\nLittle by little does the trick."
   ],
-  "images": null,
+  "images": {
+   "cover": "crow-pitcher-cover",
+   "pages": [
+    "crow-pitcher-01",
+    "crow-pitcher-02",
+    "crow-pitcher-03",
+    "crow-pitcher-04",
+    "crow-pitcher-05",
+    "crow-pitcher-06"
+   ]
+  },
   "source": {
    "title": "The Crow and the Pitcher (The Fables of Aesop, Project Gutenberg #28)",
    "author": "Aesop, retold by Joseph Jacobs (1854–1916)",
    "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "“The Crow and the Pitcher”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser.",
+   "attribution": "“The Crow and the Pitcher”, from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -198,19 +259,53 @@
    "In short, no one would allow that he could not see these much-admired clothes; because, in doing so, he would have declared himself either a simpleton or unfit for his office. Certainly, none of the Emperor's various suits, had ever made so great an impression, as these invisible ones.\n\n“But the Emperor has nothing at all on!” said a little child.\n\n“Listen to the voice of innocence!” exclaimed his father; and what the child had said was whispered from one to another.",
    "“But he has nothing at all on!” at last cried out all the people. The Emperor was vexed, for he knew that the people were right; but he thought the procession must go on now! And the lords of the bedchamber took greater pains than ever, to appear holding up a train, although, in reality, there was no train to hold."
   ],
-  "images": null,
+  "images": {
+   "cover": "emperor-cover",
+   "pages": [
+    "emperor-01",
+    "emperor-01",
+    "emperor-02",
+    "emperor-02",
+    "emperor-03",
+    "emperor-04",
+    "emperor-04",
+    "emperor-05",
+    "emperor-05",
+    "emperor-06",
+    "emperor-06",
+    "emperor-07",
+    "emperor-07",
+    "emperor-08",
+    "emperor-08",
+    "emperor-08",
+    "emperor-09",
+    "emperor-10",
+    "emperor-10",
+    "emperor-11",
+    "emperor-11",
+    "emperor-12",
+    "emperor-13",
+    "emperor-14",
+    "emperor-14",
+    "emperor-14",
+    "emperor-15",
+    "emperor-15",
+    "emperor-16",
+    "emperor-16"
+   ]
+  },
   "source": {
    "title": "The Emperor's New Clothes (Andersen's Fairy Tales, Project Gutenberg #1597)",
    "author": "Hans Christian Andersen (1805–1875); 19th-century English translation, translator not named in the Project Gutenberg edition",
    "url": "https://github.com/GITenberg/Andersen-s-Fairy-Tales_1597/blob/master/1597-0.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "Hans Christian Andersen, “The Emperor's New Clothes”, from Andersen's Fairy Tales, Project Gutenberg eBook #1597 via GITenberg. Public domain. Lightly modernised (“viz.” replaced, dashes) and paginated by Bookser.",
+   "attribution": "Hans Christian Andersen, “The Emperor's New Clothes”, from Andersen's Fairy Tales, Project Gutenberg eBook #1597 via GITenberg. Public domain. Lightly modernised (“viz.” replaced, dashes) and paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/GITenberg/Andersen-s-Fairy-Tales_1597/blob/master/1597-0.txt",
    "translator": null,
-   "illustrator": null,
+   "illustrator": "Bookser (сгенерировано ИИ)",
    "retrieved": "2026-12-07"
   }
  },
@@ -229,17 +324,29 @@
    "Курочка говорит: «Я снесу вам новое яичко, не золотое, а простое!»",
    "Дед с бабой обрадовались. Как думаешь, почему простое яичко им нужнее золотого?"
   ],
-  "images": null,
+  "images": {
+   "cover": "kurochka-cover",
+   "pages": [
+    "kurochka-01",
+    "kurochka-02",
+    "kurochka-03",
+    "kurochka-04",
+    "kurochka-05",
+    "kurochka-06",
+    "kurochka-07"
+   ]
+  },
   "source": {
    "title": "Курочка Ряба",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Курочка Ряба». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок.",
+   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Курочка Ряба». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -258,17 +365,30 @@
    "А журавль опускает длинный клюв в кувшин и ест. Так всю окрошку сам и съел.",
    "Ушла лиса ни с чем. Как аукнулось, так и откликнулось! С тех пор лиса с журавлём не дружат. Как думаешь, что им нужно было сделать, чтобы остаться друзьями?"
   ],
-  "images": null,
+  "images": {
+   "cover": "fox-crane-cover",
+   "pages": [
+    "fox-crane-01",
+    "fox-crane-02",
+    null,
+    "fox-crane-04",
+    "fox-crane-05",
+    "fox-crane-06",
+    "fox-crane-07",
+    "fox-crane-08"
+   ]
+  },
   "source": {
    "title": "Лиса и журавль",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Лиса и журавль». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок.",
+   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Лиса и журавль». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -287,17 +407,30 @@
    "Лиса выглянула в окошко и задумалась. Потом сказала зайцу: «Прости меня, зайка. Я поступила нечестно».",
    "Звери все вместе построили лисе новую избушку, лубяную, с крылечком. Лиса позвала всех на новоселье. А заяц и петушок стали её добрыми соседями. Как думаешь, почему лиса извинилась?"
   ],
-  "images": null,
+  "images": {
+   "cover": "zayushkina-cover",
+   "pages": [
+    "zayushkina-01",
+    "zayushkina-02",
+    "zayushkina-03",
+    null,
+    "zayushkina-05",
+    null,
+    "zayushkina-07",
+    "zayushkina-08"
+   ]
+  },
   "source": {
    "title": "Заюшкина избушка",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Заюшкина избушка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser: петушок не грозит лисе, а уговаривает её, и звери вместе строят ей новый дом.",
+   "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Заюшкина избушка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser: петушок не грозит лисе, а уговаривает её, и звери вместе строят ей новый дом. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -317,17 +450,31 @@
    "Мысық сүтті Мақта қызға әкеліп, кешірім сұрапты: «Енді рұқсатсыз ештеңе алмаймын». Мақта қыз мысықты құшақтап, кешіріпті.",
    "Содан бері екеуі тату тұрыпты. Ойлап көрші, мысық досымен қалай татуласты?"
   ],
-  "images": null,
+  "images": {
+   "cover": "makta-cover",
+   "pages": [
+    "makta-01",
+    "makta-02",
+    "makta-03",
+    "makta-04",
+    "makta-05",
+    "makta-06",
+    null,
+    "makta-08",
+    "makta-09"
+   ]
+  },
   "source": {
    "title": "Мақта қыз бен мысық",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Мақта қыз бен мысық» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды.",
+   "attribution": "Bookser original: «Мақта қыз бен мысық» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -346,17 +493,30 @@
    "Ал тырна ұзын тұмсығын құмыраға салып, сорпаны түгел ішіп қойыпты. Түлкі үйіне аш қайтыпты.",
    "Содан бері түлкі мен тырна дос емес екен. Қалай ойлайсың, олар дос болып қалу үшін не істеуі керек еді?"
   ],
-  "images": null,
+  "images": {
+   "cover": "fox-crane-cover",
+   "pages": [
+    "fox-crane-01",
+    "fox-crane-02",
+    null,
+    "fox-crane-04",
+    "fox-crane-05",
+    "fox-crane-06",
+    "fox-crane-07",
+    "fox-crane-08"
+   ]
+  },
   "source": {
    "title": "Түлкі мен тырна",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Түлкі мен тырна» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды.",
+   "attribution": "Bookser original: «Түлкі мен тырна» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -374,17 +534,29 @@
    "Сараң бай шыдай алмай, орнынан атып тұрыпты: «Өтірік! Өтірік айтасың!» Сөйтіп Шығайбай өз сөзімен өзі ұсталыпты.",
    "Уәде берген соң, бай ең жүйрік атын Алдарға беруге мәжбүр болыпты. Алдар Көсе атқа мініп, күліп жүріп кетіпті. Ал жұрт сараң байдың қалай ұтылғанын ұзақ айтып жүріпті. Қалай ойлайсың, Шығайбай неге «Өтірік!» деп айқайлап жіберді?"
   ],
-  "images": null,
+  "images": {
+   "cover": "aldar-shygaybai-cover",
+   "pages": [
+    "aldar-shygaybai-01",
+    "aldar-shygaybai-02",
+    "aldar-shygaybai-03",
+    "aldar-shygaybai-04",
+    "aldar-shygaybai-05",
+    "aldar-shygaybai-06",
+    null
+   ]
+  },
   "source": {
    "title": "Алдар Көсе мен Шығайбай",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Алдар Көсе мен Шығайбай» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды.",
+   "attribution": "Bookser original: «Алдар Көсе мен Шығайбай» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -402,17 +574,29 @@
    "Үшінші дәу айқайлағанда, ағаштың жапырақтары сыбдырлапты. Шал: «Енді мен айқайлайын, құлақтарыңды басыңдар!» депті. Дәл сол кезде жел гуілдеп соғыпты. Шал: «Міне, менің айқайым!» депті.",
    "Дәулердің зәресі ұшып, тауға қарай қаша жөнеліпті. Қаңбақ шал аман-есен үйіне қайтыпты. Енді жел ұшырып әкетпесін деп, ол қалтасына тас салып жүреді екен. Қалай ойлайсың, кішкентай шалға не көмектесті: күш пе, әлде ақыл ма?"
   ],
-  "images": null,
+  "images": {
+   "cover": "qanbaq-cover",
+   "pages": [
+    null,
+    "qanbaq-02",
+    "qanbaq-03",
+    "qanbaq-04",
+    "qanbaq-05",
+    "qanbaq-06",
+    "qanbaq-07"
+   ]
+  },
   "source": {
    "title": "Қаңбақ шал",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Қаңбақ шал» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды.",
+   "attribution": "Bookser original: «Қаңбақ шал» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -431,17 +615,30 @@
    "Бауырсақ түлкінің ернін жалағанын көріп, бәрін түсініпті. «Жоқ, түлкі, әнімді осы жерден де айтамын!» депті де, үйіне қарай домалапты.",
    "Шал мен кемпір бауырсақты көріп, қатты қуаныпты. Содан бері бауырсақ алысқа жалғыз кетпейді екен. Қалай ойлайсың, бауырсақ түлкінің айласын қалай білді?"
   ],
-  "images": null,
+  "images": {
+   "cover": "bauyrsaq-cover",
+   "pages": [
+    "bauyrsaq-01",
+    "bauyrsaq-02",
+    "bauyrsaq-03",
+    null,
+    "bauyrsaq-05",
+    "bauyrsaq-06",
+    "bauyrsaq-07",
+    "bauyrsaq-08"
+   ]
+  },
   "source": {
    "title": "Бауырсақ",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Бауырсақ» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды: бауырсақ түлкінің айласын түсініп, үйіне аман қайтады.",
+   "attribution": "Bookser original: «Бауырсақ» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды: бауырсақ түлкінің айласын түсініп, үйіне аман қайтады. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -462,17 +659,32 @@
    "“You did not help me plant, cut or bake,” said the hen. “So my chicks and I will eat it.” And they did.",
    "The next spring, when the hen found more wheat, the cat, the dog and the duck all came to help. Why do you think they changed their minds?"
   ],
-  "images": null,
+  "images": {
+   "cover": "red-hen-cover",
+   "pages": [
+    "red-hen-01",
+    "red-hen-02",
+    "red-hen-03",
+    "red-hen-04",
+    null,
+    null,
+    null,
+    "red-hen-08",
+    "red-hen-09",
+    null
+   ]
+  },
   "source": {
    "title": "The Little Red Hen",
    "author": "Bookser team",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: a literary retelling based on the English folk tale “The Little Red Hen”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
+   "attribution": "Bookser original: a literary retelling based on the English folk tale “The Little Red Hen”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -491,17 +703,30 @@
    "The gingerbread man climbed on the fox's tail. “The water is deep,” said the fox. “Jump on my back.” Then he said, “Jump on my nose!”",
    "The gingerbread man jumped on the fox's nose. But the fox licked his lips, so the gingerbread man hopped onto a stone and ran up the bank. He ran all the way home! Why did he stop trusting the fox?"
   ],
-  "images": null,
+  "images": {
+   "cover": "gingerbread-cover",
+   "pages": [
+    null,
+    "gingerbread-02",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
   "source": {
    "title": "The Gingerbread Man",
    "author": "Bookser team",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: a literary retelling based on the English folk tale “The Gingerbread Man”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
+   "attribution": "Bookser original: a literary retelling based on the English folk tale “The Gingerbread Man”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -521,17 +746,31 @@
    "“Someone is sleeping in my bed, and here she is!” cried Baby Bear. Goldilocks woke up, saw the three bears and jumped out of the window. She ran all the way home.",
    "The bears mended the little chair and made more porridge. And Goldilocks? She never again went into a house without being invited. What would you say to the bears if you were Goldilocks?"
   ],
-  "images": null,
+  "images": {
+   "cover": "goldilocks-cover",
+   "pages": [
+    null,
+    "goldilocks-02",
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
   "source": {
    "title": "Goldilocks and the Three Bears",
    "author": "Bookser team",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: a literary retelling based on the English folk tale “Goldilocks and the Three Bears”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
+   "attribution": "Bookser original: a literary retelling based on the English folk tale “Goldilocks and the Three Bears”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -549,17 +788,29 @@
    "A little mouse came to help. They all pulled together, and up came the turnip!",
    "Everyone had turnip soup. Even a little mouse can help!"
   ],
-  "images": null,
+  "images": {
+   "cover": "turnip-cover",
+   "pages": [
+    "turnip-01",
+    "turnip-02",
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
   "source": {
    "title": "The Enormous Turnip",
    "author": "Bookser team",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: a literary retelling based on the Russian folk tale “The Enormous Turnip”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version.",
+   "attribution": "Bookser original: a literary retelling based on the Russian folk tale “The Enormous Turnip”. The plot is traditional (public domain); the wording is the Bookser team's own and does not copy any published version. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -578,17 +829,30 @@
    "Дед улыбнулся: «Рукавичка мне нужна, а вам я построю домик!»",
    "Построил дед большой домик. Теперь там всем просторно и тепло."
   ],
-  "images": null,
+  "images": {
+   "cover": "rukavichka-cover",
+   "pages": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
   "source": {
    "title": "Рукавичка",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: литературный пересказ по мотивам украинской народной сказки «Рукавичка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Финал добрый: дед строит зверям домик.",
+   "attribution": "Bookser original: литературный пересказ по мотивам украинской народной сказки «Рукавичка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Финал добрый: дед строит зверям домик. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -664,17 +928,30 @@
    "Петушок их простил и угостил пирогами. А на другой день мышата первыми принесли дров.",
    "Вместе работать веселее, а пироги вкуснее. Как думаешь, почему петушок простил мышат?"
   ],
-  "images": null,
+  "images": {
+   "cover": "kolosok-cover",
+   "pages": [
+    "kolosok-01",
+    "kolosok-02",
+    "kolosok-03",
+    null,
+    "kolosok-05",
+    "kolosok-06",
+    "kolosok-07",
+    "kolosok-08"
+   ]
+  },
   "source": {
    "title": "Колосок",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: литературный пересказ по мотивам украинской народной сказки «Колосок». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Финал добрый: петушок прощает мышат, и они начинают помогать.",
+   "attribution": "Bookser original: литературный пересказ по мотивам украинской народной сказки «Колосок». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Финал добрый: петушок прощает мышат, и они начинают помогать. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -836,17 +1113,30 @@
    "Ата күліп: «Қолғап маған керек, ал сендерге жылы үй салып берейін!» депті.",
    "Ата үлкен үй салыпты. Енді онда бәріне кең әрі жылы екен."
   ],
-  "images": null,
+  "images": {
+   "cover": "rukavichka-cover",
+   "pages": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
   "source": {
    "title": "Қолғап",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Қолғап» украин халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Соңы мейірімді: ата аңдарға үй салып береді.",
+   "attribution": "Bookser original: «Қолғап» украин халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Соңы мейірімді: ата аңдарға үй салып береді. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {
@@ -922,17 +1212,30 @@
    "Тышқандар: «Кешір бізді, енді біз де көмектесеміз!» депті. Әтеш оларды кешіріп, бәрін бәлішпен сыйлапты.",
    "Ертеңіне тышқандар бірінші болып отын тасыпты. Қалай ойлайсың, әтеш оларды неге кешірді?"
   ],
-  "images": null,
+  "images": {
+   "cover": "kolosok-cover",
+   "pages": [
+    "kolosok-01",
+    "kolosok-02",
+    "kolosok-03",
+    null,
+    "kolosok-05",
+    "kolosok-06",
+    "kolosok-07",
+    "kolosok-08"
+   ]
+  },
   "source": {
    "title": "Бидай масағы",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Бидай масағы» украин халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Соңы мейірімді: әтеш тышқандарды кешіреді.",
+   "attribution": "Bookser original: «Бидай масағы» украин халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды. Соңы мейірімді: әтеш тышқандарды кешіреді. Иллюстрации: Bookser (сгенерировано ИИ).",
    "retrieved": null,
    "adapted": false,
-   "basis": "folk-tale"
+   "basis": "folk-tale",
+   "illustrator": "Bookser (сгенерировано ИИ)"
   }
  },
  {

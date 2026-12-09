@@ -60,6 +60,12 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
    The same rule covers artwork: never import third-party game skins or
    character art (Roblox, Minecraft, Disney and the like). Reward characters
    in `src/lib/avatars.ts` are original parametric SVG owned by the project.
+   Library pictures are our own: drawn by Gemini from `seed/illustration-prompts.json`
+   (`.github/workflows/illustrate.yml` on a push to `illustrate/**`, draws only missing files),
+   looked at one by one (no text on sacks, no repeated characters, calm), then wired with
+   `node scripts/art/wire-illustrations.mjs && node scripts/build-library.mjs`, which also adds
+   them to `seed/content-audit.json`. A book without art gets a title-hash pattern cover
+   (`patternCover` in `storyArt.ts`), never one shared stock picture.
 6. **Generated stories draw problem/helper/reward as one bound `Scenario`.**
    Drawing them from independent pools produces incoherent stories.
 7. **Russian output must respect grammatical gender.** Heroes carry
