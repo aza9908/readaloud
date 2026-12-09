@@ -43,3 +43,7 @@ export function gradeRetelling(args: { text: string; retelling: string; language
 export function localQuestions(args: { text: string; language: Language }): StoryQuestion[];
 export function answerFeedback(language: Language, verdict: AnswerVerdict, answer: string, turn?: number): string;
 export function checkAnswer(args: { answer: string; expected: string; accepted?: string[]; language: Language; kind?: QuestionKind; turn?: number }): AnswerCheck;
+/** Fixed spoken copy (for the line inventory, scripts/shyraq-lines.mjs). */
+export const FEEDBACK: Record<Language, Record<string, string>>;
+export const QUESTIONS: Record<Language, Record<string, string>>;
+export const VERDICT: Record<Language, { right: string[]; partly: string; wrong: string }>;

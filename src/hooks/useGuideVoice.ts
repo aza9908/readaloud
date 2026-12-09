@@ -4,6 +4,8 @@ import { useForPlayback } from "@/lib/audioSession";
 import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
+import { synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
+import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
@@ -22,6 +24,12 @@ export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: 
   { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; mood?: VoiceMood; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
+/**
+ * automatic: a line nobody tapped for (praise after a page, an idle hint, the next warm-up word).
+ * It never cuts the current line: it waits for it to finish, and is dropped by stop().
+ * onStart: called when the line really begins (after any wait), to show its words.
+ */
+export interface SpeakOptions { automatic?: boolean; onStart?: () => void }
 export type { VoiceShape } from "@/lib/guideArticulation";
 type VoiceListener = (level: number, shape?: VoiceShape) => void;
 export type SubscribeVoiceLevel = (listener: VoiceListener) => () => void;
@@ -48,12 +56,28 @@ function textKey(part: GuideAudio) {
 interface Playback {
   cancel: AbortController;
   node?: AudioBufferSourceNode;
+  turn: VoiceTurn | null;
+}
+
+/**
+ * The audio with TAIL_PAD_MS of quiet after it. The last sound of a line used to be lost: on iPhone
+ * the session switches to play-and-record the moment the microphone opens and drops what is still
+ * in the output buffer (~200 ms), and some recorded clips (Kazakh, English) end on the last letter
+ * with no silence at all. With the pad, 'ended' fires only after the voice has fully died away.
+ */
+export function withTail(audio: BaseAudioContext, buffer: AudioBuffer, padMs = TAIL_PAD_MS) {
+  const extra = Math.round(buffer.sampleRate * padMs / 1000);
+  if (extra <= 0) return buffer;
+  const padded = audio.createBuffer(buffer.numberOfChannels, buffer.length + extra, buffer.sampleRate);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) padded.copyToChannel(buffer.getChannelData(channel), channel);
+  return padded;
 }
 
 export function useGuideVoice() {
   const context = useRef<AudioContext>();
   const activation = useRef<Promise<void>>();
   const active = useRef<Playback>();
+  const queue = useRef(new VoiceQueue());
   const cache = useRef(new Map<string, AudioBuffer>());
   const wordCache = useRef(new Map<string, AudioBuffer>());
   const levelListeners = useRef(new Set<VoiceListener>());
@@ -80,6 +104,8 @@ export function useGuideVoice() {
   const stop = useCallback(() => {
     const playback = active.current;
     active.current = undefined;
+    // Ends the current turn and drops the automatic lines that were waiting for it.
+    queue.current.interrupt();
     playback?.cancel.abort();
     try { playback?.node?.stop(); } catch { /* The clip ended. */ }
     publishLevel(0);
@@ -90,21 +116,20 @@ export function useGuideVoice() {
    * One part as decoded audio. Short lines (a taught word, a fixed phrase of a conversation) are
    * kept, so a line said twice costs one synthesis and the second time starts at once.
    */
-  const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal) => {
+  const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false) => {
     if ("text" in part) {
       const key = textKey(part);
       const stored = key ? wordCache.current.get(key) : undefined;
       if (stored) return stored;
       // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
-      // server. After 5 s the line is skipped and listening resumes.
+      // server. A short hint gets 5 s, a longer line time in proportion to its length (a flat 5 s
+      // skipped long lines), page narration far longer; a part made while an earlier part plays
+      // gets the most, since giving up there breaks the line in the middle (spokenTiming.ts).
       const limit = new AbortController();
-      // Page narration may take a while the first time a page is spoken; it never runs while
-      // the microphone is listening, so it gets far longer than a hint.
-      // A word by syllables is a synthesis and a cut on the server the first time: give it longer.
-      const timer = setTimeout(() => limit.abort(), part.patient ? 30000 : part.syllables?.length ? 12000 : 5000);
+      const timer = setTimeout(() => limit.abort(), synthesisTimeoutMs(part, following));
       signal.addEventListener("abort", () => limit.abort(), { once: true });
       const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables, part.mood).finally(() => clearTimeout(timer));
-      const decoded = await audio.decodeAudioData(bytes);
+      const decoded = withTail(audio, await audio.decodeAudioData(bytes));
       if (key && !signal.aborted) {
         if (wordCache.current.size >= 40) {
           const oldest = wordCache.current.keys().next().value;
@@ -121,7 +146,8 @@ export function useGuideVoice() {
     if (!url) throw new Error("Guide clip unavailable");
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error("Guide clip unavailable");
-    const decoded = await audio.decodeAudioData(await response.arrayBuffer());
+    const raw = await audio.decodeAudioData(await response.arrayBuffer());
+    const decoded = "effect" in part ? raw : withTail(audio, raw);
     cache.current.set(clip, decoded);
     return decoded;
   }, []);
@@ -141,13 +167,37 @@ export function useGuideVoice() {
     }
   }, [loadPart]);
 
-  const speak = useCallback(async (parts: GuideAudio[]): Promise<VoiceOutcome> => {
-    stop();
+  /** Sound effects (page, coins) play beside Shyraq's voice: they never cut a line. */
+  const playEffects = useCallback(async (audio: AudioContext, parts: GuideAudio[]): Promise<VoiceOutcome> => {
+    try {
+      if (audio.state !== "running") await Promise.race([activation.current ?? Promise.resolve(), new Promise(resolve => window.setTimeout(resolve, 1200))]);
+      if (audio.state !== "running") return "unavailable";
+      for (const part of parts) {
+        const buffer = await loadPart(audio, part, new AbortController().signal);
+        await new Promise<void>(resolve => {
+          const source = audio.createBufferSource();
+          source.buffer = buffer;
+          source.connect(audio.destination);
+          source.onended = () => { source.disconnect(); resolve(); };
+          source.start();
+        });
+      }
+      return "played";
+    } catch { return "unavailable"; }
+  }, [loadPart]);
+
+  const speak = useCallback(async (parts: GuideAudio[], options: SpeakOptions = {}): Promise<VoiceOutcome> => {
     const audio = context.current;
-    if (!audio) return "unavailable";
-    const job: Playback = { cancel: new AbortController() };
+    if (parts.length && parts.every(part => "effect" in part)) return audio ? playEffects(audio, parts) : "unavailable";
+    // A line the child asked for interrupts; an automatic one waits for the current line to end.
+    if (!options.automatic) stop();
+    const turn = await queue.current.claim(!!options.automatic);
+    if (!turn) return "stopped";
+    if (!audio || context.current !== audio) { queue.current.release(turn); return "unavailable"; }
+    const job: Playback = { cancel: new AbortController(), turn };
     active.current = job;
     setPlaying(true);
+    options.onStart?.();
     const signal = job.cancel.signal;
     try {
       let timer: number | undefined;
@@ -159,16 +209,19 @@ export function useGuideVoice() {
       } finally { clearTimeout(timer); }
       if (signal.aborted) return "stopped";
       if (audio.state !== "running") return "unavailable";
-      const loadBuffer = (part: GuideAudio) => loadPart(audio, part, signal);
+      // A part after the first is made while the earlier one plays; when it fails it is asked for
+      // once more, so a slow server does not end the line after its first sentence.
+      const loadBuffer = (part: GuideAudio, following: boolean) => loadPart(audio, part, signal, following)
+        .catch(() => signal.aborted || !following ? null : loadPart(audio, part, signal, true).catch(() => null));
       // Prepare the next sentence during the current one to limit gaps on long pages.
-      let nextBuffer = parts[0] ? loadBuffer(parts[0]).catch(() => null) : undefined;
+      let nextBuffer = parts[0] ? loadBuffer(parts[0], false) : undefined;
       for (const [index, part] of parts.entries()) {
         if (signal.aborted) return "stopped";
         const buffer = await nextBuffer;
         if (signal.aborted) return "stopped";
         if (!buffer) return "unavailable";
         const next = parts[index + 1];
-        nextBuffer = next ? loadBuffer(next).catch(() => null) : undefined;
+        nextBuffer = next ? loadBuffer(next, true) : undefined;
         await new Promise<void>(resolve => {
           const source = job.node = audio.createBufferSource();
           source.buffer = buffer;
@@ -254,8 +307,9 @@ export function useGuideVoice() {
       return signal.aborted ? "stopped" : "unavailable";
     } finally {
       if (active.current === job) { active.current = undefined; setPlaying(false); }
+      queue.current.release(turn);
     }
-  }, [loadPart, publishLevel, stop]);
+  }, [loadPart, playEffects, publishLevel, stop]);
 
   useEffect(() => {
     const onVisibility = () => { if (document.hidden) stop(); };
@@ -268,5 +322,8 @@ export function useGuideVoice() {
     };
   }, [stop]);
 
-  return { activate, isReady, speak, prepare, stop, playing, subscribeVoiceLevel };
+  /** A line is being said or waits to be said. */
+  const busy = useCallback(() => queue.current.busy, []);
+
+  return { activate, isReady, speak, prepare, stop, playing, busy, subscribeVoiceLevel };
 }

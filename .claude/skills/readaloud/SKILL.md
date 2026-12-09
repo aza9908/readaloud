@@ -432,6 +432,14 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   never stored on the server. Scripted lines slot only a ready `say` phrase or a name, never a noun
   that needs another case.
 - `voice-samples.yml` renders real samples (artifact `shyraq-voice-samples`, with `silences.txt`).
+- **Shyraq always finishes his line** (owner review 2026-12-10). `useGuideVoice.speak(parts, { automatic })`
+  goes through `VoiceQueue` (`src/lib/voiceQueue.ts`): an automatic line (praise, hints, idle lines, the next
+  warm-up word, questions after feedback) waits for the current one; a tap interrupts; `stop()` drops the
+  waiting ones. Effects play beside the voice. The auto page turn waits for the line, then 0.9 s. Every
+  part ends with 250 ms of quiet (`withTail`, recorded clips, syllable cuts), so the iPhone switch to
+  recording never eats the last word. Synthesis timeouts scale with length (`spokenTiming.ts`). Spoken text
+  is trimmed only between sentences (`trimSpoken`); a Gemini reply cut by MAX_TOKENS keeps its finished
+  sentences. `scripts/shyraq-lines.mjs --check` (in `npm test`) checks every fixed line against its time.
 
 ## First run, Mission 1 & idle Shyraq
 

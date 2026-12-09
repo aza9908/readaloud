@@ -189,10 +189,11 @@ test("two seconds of quiet that eleven_v3 stretches over the last letter are tri
   try {
     const audio = await voice.synthesizeSyllables("kk", ["ба", "ла", "пан"]);
     const { seconds, voiced } = measure(audio);
-    assert.ok(seconds - voiced < 0.6 + 0.35, `no long tail: ${seconds.toFixed(2)} s with ${voiced.toFixed(2)} s voiced`);
+    // Two inner gaps, 50 ms kept at each edge, and the 250 ms end pad (never the 2 s of silence).
+    assert.ok(seconds - voiced < 0.6 + 0.35 + 0.25, `no long tail: ${seconds.toFixed(2)} s with ${voiced.toFixed(2)} s voiced`);
     assert.equal(innerGaps(audio).length, 2);
     const slow = await voice.synthesizeVoice("kk", "балапан", true);
-    assert.ok(measure(slow).seconds < 1.4, "the slow word is trimmed too: " + measure(slow).seconds.toFixed(2));
+    assert.ok(measure(slow).seconds < 1.4 + 0.25, "the slow word is trimmed too: " + measure(slow).seconds.toFixed(2));
   } finally {
     globalThis.fetch = original;
     delete process.env.ELEVENLABS_API_KEY;
@@ -248,12 +249,24 @@ test("mood: v2 gets voice settings within the documented ranges, v3 one audio ta
   assert.equal(voice.elevenRequest("kk", "сөз", true, "excited").text, "сөз");
 });
 
+const createHashOf = parts => require("node:crypto").createHash("sha256").update(parts.join("\u0000")).digest("hex");
+
+test("a line of several words is closed with a full stop before synthesis; taught words are sent as written", () => {
+  assert.equal(voice.elevenRequest("kk", "Сәлем, қалың қалай", false).text, "Сәлем, қалың қалай.");
+  assert.equal(voice.elevenRequest("en", "Your turn!", false).text, "Your turn!");
+  assert.equal(voice.elevenRequest("ru", "корзи́нка", true).text, "корзи́нка");
+  assert.equal(voice.elevenRequest("en", "Read with me", false, "cheerful").text, "[cheerfully] Read with me.");
+});
+
 test("the mood is part of the cache key; no mood keeps the old key; syllable audio has a new key version", () => {
   const keys = new Set(voice.MOODS.map(mood => voice.cacheKey("ru", "Привет!", false, mood)));
   assert.equal(keys.size, voice.MOODS.length);
   assert.ok(!keys.has(voice.cacheKey("ru", "Привет!", false)));
   assert.equal(voice.cacheKey("ru", "Привет!", false, "nonsense"), voice.cacheKey("ru", "Привет!", false));
-  assert.equal(voice.SYLLABLE_VERSION, "aligned-v2");
+  assert.equal(voice.SYLLABLE_VERSION, "aligned-v3");
+  assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `syllables-aligned-v2-${voice.SYLLABLE_GAP}-${voice.SLOW_SPEED}`, "кор·зи́н·ка"]),
+    "v2 audio with the last letter clipped at 0.45 s is never served again");
   const { createHash } = require("node:crypto");
   const { voice: id, model } = voice.SHYRAQ_VOICES.ru;
   const old = createHash("sha256").update([id, model, "ru", "syllables-0.25", "кор·зи́н·ка"].join("\u0000")).digest("hex");
@@ -282,7 +295,8 @@ test("Russian and Kazakh lines never reach the English voice; numbers are said i
   try {
     await voice.synthesizeVoice("en", "Привет, мне 8 лет", false, undefined, undefined, "cheerful");
     assert.ok(sent[0].url.includes(voice.SHYRAQ_VOICES.ru.voice), "the Russian voice, not the English one");
-    assert.equal(sent[0].body.text, "Привет, мне восемь лет");
+    // A line without closing punctuation is closed, so the voice does not stop as if mid-sentence.
+    assert.equal(sent[0].body.text, "Привет, мне восемь лет.");
     assert.equal(sent[0].body.voice_settings.stability, 0.4);
   } finally {
     globalThis.fetch = original;

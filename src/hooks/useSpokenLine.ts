@@ -34,8 +34,11 @@ export function useSpokenLine(voice: GuideVoice) {
     }
   }, []);
 
-  /** Show the line and, when `voiced`, say it. Resolves when he has finished (or could not speak). */
-  const say = useCallback(async (text: string, language: Language, voiced: boolean): Promise<VoiceOutcome> => {
+  /**
+   * Show the line and, when `voiced`, say it. Resolves when he has finished (or could not speak).
+   * automatic (idle lines): waits for a line Shyraq is still saying instead of cutting it.
+   */
+  const say = useCallback(async (text: string, language: Language, voiced: boolean, automatic = false): Promise<VoiceOutcome> => {
     const id = ++run.current;
     setLine({ text, language, key: id });
     if (!voiced) return "unavailable";
@@ -44,7 +47,7 @@ export function useSpokenLine(voice: GuideVoice) {
     await new Promise(resolve => requestAnimationFrame(resolve));
     if (run.current !== id) return "stopped";
     if (caption.current) caption.current.dataset.live = "";
-    const outcome = await speak([{ language, text, follow }]);
+    const outcome = await speak([{ language, text, follow }], { automatic });
     if (run.current === id) {
       follow(null);
       // Spoken: the whole line stays readable in the bubble.

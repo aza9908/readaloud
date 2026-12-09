@@ -1,5 +1,19 @@
+import { spawnSync } from "node:child_process";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+
+/**
+ * 250 ms of quiet after the line, with a 30 ms fade over its last sound. eleven_v3 (Kazakh, English)
+ * ends the audio on the last letter; without the pad the end of the word was lost when a sound or
+ * the microphone followed (speech/test/guideClips.test.js checks every clip).
+ */
+function padTail(mp3) {
+  const run = spawnSync(process.env.BOOKSER_FFMPEG || "ffmpeg", ["-v", "error", "-i", "pipe:0",
+    "-af", "areverse,afade=t=in:st=0:d=0.03,areverse,apad=pad_dur=0.25", "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", "-ac", "1", "-f", "mp3", "pipe:1"],
+  { input: mp3, maxBuffer: 1e8 });
+  if (run.status !== 0 || run.stdout.length < 1000) throw new Error("ffmpeg is needed to pad the clip's tail");
+  return run.stdout;
+}
 
 // Shyraq has one voice in every language, the same one the speech service uses at run time.
 const { SAY_AS, SHYRAQ_VOICES, elevenRequest } = createRequire(import.meta.url)("../speech/guide-voice.js");
@@ -45,7 +59,7 @@ for (const [index, language] of languages.entries()) {
       throw new Error(`Invalid character timings for ${language}-${line}`);
     }
     const path = "../src/assets/guide/" + language + "-" + line;
-    updates.push([new URL(path + ".mp3", import.meta.url), Buffer.from(mp3, "base64")]);
+    updates.push([new URL(path + ".mp3", import.meta.url), padTail(Buffer.from(mp3, "base64"))]);
     updates.push([new URL(path + ".timing.json", import.meta.url), JSON.stringify(glyphs) + "\n"]);
     console.log("Rendered " + language + "-" + line + " (" + glyphs.length + " characters).");
   }

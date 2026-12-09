@@ -67,7 +67,8 @@ interface Props {
   speak: boolean;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
-  play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
+  play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
   stopAudio: () => void;
   onFinished: (score?: { correct: number; total: number }) => void;
 }
@@ -105,7 +106,7 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
 
   // Shyraq says each question once, when it appears.
   useEffect(() => {
-    if (speak && question && !answers[index]) void play([{ language, text: question.question }]);
+    if (speak && question && !answers[index]) void play([{ language, text: question.question }], { automatic: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question]);
 
@@ -121,7 +122,7 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
     setChecking(false);
     setTyped(null);
     setAnswers(list => { const next = [...list]; next[index] = { ...result, answer }; return next; });
-    if (speak) void play([{ language, text: result.feedback }]);
+    if (speak) void play([{ language, text: result.feedback }], { automatic: true });
   }
 
   function next() {

@@ -160,6 +160,17 @@ export const WALLET: Record<Language, { line: string; show: string; ok: string }
   en: { line: "These are tiyn. Spend them in the hero shop or on rewards from Mum and Dad.", show: "Show me", ok: "Got it" },
 };
 
+/**
+ * A book title Shyraq can say inside a short line, or "" when it is too long. It used to be cut at 48
+ * characters, so he stopped in the middle of a word ("Продолжим «Длинное назва»?"); a long title is
+ * now left out of the line instead (the cover is on screen anyway).
+ */
+export const SPOKEN_TITLE_CHARS = 32;
+export function spokenTitle(title: string | undefined, limit = SPOKEN_TITLE_CHARS) {
+  const clean = String(title ?? "").replace(/\s+/gu, " ").trim();
+  return clean.length <= limit ? clean : "";
+}
+
 export type IdleContext =
   | { screen: "library"; mission: boolean; streak: number; resumeTitle?: string; suggestTitle?: string }
   | { screen: "profiles"; readers: number };
@@ -186,21 +197,30 @@ export function idleLine(context: IdleContext, language: Language): string {
     kk: "Миссияң күтіп тұр! Бірінші кітапты бас.",
     en: "Your mission is waiting! Tap the first book.",
   }[language];
-  const title = (context.resumeTitle ?? context.suggestTitle ?? "").trim().slice(0, 48);
-  if (context.resumeTitle && title) return {
-    ru: `Продолжим «${title}»? Закладка уже на месте.`,
-    kk: `«${title}» жалғастырайық па? Бетбелгі орнында.`,
-    en: `Shall we go on with "${title}"? Your bookmark is ready.`,
+  const resume = spokenTitle(context.resumeTitle);
+  if (context.resumeTitle) return resume ? {
+    ru: `Продолжим «${resume}»? Закладка уже на месте.`,
+    kk: `«${resume}» жалғастырайық па? Бетбелгі орнында.`,
+    en: `Shall we go on with "${resume}"? Your bookmark is ready.`,
+  }[language] : {
+    ru: "Продолжим чтение? Закладка уже на месте.",
+    kk: "Оқуды жалғастырайық па? Бетбелгі орнында.",
+    en: "Shall we go on reading? Your bookmark is ready.",
   }[language];
   if (context.streak >= 2) return {
     ru: `Уже ${context.streak} ${daysRu(context.streak)} подряд с книгой! Почитаем и сегодня?`,
     kk: `Қатарынан ${context.streak} күн кітаппен! Бүгін де оқимыз ба?`,
     en: `${context.streak} days in a row with a book! Shall we read today too?`,
   }[language];
-  if (title) return {
-    ru: `Смотри, «${title}»! Нажми «Читать», и начнём.`,
-    kk: `Қара, «${title}»! «Оқу» батырмасын бас та, бастаймыз.`,
-    en: `Look, "${title}"! Tap Read and let's start.`,
+  const suggest = spokenTitle(context.suggestTitle);
+  if (context.suggestTitle) return suggest ? {
+    ru: `Смотри, «${suggest}»! Нажми «Читать», и начнём.`,
+    kk: `Қара, «${suggest}»! «Оқу» батырмасын бас та, бастаймыз.`,
+    en: `Look, "${suggest}"! Tap Read and let's start.`,
+  }[language] : {
+    ru: "Смотри, вот сказка для тебя! Нажми «Читать», и начнём.",
+    kk: "Қара, саған арналған ертегі! «Оқу» батырмасын бас та, бастаймыз.",
+    en: "Look, a story for you! Tap Read and let's start.",
   }[language];
   return {
     ru: "Выбери сказку, и я помогу её прочитать.",

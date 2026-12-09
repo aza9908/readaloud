@@ -11,24 +11,8 @@ import { maskProfanity } from "../../server/profanity.mjs";
 import { spokenWord, stressOf, syllablePlan } from "@/lib/pronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
+import { WARMUP_COPY as copy } from "@/lib/warmupCopy";
 
-const copy = {
-  ru: { title: "Разминка: трудные слова", glossary: "Словарик трудных слов", intro: "Послушай слово, потом скажи его сам.",
-    listen: "Послушать", slow: "Медленно", say: "Скажи сам", stop: "Готово", checking: "Слушаю…", yes: "Отлично! Слово твоё.",
-    read: "Я прочитал", start: "Читать книгу", close: "Закрыть", practised: "уже было трудным", prev: "Назад", next: "Дальше",
-    done: (n: number, total: number) => `Готово ${n} из ${total}`, finish: "Разминка пройдена! Теперь эти слова тебе знакомы.",
-    silent: "Я ничего не услышал. Нажми на микрофон и скажи слово погромче.", heard: (said: string) => `Я услышал «${said}». Попробуй ещё раз.` },
-  kk: { title: "Жаттығу: қиын сөздер", glossary: "Қиын сөздер сөздігі", intro: "Сөзді тыңда, сосын өзің айт.",
-    listen: "Тыңдау", slow: "Баяу", say: "Өзің айт", stop: "Дайын", checking: "Тыңдап тұрмын…", yes: "Керемет! Сөз сенікі.",
-    read: "Оқыдым", start: "Кітапты оқу", close: "Жабу", practised: "бұрын қиын болған", prev: "Артқа", next: "Әрі қарай",
-    done: (n: number, total: number) => `${total} сөздің ${n}-і дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс.",
-    silent: "Мен ештеңе естімедім. Микрофонды басып, сөзді қаттырақ айт.", heard: (said: string) => `Мен «${said}» деп естідім. Тағы бір рет байқап көр.` },
-  en: { title: "Warm-up: tricky words", glossary: "Tricky words glossary", intro: "Listen to the word, then say it yourself.",
-    listen: "Listen", slow: "Slowly", say: "Say it", stop: "Done", checking: "Listening…", yes: "Great! That word is yours.",
-    read: "I read it", start: "Read the book", close: "Close", practised: "was tricky before", prev: "Back", next: "Next",
-    done: (n: number, total: number) => `${n} of ${total} done`, finish: "Warm-up done! Now these words are your friends.",
-    silent: "I didn't hear anything. Tap the microphone and say the word a little louder.", heard: (said: string) => `I heard "${said}". Try once more.` },
-};
 
 /** Labels of the teaching pronunciation (kept apart from the sheet's explanation copy). */
 const sayCopy = {
@@ -52,7 +36,8 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
   profileId: string;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
-  play: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
+  play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
   close: () => void;
   glossary?: boolean;
   /** Off when the parent turned voice hints off: then the listen button glows instead. */
@@ -84,7 +69,8 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
     // Every word is first said at teaching speed, with its stress: at normal pace it went by too fast.
     parts.push({ language, text: spoken, slow: true }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
     let cancelled = false;
-    void play(parts).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });
+    // Automatic: the next word waits for whatever Shyraq is still saying instead of cutting it.
+    void play(parts, { automatic: true }).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });
     return () => { cancelled = true; };
   }, [index]);
 

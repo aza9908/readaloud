@@ -69,12 +69,23 @@ function syllableSpans(syllables, alignment) {
 }
 
 /**
+ * The last letter of a word is kept for at most LONGEST_LETTER seconds, then TAIL more for the voice
+ * to fade. At 0.45 s a slow final vowel or a soft final consonant («ма-ма», «тұз») was clipped:
+ * Shyraq did not finish the word (owner review 2026-12-10). The silence after it is trimmed later
+ * anyway (TRIM_END), so a longer window costs nothing.
+ */
+const LONGEST_LETTER = 0.8;
+const TAIL = 0.3;
+/** Quiet put after the word once it is trimmed, so its last sound never ends the audio. */
+const END_PAD = 0.25;
+
+/**
  * Where to cut: each syllable from the midpoint before it to the midpoint after it, with `pad`
  * seconds of overlap on inner edges (a consonant at the seam is kept whole) and some room before
  * the first and after the last syllable for the onset and the fade of the voice. null when a
  * piece would be shorter than `min` (the timings cannot be trusted then).
  */
-function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = 0.2, min = 0.05, duration = Infinity, longestLetter = 0.45 } = {}) {
+function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = TAIL, min = 0.05, duration = Infinity, longestLetter = LONGEST_LETTER } = {}) {
   if (!Array.isArray(spans) || !spans.length) return null;
   const cuts = [];
   for (let i = 0; i < spans.length - 1; i++) {
@@ -105,6 +116,11 @@ const FADE = 0.008;
 const TRIM = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05";
 const TRIM_START = TRIM;
 const TRIM_END = `areverse,${TRIM},areverse`;
+/**
+ * END_PAD of silence after the trimmed, faded word: the next sound or the microphone on iPhone (its
+ * switch to recording drops ~200 ms of output) never eats the end of the word.
+ */
+const PAD_END = `apad=pad_dur=${END_PAD}`;
 
 /**
  * ffmpeg filter that cuts one input at `segments`, slows each piece by `tempo` (1: unchanged),
@@ -118,9 +134,9 @@ function cutFilter(segments, gap, tempo = 1) {
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
   const pieces = segments.map(({ start, end }, i) =>
     `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${i === 0 ? `,${TRIM_START}` : ""}${i === count - 1 ? `,${TRIM_END}` : ""}` +
-    `${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade}${i < count - 1 ? `,apad=pad_dur=${gap}` : ""}[s${i}]`);
+    `${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade},${i < count - 1 ? `apad=pad_dur=${gap}` : PAD_END}[s${i}]`);
   const joined = segments.map((_, i) => `[s${i}]`).join("");
   return [head, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END };
+module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER, TAIL, END_PAD };

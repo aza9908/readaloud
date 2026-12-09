@@ -251,7 +251,7 @@ function coverage(target, said, language, characters) {
   return { share: got / total, matched };
 }
 
-const FEEDBACK = {
+export const FEEDBACK = {
   ru: {
     great: "Ты рассказываешь очень понятно, всё главное на месте!",
     good: "Главное в рассказе есть!",
@@ -316,7 +316,7 @@ export function gradeRetelling({ text, retelling, language }) {
 
 // ─────────────────────────── Questions: кто? что? как? ───────────────────────────
 
-const QUESTIONS = {
+export const QUESTIONS = {
   ru: { who: "Кто главный герой этой истории?", what: "Что случилось в начале истории?", how: "Чем закончилась история?",
     whoAbout: "Про кого эта история?" },
   kk: { who: "Бұл әңгіменің басты кейіпкері кім?", what: "Әңгіменің басында не болды?", how: "Әңгіме қалай аяқталды?",
@@ -362,7 +362,7 @@ export function localQuestions({ text, language }) {
   return questions.slice(0, 3);
 }
 
-const VERDICT = {
+export const VERDICT = {
   ru: { right: ["Верно! Молодец!", "Правильно! Здорово!", "Да, так и было!"], partly: "Почти! А ещё: {answer}.",
     wrong: "Ничего страшного! В книге так: {answer}." },
   kk: { right: ["Дұрыс! Жарайсың!", "Дұп-дұрыс! Тамаша!", "Иә, дәл солай болды!"], partly: "Сәл қалды! Тағы бір нәрсе: {answer}.",

@@ -23,6 +23,12 @@ export interface ShyraqTurn {
 export function childSafe(text: string): boolean;
 export function sentences(text: string): string[];
 export function shortReply(text: string, limit?: number): string;
+export const SPOKEN_CHARS: number;
+export const SENTENCE_CHARS: number;
+export function completeSentences(text: string): string;
+export function trimSpoken(text: string, options?: { limit?: number; chars?: number; keepQuestion?: boolean }): string;
+/** Shyraq's scripted lines per language (strings, lists and small builders), for the line inventory. */
+export const LINES: Record<Language, Record<string, unknown>>;
 export function sentenceAbout(page: string | undefined, question: string | undefined): string;
 export function scriptedReply(turn: ShyraqTurn): string;
 export function scriptedTurn(turn: ShyraqTurn): { text: string; mood: VoiceMood };

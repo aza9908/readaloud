@@ -1,4 +1,4 @@
-import { childSafe, fitReply, recentOpeners, scriptedTurn, VOICE_MOODS } from "./shyraq-talk.mjs";
+import { childSafe, completeSentences, fitReply, recentOpeners, scriptedTurn, trimSpoken, VOICE_MOODS } from "./shyraq-talk.mjs";
 import { factLines } from "./shyraq-memory.mjs";
 import { RequestError } from "./store.mjs";
 
@@ -163,6 +163,34 @@ export function parseChatReply(raw) {
   return { text: source, mood: "gentle" };
 }
 
+/** 2.5 Flash takes thinkingBudget 0; other models keep their default thinking. */
+const thinkingOff = name => /^gemini-2\.5-flash/u.test(name);
+/**
+ * Output tokens for one reply. Two short sentences in JSON need about 120; with thinking off the cap
+ * is generous so a long Kazakh reply is never cut, and a model that thinks gets room for it too.
+ */
+export const replyTokens = name => thinkingOff(name) ? 400 : 1024;
+
+/**
+ * The spoken text and mood of one Gemini answer. A reply stopped by the token limit (finishReason
+ * MAX_TOKENS, or JSON that never closed) keeps only its finished sentences; with none left the text
+ * is empty and the caller tries the fallback model or Shyraq's own reply. The text is cut only
+ * between sentences, never in the middle of a word.
+ */
+export function finishedReply(data) {
+  const candidate = data?.candidates?.[0];
+  const raw = candidate?.content?.parts?.map(part => part.text ?? "").join("").trim() ?? "";
+  const reply = parseChatReply(raw);
+  let text = reply.text.replace(/[*_#`>]/g, "").replace(/\s+/g, " ").trim();
+  let complete = true;
+  try { JSON.parse(raw.replace(/^```(?:json)?\s*/iu, "").replace(/\s*```$/u, "")); } catch { complete = !/^\s*[{[]/u.test(raw); }
+  const cut = candidate?.finishReason === "MAX_TOKENS" || !complete;
+  if (cut) text = completeSentences(text);
+  // A runaway reply is trimmed between sentences, as every spoken reply is (fitReply then keeps two).
+  if (text.length > 400) text = trimSpoken(text, { limit: 4, chars: 400 });
+  return { text, mood: reply.mood, cut };
+}
+
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
 export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
   const used = new Map();
@@ -202,30 +230,32 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       contents,
       // A friend, not a textbook: livelier wording; two sentences fit easily. On 2.5 Flash thinking
       // is off, since its tokens count against the output limit and a short spoken answer does not
-      // need it; other models keep their default rather than risk refusing the setting.
-      // JSON {text, mood}: the mood steers the voice. A little more room for the JSON around the text.
-      generationConfig: { maxOutputTokens: 220, temperature: .9, responseMimeType: "application/json", responseSchema: REPLY_SCHEMA,
-        ...(/^gemini-2\.5-flash/u.test(name) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+      // need it; other models keep their default rather than risk refusing the setting, so they get
+      // room for their thinking as well: a reply cut by the token limit stopped mid-word.
+      // JSON {text, mood}: the mood steers the voice.
+      generationConfig: { maxOutputTokens: replyTokens(name), temperature: .9, responseMimeType: "application/json", responseSchema: REPLY_SCHEMA,
+        ...(thinkingOff(name) ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
       safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
         .map(category => ({ category, threshold: "BLOCK_LOW_AND_ABOVE" })),
     });
-    let response;
-    // An overloaded or retired model gets one more chance on the fallback model.
+    let reply;
+    // An overloaded or retired model, or a reply cut off with no whole sentence in it, gets one more
+    // chance on the fallback model.
     for (const name of [...new Set([model, fallback].filter(Boolean))]) {
+      let response;
       try {
         response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(name)}:generateContent`, {
           method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: request(name), signal: AbortSignal.timeout(12000),
         });
       } catch { response = undefined; }
-      if (response?.ok) break;
+      if (!response?.ok) continue;
+      const data = await response.json().catch(() => null);
+      reply = finishedReply(data);
+      if (reply.text) break;
     }
-    if (!response?.ok) throw new RequestError(503, "chat-unavailable");
-    const data = await response.json().catch(() => null);
-    const raw = data?.candidates?.[0]?.content?.parts?.map(part => part.text ?? "").join("").trim() ?? "";
-    const reply = parseChatReply(raw);
-    const text = reply.text.replace(/[*_#`>]/g, "").replace(/\s+/g, " ").slice(0, 400);
-    if (!text) throw new RequestError(503, "chat-unavailable");
+    if (!reply?.text) throw new RequestError(503, "chat-unavailable");
+    const text = reply.text;
     // A reply the rules replaced (the parent line, "I'm a flame") keeps that line's own mood.
     const fit = fitReply(text, turn);
     return { answer: fit.text, mood: fit.mood ?? reply.mood };

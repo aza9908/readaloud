@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatContext, chatInstruction, conversationHistory, parseChatReply, REPLY_SCHEMA, shyraqChat } from "../shyraqChat.mjs";
+import { chatContext, chatInstruction, conversationHistory, finishedReply, parseChatReply, REPLY_SCHEMA, shyraqChat } from "../shyraqChat.mjs";
 
 test("Shyraq's chat sends only the question and story to Gemini, in the child's language", async () => {
   let sent;
@@ -206,4 +206,53 @@ test("a model reply that starts like an earlier one loses the repeated opener", 
   const chat = shyraqChat({ apiKey: "k", fetcher: async () => gemini('{"text":"Как здорово! А кто строит с тобой?","mood":"cheerful"}') });
   const history = [{ role: "child", text: "привет" }, { role: "shyraq", text: "Как здорово! Что нового?" }];
   assert.deepEqual(await chat("u", { language: "ru", question: "я строю из лего", history }), { answer: "А кто строит с тобой?", mood: "cheerful" });
+});
+
+// Owner review 2026-12-10: "иногда Шырак не договаривает свои слова". A reply stopped by the token
+// limit used to be read aloud as far as it went, ending in the middle of a word.
+test("a reply cut by the token limit keeps only its finished sentences, never half a word", async () => {
+  const cut = (text, finishReason = "MAX_TOKENS") => new Response(JSON.stringify({ candidates: [{ finishReason, content: { parts: [{ text }] } }] }));
+  const chat = shyraqChat({ apiKey: "k", fetcher: async () => cut('{"text": "Барсик, какое имя! Наверное, он любит спать на бата', "MAX_TOKENS") });
+  assert.deepEqual(await chat("u", { language: "ru", question: "у меня кот барсик" }), { answer: "Барсик, какое имя!", mood: "gentle" });
+  // JSON that never closed is a cut reply too, whatever finishReason says.
+  const open = shyraqChat({ apiKey: "k", fetcher: async () => cut('{"text": "Rex is a great name. Does he like to run in the pa', "STOP") });
+  assert.equal((await open("u", { language: "en", question: "my dog rex" })).answer, "Rex is a great name.");
+});
+
+test("a cut reply with no whole sentence goes to the fallback model, then to Shyraq's own reply", async () => {
+  const asked = [];
+  const chat = shyraqChat({ apiKey: "k", fetcher: async url => {
+    asked.push(url.split("/models/")[1].split(":")[0]);
+    return asked.length === 1
+      ? new Response(JSON.stringify({ candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"text": "Қандай керемет ат, ол саған қанд' }] } }] }))
+      : new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: '{"text": "Қандай керемет ат! Ол не істегенді ұнатады?", "mood": "curious"}' }] } }] }));
+  } });
+  assert.deepEqual(await chat("u", { language: "kk", question: "менің итім бар" }), { answer: "Қандай керемет ат! Ол не істегенді ұнатады?", mood: "curious" });
+  assert.deepEqual(asked, ["gemini-2.5-flash", "gemini-flash-latest"]);
+  const never = shyraqChat({ apiKey: "k", fetcher: async () =>
+    new Response(JSON.stringify({ candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: '{"text": "Half a sen' }] } }] })) });
+  await assert.rejects(never("u", { language: "en", question: "hi there" }), { status: 503 }, "the app then says its own reply");
+});
+
+test("the token cap leaves room: thinking off on 2.5 Flash, more room for a model that thinks", async () => {
+  const caps = {};
+  const chat = shyraqChat({ apiKey: "k", fetcher: async (url, init) => {
+    const name = url.split("/models/")[1].split(":")[0];
+    const body = JSON.parse(init.body);
+    caps[name] = { tokens: body.generationConfig.maxOutputTokens, thinking: body.generationConfig.thinkingConfig };
+    return name === "gemini-2.5-flash" ? new Response("{}", { status: 503 }) : gemini("Привет! Как дела?");
+  } });
+  await chat("u", { language: "ru", question: "привет" });
+  assert.ok(caps["gemini-2.5-flash"].tokens >= 400, "two Kazakh sentences in JSON fit with room");
+  assert.deepEqual(caps["gemini-2.5-flash"].thinking, { thinkingBudget: 0 });
+  assert.ok(caps["gemini-flash-latest"].tokens >= 1024, "a thinking model is not starved by its own thoughts");
+  assert.equal(caps["gemini-flash-latest"].thinking, undefined);
+});
+
+test("finishedReply: a finished reply stays whole; a runaway one is trimmed between sentences", () => {
+  const data = (text, finishReason = "STOP") => ({ candidates: [{ finishReason, content: { parts: [{ text }] } }] });
+  assert.deepEqual(finishedReply(data('{"text": "Привет! Как дела?", "mood": "cheerful"}')), { text: "Привет! Как дела?", mood: "cheerful", cut: false });
+  const long = Array.from({ length: 12 }, (_, i) => `Предложение номер ${i + 1} про огонёк.`).join(" ");
+  const trimmed = finishedReply(data(JSON.stringify({ text: long, mood: "calm" }))).text;
+  assert.ok(trimmed.length <= 400 && /\.$/u.test(trimmed), trimmed);
 });

@@ -4,7 +4,8 @@
  *
  *  - childSafe(text): a question or an answer that a six-year-old should take to a parent, not
  *    to a flame: violence, drugs, sex, swearing, self-harm, personal details.
- *  - shortReply(text): at most two plain sentences; anything longer is not read aloud to a child.
+ *  - shortReply(text): at most two plain sentences, trimmed only between sentences (trimSpoken):
+ *    Shyraq never stops in the middle of a sentence.
  *  - scriptedReply(turn): Shyraq's own replies, used when no language model is configured, when
  *    it fails, and for any question the filter stops. He reacts to what the child said and asks
  *    one simple question back (nextQuestion, never the same twice in a talk). He quotes the page
@@ -65,16 +66,61 @@ export function sentences(text) {
   return clean.match(/[^.!?…]+(?:[.!?…]+[»”"')]*|$)/gu)?.map(part => part.trim()).filter(Boolean) ?? [clean];
 }
 
+/** What Shyraq says in one breath: about this many characters (two short sentences). */
+export const SPOKEN_CHARS = 240;
+/**
+ * One sentence longer than SPOKEN_CHARS is still said whole up to this length: cutting it in the
+ * middle is what made Shyraq "not finish his words" (2026-12-10). Only a sentence longer than this
+ * is cut, and then at a clause boundary.
+ */
+export const SENTENCE_CHARS = 320;
+
+const CLOSED = /[.!?…][»”"')]*$/u;
+const ASKS = /\?[»”"')]*$/u;
+
+/**
+ * The finished sentences of a text: a trailing fragment without closing punctuation (a model reply
+ * cut off by its token limit, "Барсик любит спать на бата") is dropped, never said aloud.
+ */
+export function completeSentences(text) {
+  const parts = sentences(text);
+  while (parts.length && !CLOSED.test(parts[parts.length - 1])) parts.pop();
+  return parts.join(" ");
+}
+
+/** A sentence too long for one breath, cut at its last clause boundary (a comma, a colon) before `limit`. */
+function clauseCut(sentence, limit) {
+  const cut = sentence.slice(0, limit);
+  const clause = Math.max(cut.lastIndexOf(", "), cut.lastIndexOf("; "), cut.lastIndexOf(": "), cut.lastIndexOf(" — "));
+  if (clause > limit / 3) return cut.slice(0, clause).replace(/[\s,;:—-]+$/u, "") + ".";
+  return cut.replace(/\s+\S*$/u, "") + "…";
+}
+
+/**
+ * At most `limit` sentences and about `chars` characters, trimmed only between sentences.
+ * keepQuestion: a closing question survives ("That's great. Cats are soft. Do you have one?" keeps
+ * "That's great. Do you have one?"), so the child hears that it is their turn. When the sentences
+ * are too long together, the ones before the closing question go first. A single sentence is said
+ * whole up to SENTENCE_CHARS.
+ */
+export function trimSpoken(text, { limit = 2, chars = SPOKEN_CHARS, keepQuestion = false } = {}) {
+  const parts = sentences(text);
+  if (!parts.length) return "";
+  let kept = parts.slice(0, limit);
+  if (keepQuestion && parts.length > limit && ASKS.test(parts[parts.length - 1])) {
+    kept = [...parts.slice(0, Math.max(0, limit - 1)), parts[parts.length - 1]];
+  }
+  while (kept.length > 1 && kept.join(" ").length > chars) {
+    if (keepQuestion && ASKS.test(kept[kept.length - 1])) kept.splice(kept.length - 2, 1);
+    else kept.pop();
+  }
+  const out = kept.join(" ");
+  return out.length <= Math.max(chars, SENTENCE_CHARS) ? out : clauseCut(out, chars);
+}
+
 /** At most `limit` sentences and about 240 characters: what Shyraq reads aloud in one breath. */
 export function shortReply(text, limit = 2) {
-  const parts = sentences(text).slice(0, limit);
-  let out = parts.join(" ");
-  if (out.length > 240) {
-    const cut = out.slice(0, 240);
-    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
-    out = end > 60 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/u, "") + "…";
-  }
-  return out;
+  return trimSpoken(text, { limit });
 }
 
 /**
@@ -83,7 +129,7 @@ export function shortReply(text, limit = 2) {
  * comes up when the child asks about it, never on every turn, and a picture only when the page
  * really has one (turn.scene).
  */
-const LINES = {
+export const LINES = {
   ru: {
     hello: ["Привет! Как у тебя дела?", "Привет-привет! Что у тебя сегодня нового?", "Привет! Я так рад тебя слышать, как настроение?"],
     who: "Я Шырақ, маленький огонёк-помощник, а не человек. А ты любишь сказки?",
@@ -515,12 +561,7 @@ export function scriptedReply(turn) {
  * Do you have one?" keeps "That's great. Do you have one?", so the child hears it is their turn.
  */
 export function spokenReply(text) {
-  const parts = sentences(text);
-  if (parts.length > 2 && /\?[»”"')]*$/u.test(parts[parts.length - 1])) {
-    const kept = parts[0] + " " + parts[parts.length - 1];
-    return kept.length <= 240 ? kept : shortReply(parts[parts.length - 1], 1);
-  }
-  return shortReply(text);
+  return trimSpoken(text, { keepQuestion: true });
 }
 
 /** Stock openers a talk may use once at most: said twice, they sound like a machine. */

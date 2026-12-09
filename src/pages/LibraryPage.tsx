@@ -249,7 +249,7 @@ export default function LibraryPage() {
       resumeTitle: entries.find(entry => entry.progress?.open)?.book.title,
       suggestTitle: entries.find(entry => !entry.block)?.book.title,
     }, language);
-    void idle.say(line, language, guide.spoken);
+    void idle.say(line, language, guide.spoken, true);
   });
   const ownBooks = (books ?? []).filter(book => book.isCustom);
   /** Built-in books fill every shelf now, so the starter stories get their own offer until installed. */

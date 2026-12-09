@@ -63,7 +63,7 @@ export default function ProfileSelectPage() {
   const playingRef = useRef(false);
   playingRef.current = voice.playing;
   useIdleNudge(!!profiles && !creating && !firstRun, () => playingRef.current,
-    () => void idle.say(idleLine({ screen: "profiles", readers: profiles?.length ?? 0 }, guide.language), guide.language, guide.spoken));
+    () => void idle.say(idleLine({ screen: "profiles", readers: profiles?.length ?? 0 }, guide.language), guide.language, guide.spoken, true));
   function openReader(reader: FirstRunReader & { totalWords?: number; booksCompleted?: number }) {
     // Opening a child's shelf ends any parent unlock, whether the intro or the library comes next.
     parent.lock();

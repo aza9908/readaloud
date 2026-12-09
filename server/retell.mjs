@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { maskProfanity } from "./profanity.mjs";
-import { childSafe } from "./shyraq-talk.mjs";
+import { childSafe, trimSpoken } from "./shyraq-talk.mjs";
 import { answerFeedback, checkAnswer, contentWords, gradeRetelling, localQuestions, retellFeedback } from "./retellGrade.mjs";
 import { RequestError } from "./store.mjs";
 
@@ -30,7 +30,15 @@ const MACHINE_TALK = /(языков(ая|ой) модел|нейросет|ис�
 
 const clip = (value, limit) => typeof value === "string" ? value.replace(/\s+/gu, " ").trim().slice(0, limit) : "";
 /** Plain text a child can hear: no markdown, one line, at most `limit` characters. */
-const plain = (value, limit = 300) => clip(String(value ?? "").replace(/[*_#`>]/gu, ""), limit);
+const plain = (value, limit = 300) => {
+  const text = clip(String(value ?? "").replace(/[*_#`>]/gu, ""), 2000);
+  // Never in the middle of a word: a cut word is what a child hears Shyraq "not finish".
+  if (text.length <= limit) return text;
+  const head = text.slice(0, limit + 1);
+  return /\s/u.test(head) ? head.replace(/\s+\S*$/u, "").replace(/[\s,;:—-]+$/u, "") : head.slice(0, limit);
+};
+/** Shyraq's spoken feedback or question: plain text, trimmed only between sentences (trimSpoken). */
+const spokenPlain = (value, chars) => trimSpoken(clip(String(value ?? "").replace(/[*_#`>]/gu, ""), 2000), { limit: 3, chars });
 const speakable = text => !!text && childSafe(text) && !MACHINE_TALK.test(text);
 
 const schemas = {
@@ -182,7 +190,7 @@ export function retellService({ apiKey, model = "gemini-2.5-flash", fallback = "
     const score = Math.round(100 * points.reduce((sum, point) => sum + point.importance * COVERAGE[point.coverage], 0) / weight);
     const covered = points.filter(point => point.coverage !== "none").map(point => point.point);
     const missed = points.filter(point => point.coverage === "none").map(point => point.point);
-    const said = plain(value.feedback);
+    const said = spokenPlain(value.feedback, 300);
     return { score, covered, missed, feedback: speakable(said) ? said : retellFeedback(language, score, missed), offline: false };
   }
 
@@ -206,7 +214,7 @@ export function retellService({ apiKey, model = "gemini-2.5-flash", fallback = "
     const seen = new Set();
     const list = Array.isArray(value?.questions) ? value.questions.map(item => ({
       kind: ["who", "what", "how"].includes(item?.kind) ? item.kind : null,
-      question: plain(item?.question, 160), answer: plain(item?.answer, 120),
+      question: spokenPlain(item?.question, 200), answer: plain(item?.answer, 120),
       accepted: Array.isArray(item?.accepted) ? item.accepted.map(v => plain(v, 80)).filter(Boolean).slice(0, 6) : [],
     })).filter(item => item.kind && item.question && item.answer && !seen.has(item.kind) && seen.add(item.kind)
       && speakable(item.question) && childSafe(item.answer)) : [];
@@ -241,7 +249,7 @@ export function retellService({ apiKey, model = "gemini-2.5-flash", fallback = "
     const value = await askJson(instruction, prompt, schemas.check, 300);
     const verdict = ["right", "partly", "wrong"].includes(value?.verdict) ? value.verdict : null;
     if (!verdict) return local;
-    const said = plain(value.feedback, 240);
+    const said = spokenPlain(value.feedback, 240);
     return { verdict, feedback: speakable(said) ? said : answerFeedback(language, verdict, expected, turn), offline: false };
   }
 
