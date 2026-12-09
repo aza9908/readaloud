@@ -9,7 +9,8 @@ const quiet: SubscribeVoiceLevel = () => () => {};
  * Shyraq with a speech bubble: the heading of a screen, said by the guide.
  * `talk`: tapping Shyraq or his bubble starts a conversation with him (the microphone has to be
  * created inside that tap, so `talk.open` runs synchronously in the click). Buttons and links
- * inside the bubble keep their own action.
+ * inside the bubble keep their own action. With an `action` button for the same talk, Shyraq is a
+ * pointer shortcut only, so screen readers and the keyboard meet one «Поговорить с Шыраком».
  */
 export function ShyraqSays({ id, title, mood = "hello", voice, talk, action, children }: {
   id: string; title: ReactNode; mood?: ShyraqMood;
@@ -27,7 +28,8 @@ export function ShyraqSays({ id, title, mood = "hello", voice, talk, action, chi
   });
   return <section className="shyraq-says" aria-labelledby={id} data-speaking={voice?.playing ? "true" : undefined} data-talk={talk ? "true" : undefined}>
     {talk
-      ? <button type="button" className="shyraq-says-art shyraq-says-tap" aria-label={talk.label} title={talk.label} onClick={talk.open}>{avatar}</button>
+      ? <button type="button" className="shyraq-says-art shyraq-says-tap" title={talk.label} onClick={talk.open}
+          aria-hidden={action ? true : undefined} tabIndex={action ? -1 : undefined} aria-label={action ? undefined : talk.label}>{avatar}</button>
       : <span className="shyraq-says-art" aria-hidden="true">{avatar}</span>}
     <div className="shyraq-says-bubble" onClick={tapBubble}>
       <h1 id={id}>{title}</h1>
