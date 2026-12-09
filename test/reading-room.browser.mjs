@@ -263,7 +263,7 @@ async function check(screen) {
     const cover = id => page.locator(`[data-book-id="${profileId}-${id}"] .book-jacket img`);
     await cover("atlas").waitFor();
     assert.equal(await cover("atlas").locator("..").getAttribute("data-art"), "atlas-desk");
-    assert.equal(await cover("notes").locator("..").getAttribute("data-art"), "reading-desk");
+    assert.match(await cover("notes").locator("..").getAttribute("data-art"), /^pattern-/u, "a book without art gets its own title-pattern cover, not the stock desk");
     await cover("photo").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('[data-book-id$="-photo"] .book-jacket img')?.src.endsWith("/icon-180.png"));
     // A lazy cover may swap its source while the feed scrolls; wait for the final picture instead of decode().
