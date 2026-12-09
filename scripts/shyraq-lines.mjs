@@ -115,7 +115,7 @@ for (const language of LANGUAGES) {
       ? add("shyraq-talk.mjs", `${key}[${i}]()`, language, item(s.word), "talk", { talk: true })
       : add("shyraq-talk.mjs", `${key}[${i}]`, language, item, "talk", { talk: true }));
     else if (typeof value === "function") {
-      const arg = key === "here" ? s.quote : key === "picture" ? s.scene : key === "word" || key === "rhymeTry" ? s.word : s.title;
+      const arg = key === "here" ? s.quote : key === "picture" ? s.scene + "." : key === "word" || key === "rhymeTry" ? s.word : s.title;
       const out = value(arg);
       if (Array.isArray(out)) out.forEach((item, i) => add("shyraq-talk.mjs", `${key}()[${i}]`, language, item, "talk", { talk: true }));
       else add("shyraq-talk.mjs", `${key}()`, language, out, "talk", { talk: true });
@@ -236,6 +236,11 @@ if (process.argv.includes("--write")) {
    0,3 с и 250 мс тишины; \`SYLLABLE_VERSION\` = aligned-v3, старые нарезки не отдаются.
 7. **Строка без точки в конце.** Многословная строка без завершающего знака теперь уходит в ElevenLabs с
    точкой, чтобы голос не обрывал её как незаконченную.
+
+8. **Сейчас у Gemini закончились кредиты (HTTP 402),** поэтому дети слышат встроенные ответы Шырака.
+   Путь 402 отвечает 503 сразу, приложение говорит \`scriptedTurn\`; все его строки есть в таблице ниже,
+   ответ «На картинке …» теперь закрывается точкой, цитата со страницы говорится целым предложением.
+   Отзывы о пересказе при 402 берутся из офлайн-оценки (\`retellGrade.mjs\`), они тоже в таблице.
 
 Проверено и не является причиной: пузырь Шырака не обрезает текст (нет line-clamp и ellipsis, фраза
 показывается по частям караоке); звуки монет и наградного окна идут через отдельный AudioContext

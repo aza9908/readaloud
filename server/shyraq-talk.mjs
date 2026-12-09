@@ -543,7 +543,7 @@ export function scriptedTurn(turn) {
   if (turn.title && intents.about.test(asked)) return { text: shortReply(lines.about(turn.title) + (quote ? " " + lines.here(quote) : "")), mood: "curious" };
   if (page && intents.next.test(asked)) return { text: lines.next, mood: "curious" };
   if (intents.hard.test(asked)) return { text: freshPick(lines.hard, seed, history), mood: "gentle" };
-  if (scene && intents.picture.test(asked)) return { text: shortReply(lines.picture(scene)), mood: "curious" };
+  if (scene && intents.picture.test(asked)) return { text: shortReply(lines.picture(scene.replace(/[\s.!?…,;:]+$/u, "") + ".")), mood: "curious" };
   // "Загадай загадку" and "расскажи что-нибудь" are a game, not a question about a word or the page.
   const game = lines.wantsRiddle.test(asked) || lines.wantsFact.test(asked) || lines.wantsGame.test(asked) || Object.values(pending(language, history)).some(Boolean);
   if (!game && intents.word.test(asked) && !intents.picture.test(asked)) return { text: lines.word(turn.word), mood: "gentle" };

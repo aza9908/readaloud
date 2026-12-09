@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { scriptedTurn } from "../shyraq-talk.mjs";
 import assert from "node:assert/strict";
 import { chatContext, chatInstruction, conversationHistory, finishedReply, parseChatReply, REPLY_SCHEMA, shyraqChat } from "../shyraqChat.mjs";
 
@@ -255,4 +256,17 @@ test("finishedReply: a finished reply stays whole; a runaway one is trimmed betw
   const long = Array.from({ length: 12 }, (_, i) => `Предложение номер ${i + 1} про огонёк.`).join(" ");
   const trimmed = finishedReply(data(JSON.stringify({ text: long, mood: "calm" }))).text;
   assert.ok(trimmed.length <= 400 && /\.$/u.test(trimmed), trimmed);
+});
+
+// Gemini prepaid credits ran out (HTTP 402, 2026-12-10): the route answers 503 at once and the app
+// says Shyraq's own reply, which is built from whole sentences only.
+test("a 402 from Gemini (credits depleted) falls back to Shyraq's scripted reply, whole", async () => {
+  const chat = shyraqChat({ apiKey: "k", fetcher: async () => new Response('{"error":{"code":402}}', { status: 402 }) });
+  await assert.rejects(chat("u", { language: "ru", question: "что тут написано" }), { status: 503 });
+  const page = "Жил-был дед, и посадил он однажды весной в своём огороде маленькое зёрнышко репки, поливал его каждое утро тёплой водой из колодца, а вечером рассказывал ему сказки про солнце и дождь. Репка выросла большая-пребольшая.";
+  for (const language of ["ru", "kk", "en"]) for (const question of ["что тут написано", "о чём книга", "привет", "у меня есть кот", "не знаю", "что на картинке", "загадай загадку", "расскажи что-нибудь интересное", "мне грустно", "как читается это слово"]) {
+    const { text } = scriptedTurn({ language, question, title: "Репка", page, word: "репка", scene: "дед тянет репку" });
+    assert.ok(text && /[.!?…»"”')]$/u.test(text), `${language} «${question}»: ${text}`);
+    assert.doesNotMatch(text, /…$/u, "never ends on a cut");
+  }
 });
