@@ -20,15 +20,21 @@ export function dismissRewards(page) {
  * system font (root font 130%): no element inside a card, the header, Shyraq's bubble or the tabs is
  * wider than its box, and the page never scrolls sideways. Returns the offenders for the message.
  */
-export async function clippedOnSmallPhone(page) {
-  const before = page.viewportSize();
+export async function clippedOnSmallPhone(page, ready = ".child-tabs") {
+  // A separate page of the same session, so the caller's viewport and zoom stay untouched
+  // (resizing a mobile page back and forth left WebKit/Chromium scaled and broke later steps).
+  const probe = await page.context().newPage();
   const offenders = [];
   try {
-    await page.setViewportSize({ width: 360, height: 780 });
+    await probe.setViewportSize({ width: 360, height: 780 });
+    await probe.goto(page.url());
+    await probe.locator(ready).first().waitFor();
+    await probe.evaluate(async () => { await document.fonts.ready; });
+    await probe.waitForTimeout(600);
     for (const zoom of ["", "130%"]) {
-      await page.evaluate(zoom => { document.documentElement.style.fontSize = zoom; }, zoom);
-      await page.waitForTimeout(150);
-      offenders.push(...await page.evaluate(zoom => {
+      await probe.evaluate(zoom => { document.documentElement.style.fontSize = zoom; }, zoom);
+      await probe.waitForTimeout(150);
+      offenders.push(...await probe.evaluate(zoom => {
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`${zoom || "100%"} page ${document.documentElement.scrollWidth}px wide`);
         const roots = document.querySelectorAll(".child-shell :is(.kid-card, .child-bar, .shyraq-says, .child-tabs)");
@@ -47,8 +53,7 @@ export async function clippedOnSmallPhone(page) {
       }, zoom));
     }
   } finally {
-    await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
-    if (before) await page.setViewportSize(before);
+    await probe.close();
   }
   return offenders;
 }

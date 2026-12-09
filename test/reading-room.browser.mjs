@@ -239,7 +239,7 @@ async function check(screen) {
     await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
-    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "the shelf clips text at 360 px");
+    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page, "[data-book-id]"), [], "the shelf clips text at 360 px");
     const profileId = new URL(page.url()).searchParams.get("profile");
     const ownerId = await seedHistory(profileId);
     await button("Читатели").click();
