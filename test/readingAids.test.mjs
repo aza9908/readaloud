@@ -78,12 +78,12 @@ test("narration stress: marks only for the voice, homographs as the book reads t
   assert.equal(spoken.replace(/́/gu, ""), plain, "only stress marks are added");
   assert.match(spoken, /Уже́/u);
   assert.match(spoken, /до́ма/u);
-  assert.equal(narrationText("Нозибеле", "ru"), "Нозибе́ле", "names");
+  assert.equal(narrationText("Трезор", "ru"), "Трезо́р", "names");
   assert.equal(narrationText("Жили-были", "ru"), "Жи́ли-бы́ли", "hyphenated dictionary words");
   assert.equal(narrationText("ёлка", "ru"), "ёлка", "ё carries its own stress");
   const own = bookStressTable({ "реки": "реки́" });
   assert.equal(narrationText("у реки", "ru", own), "у реки́", "the book decides a homograph");
   assert.equal(narrationStressOf("реки"), -1, "without the book the voice decides");
   assert.equal(narrationText("Мақта қыз", "kk"), "Мақта қыз", "Kazakh goes as written");
-  assert.equal(narrationText("A very tall man", "en"), "A very tall man");
+  assert.equal(narrationText("The Wind and the Sun", "en"), "The Wind and the Sun");
 });
