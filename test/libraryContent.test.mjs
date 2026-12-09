@@ -6,6 +6,9 @@ import { readFileSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { AGE_BANDS, bandForText } from "../src/lib/readingLevel.ts";
 import { arrangeByAge } from "../src/lib/shelfAges.ts";
+import { MIN_PAGES_BY_BAND } from "../src/lib/coins.ts";
+import { plainWord } from "../src/lib/trickyWords.ts";
+import { RU_HOMOGRAPHS, bookStressTable, stressDecided, stressKey } from "../src/lib/narrationStress.ts";
 
 const root = new URL("../", import.meta.url);
 const books = JSON.parse(readFileSync(new URL("seed/books.full.json", root), "utf8"));
@@ -14,6 +17,8 @@ const LICENSES = new Set(["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "
 // Pages a child reads at once: sentences per page for the young bands, words for all.
 const MAX_SENTENCES = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
 const MAX_WORDS = { "4-5": 20, "6-7": 40, "8-9": 70, "10-12": 90 };
+// A page is never a stub next to the others: at least this many words for the band.
+const MIN_WORDS = { "4-5": 1, "6-7": 3, "8-9": 7, "10-12": 12 };
 
 const UPPER = "[«“\"(]?[A-ZА-ЯЁӘҒҚҢӨҰҮҺІ0-9]";
 // A sentence ends at . ! ? … outside quotation marks, before a capital letter or an opening quote.
@@ -175,4 +180,84 @@ test("a reader sees their own band first, neighbouring bands labelled on their o
   // No books for this age in the language: the closest band takes the reader's shelf.
   const gap = arrangeByAge(shelf.filter(e => e.band !== "6-7"), 7, false);
   assert.deepEqual([...new Set(gap.own.map(e => e.band))].sort(), ["4-5", "8-9"]);
+});
+
+// Philologist review, 2026-12-09: books of one band are comparable (a 10-12 classic is not four
+// pages next to an eleven-page picture book), pages hold about the same amount of text or follow
+// the scenes, and 8-9 and 10-12 books explain the words a child may not know.
+test("every book has the minimum number of pages for its band", () => {
+  for (const book of books) {
+    assert.ok(book.pages.length >= MIN_PAGES_BY_BAND[book.band], `${label(book)}: ${book.pages.length} pages, ${book.band} needs ${MIN_PAGES_BY_BAND[book.band]}`);
+  }
+});
+
+test("pages of a book are roughly even: none is a stub or a wall next to the median page", () => {
+  for (const book of books) {
+    const counts = book.pages.map(words);
+    const median = [...counts].sort((a, b) => a - b)[Math.floor(counts.length / 2)];
+    counts.forEach((n, i) => {
+      const where = `${label(book)} p.${i + 1}: ${n} words, median ${median}`;
+      assert.ok(n >= MIN_WORDS[book.band], where + `, a ${book.band} page needs ${MIN_WORDS[book.band]}`);
+      assert.ok(n >= median / 4, where + ": too short next to the others");
+      // Picture-book pages may carry a longer closing line; +4 keeps one-line pages from flagging every page after them.
+      assert.ok(n <= median * 3 + 4, where + ": too long next to the others, split it at a scene");
+    });
+  }
+});
+
+const GLOSSARY_REQUIRED = new Set(["8-9", "10-12"]);
+test("8-9 and 10-12 books, and every folk retelling, have a glossary; every entry is in the text and well formed", () => {
+  for (const book of books) {
+    if (GLOSSARY_REQUIRED.has(book.band) || book.source.basis === "folk-tale") {
+      assert.ok(book.glossary?.length >= (GLOSSARY_REQUIRED.has(book.band) ? 4 : 2), label(book) + " needs a glossary");
+    }
+    if (!book.glossary) continue;
+    const text = new Set(book.pages.join(" ").split(/\s+/).map(plainWord));
+    const seen = new Set();
+    for (const entry of book.glossary) {
+      const where = `${label(book)} «${entry.word}»`;
+      assert.deepEqual(Object.keys(entry).filter(k => !["word", "forms", "meaning", "synonyms"].includes(k)), [], where + ": known fields only");
+      const forms = [entry.word, ...(entry.forms ?? [])];
+      assert.ok(forms.some(form => text.has(plainWord(form))), where + " appears in the book");
+      for (const form of forms) {
+        assert.ok(!seen.has(plainWord(form)), where + `: «${form}» is in two entries`);
+        seen.add(plainWord(form));
+      }
+      assert.ok(entry.meaning.length >= 6 && entry.meaning.length <= 140, where + ": a meaning of one short sentence");
+      assert.match(entry.meaning, /^\p{Lu}.*[.!?]$/u, where + ": the meaning is a sentence");
+      assert.ok(Array.isArray(entry.synonyms) && entry.synonyms.length <= 2, where + ": at most two synonyms");
+      for (const synonym of entry.synonyms) {
+        assert.ok(synonym.trim() && synonym === synonym.trim(), where + ": empty synonym");
+        assert.notEqual(plainWord(synonym), plainWord(entry.word), where + ": a synonym is another word");
+      }
+      // The meaning is written in the book's language.
+      if (book.language === "en") assert.doesNotMatch(entry.meaning + entry.synonyms.join(""), /[Ѐ-ӿ]/u, where);
+      else assert.match(entry.meaning, /[Ѐ-ӿ]/u, where);
+      if (book.language === "kk") assert.doesNotMatch(entry.meaning, /[ёщъ]/iu, where + ": Russian letters in Kazakh");
+      assert.doesNotMatch(entry.meaning, /(?:^|\s)[—–-](?=\s|$)/u, where + ": no standalone dash");
+    }
+  }
+});
+
+test("narration stress: every Russian homograph and every name in the library has a decided stress", () => {
+  const homographs = new Set(RU_HOMOGRAPHS);
+  for (const book of books.filter(b => b.language === "ru")) {
+    const overrides = bookStressTable(book.stress);
+    for (const [key, stressed] of Object.entries(book.stress ?? {})) {
+      assert.equal(stressKey(stressed), key, `${label(book)}: override «${stressed}» spells «${key}»`);
+      assert.ok(book.pages.join(" ").toLowerCase().includes(key), `${label(book)}: override «${key}» is used in the text`);
+    }
+    const verse = book.id === "pd-pushkin-rybak-ru";
+    let sentenceStart = true;
+    for (const token of book.pages.join(" ").split(/\s+/)) {
+      for (const part of token.replace(/^[^\p{L}]+|[^\p{L}-]+$/gu, "").split("-").filter(Boolean)) {
+        if (homographs.has(stressKey(part))) assert.ok(stressDecided(part, overrides), `${label(book)}: homograph «${part}» needs a stress`);
+        // A capitalised word inside a sentence is a name (verse lines start with capitals, so not in verse).
+        if (!verse && !sentenceStart && /^\p{Lu}/u.test(part) && !/^[«(]/u.test(token)) {
+          assert.ok(stressDecided(part, overrides), `${label(book)}: name «${part}» needs a stress`);
+        }
+      }
+      sentenceStart = /[.!?…:][»"]?$/u.test(token);
+    }
+  }
 });

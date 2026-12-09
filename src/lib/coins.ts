@@ -94,11 +94,45 @@ function applySoftCap(coins: number, earnedToday: number): { coins: number; capp
   return { coins: settle(beforeCap + (coins - beforeCap) * OVER_CAP_RATE), capped: true };
 }
 
-export function awardForVerifiedWords(indices: number[], paid: number[], earnedToday: number) {
+// ───────────────────── Цена слова по возрасту читателя ─────────────────────
+
+/**
+ * Сколько монет стоит одно подтверждённое слово для читателя этого возраста.
+ *
+ * ПОЧЕМУ. Монеты платятся за прочитанные вслух слова (awardPage), а не за страницы:
+ * число страниц ничего не значит, страница малыша — это пять слов, страница
+ * старшего — восемьдесят. Но пятилетний читает вслух примерно 15 слов в минуту,
+ * семилетний около 35, восьми-девятилетний около 75, а в 10–12 лет больше 100.
+ * При одной цене слова малыш за ту же минуту чтения получал бы в 5–7 раз меньше.
+ * Поэтому слово стоит дороже для того, кому оно даётся труднее:
+ *   4–5 лет: 4 монеты (≈60 монет за минуту чтения),
+ *   6–7 лет: 2 монеты (≈70),
+ *   8 лет и старше: 1 монета (≈75 и выше).
+ * Цена зависит от возраста РЕБЁНКА, а не от книги: десятилетний, взявший книжку для
+ * малышей, получает 1 монету за слово, так что накрутка на лёгких книгах не выгоднее.
+ * Верхняя ставка (8+) не изменилась, поэтому цены героев и пресеты наград родителей
+ * не пересчитывались: самый быстрый заработок в приложении остался прежним.
+ */
+export const WORD_VALUE_BY_AGE: { maxAge: number; value: number }[] = [
+  { maxAge: 5, value: 4 },
+  { maxAge: 7, value: 2 },
+  { maxAge: Infinity, value: 1 },
+];
+
+export function readerWordValue(childAge: number | undefined): number {
+  if (typeof childAge !== "number" || !Number.isFinite(childAge)) return 1;
+  return WORD_VALUE_BY_AGE.find(step => childAge <= step.maxAge)!.value;
+}
+
+/** Минимум страниц книги по возрастной группе (seed/books.full.json, test/libraryContent.test.mjs). */
+export const MIN_PAGES_BY_BAND: Record<AgeBand, number> = { "4-5": 5, "6-7": 6, "8-9": 6, "10-12": 6 };
+
+export function awardForVerifiedWords(indices: number[], paid: number[], earnedToday: number, wordValue = 1) {
   const previous = new Set(paid);
   const fresh = [...new Set(indices)].filter(index => !previous.has(index));
-  const { coins } = applySoftCap(fresh.length, earnedToday);
-  return { coins, credited: fresh.slice(0, coins), paid: [...paid, ...fresh] };
+  const value = Math.max(1, Math.floor(wordValue));
+  const { coins } = applySoftCap(fresh.length * value, earnedToday);
+  return { coins, credited: fresh.slice(0, Math.ceil(coins / value)), paid: [...paid, ...fresh] };
 }
 
 // ───────────────────── Награда за страницу ─────────────────────

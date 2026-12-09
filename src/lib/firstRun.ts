@@ -112,9 +112,9 @@ export function earnedToday(profile: Pick<ChildProfile, "coinsToday" | "coinsTod
  * What the first page pays when every word on it is read: the same calculation awardPage runs
  * in its transaction (awardForVerifiedWords), so the mission chip promises exactly the award.
  */
-export function missionReward(spokenWords: number, earnedSoFar = 0): number {
+export function missionReward(spokenWords: number, earnedSoFar = 0, wordValue = 1): number {
   const all = Array.from({ length: Math.max(0, Math.floor(spokenWords)) }, (_, index) => index);
-  return awardForVerifiedWords(all, [], earnedSoFar).coins;
+  return awardForVerifiedWords(all, [], earnedSoFar, wordValue).coins;
 }
 
 /**

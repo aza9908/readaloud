@@ -6,7 +6,7 @@ const src = readFileSync("src/lib/coins.ts", "utf8").replace(/import type \{[^}]
 const { code } = await transform(src, { loader: "ts", format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const { awardForPage, awardForCompletion, awardForVerifiedWords, goldenWordIndexes,
-        streakMultiplier, DAILY_SOFT_CAP, STREAK_MULTIPLIER_CAP } = m;
+        streakMultiplier, DAILY_SOFT_CAP, STREAK_MULTIPLIER_CAP, readerWordValue, WORD_VALUE_BY_AGE, MIN_PAGES_BY_BAND } = m;
 
 let pass = 0, fail = 0;
 const eq = (n, g, w) => { const ok = JSON.stringify(g)===JSON.stringify(w);
@@ -110,6 +110,38 @@ console.log("\n── бонус за книгу: повтор обесцени�
   const retry = awardForVerifiedWords([0, 1, 2, 3], first.paid, first.coins);
   eq("за исправленное слово платим только один раз", retry.credited, [1]);
   eq("повтор всей страницы не начисляет монеты", awardForVerifiedWords([0, 1, 2, 3], retry.paid, 0).coins, 0);
+}
+
+console.log("\n── цена слова по возрасту: минута чтения приносит примерно одинаково ──");
+{
+  eq("малыш 4–5 лет: 4 монеты за слово", readerWordValue(5), 4);
+  eq("6–7 лет: 2 монеты", readerWordValue(7), 2);
+  eq("с 8 лет: 1 монета, как раньше", readerWordValue(8), 1);
+  eq("10–12 лет: 1 монета", readerWordValue(11), 1);
+  eq("возраст неизвестен: 1 монета", readerWordValue(undefined), 1);
+  // Примерная скорость чтения вслух по возрасту (слов в минуту) и цена минуты.
+  const perMinute = { 5: 15, 7: 35, 9: 75, 11: 110 };
+  const rates = Object.entries(perMinute).map(([age, wpm]) => wpm * readerWordValue(Number(age)));
+  console.log(`    монет за минуту чтения: ${rates.join(" / ")}`);
+  eq("минута малыша оплачивается не меньше половины минуты 8–9 лет", rates[0] >= rates[2] / 2, true);
+  eq("младшие никогда не зарабатывают в минуту больше самых старших", rates.every(r => r <= rates[3]), true);
+  eq("верхняя ставка (8+) не изменилась: цены героев остаются как есть", WORD_VALUE_BY_AGE.at(-1).value, 1);
+
+  const young = awardForVerifiedWords([0, 1, 2], [], 0, 4);
+  eq("три слова малыша = 12 монет", young.coins, 12);
+  eq("оплачены все три слова", young.credited, [0, 1, 2]);
+  eq("повтор тех же слов малышу не платит", awardForVerifiedWords([0, 1, 2], young.paid, 12, 4).coins, 0);
+  // Мягкий дневной порог действует и на дорогие слова.
+  const capped = awardForVerifiedWords([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [], DAILY_SOFT_CAP - 8, 4);
+  eq("сверх порога ставка снижается и для малыша", capped.coins, 8 + Math.floor(32 * 0.25));
+  eq("отмечены слова, за которые пришли монеты", capped.credited.length, Math.ceil(capped.coins / 4));
+  eq("без цены слова всё как раньше", awardForVerifiedWords([0, 1, 2], [], 0).coins, 3);
+}
+
+console.log("\n── минимум страниц по возрасту ──");
+{
+  eq("4–5 лет: от 5 страниц", MIN_PAGES_BY_BAND["4-5"], 5);
+  eq("старшие группы: от 6 страниц", ["6-7", "8-9", "10-12"].every(b => MIN_PAGES_BY_BAND[b] === 6), true);
 }
 
 console.log(`\n${pass} прошло, ${fail} упало\n`);

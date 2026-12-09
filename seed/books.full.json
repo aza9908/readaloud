@@ -30,7 +30,65 @@
       "retrieved": null,
       "adapted": false
     },
-    "bandNote": "Расчёт по объёму даёт 8–9 из-за повторяющейся народной песенки; слова и предложения простые, сюжет знаком с детского сада. Оставлена в 6–7."
+    "bandNote": "Расчёт по объёму даёт 8–9 из-за повторяющейся народной песенки; слова и предложения простые, сюжет знаком с детского сада. Оставлена в 6–7.",
+    "glossary": [
+      {
+        "word": "амбар",
+        "forms": [
+          "амбару"
+        ],
+        "meaning": "Сарай, где хранят зерно и муку.",
+        "synonyms": [
+          "сарай",
+          "кладовая"
+        ]
+      },
+      {
+        "word": "сусеки",
+        "forms": [
+          "сусекам"
+        ],
+        "meaning": "Ящики или отгороженные углы в амбаре, куда ссыпают зерно и муку.",
+        "synonyms": [
+          "закрома",
+          "лари"
+        ]
+      },
+      {
+        "word": "лавка",
+        "forms": [
+          "лавку"
+        ],
+        "meaning": "Длинная деревянная скамья вдоль стены в избе.",
+        "synonyms": [
+          "скамья",
+          "скамейка"
+        ]
+      },
+      {
+        "word": "порог",
+        "meaning": "Брусок внизу дверного проёма, через который перешагивают.",
+        "synonyms": [
+          "порожек"
+        ]
+      },
+      {
+        "word": "пригожий",
+        "meaning": "Красивый, приятный на вид.",
+        "synonyms": [
+          "красивый",
+          "славный"
+        ]
+      },
+      {
+        "word": "стужён",
+        "meaning": "Остужен, то есть поставлен остывать.",
+        "synonyms": [
+          "остужен",
+          "охлаждён"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-ru-teremok",
@@ -84,7 +142,54 @@
       "attribution": "Пересказ команды Bookser по мотивам русской народной сказки «Маша и медведь».",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "короб",
+        "forms": [
+          "короба"
+        ],
+        "meaning": "Большая корзина из коры с крышкой, её носят на спине.",
+        "synonyms": [
+          "кузов",
+          "корзина"
+        ]
+      },
+      {
+        "word": "избушка",
+        "forms": [
+          "избушке"
+        ],
+        "meaning": "Маленький деревянный домик.",
+        "synonyms": [
+          "домик",
+          "хижина"
+        ]
+      },
+      {
+        "word": "пенёк",
+        "meaning": "Низкий остаток ствола срубленного дерева.",
+        "synonyms": [
+          "пень"
+        ]
+      },
+      {
+        "word": "блюдо",
+        "meaning": "Большая плоская тарелка.",
+        "synonyms": [
+          "поднос",
+          "тарелка"
+        ]
+      },
+      {
+        "word": "объявил",
+        "meaning": "Сказал громко и твёрдо, чтобы все знали.",
+        "synonyms": [
+          "сообщил",
+          "заявил"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-ru-repka",
@@ -138,7 +243,41 @@
       "attribution": "Original story by the Bookser team.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "blinking",
+        "meaning": "Lighting up and going dark again and again.",
+        "synonyms": [
+          "flashing",
+          "twinkling"
+        ]
+      },
+      {
+        "word": "glowed",
+        "meaning": "Shone with a soft, warm light.",
+        "synonyms": [
+          "shone",
+          "gleamed"
+        ]
+      },
+      {
+        "word": "sparkled",
+        "meaning": "Shone with tiny flashes of light.",
+        "synonyms": [
+          "glittered",
+          "twinkled"
+        ]
+      },
+      {
+        "word": "crowded",
+        "meaning": "Full of many things close together.",
+        "synonyms": [
+          "packed",
+          "full"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-en-dragon-s-reading-quest",
@@ -165,7 +304,40 @@
       "attribution": "Original story by the Bookser team.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "tangled",
+        "meaning": "Twisted together in a messy way.",
+        "synonyms": [
+          "knotted",
+          "twisted"
+        ]
+      },
+      {
+        "word": "wise",
+        "meaning": "Knowing a lot and making good choices.",
+        "synonyms": [
+          "clever",
+          "smart"
+        ]
+      },
+      {
+        "word": "practiced",
+        "meaning": "Did something again and again to get better at it.",
+        "synonyms": [
+          "trained",
+          "rehearsed"
+        ]
+      },
+      {
+        "word": "favorite",
+        "meaning": "Liked best of all.",
+        "synonyms": [
+          "best-loved"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-en-the-bear-who-loved-books",
@@ -193,7 +365,47 @@
       "attribution": "Original story by the Bookser team.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "patch",
+        "meaning": "A small piece of ground.",
+        "synonyms": [
+          "spot",
+          "plot"
+        ]
+      },
+      {
+        "word": "dusty",
+        "meaning": "Covered with dust.",
+        "synonyms": [
+          "grimy"
+        ]
+      },
+      {
+        "word": "worn",
+        "meaning": "Old and damaged from being used a lot.",
+        "synonyms": [
+          "shabby",
+          "tattered"
+        ]
+      },
+      {
+        "word": "thousands",
+        "meaning": "Very many: more than a thousand.",
+        "synonyms": [
+          "lots"
+        ]
+      },
+      {
+        "word": "gathered",
+        "meaning": "Came together in one place.",
+        "synonyms": [
+          "met",
+          "assembled"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-en-friends-under-the-sea",
@@ -220,7 +432,43 @@
       "attribution": "Original story by the Bookser team.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "reef",
+        "meaning": "A ridge of coral and rock under the sea, full of fish.",
+        "synonyms": [
+          "coral reef"
+        ]
+      },
+      {
+        "word": "scales",
+        "meaning": "Small hard plates that cover a fish's skin.",
+        "synonyms": []
+      },
+      {
+        "word": "seaweed",
+        "meaning": "Plants that grow in the sea.",
+        "synonyms": [
+          "kelp"
+        ]
+      },
+      {
+        "word": "pearls",
+        "meaning": "Small shiny balls that grow inside some shellfish.",
+        "synonyms": [
+          "gems"
+        ]
+      },
+      {
+        "word": "explored",
+        "meaning": "Went around to see new places.",
+        "synonyms": [
+          "discovered",
+          "searched"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-en-bunny-s-big-adventure",
@@ -247,7 +495,52 @@
       "attribution": "Original story by the Bookser team.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "burrow",
+        "meaning": "A hole in the ground where an animal lives.",
+        "synonyms": [
+          "hole",
+          "den"
+        ]
+      },
+      {
+        "word": "meadow",
+        "meaning": "A field of grass and flowers.",
+        "synonyms": [
+          "field",
+          "pasture"
+        ]
+      },
+      {
+        "word": "curious",
+        "meaning": "Wanting to find out about things.",
+        "synonyms": [
+          "inquisitive",
+          "nosy"
+        ]
+      },
+      {
+        "word": "tortoise",
+        "meaning": "A slow animal with a hard shell that lives on land.",
+        "synonyms": [
+          "turtle"
+        ]
+      },
+      {
+        "word": "clover",
+        "meaning": "A small plant with three round leaves.",
+        "synonyms": []
+      },
+      {
+        "word": "hollow",
+        "meaning": "Empty inside.",
+        "synonyms": [
+          "empty"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-kk-er-tostik",
@@ -274,7 +567,61 @@
       "attribution": "Bookser командасының қазақ халық ертегісі «Ер Төстік» желісі бойынша қысқа мазмұндамасы.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "сапар",
+        "meaning": "Алысқа жасалған жол, саяхат.",
+        "synonyms": [
+          "жол",
+          "саяхат"
+        ]
+      },
+      {
+        "word": "шатқал",
+        "forms": [
+          "шатқалдың"
+        ],
+        "meaning": "Таулардың арасындағы терең әрі тар жер.",
+        "synonyms": [
+          "сай",
+          "жыра"
+        ]
+      },
+      {
+        "word": "тұлпар",
+        "meaning": "Ертегідегі өте жүйрік, ақылды ат.",
+        "synonyms": [
+          "жүйрік ат",
+          "сәйгүлік"
+        ]
+      },
+      {
+        "word": "дәу",
+        "forms": [
+          "дәуге"
+        ],
+        "meaning": "Ертегідегі алып адам.",
+        "synonyms": [
+          "алып"
+        ]
+      },
+      {
+        "word": "жұмбақ",
+        "meaning": "Шешуін ойлап табу керек сұрақ.",
+        "synonyms": []
+      },
+      {
+        "word": "ілгек",
+        "forms": [
+          "ілгегін"
+        ],
+        "meaning": "Қақпаны не есікті бекітетін темір.",
+        "synonyms": [
+          "ысырма"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-kk-aldar-kose",
@@ -301,7 +648,57 @@
       "attribution": "Bookser командасының Алдар Көсе туралы халық әңгімесі желісі бойынша мазмұндамасы.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "айла",
+        "forms": [
+          "айласы"
+        ],
+        "meaning": "Ақылмен табылған амал, тапқырлық.",
+        "synonyms": [
+          "амал",
+          "қулық"
+        ]
+      },
+      {
+        "word": "шапан",
+        "forms": [
+          "шапанмен",
+          "шапанның",
+          "шапанын",
+          "шапанды",
+          "шапанына"
+        ],
+        "meaning": "Ұзын, жеңіл сырт киім.",
+        "synonyms": []
+      },
+      {
+        "word": "тон",
+        "forms": [
+          "тонын",
+          "тонды"
+        ],
+        "meaning": "Қой терісінен тігілген жылы сырт киім.",
+        "synonyms": [
+          "ішік"
+        ]
+      },
+      {
+        "word": "бай",
+        "meaning": "Малы мен дүниесі көп адам.",
+        "synonyms": [
+          "ауқатты"
+        ]
+      },
+      {
+        "word": "қымтап",
+        "meaning": "Желден қорғану үшін киімін денесіне тығыз орап.",
+        "synonyms": [
+          "орап"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-kk-qoyan-tulki",
@@ -328,7 +725,46 @@
       "attribution": "Bookser командасының халық ертегісі желісі бойынша жазған әңгімесі.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "қоршау",
+        "forms": [
+          "қоршаудың",
+          "қоршаудан"
+        ],
+        "meaning": "Бақшаны айнала қоршап тұрған шарбақ.",
+        "synonyms": [
+          "шарбақ",
+          "дуал"
+        ]
+      },
+      {
+        "word": "сығалап",
+        "meaning": "Саңылаудан жасырынып қарап.",
+        "synonyms": [
+          "сықсиып"
+        ]
+      },
+      {
+        "word": "әрең",
+        "meaning": "Зорға, қиналып.",
+        "synonyms": [
+          "зорға"
+        ]
+      },
+      {
+        "word": "қауіп",
+        "forms": [
+          "қауіпке",
+          "қауіпсіз"
+        ],
+        "meaning": "Зиян келуі мүмкін жағдай.",
+        "synonyms": [
+          "қатер"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-kk-altyn-balyq",
@@ -355,7 +791,54 @@
       "attribution": "Bookser командасының «Алтын балық» ертегісі желісі бойынша мазмұндамасы (А. С. Пушкин ертегісінің сюжеті, қоғамдық игілік).",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "ау",
+        "forms": [
+          "ауына"
+        ],
+        "meaning": "Балық аулайтын тор.",
+        "synonyms": [
+          "тор"
+        ]
+      },
+      {
+        "word": "қабыршақ",
+        "forms": [
+          "қабыршағы"
+        ],
+        "meaning": "Балықтың денесін жауып тұратын кішкентай жылтыр қатпарлар.",
+        "synonyms": []
+      },
+      {
+        "word": "сарай",
+        "forms": [
+          "сарайдың"
+        ],
+        "meaning": "Патшалар тұратын үлкен әсем үй.",
+        "synonyms": [
+          "орда"
+        ]
+      },
+      {
+        "word": "дастарқан",
+        "forms": [
+          "дастарқандағы"
+        ],
+        "meaning": "Тамақ қойылған ас мәзірі.",
+        "synonyms": [
+          "ас мәзірі"
+        ]
+      },
+      {
+        "word": "сүңгіп",
+        "meaning": "Судың астына кіріп.",
+        "synonyms": [
+          "батып"
+        ]
+      }
+    ]
   },
   {
     "id": "starter-kk-aqyldy-qyz",
@@ -382,7 +865,54 @@
       "attribution": "Bookser командасының «Ақылды қыз» халық ертегісі желісі бойынша мазмұндамасы.",
       "retrieved": null,
       "adapted": false
-    }
+    },
+    "glossary": [
+      {
+        "word": "шарт",
+        "forms": [
+          "шартты"
+        ],
+        "meaning": "Міндетті түрде орындалуы керек талап.",
+        "synonyms": [
+          "талап"
+        ]
+      },
+      {
+        "word": "кеңес",
+        "forms": [
+          "кеңесіне"
+        ],
+        "meaning": "Маңызды мәселені бірге ақылдасып шешетін жиын.",
+        "synonyms": [
+          "жиналыс"
+        ]
+      },
+      {
+        "word": "даулы",
+        "meaning": "Екі жақ келісе алмай жүрген.",
+        "synonyms": [
+          "таласты"
+        ]
+      },
+      {
+        "word": "әділ",
+        "meaning": "Ешкімді алаламайтын, дұрыс.",
+        "synonyms": [
+          "турашыл"
+        ]
+      },
+      {
+        "word": "тапқырлық",
+        "forms": [
+          "тапқырлығы"
+        ],
+        "meaning": "Тез әрі ақылмен шешім таба білу.",
+        "synonyms": [
+          "зеректік",
+          "алғырлық"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0001-ru",
@@ -928,7 +1458,56 @@
       "attribution": "«Ананси и Мудрость» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "мудрость",
+        "forms": [
+          "мудростью"
+        ],
+        "meaning": "Знания и умение поступать с умом.",
+        "synonyms": [
+          "ум",
+          "знания"
+        ]
+      },
+      {
+        "word": "урожай",
+        "meaning": "Всё, что выросло на поле или в огороде и что собирают люди.",
+        "synonyms": [
+          "плоды",
+          "сбор"
+        ]
+      },
+      {
+        "word": "ткать",
+        "meaning": "Делать ткань из ниток на особом станке.",
+        "synonyms": []
+      },
+      {
+        "word": "полотно",
+        "meaning": "Ткань, например льняная.",
+        "synonyms": [
+          "ткань",
+          "материя"
+        ]
+      },
+      {
+        "word": "орудия",
+        "meaning": "Инструменты для работы: топор, мотыга, нож.",
+        "synonyms": [
+          "инструменты"
+        ]
+      },
+      {
+        "word": "глиняный",
+        "forms": [
+          "глиняном"
+        ],
+        "meaning": "Сделанный из глины.",
+        "synonyms": []
+      }
+    ]
   },
   {
     "id": "asp-0066-ru",
@@ -983,6 +1562,68 @@
       "attribution": "«Нозибеле и три волосина» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы. Переходы смягчены (девочки не заметили, как стемнело), первые две страницы объединены, добавлена последняя фраза.",
       "retrieved": "2026-12-07",
       "adapted": true
+    },
+    "glossary": [
+      {
+        "word": "хворост",
+        "meaning": "Сухие ветки для костра или печки.",
+        "synonyms": [
+          "сушняк",
+          "валежник"
+        ]
+      },
+      {
+        "word": "смеркаться",
+        "meaning": "Становиться темно вечером.",
+        "synonyms": [
+          "темнеть",
+          "вечереть"
+        ]
+      },
+      {
+        "word": "хижина",
+        "forms": [
+          "хижины",
+          "хижине"
+        ],
+        "meaning": "Маленький простой домик.",
+        "synonyms": [
+          "домик",
+          "лачуга"
+        ]
+      },
+      {
+        "word": "загон",
+        "forms": [
+          "загоне"
+        ],
+        "meaning": "Огороженное место, где держат скот.",
+        "synonyms": [
+          "загородка",
+          "кораль"
+        ]
+      },
+      {
+        "word": "скот",
+        "forms": [
+          "скота"
+        ],
+        "meaning": "Домашние животные: коровы, козы, овцы.",
+        "synonyms": [
+          "домашние животные"
+        ]
+      },
+      {
+        "word": "перехитрила",
+        "meaning": "Оказалась хитрее и обманула.",
+        "synonyms": [
+          "обхитрила",
+          "провела"
+        ]
+      }
+    ],
+    "stress": {
+      "реки": "реки́"
     }
   },
   {
@@ -1038,7 +1679,86 @@
       "attribution": "«Месть Нгиди» (англ. «The Honeyguide's revenge»). Текст: Zulu folktale. Иллюстрации: Wiehan de Jager. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "медоуказчик",
+        "forms": [
+          "медоуказчику"
+        ],
+        "meaning": "Африканская птичка, которая приводит людей к гнёздам диких пчёл.",
+        "synonyms": []
+      },
+      {
+        "word": "смоковница",
+        "forms": [
+          "смоковнице"
+        ],
+        "meaning": "Дерево, на котором растёт инжир.",
+        "synonyms": [
+          "инжир",
+          "фиговое дерево"
+        ]
+      },
+      {
+        "word": "дупло",
+        "meaning": "Пустое место внутри ствола дерева.",
+        "synonyms": [
+          "углубление"
+        ]
+      },
+      {
+        "word": "соты",
+        "forms": [
+          "сот"
+        ],
+        "meaning": "Восковые ячейки, в которых пчёлы хранят мёд.",
+        "synonyms": [
+          "медовые соты"
+        ]
+      },
+      {
+        "word": "акация",
+        "forms": [
+          "акации"
+        ],
+        "meaning": "Колючее африканское дерево с плоской кроной, как зонтик.",
+        "synonyms": []
+      },
+      {
+        "word": "отомстить",
+        "forms": [
+          "отомстит",
+          "отомстил"
+        ],
+        "meaning": "Сделать в ответ неприятное тому, кто тебя обидел.",
+        "synonyms": [
+          "отплатить",
+          "поквитаться"
+        ]
+      },
+      {
+        "word": "ярость",
+        "forms": [
+          "ярости"
+        ],
+        "meaning": "Очень сильный гнев.",
+        "synonyms": [
+          "гнев",
+          "бешенство"
+        ]
+      },
+      {
+        "word": "опушка",
+        "forms": [
+          "опушки"
+        ],
+        "meaning": "Край леса.",
+        "synonyms": [
+          "кромка леса"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0052-ru",
@@ -1103,6 +1823,69 @@
       "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Перевод на русский: Ania Voznaia (проект Global-ASP, CC BY 4.0). Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Адаптировано командой Bookser: редактура перевода по английскому оригиналу, орфография и пунктуация, прямая речь, разбивка на страницы. Побег показан как страшный поступок, а не как способ добиться своего: папа не хвалит девочку за уход, они просят друг у друга прощения, в финале Симбегвайр понимает, что о беде нужно рассказывать взрослым.",
       "retrieved": "2026-12-07",
       "adapted": true
+    },
+    "glossary": [
+      {
+        "word": "мачеха",
+        "meaning": "Жена папы, которая ребёнку не родная мама.",
+        "synonyms": [
+          "неродная мать"
+        ]
+      },
+      {
+        "word": "приуныла",
+        "meaning": "Стала грустной.",
+        "synonyms": [
+          "загрустила",
+          "опечалилась"
+        ]
+      },
+      {
+        "word": "объедки",
+        "meaning": "Остатки еды после того, как поели другие.",
+        "synonyms": [
+          "остатки",
+          "крошки"
+        ]
+      },
+      {
+        "word": "облегчение",
+        "forms": [
+          "облегчения"
+        ],
+        "meaning": "Чувство, когда тяжёлое и страшное осталось позади.",
+        "synonyms": [
+          "покой",
+          "отрада"
+        ]
+      },
+      {
+        "word": "племянница",
+        "forms": [
+          "племянницу"
+        ],
+        "meaning": "Дочь брата или сестры.",
+        "synonyms": []
+      },
+      {
+        "word": "взволнован",
+        "meaning": "Сильно волнуется от радости или от тревоги.",
+        "synonyms": [
+          "возбуждён",
+          "растроган"
+        ]
+      },
+      {
+        "word": "пир",
+        "meaning": "Праздничное угощение для многих гостей.",
+        "synonyms": [
+          "праздник",
+          "застолье"
+        ]
+      }
+    ],
+    "stress": {
+      "сестры": "сестры́"
     }
   },
   {
@@ -1653,7 +2436,43 @@
       "retrieved": "2026-12-07",
       "adapted": true
     },
-    "bandNote": "Расчёт даёт 10–12 из-за длинных английских предложений; по сюжету и словарю это народная сказка для 8–9 лет."
+    "bandNote": "Расчёт даёт 10–12 из-за длинных английских предложений; по сюжету и словарю это народная сказка для 8–9 лет.",
+    "glossary": [
+      {
+        "word": "wisdom",
+        "meaning": "Knowing a lot and using it well.",
+        "synonyms": [
+          "knowledge",
+          "good sense"
+        ]
+      },
+      {
+        "word": "crops",
+        "meaning": "Plants grown on a farm for food.",
+        "synonyms": [
+          "harvest",
+          "plants"
+        ]
+      },
+      {
+        "word": "weave",
+        "meaning": "To make cloth by crossing threads over and under each other.",
+        "synonyms": []
+      },
+      {
+        "word": "clay",
+        "meaning": "Soft earth that becomes hard when it is baked.",
+        "synonyms": []
+      },
+      {
+        "word": "smashed",
+        "meaning": "Broke into many pieces.",
+        "synonyms": [
+          "shattered",
+          "broke"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0066-en",
@@ -1709,7 +2528,47 @@
       "retrieved": "2026-12-07",
       "adapted": true
     },
-    "bandNote": "Расчёт по объёму даёт 10–12, потому что английский текст длиннее перевода; сюжет и словарь сказочные, страницы короткие, с картинками. Оставлена в 8–9, как русская и казахская версии."
+    "bandNote": "Расчёт по объёму даёт 10–12, потому что английский текст длиннее перевода; сюжет и словарь сказочные, страницы короткие, с картинками. Оставлена в 8–9, как русская и казахская версии.",
+    "glossary": [
+      {
+        "word": "kraal",
+        "meaning": "A fenced place for cattle in southern Africa.",
+        "synonyms": [
+          "pen",
+          "enclosure"
+        ]
+      },
+      {
+        "word": "necklace",
+        "meaning": "Beads or a chain worn around the neck.",
+        "synonyms": [
+          "beads"
+        ]
+      },
+      {
+        "word": "hut",
+        "meaning": "A small, simple house.",
+        "synonyms": [
+          "shack",
+          "cabin"
+        ]
+      },
+      {
+        "word": "begged",
+        "meaning": "Asked again and again, very strongly.",
+        "synonyms": [
+          "pleaded"
+        ]
+      },
+      {
+        "word": "tricked",
+        "meaning": "Fooled someone.",
+        "synonyms": [
+          "fooled",
+          "outwitted"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0072-en",
@@ -1766,7 +2625,57 @@
       "attribution": "“The Honeyguide's revenge”. Text: Zulu folktale. Illustrations: Wiehan de Jager. African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Adapted by Bookser: typography and paging.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "honeyguide",
+        "meaning": "An African bird that leads people to wild bees' nests.",
+        "synonyms": []
+      },
+      {
+        "word": "hive",
+        "meaning": "A home where bees live and make honey.",
+        "synonyms": [
+          "nest"
+        ]
+      },
+      {
+        "word": "comb",
+        "meaning": "Wax cells where bees keep their honey.",
+        "synonyms": [
+          "honeycomb"
+        ]
+      },
+      {
+        "word": "revenge",
+        "meaning": "Doing something bad to someone because they hurt you.",
+        "synonyms": [
+          "payback"
+        ]
+      },
+      {
+        "word": "furious",
+        "meaning": "Very, very angry.",
+        "synonyms": [
+          "enraged",
+          "livid"
+        ]
+      },
+      {
+        "word": "hobbled",
+        "meaning": "Walked with difficulty because of a hurt leg.",
+        "synonyms": [
+          "limped"
+        ]
+      },
+      {
+        "word": "thorn",
+        "meaning": "Here: an umbrella thorn, a prickly African tree with a flat top like an umbrella.",
+        "synonyms": [
+          "acacia"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0052-en",
@@ -1831,7 +2740,56 @@
       "attribution": "“Simbegwire”. Text: Rukia Nantale. Illustrations: Benjamin Mitchley. African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Adapted by Bookser: typography and paging. Running away is shown as frightening, not as a way to get what you want: her father no longer praises her for leaving, they apologise to each other, and at the end Simbegwire learns to tell adults when something is wrong.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "comfort",
+        "meaning": "Something that makes you feel better when you are sad.",
+        "synonyms": [
+          "consolation",
+          "solace"
+        ]
+      },
+      {
+        "word": "chores",
+        "meaning": "Small jobs at home, like washing up or sweeping.",
+        "synonyms": [
+          "housework",
+          "tasks"
+        ]
+      },
+      {
+        "word": "scraps",
+        "meaning": "Small bits of food that are left over.",
+        "synonyms": [
+          "leftovers",
+          "crumbs"
+        ]
+      },
+      {
+        "word": "relief",
+        "meaning": "The good feeling when something hard or scary is over.",
+        "synonyms": [
+          "comfort",
+          "ease"
+        ]
+      },
+      {
+        "word": "strict",
+        "meaning": "Wanting rules to be followed exactly.",
+        "synonyms": [
+          "stern",
+          "harsh"
+        ]
+      },
+      {
+        "word": "feast",
+        "meaning": "A big, special meal.",
+        "synonyms": [
+          "banquet"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0001-kk",
@@ -2379,7 +3337,47 @@
       "attribution": "«Ананси мен даналық» (англ. «Anansi and Wisdom»). Текст: Ghanaian folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/anansi-and-wisdom), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "даналық",
+        "meaning": "Терең білім және ақылмен өмір сүре білу.",
+        "synonyms": [
+          "ақыл",
+          "білім"
+        ]
+      },
+      {
+        "word": "егін",
+        "meaning": "Адамдар тамақ үшін еккен өсімдіктер.",
+        "synonyms": [
+          "дақыл"
+        ]
+      },
+      {
+        "word": "құмыра",
+        "forms": [
+          "құмыраны",
+          "құмыраға"
+        ],
+        "meaning": "Саздан жасалған ыдыс.",
+        "synonyms": [
+          "көзе"
+        ]
+      },
+      {
+        "word": "өрмекші",
+        "meaning": "Өрмек тоқитын сегіз аяқты кішкентай жәндік.",
+        "synonyms": []
+      },
+      {
+        "word": "быт-шыт",
+        "meaning": "Ұсақ-ұсақ бөлшектерге бөлініп.",
+        "synonyms": [
+          "күл-талқан"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0066-kk",
@@ -2434,7 +3432,52 @@
       "attribution": "«Нозибеле және үш тал шаш» (англ. «Nozibele and the three hairs»). Текст: Tessa Welch. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/nozibele-and-three-hairs), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Өткелдер жұмсартылды, алғашқы екі бет біріктірілді, соңына бір сөйлем қосылды.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "отын",
+        "meaning": "Отқа жағатын құрғақ ағаш, бұтақ.",
+        "synonyms": []
+      },
+      {
+        "word": "ымырт",
+        "meaning": "Күн батып, қараңғы түсе бастаған кез.",
+        "synonyms": [
+          "іңір"
+        ]
+      },
+      {
+        "word": "моншақ",
+        "forms": [
+          "моншағын"
+        ],
+        "meaning": "Жіпке тізілген әдемі тастар, әшекей.",
+        "synonyms": [
+          "алқа"
+        ]
+      },
+      {
+        "word": "лашық",
+        "forms": [
+          "лашықтан"
+        ],
+        "meaning": "Кішкентай қарапайым үй.",
+        "synonyms": [
+          "күрке"
+        ]
+      },
+      {
+        "word": "қора",
+        "forms": [
+          "қораға",
+          "қорадамын"
+        ],
+        "meaning": "Мал ұстайтын қоршалған жер.",
+        "synonyms": [
+          "қашар"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0072-kk",
@@ -2491,7 +3534,52 @@
       "attribution": "«Балкөрсеткіш құстың өші» (англ. «The Honeyguide's revenge»). Текст: Zulu folktale. Иллюстрации: Wiehan de Jager. Оригинал: African Storybook (https://africanstorybook.org/stories/honeyguide%E2%80%99s-revenge), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "балкөрсеткіш",
+        "meaning": "Адамдарды жабайы араның ұясына бастап апаратын Африка құсы.",
+        "synonyms": []
+      },
+      {
+        "word": "балұя",
+        "forms": [
+          "балұяларын",
+          "балұяның"
+        ],
+        "meaning": "Аралардың балауыздан жасаған, ішінде балы бар ұяшықтары.",
+        "synonyms": []
+      },
+      {
+        "word": "інжір",
+        "meaning": "Тәтті жемісі бар оңтүстік ағашы.",
+        "synonyms": []
+      },
+      {
+        "word": "кек",
+        "meaning": "Өзіне жамандық жасағанға жамандықпен жауап беру ниеті.",
+        "synonyms": [
+          "өш"
+        ]
+      },
+      {
+        "word": "қабылан",
+        "forms": [
+          "қабыланның"
+        ],
+        "meaning": "Ағашқа өрмелейтін ірі жыртқыш мысық, леопард.",
+        "synonyms": [
+          "леопард"
+        ]
+      },
+      {
+        "word": "ақсаңдап",
+        "meaning": "Аяғы ауырып, сылтып басып.",
+        "synonyms": [
+          "сылтып"
+        ]
+      }
+    ]
   },
   {
     "id": "asp-0052-kk",
@@ -2556,7 +3644,53 @@
       "attribution": "«Симбегвайр» (англ. «Simbegwire»). Текст: Rukia Nantale. Иллюстрации: Benjamin Mitchley. Оригинал: African Storybook (https://africanstorybook.org/stories/simbegwire), CC BY 3.0. Перевод на казахский язык и адаптация: команда Bookser. Үйден кету мақтауға лайық іс емес, қорқынышты қадам ретінде көрсетілді: әкесі қызын кеткені үшін мақтамайды, олар бір-бірінен кешірім сұрайды, соңында Симбегвайр басына іс түссе, үлкендерге айту керек екенін түсінеді.",
       "retrieved": "2026-12-07",
       "adapted": true
-    }
+    },
+    "glossary": [
+      {
+        "word": "өгей",
+        "meaning": "Өгей шеше: әкенің әйелі, баланың туған анасы емес.",
+        "synonyms": []
+      },
+      {
+        "word": "шаруа",
+        "forms": [
+          "шаруасын"
+        ],
+        "meaning": "Үйдегі жұмыс.",
+        "synonyms": [
+          "жұмыс"
+        ]
+      },
+      {
+        "word": "қалдық",
+        "forms": [
+          "қалдықтарды"
+        ],
+        "meaning": "Тамақтан қалған бөлік.",
+        "synonyms": [
+          "сарқыт"
+        ]
+      },
+      {
+        "word": "көрпеше",
+        "forms": [
+          "көрпешесін",
+          "көрпешесінің",
+          "көрпешенің",
+          "көрпешесімен"
+        ],
+        "meaning": "Кішкентай жұқа көрпе.",
+        "synonyms": []
+      },
+      {
+        "word": "той",
+        "meaning": "Көп адам жиналатын мереке.",
+        "synonyms": [
+          "мереке",
+          "думан"
+        ]
+      }
+    ]
   },
   {
     "id": "pd-pushkin-rybak-ru",
@@ -2598,6 +3732,124 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
+    },
+    "glossary": [
+      {
+        "word": "землянка",
+        "forms": [
+          "землянке",
+          "землянки"
+        ],
+        "meaning": "Бедное жилище, наполовину вырытое в земле.",
+        "synonyms": [
+          "хибарка",
+          "лачуга"
+        ]
+      },
+      {
+        "word": "невод",
+        "forms": [
+          "неводом"
+        ],
+        "meaning": "Большая рыболовная сеть.",
+        "synonyms": [
+          "сеть"
+        ]
+      },
+      {
+        "word": "тина",
+        "forms": [
+          "тиной"
+        ],
+        "meaning": "Зелёная слизь и водоросли на дне воды.",
+        "synonyms": [
+          "ряска"
+        ]
+      },
+      {
+        "word": "пряжа",
+        "forms": [
+          "пряжу"
+        ],
+        "meaning": "Нитки, которые прядут из шерсти.",
+        "synonyms": [
+          "нитки"
+        ]
+      },
+      {
+        "word": "откуп",
+        "forms": [
+          "откупа",
+          "выкуп",
+          "выкупа"
+        ],
+        "meaning": "Плата, чтобы тебя отпустили.",
+        "synonyms": [
+          "выкуп",
+          "плата"
+        ]
+      },
+      {
+        "word": "корыто",
+        "meaning": "Длинное деревянное корытце для стирки или для корма.",
+        "synonyms": [
+          "лохань"
+        ]
+      },
+      {
+        "word": "простофиля",
+        "meaning": "Простоватый человек, которого легко обмануть.",
+        "synonyms": [
+          "растяпа",
+          "простак"
+        ]
+      },
+      {
+        "word": "светёлка",
+        "forms": [
+          "светёлкой"
+        ],
+        "meaning": "Светлая комната наверху избы.",
+        "synonyms": [
+          "горница"
+        ]
+      },
+      {
+        "word": "терем",
+        "meaning": "Высокий богатый дом в старину.",
+        "synonyms": [
+          "хоромы"
+        ]
+      },
+      {
+        "word": "душегрейка",
+        "forms": [
+          "душегрейке"
+        ],
+        "meaning": "Тёплая короткая кофточка без рукавов.",
+        "synonyms": [
+          "безрукавка"
+        ]
+      },
+      {
+        "word": "кичка",
+        "meaning": "Старинный нарядный женский головной убор.",
+        "synonyms": [
+          "кокошник"
+        ]
+      },
+      {
+        "word": "вздурилась",
+        "meaning": "Стала капризничать и требовать глупого.",
+        "synonyms": [
+          "раскапризничалась"
+        ]
+      }
+    ],
+    "stress": {
+      "дорогой": "дорого́й",
+      "дорогою": "дорого́ю",
+      "слова": "сло́ва"
     }
   },
   {
@@ -2629,6 +3881,109 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
+    },
+    "glossary": [
+      {
+        "word": "благоговея",
+        "forms": [
+          "благоговел"
+        ],
+        "meaning": "Чувствуя глубокое уважение и восхищение, почти трепет.",
+        "synonyms": [
+          "преклоняясь",
+          "восхищаясь"
+        ]
+      },
+      {
+        "word": "аллея",
+        "forms": [
+          "аллее",
+          "аллеи"
+        ],
+        "meaning": "Дорожка, по краям которой ровно растут деревья.",
+        "synonyms": [
+          "дорожка",
+          "бульвар"
+        ]
+      },
+      {
+        "word": "дичь",
+        "meaning": "Птицы и звери, на которых охотятся.",
+        "synonyms": [
+          "добыча"
+        ]
+      },
+      {
+        "word": "зачуяв",
+        "meaning": "Почуяв носом, учуяв запах.",
+        "synonyms": [
+          "учуяв",
+          "почуяв"
+        ]
+      },
+      {
+        "word": "взъерошенный",
+        "meaning": "С торчащими во все стороны перьями или волосами.",
+        "synonyms": [
+          "растрёпанный",
+          "лохматый"
+        ]
+      },
+      {
+        "word": "искажённый",
+        "meaning": "Изменившийся от страха или боли.",
+        "synonyms": [
+          "перекошенный"
+        ]
+      },
+      {
+        "word": "пасть",
+        "forms": [
+          "пасти"
+        ],
+        "meaning": "Рот зверя.",
+        "synonyms": [
+          "рот",
+          "челюсти"
+        ]
+      },
+      {
+        "word": "трепетало",
+        "meaning": "Дрожало.",
+        "synonyms": [
+          "дрожало",
+          "тряслось"
+        ]
+      },
+      {
+        "word": "жертвовал",
+        "meaning": "Отдавал себя, не жалея, чтобы спасти другого.",
+        "synonyms": [
+          "рисковал собой"
+        ]
+      },
+      {
+        "word": "смущённого",
+        "meaning": "Растерянного и немного пристыженного.",
+        "synonyms": [
+          "сконфуженного",
+          "растерянного"
+        ]
+      },
+      {
+        "word": "порыв",
+        "forms": [
+          "порывом"
+        ],
+        "meaning": "Внезапное сильное чувство, которое толкает действовать.",
+        "synonyms": [
+          "вспышка",
+          "влечение"
+        ]
+      }
+    ],
+    "stress": {
+      "пасти": "па́сти"
     }
   },
   {
@@ -2660,7 +4015,47 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
-    }
+    },
+    "glossary": [
+      {
+        "word": "pardon",
+        "meaning": "Please forgive me.",
+        "synonyms": [
+          "forgive",
+          "excuse"
+        ]
+      },
+      {
+        "word": "tickled",
+        "meaning": "Amused; he found it funny.",
+        "synonyms": [
+          "amused"
+        ]
+      },
+      {
+        "word": "wagon",
+        "meaning": "A cart with four wheels.",
+        "synonyms": [
+          "cart"
+        ]
+      },
+      {
+        "word": "plight",
+        "meaning": "A difficult or dangerous situation.",
+        "synonyms": [
+          "trouble",
+          "danger"
+        ]
+      },
+      {
+        "word": "gnawed",
+        "meaning": "Bit and chewed again and again.",
+        "synonyms": [
+          "chewed",
+          "nibbled"
+        ]
+      }
+    ]
   },
   {
     "id": "pd-aesop-hare-tortoise-en",
@@ -2691,7 +4086,47 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
-    }
+    },
+    "glossary": [
+      {
+        "word": "boasting",
+        "meaning": "Talking proudly about yourself.",
+        "synonyms": [
+          "bragging",
+          "showing off"
+        ]
+      },
+      {
+        "word": "challenge",
+        "meaning": "An invitation to try to beat someone.",
+        "synonyms": [
+          "dare",
+          "contest"
+        ]
+      },
+      {
+        "word": "contempt",
+        "meaning": "The feeling that someone is not worth any respect.",
+        "synonyms": [
+          "scorn",
+          "disdain"
+        ]
+      },
+      {
+        "word": "plodded",
+        "meaning": "Walked slowly and steadily.",
+        "synonyms": [
+          "trudged"
+        ]
+      },
+      {
+        "word": "winning-post",
+        "meaning": "The post that marks the end of a race.",
+        "synonyms": [
+          "finish line"
+        ]
+      }
+    ]
   },
   {
     "id": "pd-aesop-crow-pitcher-en",
@@ -2722,7 +4157,45 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
-    }
+    },
+    "glossary": [
+      {
+        "word": "pitcher",
+        "meaning": "A jug for water.",
+        "synonyms": [
+          "jug"
+        ]
+      },
+      {
+        "word": "despair",
+        "meaning": "The feeling of losing all hope.",
+        "synonyms": [
+          "hopelessness"
+        ]
+      },
+      {
+        "word": "pebble",
+        "meaning": "A small, smooth stone.",
+        "synonyms": [
+          "stone"
+        ]
+      },
+      {
+        "word": "casting",
+        "meaning": "Throwing.",
+        "synonyms": [
+          "throwing",
+          "tossing"
+        ]
+      },
+      {
+        "word": "quench",
+        "meaning": "To stop your thirst by drinking.",
+        "synonyms": [
+          "satisfy"
+        ]
+      }
+    ]
   },
   {
     "id": "pd-andersen-emperor-en",
@@ -2777,7 +4250,58 @@
       "translator": null,
       "illustrator": null,
       "retrieved": "2026-12-07"
-    }
+    },
+    "glossary": [
+      {
+        "word": "rogues",
+        "meaning": "People who cheat and trick others.",
+        "synonyms": [
+          "cheats",
+          "tricksters"
+        ]
+      },
+      {
+        "word": "weavers",
+        "meaning": "People who make cloth from threads.",
+        "synonyms": []
+      },
+      {
+        "word": "looms",
+        "meaning": "Machines for weaving threads into cloth.",
+        "synonyms": []
+      },
+      {
+        "word": "splendid",
+        "meaning": "Very fine and beautiful.",
+        "synonyms": [
+          "magnificent",
+          "grand"
+        ]
+      },
+      {
+        "word": "knapsacks",
+        "meaning": "Bags carried on the back.",
+        "synonyms": [
+          "backpacks",
+          "rucksacks"
+        ]
+      },
+      {
+        "word": "simpleton",
+        "meaning": "A person who is easily fooled.",
+        "synonyms": [
+          "fool"
+        ]
+      },
+      {
+        "word": "procession",
+        "meaning": "A line of people walking together on a special occasion.",
+        "synonyms": [
+          "parade",
+          "march"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-ru-kurochka-ryaba",
@@ -2807,7 +4331,24 @@
       "adapted": false,
       "basis": "folk-tale"
     },
-    "bandNote": "Расчёт даёт 6–7 из-за народных повторов («бил, бил и не разбил»); это первая сказка, которую читают малышам: одно-два коротких предложения на странице. Оставлена в 4–5."
+    "bandNote": "Расчёт даёт 6–7 из-за народных повторов («бил, бил и не разбил»); это первая сказка, которую читают малышам: одно-два коротких предложения на странице. Оставлена в 4–5.",
+    "glossary": [
+      {
+        "word": "снесла",
+        "meaning": "Курица снесла яйцо: у неё появилось яичко.",
+        "synonyms": [
+          "отложила"
+        ]
+      },
+      {
+        "word": "ряба",
+        "meaning": "Рябая, то есть пёстрая, в крапинку.",
+        "synonyms": [
+          "пёстрая",
+          "рябая"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-ru-lisa-i-zhuravl",
@@ -2838,7 +4379,72 @@
       "adapted": false,
       "basis": "folk-tale"
     },
-    "bandNote": "Расчёт даёт 8–9 из-за народных слов (потчует, куманёк, окрошка), они объяснены в словарике; сюжет простой и знаком дошкольникам. Оставлена в 6–7."
+    "bandNote": "Расчёт даёт 8–9 из-за народных слов (потчует, куманёк, окрошка), они объяснены в словарике; сюжет простой и знаком дошкольникам. Оставлена в 6–7.",
+    "glossary": [
+      {
+        "word": "званый",
+        "meaning": "Такой, на который специально позвали гостей.",
+        "synonyms": [
+          "праздничный"
+        ]
+      },
+      {
+        "word": "потчует",
+        "meaning": "Угощает, предлагает поесть.",
+        "synonyms": [
+          "угощает"
+        ]
+      },
+      {
+        "word": "куманёк",
+        "meaning": "Ласковое обращение к другу в сказках.",
+        "synonyms": [
+          "дружок",
+          "приятель"
+        ]
+      },
+      {
+        "word": "кумушка",
+        "meaning": "Ласковое обращение к подруге в сказках.",
+        "synonyms": [
+          "подружка"
+        ]
+      },
+      {
+        "word": "стряпала",
+        "meaning": "Готовила еду.",
+        "synonyms": [
+          "готовила",
+          "варила"
+        ]
+      },
+      {
+        "word": "окрошка",
+        "forms": [
+          "окрошку"
+        ],
+        "meaning": "Холодный суп с квасом и мелко нарезанными овощами.",
+        "synonyms": [
+          "холодный суп"
+        ]
+      },
+      {
+        "word": "кувшин",
+        "forms": [
+          "кувшина"
+        ],
+        "meaning": "Высокий сосуд с узким горлышком для воды или молока.",
+        "synonyms": [
+          "крынка",
+          "графин"
+        ]
+      },
+      {
+        "word": "аукнулось",
+        "meaning": "Как аукнулось, так и откликнулось: как ты поступишь с другими, так и с тобой поступят.",
+        "synonyms": []
+      }
+    ]
   },
   {
     "id": "folk-kk-makta-qyz",
@@ -2870,7 +4476,55 @@
       "adapted": false,
       "basis": "folk-tale"
     },
-    "bandNote": "Расчёт даёт 8–9 из-за повторяющейся цепочки просьб; слова простые, сюжет кумулятивный, как у сказок для малышей. Оставлена в 6–7."
+    "bandNote": "Расчёт даёт 8–9 из-за повторяющейся цепочки просьб; слова простые, сюжет кумулятивный, как у сказок для малышей. Оставлена в 6–7.",
+    "glossary": [
+      {
+        "word": "қаймақ",
+        "forms": [
+          "қаймақты"
+        ],
+        "meaning": "Сүттің бетіне жиналатын қою, майлы бөлігі.",
+        "synonyms": []
+      },
+      {
+        "word": "сөре",
+        "forms": [
+          "сөреге"
+        ],
+        "meaning": "Ыдыс қоятын қабырғадағы тақтай.",
+        "synonyms": [
+          "тақта"
+        ]
+      },
+      {
+        "word": "шалғын",
+        "forms": [
+          "шалғынға"
+        ],
+        "meaning": "Шөбі қалың өскен жасыл алаң.",
+        "synonyms": [
+          "көгал",
+          "жайылым"
+        ]
+      },
+      {
+        "word": "бұлақ",
+        "forms": [
+          "бұлаққа"
+        ],
+        "meaning": "Жерден шығып жатқан таза су көзі.",
+        "synonyms": [
+          "қайнар"
+        ]
+      },
+      {
+        "word": "тату",
+        "meaning": "Ұрыспай, жақсы қарым-қатынаста.",
+        "synonyms": [
+          "ынтымақты"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-kk-tulki-men-tyrna",
@@ -2900,7 +4554,46 @@
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale"
-    }
+    },
+    "glossary": [
+      {
+        "word": "тырна",
+        "forms": [
+          "тырнаны"
+        ],
+        "meaning": "Ұзын аяқты, ұзын тұмсықты үлкен құс.",
+        "synonyms": []
+      },
+      {
+        "word": "ботқа",
+        "forms": [
+          "ботқаны"
+        ],
+        "meaning": "Жармадан пісірілген қою тамақ.",
+        "synonyms": []
+      },
+      {
+        "word": "құмыра",
+        "forms": [
+          "құмыраға",
+          "құмыраны"
+        ],
+        "meaning": "Саздан жасалған ыдыс.",
+        "synonyms": [
+          "көзе"
+        ]
+      },
+      {
+        "word": "тұмсық",
+        "forms": [
+          "тұмсығымен",
+          "тұмсығы",
+          "тұмсығын"
+        ],
+        "meaning": "Құстың мүйізді аузы.",
+        "synonyms": []
+      }
+    ]
   },
   {
     "id": "folk-kk-aldar-shygaybai",
@@ -2929,7 +4622,45 @@
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale"
-    }
+    },
+    "glossary": [
+      {
+        "word": "сараң",
+        "meaning": "Ешкімге ештеңе бергісі келмейтін.",
+        "synonyms": [
+          "қытымыр",
+          "пейілі тар"
+        ]
+      },
+      {
+        "word": "жүйрік",
+        "meaning": "Өте тез шабатын.",
+        "synonyms": [
+          "шапқыр"
+        ]
+      },
+      {
+        "word": "ширатып",
+        "meaning": "Мұртын ширатып: саусағымен бұрап.",
+        "synonyms": [
+          "бұрап"
+        ]
+      },
+      {
+        "word": "шытып",
+        "meaning": "Қабағын шытып: ренжіп, қасын түйіп.",
+        "synonyms": [
+          "түйіп"
+        ]
+      },
+      {
+        "word": "мәжбүр",
+        "meaning": "Амалсыз, басқа жол жоқ.",
+        "synonyms": [
+          "амалсыз"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-kk-qanbaq-shal",
@@ -2958,7 +4689,51 @@
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale"
-    }
+    },
+    "glossary": [
+      {
+        "word": "қаңбақ",
+        "forms": [
+          "қаңбақтай"
+        ],
+        "meaning": "Желмен домалап жүретін құрғақ дала шөбі.",
+        "synonyms": []
+      },
+      {
+        "word": "дәу",
+        "forms": [
+          "дәулер",
+          "дәулердің"
+        ],
+        "meaning": "Ертегідегі алып адам.",
+        "synonyms": [
+          "алып"
+        ]
+      },
+      {
+        "word": "ірімшік",
+        "forms": [
+          "ірімшіктен"
+        ],
+        "meaning": "Сүттен жасалған қатты тағам.",
+        "synonyms": []
+      },
+      {
+        "word": "торғай",
+        "meaning": "Кішкентай сұр құс.",
+        "synonyms": []
+      },
+      {
+        "word": "зәре",
+        "forms": [
+          "зәресі"
+        ],
+        "meaning": "Зәресі ұшу: қатты қорқу.",
+        "synonyms": [
+          "үрей"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-en-little-red-hen",
@@ -2990,7 +4765,34 @@
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale"
-    }
+    },
+    "glossary": [
+      {
+        "word": "wheat",
+        "meaning": "A plant whose grains are made into flour.",
+        "synonyms": [
+          "grain"
+        ]
+      },
+      {
+        "word": "mill",
+        "meaning": "A building where grain is ground into flour.",
+        "synonyms": []
+      },
+      {
+        "word": "miller",
+        "meaning": "A person who works at a mill.",
+        "synonyms": []
+      },
+      {
+        "word": "ground",
+        "meaning": "Here: crushed into powder.",
+        "synonyms": [
+          "crushed",
+          "milled"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-en-gingerbread-man",
@@ -3020,7 +4822,34 @@
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale"
-    }
+    },
+    "glossary": [
+      {
+        "word": "gingerbread",
+        "meaning": "A sweet brown cake or biscuit made with ginger.",
+        "synonyms": []
+      },
+      {
+        "word": "raisin",
+        "meaning": "A dried grape.",
+        "synonyms": []
+      },
+      {
+        "word": "neighed",
+        "meaning": "Made the sound a horse makes.",
+        "synonyms": [
+          "whinnied"
+        ]
+      },
+      {
+        "word": "bank",
+        "meaning": "The land at the side of a river.",
+        "synonyms": [
+          "shore",
+          "riverside"
+        ]
+      }
+    ]
   },
   {
     "id": "folk-en-goldilocks",
@@ -3052,6 +4881,46 @@
       "adapted": false,
       "basis": "folk-tale"
     },
-    "bandNote": "Расчёт по объёму даёт 10–12 из-за сказочных повторов (три миски, три стула, три кровати); слова простые, страницы короткие. Оставлена в 8–9."
+    "bandNote": "Расчёт по объёму даёт 10–12 из-за сказочных повторов (три миски, три стула, три кровати); слова простые, страницы короткие. Оставлена в 8–9.",
+    "glossary": [
+      {
+        "word": "porridge",
+        "meaning": "A warm breakfast of oats cooked in milk or water.",
+        "synonyms": [
+          "oatmeal"
+        ]
+      },
+      {
+        "word": "polite",
+        "meaning": "Behaving nicely, with good manners.",
+        "synonyms": [
+          "well-mannered",
+          "courteous"
+        ]
+      },
+      {
+        "word": "growled",
+        "meaning": "Said something in a low, rough, angry voice.",
+        "synonyms": [
+          "snarled",
+          "grumbled"
+        ]
+      },
+      {
+        "word": "mended",
+        "meaning": "Fixed something that was broken.",
+        "synonyms": [
+          "fixed",
+          "repaired"
+        ]
+      },
+      {
+        "word": "invited",
+        "meaning": "Asked to come.",
+        "synonyms": [
+          "asked"
+        ]
+      }
+    ]
   }
 ]
