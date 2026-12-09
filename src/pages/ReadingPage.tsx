@@ -693,13 +693,19 @@ function ReadingSessionPage() {
   // The turn never cuts Shyraq: while he speaks (or the praise is still on its way) it waits, and
   // it comes AUTO_TURN_AFTER_LINE_MS after he has finished. A tap on the arrow still turns at once.
   const autoResume = useRef(false);
-  const spokeOnPage = useRef(-1);
-  useEffect(() => { if (guidePlaying) spokeOnPage.current = pageIndexRef.current; }, [guidePlaying]);
+  // When the page was finished, and whether Shyraq spoke after that (the praise, the wallet line).
+  const doneAt = useRef(0);
+  const spokeAfterDone = useRef(false);
+  useEffect(() => { doneAt.current = pageDone ? Date.now() : 0; spokeAfterDone.current = false; }, [pageDone, pageIndex]);
+  useEffect(() => { if (guidePlaying && pageDone) spokeAfterDone.current = true; }, [guidePlaying, pageDone]);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
     if (!pageDone || finished || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || guidePlaying) return;
     const page = pageIndexRef.current;
     const since = Date.now();
+    // Never sooner than AUTO_TURN_MS after the page was done (as before), and when Shyraq spoke,
+    // AUTO_TURN_AFTER_LINE_MS after his last word.
+    const wait = Math.max(AUTO_TURN_MS - (since - (doneAt.current || since)), spokeAfterDone.current ? AUTO_TURN_AFTER_LINE_MS : 0);
     let timer = 0;
     const turn = () => {
       if (pageIndexRef.current !== page) return;
@@ -711,7 +717,7 @@ function ReadingSessionPage() {
       autoResume.current = page + 1 < pagesLenRef.current;
       nextPage();
     };
-    timer = window.setTimeout(turn, spokeOnPage.current === page ? AUTO_TURN_AFTER_LINE_MS : AUTO_TURN_MS);
+    timer = window.setTimeout(turn, wait);
     return () => clearTimeout(timer);
   }, [pageDone, finished, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying]);
   useEffect(() => {

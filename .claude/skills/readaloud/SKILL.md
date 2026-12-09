@@ -435,7 +435,7 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
 - **Shyraq always finishes his line** (owner review 2026-12-10). `useGuideVoice.speak(parts, { automatic })`
   goes through `VoiceQueue` (`src/lib/voiceQueue.ts`): an automatic line (praise, hints, idle lines, the next
   warm-up word, questions after feedback) waits for the current one; a tap interrupts; `stop()` drops the
-  waiting ones. Effects play beside the voice. The auto page turn waits for the line, then 0.9 s. Every
+  waiting ones. Effects play beside the voice. The auto page turn waits for the line, then 0.9 s (never sooner than 2.4 s after the page). Every
   part ends with 250 ms of quiet (`withTail`, recorded clips, syllable cuts), so the iPhone switch to
   recording never eats the last word. Synthesis timeouts scale with length (`spokenTiming.ts`). Spoken text
   is trimmed only between sentences (`trimSpoken`); a Gemini reply cut by MAX_TOKENS keeps its finished
