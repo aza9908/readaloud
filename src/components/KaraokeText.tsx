@@ -2,10 +2,16 @@
  * KaraokeText — word spans highlighted by direct DOM class toggling
  * from useSpeechReader. Memoized: re-renders only on page turn or
  * font-size change; the 1-second progress tick costs ~0 here.
+ *
+ * Syllables (4-5, 6-7) and glossary marks live INSIDE the one word element: the element, its
+ * data-word-index and its text are exactly what the cursor and the recogniser use, so neither
+ * changes the reading engine. Both are derived once per page in a memo, never per speech event.
  */
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Volume2 } from "lucide-react";
 import type { Language } from "@/lib/types";
+import { syllablePieces } from "@/lib/syllableDisplay";
+import { glossaryKey } from "@/lib/glossary";
 
 const wordHelp = {
   ru: { tap: "Нажми на слово, чтобы услышать его", hover: "Нажми на слово или наведи на него мышь" },
@@ -22,9 +28,22 @@ interface KaraokeTextProps {
   onWord?: (index: number) => void;
   onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
+  /** Show words of three or more syllables split into syllables (young bands). */
+  syllables?: boolean;
+  /** Comparison keys (glossaryKey) of the words that have a meaning in the book's glossary. */
+  glossary?: ReadonlySet<string>;
+  /** A glossary word was tapped: open its meaning. */
+  onGloss?: (index: number, element: HTMLElement) => void;
 }
 
-function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, onWord, onHoverWord, spokenIndex }: KaraokeTextProps) {
+/** The word's text: plain, or one span per syllable (the pieces join back to exactly the word). */
+function wordContent(word: string, pieces: string[] | null, labelled: boolean): ReactNode {
+  if (!pieces) return word;
+  // A labelled button announces the whole word; the syllable spans are only what the eye sees.
+  return pieces.map((piece, i) => <span key={i} className="syl" aria-hidden={labelled || undefined}>{piece}</span>);
+}
+
+function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, onWord, onHoverWord, spokenIndex, syllables = false, glossary, onGloss }: KaraokeTextProps) {
   const sizes = paragraphSizes?.length ? paragraphSizes : [words.length];
   const firstWord = words.findIndex(word => /[\p{L}\p{N}]/u.test(word));
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -51,6 +70,9 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, l
     buttons[next]?.focus();
   }
 
+  const pieces = useMemo(() => syllables ? words.map(word => syllablePieces(word, language)) : null, [words, language, syllables]);
+  const glossed = useMemo(() => words.map(word => !!glossary?.size && glossary.has(glossaryKey(word))), [words, glossary]);
+
   let cursor = 0;
   return (
     <div className="select-none" ref={passage} data-hover-audio={onHoverWord ? "" : undefined}>
@@ -70,19 +92,29 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, l
                 ref: (element: HTMLElement | null) => registerWordEl(wordIndex, element),
                 "data-word-index": wordIndex,
               };
-              const playable = onWord && /[\p{L}\p{N}]/u.test(word);
+              const split = pieces?.[wordIndex] ?? null;
+              const gloss = glossed[wordIndex] && !!onGloss;
+              const playable = (onWord || gloss) && /[\p{L}\p{N}]/u.test(word);
+              const classes = "karaoke-word word-pending" + (split ? " syl-split" : "") + (gloss ? " word-gloss" : "");
               return (
                 <span key={wordIndex}>
-                  {playable ? <button {...props} type="button" className="karaoke-word word-pending word-play"
+                  {playable ? <button {...props} type="button" className={classes + " word-play"}
                     tabIndex={(focusedIndex ?? firstWord) === wordIndex ? 0 : -1}
+                    aria-label={split ? word : undefined}
+                    aria-haspopup={gloss ? "dialog" : undefined}
+                    data-gloss={gloss ? "" : undefined}
                     data-pronouncing={spokenIndex === wordIndex ? "true" : undefined}
                     onFocus={() => setFocusedIndex(wordIndex)} onKeyDown={moveFocus}
                     onPointerEnter={event => queueWord(event, wordIndex)}
                     onPointerLeave={() => window.clearTimeout(hoverTimer.current)}
                     onPointerDown={() => window.clearTimeout(hoverTimer.current)}
-                    onClick={() => { window.clearTimeout(hoverTimer.current); onWord(wordIndex); }}>
-                    {word}
-                  </button> : <span {...props} className="karaoke-word word-pending">{word}</span>}{" "}
+                    onClick={event => {
+                      window.clearTimeout(hoverTimer.current);
+                      if (gloss) onGloss!(wordIndex, event.currentTarget);
+                      else onWord?.(wordIndex);
+                    }}>
+                    {wordContent(word, split, true)}
+                  </button> : <span {...props} className={classes}>{wordContent(word, split, false)}</span>}{" "}
                 </span>
               );
             })}

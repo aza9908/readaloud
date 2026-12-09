@@ -50,7 +50,7 @@ import { TrickyWordsSheet } from "@/components/TrickyWordsSheet";
 import { pickTrickyWords, plainWord } from "@/lib/trickyWords";
 import { updateStreakAndHardWords, awardPage, grantCard } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
-import { AWARD_EXPLANATION } from "@/lib/coins";
+import { AWARD_EXPLANATION, readerWordValue } from "@/lib/coins";
 import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
@@ -58,6 +58,11 @@ import { RetellDialog } from "@/components/RetellDialog";
 import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
+import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { showsSyllables } from "@/lib/syllableDisplay";
+import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
+import { bookStressTable, narrationText } from "@/lib/narrationStress";
+import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
 
 const AUTOSAVE_MS = 15_000; // READ-10
 /**
@@ -78,7 +83,7 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex }: {
+const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
   language: Book["language"];
   words: string[];
   paragraphSizes: number[];
@@ -87,10 +92,15 @@ const ReadingSurface = memo(function ReadingSurface({ language, words, paragraph
   onWord?: (index: number) => void;
   onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
+  syllables: boolean;
+  glossary: ReadonlySet<string>;
+  onGloss?: (index: number, element: HTMLElement) => void;
+  band?: string;
 }) {
-  return <div className="reading-canvas" lang={language}>
+  return <div className="reading-canvas" lang={language} data-band={band}>
     <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language}
-      fontSizePx={fontSizePx} onWord={onWord} onHoverWord={onHoverWord} spokenIndex={spokenIndex} />
+      fontSizePx={fontSizePx} onWord={onWord} onHoverWord={onHoverWord} spokenIndex={spokenIndex}
+      syllables={syllables} glossary={glossary} onGloss={onGloss} />
   </div>;
 });
 
@@ -98,12 +108,8 @@ function wordPronunciation(word: string | undefined) {
   return word?.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "") ?? "";
 }
 
-function readerTypeSize(profileId: string) {
-  try {
-    const saved = Number(localStorage.getItem("bookser.type." + profileId));
-    if (Number.isInteger(saved) && saved >= 16 && saved <= 30 && saved % 2 === 0) return saved;
-  } catch { /* Device storage is optional. */ }
-  return 20;
+function deviceStore(): Storage | undefined {
+  try { return localStorage; } catch { return undefined; }
 }
 
 function fmtClock(ms: number): string {
@@ -141,13 +147,21 @@ function ReadingSessionPage() {
   const [profile, setProfile] = useState<ChildProfile | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [fontSizePx, setFontSizePx] = useState(() => readerTypeSize(profileId));
-  useEffect(() => setFontSizePx(readerTypeSize(profileId)), [profileId]);
+  const band = book ? bandForBook(book) : undefined;
+  // Bigger letters for the youngest bands; the child's A−/A+ choice is kept per band.
+  const [fontSizePx, setFontSizePx] = useState(() => readerTypeSize(deviceStore(), profileId, "8-9"));
+  useEffect(() => { if (band) setFontSizePx(readerTypeSize(deviceStore(), profileId, band)); }, [profileId, band]);
   function adjustType(delta: number) {
-    const next = Math.min(30, Math.max(16, fontSizePx + delta));
-    setFontSizePx(next);
-    try { localStorage.setItem("bookser.type." + profileId, String(next)); } catch { /* Session-only preference. */ }
+    setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
   }
+  // Long words in syllables for 4-5 and 6-7 books, unless a parent turned it off.
+  const syllablesOn = useMemo(() => showsSyllables(band) && syllablesEnabled(deviceStore(), profileId), [band, profileId]);
+  // Words a child may not know: dotted underline, a tap opens the meaning.
+  const glossIndex = useMemo(() => glossaryIndex(book ? glossaryFor(book) : []), [book]);
+  const glossKeys = useMemo(() => new Set(glossIndex.keys()), [glossIndex]);
+  const [gloss, setGloss] = useState<GlossaryTarget | null>(null);
+  // Russian stress marks for the voice only (never shown): homographs, rare words, names.
+  const narrationStress = useMemo(() => bookStressTable(book ? bookStressFor(book) : undefined), [book]);
   const [resumePrompt, setResumePrompt] = useState<{
     page: number;
     wordIndex: number;
@@ -693,13 +707,22 @@ function ReadingSessionPage() {
     activateGuide();
     setGuideError(false);
     setSpokenWord({ index, text, language: book.language });
-    const playback = playGuide([{ language: book.language, text, slow: true }]);
+    const playback = playGuide([{ language: book.language, text: narrationText(text, book.language, narrationStress), slow: true }]);
     const run = guideRun.current;
     const status = await playback;
     if (guideRun.current !== run) return;
     setSpokenWord(null);
     if (status === "unavailable") setGuideError(true);
-  }, [activateGuide, book, playGuide, speechServiceEnabled, words]);
+  }, [activateGuide, book, playGuide, speechServiceEnabled, words, narrationStress]);
+
+  const openGloss = useCallback((index: number, element: HTMLElement) => {
+    const entry = glossIndex.get(glossaryKey(words[index] ?? ""));
+    if (!entry) return;
+    const { top, bottom, left, width } = element.getBoundingClientRect();
+    setGloss({ index, word: words[index], entry, rect: { top, bottom, left, width } });
+  }, [glossIndex, words]);
+  const closeGloss = useCallback(() => setGloss(null), []);
+  useEffect(() => setGloss(null), [pageIndex]);
 
   const hoverWord = useCallback((index: number) => {
     if (!voiceInUse.current && audioReady() && !readerRef.current.isStarting) void pronounceWord(index);
@@ -774,7 +797,7 @@ function ReadingSessionPage() {
     const chunks = narrationChunks(pageContent).map(text => {
       const first = offset;
       offset += text.split(/\s+/).filter(Boolean).length;
-      return { language: book.language, text, patient: true, follow: (word: number) => showNarrated(first + word) };
+      return { language: book.language, text: narrationText(text, book.language, narrationStress), patient: true, follow: (word: number) => showNarrated(first + word) };
     });
     const result = await playGuide([
       ...chunks,
@@ -979,11 +1002,11 @@ function ReadingSessionPage() {
               {source && <> · <button type="button" className="reader-credit" onClick={() => setShowSource(true)}>Источник</button></>}</p>
           </div>
           <div className="type-controls" role="group" aria-label="Размер текста">
-            <button type="button" disabled={fontSizePx <= 16} onClick={() => adjustType(-2)} aria-label="Меньше" title="Уменьшить текст">
+            <button type="button" disabled={fontSizePx <= TYPE_MIN} onClick={() => adjustType(-2)} aria-label="Меньше" title="Уменьшить текст">
               <span aria-hidden="true">A</span><Minus size={11} aria-hidden="true" />
             </button>
             <output aria-label="Размер шрифта" aria-live="polite">{fontSizePx}<span className="sr-only"> пикселей</span></output>
-            <button type="button" disabled={fontSizePx >= 30} onClick={() => adjustType(2)} aria-label="Больше" title="Увеличить текст">
+            <button type="button" disabled={fontSizePx >= TYPE_MAX} onClick={() => adjustType(2)} aria-label="Больше" title="Увеличить текст">
               <span aria-hidden="true">A</span><Plus size={12} aria-hidden="true" />
             </button>
           </div>
@@ -1007,12 +1030,15 @@ function ReadingSessionPage() {
           lang={guideLanguage} data-done={missionDone?.page === pageIndex ? "true" : undefined}>
           <Flag size={18} strokeWidth={2.6} aria-hidden="true" />
           <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
-            : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay())))}</span>
+            : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay()), readerWordValue(profile.age)))}</span>
         </p>}
         <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
+          syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
           onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
+        {gloss && <GlossaryBubble target={gloss} language={book.language} playing={guidePlaying} close={closeGloss}
+          listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />}
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
