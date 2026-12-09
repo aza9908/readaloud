@@ -19,6 +19,7 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 import { AvatarPortrait } from "@/components/AvatarPortrait";
 import { purchaseAvatar, setProfileAvatar } from "@/lib/firestore";
 import { useToast } from "@/components/Toast";
+import { RewardSheet } from "@/components/RewardSheet";
 import type { ChildProfile, Language } from "@/lib/types";
 
 const COPY = {
@@ -81,9 +82,11 @@ interface Props {
   language: Language;
   onClose: () => void;
   onChanged: (avatar: string, purchase?: { id: string; coins: number }) => void;
+  /** On the «Герои» tab the shop is the page itself, not a sheet over the library. */
+  inline?: boolean;
 }
 
-export function AvatarShop({ open, uid, profile, language, onClose, onChanged }: Props) {
+export function AvatarShop({ open, uid, profile, language, onClose, onChanged, inline = false }: Props) {
   const c = COPY[language] ?? COPY.ru;
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,6 +95,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged }:
   const [owned, setOwned] = useState<string[]>(profile.unlockedAvatars ?? []);
   const { portrait, otherAnimals } = useFamilyReaders();
   const [choice, setEquipped] = useState<string | null>(null);
+  const [unlocked, setUnlocked] = useState<AvatarDef | null>(null);
   const equipped = portrait(profile.id, choice ?? profile.avatar);
 
   const list = useMemo(() => {
@@ -127,7 +131,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged }:
         setOwned((o) => [...o, def.id]);
         await setProfileAvatar(uid, profile.id, toAvatarValue(def.id));
         setEquipped(toAvatarValue(def.id));
-        toast({ icon: "🎉", title: c.bought, description: def.name[language] ?? def.name.ru });
+        setUnlocked(def);
         onChanged(toAvatarValue(def.id), { id: def.id, coins: res.coinsLeft });
       } else if (res.reason === "not_enough") {
         toast({ icon: "🪙", title: c.notEnough, description: c.keepReading });
@@ -153,24 +157,14 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged }:
     }
   };
 
-  return (
-    <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="room-scrim" />
-        <Dialog.Content className="room-sheet hero-shop" aria-describedby={undefined}>
-          <div className="sheet-heading">
-            <Dialog.Title>{c.title}</Dialog.Title>
-            <Dialog.Close className="round-control" aria-label={c.close}><X size={18} /></Dialog.Close>
-          </div>
+  const celebration = <RewardSheet onClose={() => setUnlocked(null)} reward={unlocked && {
+    title: c.bought, text: unlocked.name[language] ?? unlocked.name.ru, unit: "coins", amount: `−${unlocked.price}`,
+    art: <span className="reward-badge"><AvatarPortrait def={unlocked} size={120} language={language} /></span> }} />;
+  const body = <>
           <div className="hero-owner">
             <ProfileAvatar value={equipped} size={64} language={language} />
             <strong>{profile.name}</strong>
-            <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-400/30 px-3 py-1">
-              <Coins className="w-4 h-4 text-amber-500" strokeWidth={2.4} />
-              <span className="font-display font-bold text-amber-600 dark:text-amber-400 tabular-nums">
-                {coins}
-              </span>
-            </span>
+            <span className="coin-pill"><Coins size={18} strokeWidth={2.4} aria-hidden="true" /><span>{coins}</span></span>
           </div>
           <fieldset className="starter-display">
             <legend>{c.starters}</legend>
@@ -196,71 +190,27 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged }:
               const affordable = coins >= def.price;
               const short = def.price - coins;
               return (
-                <div
-                  key={def.id}
-                  className={`card p-3 flex flex-col items-center text-center transition-all ${
-                    isOn ? "ring-2 ring-brand-500" : ""
-                  }`}
-                >
+                <div key={def.id} className="hero-card" data-on={isOn || undefined} data-owned={isOwned || undefined}>
                   <AvatarPortrait def={def} size={78} locked={!isOwned} language={language} />
-                  <p className="font-display font-bold text-sm text-ink dark:text-white mt-2 leading-tight">
-                    {def.name[language] ?? def.name.ru}
-                  </p>
-                  <span
-                    className="text-[10px] font-extrabold uppercase tracking-wide mt-0.5"
-                    style={{ color: RARITY_COLOR[def.rarity] }}
-                  >
+                  <p className="hero-name">{def.name[language] ?? def.name.ru}</p>
+                  <span className="hero-rarity" style={{ color: RARITY_COLOR[def.rarity] }}>
                     {RARITY_LABEL[def.rarity][language] ?? RARITY_LABEL[def.rarity].ru}
                   </span>
-
                   {def.tournamentOnly && !isOwned ? (
-                    <span className="mt-2 text-[11px] font-bold text-red-500">
-                      Только за победу в турнире
-                    </span>
+                    <span className="hero-note">Только за победу в турнире</span>
                   ) : isOwned ? (
                     isOn ? (
-                      <span className="mt-2 flex items-center gap-1 text-xs font-bold text-brand-500">
-                        <Check className="w-3.5 h-3.5" strokeWidth={3} /> {c.equipped}
-                      </span>
+                      <span className="hero-worn"><Check size={16} strokeWidth={3} aria-hidden="true" /> {c.equipped}</span>
                     ) : (
-                      <button
-                        className="btn-ghost mt-2 !py-1.5 !px-4 text-xs w-full"
-                        disabled={!!busy}
-                        onClick={() => void wear(toAvatarValue(def.id))}
-                      >
-                        {c.wear}
-                      </button>
+                      <button className="hero-action" disabled={!!busy} onClick={() => void wear(toAvatarValue(def.id))}>{c.wear}</button>
                     )
                   ) : (
                     <>
-                      <span className="mt-2 flex items-center gap-1 text-sm font-bold text-amber-600 dark:text-amber-400">
-                        <Coins className="w-3.5 h-3.5" strokeWidth={2.4} /> {def.price}
-                      </span>
-                      <button
-                        className={`mt-1.5 w-full rounded-2xl py-1.5 px-3 text-xs font-bold transition-all ${
-                          affordable
-                            ? "bg-brand-500 text-white hover:bg-brand-600"
-                            : "bg-black/[0.05] dark:bg-white/10 text-ink-faint"
-                        }`}
-                        disabled={!!busy}
-                        onClick={() => void buy(def)}
-                      >
-                        {affordable ? (
-                          c.buy
-                        ) : (
-                          <span className="flex items-center justify-center gap-1">
-                            <Lock className="w-3 h-3" strokeWidth={2.6} /> {c.need} {short}
-                          </span>
-                        )}
+                      <span className="hero-price"><Coins size={16} strokeWidth={2.4} aria-hidden="true" /> {def.price}</span>
+                      <button className="hero-action" data-buy={affordable || undefined} disabled={!!busy} onClick={() => void buy(def)}>
+                        {affordable ? c.buy : <><Lock size={14} strokeWidth={2.6} aria-hidden="true" /> {c.need} {short}</>}
                       </button>
-                      {!affordable && (
-                        <div className="mt-1.5 w-full h-1 rounded-full bg-black/[0.06] dark:bg-white/10 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-amber-400 transition-all"
-                            style={{ width: `${Math.min(100, (coins / def.price) * 100)}%` }}
-                          />
-                        </div>
-                      )}
+                      {!affordable && <span className="kid-meter hero-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (coins / def.price) * 100)}%` }} /></span>}
                     </>
                   )}
                 </div>
@@ -268,7 +218,25 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged }:
             })}
           </div>
 
-          <p className="text-[11px] text-ink-faint leading-relaxed mt-4">{c.hint}</p>
+          <p className="hero-hint">{c.hint}</p>
+  </>;
+  if (inline) return <section className="hero-shop-inline" aria-labelledby="hero-shop-title">
+    <h2 id="hero-shop-title" className="section-title">{c.title}</h2>
+    {body}
+    {celebration}
+  </section>;
+
+  return (
+    <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="room-scrim" />
+        <Dialog.Content className="room-sheet hero-shop" aria-describedby={undefined}>
+          <div className="sheet-heading">
+            <Dialog.Title>{c.title}</Dialog.Title>
+            <Dialog.Close className="round-control" aria-label={c.close}><X size={18} /></Dialog.Close>
+          </div>
+          {body}
+          {celebration}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
