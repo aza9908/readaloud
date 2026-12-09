@@ -180,6 +180,8 @@ async function check(screen) {
     }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), name + " overflows horizontally");
     await page.screenshot({ path: `${output}/${screen.label}-${name}.png`, scale: "css", animations: "disabled" });
+    // Progress in the job log: a stalled browser is found by its last screen.
+    console.log(`  ${screen.label}: ${name}`);
   }
 
   const button = (name) => page.getByRole("button", { name, exact: true });
