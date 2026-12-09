@@ -3,6 +3,7 @@ import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
 import { passParentGate } from "./parentCode.browser.mjs";
+import { dismissRewards, openShelf } from "./childShell.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -90,6 +91,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
   await page.getByRole("button", { name: backToProfiles, exact: true }).click();
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  await openShelf(page);
   const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
   const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
   await russian.click();
@@ -151,6 +153,7 @@ async function check(screen) {
     await dialog.getByRole("button", { name: /^(Читать книгу|Кітапты оқу|Read the book)$/ }).click();
   });
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
+  await dismissRewards(page);
   page.setDefaultTimeout(65000);
   await page.route("https://ru.wikisource.org/**", route => route.fulfill({
     json: { query: { search: [{ title: "Теремок", snippet: "Лесная сказка" }, { title: "Карта путешественника", snippet: "Атлас" }] } },
@@ -225,6 +228,10 @@ async function check(screen) {
     assert.equal(await page.getByText("Книг прочитано", { exact: true }).count(), 0);
     await page.goBack();
     await profile.click();
+    // A child's card opens the home tab with the reading path; the shelf is one tab away.
+    await page.locator(".child-tabs").waitFor();
+    await inspect("home");
+    await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
     const profileId = new URL(page.url()).searchParams.get("profile");
@@ -246,6 +253,7 @@ async function check(screen) {
     await page.locator('.library-reader img[alt="Лев"]').waitFor();
     await button("Читатели").click();
     await profile.click();
+    await openShelf(page);
     const cover = id => page.locator(`[data-book-id="${profileId}-${id}"] .book-jacket img`);
     await cover("atlas").waitFor();
     assert.equal(await cover("atlas").locator("..").getAttribute("data-art"), "atlas-desk");

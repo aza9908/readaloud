@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openShelf } from "./childShell.browser.mjs";
 
 export async function checkKazakhPronunciation(page, base, inspect) {
   assert.equal(await page.getByRole("checkbox", { name: /Чтение по фразам|проверка произношения/ }).count(), 0);
@@ -48,6 +49,7 @@ export async function checkKazakhPronunciation(page, base, inspect) {
   });
   await page.getByRole("button", { name: "Назад", exact: true }).click();
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
+  await openShelf(page);
   await page.getByRole("button", { name: /Қазақша/ }).first().click();
   await page.locator('[data-book-id="hare"] .shelf-choice').click();
   await page.evaluate(installMicrophone);
