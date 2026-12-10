@@ -15,6 +15,7 @@ import { Coins, Gift, Check, Hourglass } from "lucide-react";
 import { getRewards, requestReward, getPendingRequests } from "@/lib/firestore";
 import { useToast } from "@/components/Toast";
 import type { ChildProfile, ParentReward } from "@/lib/types";
+import { pulse } from "@/lib/motion";
 
 export function RewardsStore({
   open, uid, profile, onClose,
@@ -47,13 +48,14 @@ export function RewardsStore({
 
   if (!open) return null;
 
-  const request = async (r: ParentReward) => {
+  const request = async (r: ParentReward, card?: Element | null) => {
     if (busy) return;
     setBusy(r.id);
     try {
       const res = await requestReward(uid, profile, r);
       if (res.ok) {
         setPendingIds((s) => new Set(s).add(r.id));
+        pulse(card);
         toast({ icon: "✨", title: "Запрос отправлен родителям", description: r.title });
       } else if (res.reason === "not_enough") {
         toast({ icon: "🪙", title: "Пока не хватает монет", description: "Почитай ещё немного" });
@@ -98,7 +100,7 @@ export function RewardsStore({
               const pending = pendingIds.has(r.id);
               const progress = Math.min(100, (coins / r.price) * 100);
               return (
-                <div key={r.id} className="card p-4 flex items-center gap-4">
+                <div key={r.id} className="card reward-card p-4 flex items-center gap-4">
                   {r.photo ? (
                     <img src={r.photo} alt="" className="w-14 h-14 rounded-2xl object-cover shrink-0" />
                   ) : (
@@ -116,18 +118,18 @@ export function RewardsStore({
                     )}
                   </div>
                   {pending ? (
-                    <span className="shrink-0 flex items-center gap-1 text-xs font-bold text-brand-500 rounded-full bg-brand-500/10 px-3 py-2">
+                    <span className="reward-pending shrink-0 flex items-center gap-1 text-xs font-bold text-brand-500 rounded-full bg-brand-500/10 px-3 py-2">
                       <Hourglass className="w-3.5 h-3.5" strokeWidth={2.4} /> Ждёт
                     </span>
                   ) : (
                     <button
-                      className={`shrink-0 rounded-2xl py-2 px-4 text-sm font-bold transition-all ${
+                      className={`shrink-0 min-h-12 rounded-2xl py-2 px-4 text-sm font-bold transition-all ${
                         affordable
                           ? "bg-brand-500 text-white hover:bg-brand-600"
                           : "bg-black/[0.05] dark:bg-white/10 text-ink-faint"
                       }`}
                       disabled={busy === r.id || !affordable}
-                      onClick={() => void request(r)}
+                      onClick={event => void request(r, event.currentTarget.closest(".reward-card"))}
                     >
                       {affordable ? "Хочу!" : `−${r.price - coins}`}
                     </button>

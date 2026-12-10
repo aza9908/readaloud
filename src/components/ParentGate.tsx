@@ -272,7 +272,7 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   }
 
   const icon = (Icon: typeof Lock) => (
-    <div className="w-14 h-14 rounded-2xl bg-brand-500/10 grid place-items-center mx-auto mb-3">
+    <div className="pin-icon w-14 h-14 rounded-2xl bg-brand-500/10 grid place-items-center mx-auto mb-3">
       <Icon className="w-7 h-7 text-brand-500" strokeWidth={2.2} aria-hidden="true" />
     </div>
   );
@@ -358,7 +358,9 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
       <p className="text-sm text-ink-faint mt-1 mb-5">{subtitle}</p>
 
       {/* Точки вместо цифр, чтобы код нельзя было подсмотреть */}
-      <div className="flex justify-center gap-3 mb-5" aria-hidden="true">
+      {/* Four dots pulse once when the code is complete; a wrong code shakes them (CSS only). */}
+      <div className="pin-dots flex justify-center gap-3 mb-5" aria-hidden="true"
+        data-full={shown.length === 4 || undefined} data-error={!!error || undefined}>
         {[0, 1, 2, 3].map((i) => (
           <span key={i} className={`w-3.5 h-3.5 rounded-full transition-all ${i < shown.length ? "bg-brand-500 scale-110" : "bg-black/10 dark:bg-white/15"}`} />
         ))}

@@ -12,8 +12,10 @@ import "./onboarding.css";
 import "./own-tale.css";
 import "./child-shell.css";
 import "./polish.css";
+import "./motion.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
+import { installTapOrigin } from "@/lib/motion";
 
 // Follow the device appearance until the reader chooses a theme.
 const appearance = window.matchMedia("(prefers-color-scheme: dark)");
@@ -25,6 +27,7 @@ function applyAppearance() {
 applyAppearance();
 installAudioSession();
 installTapSounds();
+installTapOrigin();
 appearance.addEventListener("change", applyAppearance);
 window.addEventListener("storage", event => {
   if (event.key === "theme" || event.key === null) applyAppearance();

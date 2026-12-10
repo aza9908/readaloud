@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronLeft, X } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
+import { sheetOrigin } from "@/lib/motion";
 
 export function BackButton({ onClick, label = "Назад" }: { onClick: () => void; label?: string }) {
   return <button type="button" className="round-control" onClick={onClick} aria-label={label} title={label}>
@@ -27,7 +28,7 @@ export function RoomSheet({ title, onClose, children, className = "", returnFocu
   const opener = useRef<HTMLElement | null>(null);
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose?.(); }}>
     <Dialog.Portal><Dialog.Overlay className="room-scrim" />
-      <Dialog.Content className={`room-sheet content-sheet ${className}`} aria-describedby={undefined}
+      <Dialog.Content ref={sheetOrigin} className={`room-sheet content-sheet ${className}`} aria-describedby={undefined}
         onEscapeKeyDown={event => { if (!onClose) event.preventDefault(); }}
         onInteractOutside={event => { if (!onClose) event.preventDefault(); }}
         onOpenAutoFocus={event => {

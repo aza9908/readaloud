@@ -1029,7 +1029,10 @@ function ReadingSessionPage() {
 
   return (
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    <div className="reader-shell min-h-dvh flex flex-col" onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}>
+    {/* Stage the focus: while the child reads (or Shyraq speaks) the surroundings step back a little.
+        Both flags change on start/stop only, never per speech event. */}
+    <div className="reader-shell min-h-dvh flex flex-col" onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
+      data-focus={reader.isListening ? "reading" : guidePlaying ? "guide" : undefined}>
       {/* Header — updates ≤1×/sec, cheap */}
       <header className="reader-toolbar sticky z-20 px-4 pt-3 pb-2.5">
         <div className="reader-topline">

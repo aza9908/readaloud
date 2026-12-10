@@ -24,6 +24,7 @@ import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useToast } from "@/components/Toast";
 import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { expandInto } from "@/lib/motion";
 import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
 
 function GoalRing({ done, goal, label }: { done: number; goal: number; label: string }) {
@@ -75,12 +76,13 @@ export default function HomePage() {
   const currentBook = current ? byId.get(current.bookId) : undefined;
   const closest = nextBadge(badgeProgress(profile, sessions, achievements));
   const neverRead = !profile.totalWords && !sessions.length;
-  const open = (node: PathNode) => {
+  const open = (node: PathNode, from?: HTMLElement | null) => {
     if (node.block) {
       toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[node.block].ru });
       return;
     }
-    navigate(`/read/${node.bookId}?profile=${encodeURIComponent(profile.id)}`);
+    // The cover on the card (or the stop on the path) grows into the book that opens.
+    expandInto(from, () => navigate(`/read/${node.bookId}?profile=${encodeURIComponent(profile.id)}`));
   };
   const started = !!current && (current.percent > 0 || current.reason === "open");
 
@@ -98,7 +100,7 @@ export default function HomePage() {
 
       {path === null ? <span className="skeleton skeleton-card home-continue-skeleton" role="status" aria-label="Загрузка" />
         : current && <button type="button" className="kid-card home-continue" data-mission={current.reason === "mission" || undefined}
-          onClick={() => open(current)}>
+          onClick={event => open(current, event.currentTarget.querySelector<HTMLElement>(".home-continue-cover"))}>
           <span className="home-continue-cover">{currentBook && <BookJacket book={currentBook} sizes="(min-width: 40rem) 40vw, 8rem" />}</span>
           <span className="home-continue-copy">
             <span className="pill-tag">{current.reason === "mission" ? c.mission : started ? c.continueKicker : c.startKicker}</span>

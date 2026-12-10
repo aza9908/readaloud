@@ -17,7 +17,7 @@ export function ReadingPath({ nodes, books, labels, onOpen }: {
   nodes: PathNode[];
   books: Map<string, Book>;
   labels: { done: string; current: string; next: string; read: (percent: number) => string };
-  onOpen: (node: PathNode) => void;
+  onOpen: (node: PathNode, from?: HTMLElement | null) => void;
 }) {
   const points = [...nodes.map((_, i) => ({ x: LANES[i % LANES.length], y: ROW / 2 + i * ROW })),
     { x: LANES[nodes.length % LANES.length], y: ROW / 2 + nodes.length * ROW - 18 }];
@@ -44,7 +44,7 @@ export function ReadingPath({ nodes, books, labels, onOpen }: {
       const status = node.state === "done" ? labels.done : node.state === "current" ? `${labels.current}, ${labels.read(node.percent)}` : labels.next;
       return <li key={node.bookId} className="path-stop" data-state={node.state} data-lane={i % LANES.length}
         style={{ top: points[i].y, left: `${points[i].x}%` }}>
-        <button type="button" className="path-node" onClick={() => onOpen(node)} aria-label={`${node.title}: ${status}`}>
+        <button type="button" className="path-node" onClick={event => onOpen(node, event.currentTarget)} aria-label={`${node.title}: ${status}`}>
           <span className="path-cover">{book ? <BookJacket book={book} sizes="96px" /> : <BookserIcon value="book" size={56} />}</span>
           {node.state === "done" && <span className="path-mark path-done" aria-hidden="true"><Check size={18} strokeWidth={3.2} /></span>}
           {node.state === "current" && <span className="path-mark path-current" aria-hidden="true"><Flame size={18} strokeWidth={2.6} fill="currentColor" /></span>}
