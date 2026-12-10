@@ -36,7 +36,7 @@ jobs:
       - name: Draw missing pictures
         env:
           ART_PROVIDER: pollinations
-          ILLUSTRATE_KIND: all
+          ILLUSTRATE_KIND: covers
           # Leave time to commit what was drawn before the job times out.
           ILLUSTRATE_DEADLINE_MIN: 215
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
