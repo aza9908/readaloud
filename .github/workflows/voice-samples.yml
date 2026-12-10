@@ -43,6 +43,12 @@ jobs:
           done
           # When each syllable-word's last letter starts and ends, as ElevenLabs timed it.
           node -e 'const t=require("./timings.json");for(const[w,a]of Object.entries(t)){const n=a.characters.length;console.log("timing",w,"chars",n,"last",a.character_start_times_seconds[n-1],"-",a.character_end_times_seconds[n-1])}' || true
+      - name: Measure the syllable vowels (syllable set only)
+        if: always() && startsWith(github.ref_name, 'voice-samples/syllables')
+        run: |
+          python3 -m pip install -q --disable-pip-version-check praat-parselmouth librosa
+          node speech/evaluation/syllable-cuts.cjs out/voice-samples > out/voice-samples/cuts.json
+          python3 speech/evaluation/syllable-vowels.py out/voice-samples out/voice-samples/cuts.json | tee out/voice-samples/vowels.md
       - uses: actions/upload-artifact@v4
         if: always()
         with:
