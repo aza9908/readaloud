@@ -1,14 +1,15 @@
-// For every word rendered by syllables in a voice-samples run (VOICE_SAMPLES=syllables), where each
-// syllable and its vowel sit in the raw with-timestamps recording, and the tempo each piece gets
-// with the aligned-v3 cut (the common tempo) and the aligned-v4 cut (vowelNuclei + syllableTempos).
+// For every word rendered by syllables in a voice-samples run (VOICE_SAMPLES=syllables): where each
+// syllable and its vowel sit in the raw with-timestamps recording, the tempo and gain each piece gets
+// with the aligned-v4 cut (vowelNuclei + syllableShaping), and both cuts of the same recording as
+// mp3: WORD-v3.mp3 (the common tempo, as before) and WORD-v4.mp3 (guide-voice.js cutSyllables).
 //
 //   node speech/evaluation/syllable-cuts.cjs SAMPLES_DIR > cuts.json
 //
-// syllable-vowels.py measures the vowels from this file and the raw recordings.
-const { readFileSync } = require("node:fs");
+// syllable-vowels.py then measures the two cuts.
+const { readFileSync, writeFileSync, mkdirSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
 const { join } = require("node:path");
-const { syllableSpans, vowelNuclei, syllableTempos, syllableSegments, letters } = require("../syllable-align");
+const { syllableSpans, vowelNuclei, syllableShaping, syllableSegments, letters, LONGEST_LETTER } = require("../syllable-align");
 
 /** The recording as 16 kHz mono PCM, decoded the way guide-voice.js decodes it. */
 function pcm(file) {
@@ -18,10 +19,11 @@ function pcm(file) {
   return samples;
 }
 
+const { cutSyllables } = require("../guide-voice");
 const dir = process.argv[2];
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
 const timings = JSON.parse(readFileSync(join(dir, "timings.json"), "utf8"));
-const safeName = text => text.normalize("NFC").replace(/́/gu, "").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40);
+const safeName = text => text.normalize("NFC").replace(/\u0301/gu, "").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40);
 const VOWELS = "аеёиоуыэюя";
 
 const words = [];
@@ -33,10 +35,10 @@ for (const entry of manifest.filter(item => item.kind === "syllables" && item.la
   const spans = syllableSpans(parts, alignment);
   const segments = spans && syllableSegments(spans);
   if (!segments) { words.push({ word: parts.join(""), raw: `raw-${safeName(said)}.mp3`, error: "no cut" }); continue; }
-  const stressed = parts.findIndex(part => /́/u.test(part));
+  const stressed = parts.findIndex(part => /\u0301/u.test(part));
   const raw = `raw-${safeName(said)}.mp3`;
-  const nuclei = vowelNuclei(pcm(join(dir, raw)), 16000, segments);
-  const tempos = syllableTempos(nuclei, { stressed });
+  const nuclei = vowelNuclei(pcm(join(dir, raw)), 16000, spans.map(span => ({ start: span.start, end: Math.min(span.end, span.lastStart + LONGEST_LETTER) })));
+  const shaping = syllableShaping(nuclei, { stressed });
   // Where each syllable's vowel letter starts and ends in the raw recording.
   const chars = [];
   alignment.characters.forEach((char, i) => {
@@ -47,8 +49,19 @@ for (const entry of manifest.filter(item => item.kind === "syllables" && item.la
     const own = chars.slice(at, at += letters(part).length);
     const vowel = own.find(({ letter }) => VOWELS.includes(letter));
     return { text: part, stressed: i === stressed, cut: segments[i], vowel: vowel && { letter: vowel.letter, start: vowel.start, end: vowel.end,
-      before: own[own.indexOf(vowel) - 1]?.letter ?? "" }, nucleus: nuclei[i], tempoV3: 1, tempoV4: tempos[i] };
+      before: own[own.indexOf(vowel) - 1]?.letter ?? "" }, nucleus: nuclei[i]?.seconds ?? null, window: nuclei[i] && { start: nuclei[i].start, end: nuclei[i].end }, tempoV3: 1, tempoV4: shaping[i].tempo, gainV4: shaping[i].gain };
   });
-  words.push({ word: parts.join("").replace(/́/gu, ""), raw: `raw-${safeName(said)}.mp3`, syllables });
+  words.push({ word: parts.join("").replace(/\u0301/gu, ""), raw, syllables });
 }
-process.stdout.write(JSON.stringify(words, null, 1) + "\n");
+
+(async () => {
+  mkdirSync(join(dir, "cuts"), { recursive: true });
+  for (const word of words.filter(item => item.syllables)) {
+    const audio = readFileSync(join(dir, word.raw));
+    const v3 = word.syllables.map(s => s.cut);
+    const v4 = word.syllables.map(s => ({ ...s.cut, tempo: s.tempoV4, gain: s.gainV4, vowel: s.window }));
+    writeFileSync(join(dir, "cuts", `${word.word}-v3.mp3`), await cutSyllables(audio, v3));
+    writeFileSync(join(dir, "cuts", `${word.word}-v4.mp3`), await cutSyllables(audio, v4));
+  }
+  process.stdout.write(JSON.stringify(words, null, 1) + "\n");
+})();

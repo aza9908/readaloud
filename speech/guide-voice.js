@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, vowelNuclei, syllableTempos, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
+const { syllableSpans, vowelNuclei, syllableShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -70,9 +70,9 @@ const SYLLABLE_GAP = 0.3;
  * Version of syllable audio. v1 joined one request per syllable (every syllable got its own
  * stress: the accent pilot testers heard); v2 cuts one slow recording of the whole word; v3 keeps the
  * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s); v4 slows
- * a syllable whose vowel sounds shorter than 120 ms (vowelNuclei, syllableTempos: «при» of
- * «прибежала» was a 40 ms slice heard as «пры»). Part of the cache key, so the old audio is never served again; whole-word
- * clips keep their keys.
+ * a syllable whose vowel sounds shorter than 120 ms and keeps the stressed syllable the longest and
+ * loudest (vowelNuclei, syllableShaping: «при» of «прибежала» was a 40 ms slice heard as «пры»).
+ * Part of the cache key, so the old audio is never served again; whole-word clips keep their keys.
  */
 const SYLLABLE_VERSION = "aligned-v4";
 const speedSupported = model => model !== "eleven_v3";
@@ -214,7 +214,7 @@ function cutSyllables(audio, segments, signal, gap = SYLLABLE_GAP, tempo = 1) {
   return ffmpeg(["-i", "pipe:0", "-filter_complex", cutFilter(segments, gap, tempo), "-map", "[out]", ...MP3_OUT], audio, signal);
 }
 
-/** How long the vowel of each cut piece sounds (vowelNuclei on 16 kHz PCM), or null when it cannot be measured. */
+/** How long and loud the vowel of each syllable sounds (vowelNuclei on 16 kHz PCM), or null when it cannot be measured. */
 async function vowelLengths(audio, pieces, signal) {
   try {
     const pcm = await ffmpeg(["-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], audio, signal);
@@ -329,8 +329,12 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       const spans = parts.length > 1 ? syllableSpans(parts, timed.alignment) : null;
       const cuts = spans && syllableSegments(spans);
       // A syllable with a very short (reduced) vowel is slowed, so it is not heard as another vowel.
-      const tempos = cuts && syllableTempos(await vowelLengths(timed.audio, cuts, signal), { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
-      const segments = cuts && cuts.map((segment, i) => ({ ...segment, tempo: tempos?.[i] ?? tempo }));
+      // and the stressed syllable stays the longest and loudest (syllableShaping).
+      const letters = spans && spans.map(span => ({ start: span.start, end: Number.isFinite(span.lastStart) ? Math.min(span.end, span.lastStart + LONGEST_LETTER) : span.end }));
+      const nuclei = cuts && await vowelLengths(timed.audio, letters, signal);
+      const shaping = cuts && syllableShaping(nuclei, { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
+      // Only the vowel itself is slowed; the consonants around it keep their pace.
+      const segments = cuts && cuts.map((segment, i) => ({ ...segment, ...(shaping?.[i] ?? { tempo }), vowel: nuclei?.[i] ?? undefined }));
       const audio = segments ? await cutSyllables(timed.audio, segments, signal, SYLLABLE_GAP, tempo)
         : tempo !== 1 ? await slowDown(timed.audio, signal, tempo) : timed.audio;
       remember(file, audio);
