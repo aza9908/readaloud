@@ -2,7 +2,7 @@
 // both through the production entry point speech/model.js recognizeReading, so whatever the
 // server's environment switches on (hotwords, beam paths, a lever) is what gets measured.
 //
-//   node scorecard-words.cjs decode LANG WORDS_DIR OUT.json [EVERY] [AUGMENT_EVERY] [AUGMENTS]
+//   node scorecard-words.cjs decode LANG WORDS_DIR OUT.json [EVERY] [AUGMENT_EVERY] [SHARD/OF] [AUGMENTS]
 //     every EVERY-th case (and all noise cases, as production-words.cjs picks them) once as recorded
 //     ("prod"), and every AUGMENT_EVERY-th of those once per augmentation of the robustness slices:
 //     fast / slow (tempo 1.25 and 0.8, pitch kept), snr20 / snr10 (pink noise at that SNR).
@@ -23,7 +23,7 @@ const { normalizeExpected } = require("../hotwords");
 const { pageContext } = require("./production-words.cjs");
 
 const RATE = 16000;
-const [mode, language, dir, out, everyArg = "2", augmentEveryArg = "2", augmentsArg = "fast,slow,snr20,snr10"] = process.argv.slice(2);
+const [mode, language, dir, out, everyArg = "2", augmentEveryArg = "2", shardArg = "0/1", augmentsArg = "fast,slow,snr20,snr10"] = process.argv.slice(2);
 const load = file => { const pcm = fs.readFileSync(file); const s = new Float32Array(pcm.length / 2); for (let i = 0; i < s.length; i++) s[i] = pcm.readInt16LE(i * 2) / 32768; return s; };
 const hash = text => { let h = 2166136261; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
 
@@ -108,7 +108,8 @@ async function decode() {
     return { word: other.target, samples: audio.slice(Math.max(Math.round(RATE * 0.3), end - Math.round(RATE * 0.45)), end) };
   };
   const every = Number(everyArg), augmentEvery = Number(augmentEveryArg);
-  const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0);
+  const [shard, of] = shardArg.split("/").map(Number);
+  const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0).filter((_, n) => n % of === shard);
   const result = [];
   let done = 0;
   const started = Date.now();

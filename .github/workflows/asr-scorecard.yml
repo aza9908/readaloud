@@ -140,7 +140,7 @@ jobs:
           path: |
             ${{ env.WORK }}/${{ matrix.language }}/book
             ${{ env.WORK }}/${{ matrix.language }}/words
-          key: scorecard-tts-v1-${{ matrix.language }}-${{ matrix.part }}-${{ steps.size.outputs.args }}-${{ hashFiles('speech/evaluation/tts-reading.mjs', 'speech/evaluation/word-cases.mjs', 'seed/books.full.json') }}
+          key: scorecard-tts-v2-${{ matrix.language }}-${{ matrix.part }}-${{ steps.size.outputs.args }}-${{ hashFiles('speech/evaluation/tts-reading.mjs', 'speech/evaluation/word-cases.mjs', 'seed/books.full.json', '.github/workflows/asr-scorecard.yml') }}
       - name: Candidate checkout
         if: env.CANDIDATE_REF != ''
         uses: actions/checkout@v4
@@ -151,14 +151,15 @@ jobs:
         if: env.CANDIDATE_REF != ''
         run: |
           rm -rf candidate/speech/evaluation && cp -r speech/evaluation candidate/speech/evaluation
-          (cd candidate && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
+          # The candidate's switches are set while installing, so a model it needs is downloaded too.
+          (cd candidate && npm ci --no-audit --no-fund --ignore-scripts && env $CANDIDATE_ENV npm ci --no-audit --no-fund --prefix speech)
       - name: Control (production configuration)
         run: |
           set -e
           a="${{ steps.size.outputs.args }}"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
           if [ "${{ matrix.part }}" = words ]; then
-            BOOKSER_DECODE_THREADS=4 $s words /tmp/parts/control $a
+            $s words /tmp/parts/control $a
           else
             $s reading /tmp/parts/control $a
             $s latency /tmp/parts/control $a
@@ -177,7 +178,7 @@ jobs:
           a="${{ steps.size.outputs.args }} --tag candidate"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
           if [ "${{ matrix.part }}" = words ]; then
-            BOOKSER_DECODE_THREADS=4 $s words /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
+            $s words /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
           else
             $s reading /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             $s latency /tmp/parts/candidate $a --env "$CANDIDATE_ENV"

@@ -23,7 +23,7 @@
 //
 // Privacy: only synthetic speech (Piper) and public corpora are decoded; nothing reaches or leaves
 // production. Part files hold numbers only, never audio or transcripts.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -69,6 +69,17 @@ function run(command, args, { env = {}, cwd = ROOT, quiet = false } = {}) {
   if (result.status !== 0) throw new Error(`${command} ${args[0]} failed with ${result.status}: ${output.slice(-2000)}`);
   return output;
 }
+function runAsync(command, args, { env = {}, cwd = ROOT } = {}) {
+  console.log(`▶ ${[command, ...args].join(" ")}`);
+  return new Promise((done, fail) => {
+    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    let tail = "";
+    const keep = chunk => { tail = (tail + chunk).slice(-4000); };
+    child.stdout.on("data", chunk => { keep(chunk); process.stdout.write(chunk); });
+    child.stderr.on("data", chunk => { keep(chunk); process.stderr.write(chunk); });
+    child.on("close", code => code === 0 ? done() : fail(new Error(`${command} ${args[0]} failed with ${code}: ${tail}`)));
+  });
+}
 const tagged = (output, tag) => output.split("\n").filter(line => line.startsWith(tag + " ")).map(line => JSON.parse(line.slice(tag.length + 1)));
 const percent = text => text === undefined ? undefined : parseFloat(text);
 
@@ -85,6 +96,8 @@ function fingerprint(dir) {
 function buildBook(language, work, sentences) {
   const dir = join(work, "book");
   if (!existsSync(join(dir, "manifest.json"))) run("node", ["speech/evaluation/tts-reading.mjs", language, dir, String(sentences)]);
+  const rows = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).length;
+  if (rows < sentences) throw new Error(`only ${rows / 2} of ${sentences} sentences could be spoken in ${dir}`);
   return dir;
 }
 function buildWords(language, work, words, book) {
@@ -122,7 +135,13 @@ async function partWords(language, work, opts, env) {
   const book = buildBook(language, work, opts.sentences);
   const dir = buildWords(language, work, opts.words, book);
   const decoded = join(work, `decoded${opts.tag}.json`);
-  run("node", ["speech/evaluation/scorecard-words.cjs", "decode", language, dir, decoded, String(opts.every), "2"], { env });
+  // One decoder thread per process (as production; more threads make the beam search slower), one
+  // process per core.
+  const shards = Math.max(1, Number(process.env.SCORECARD_PROCESSES) || 4);
+  const parts = await Promise.all(Array.from({ length: shards }, (_, shard) => runAsync("node",
+    ["speech/evaluation/scorecard-words.cjs", "decode", language, dir, `${decoded}.${shard}`, String(opts.every), "2", `${shard}/${shards}`],
+    { env: { BOOKSER_DECODE_THREADS: "1", ...env } }).then(() => JSON.parse(readFileSync(`${decoded}.${shard}`, "utf8")))));
+  writeFileSync(decoded, JSON.stringify({ ...parts[0], shard: undefined, cases: parts.flatMap(part => part.cases) }));
   const score = file => {
     const rows = tagged(run("node", ["speech/evaluation/word-score.mjs", file, decoded], { quiet: true }), "WORDSCORE")[0].rows;
     return Object.fromEntries(rows.filter(row => row.guard === "none").map(row => [row.variant, row]));
