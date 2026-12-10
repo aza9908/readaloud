@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
+const { syllableSpans, vowelNuclei, syllableTempos, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -70,8 +70,8 @@ const SYLLABLE_GAP = 0.3;
  * Version of syllable audio. v1 joined one request per syllable (every syllable got its own
  * stress: the accent pilot testers heard); v2 cuts one slow recording of the whole word; v3 keeps the
  * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s); v4 slows
- * a syllable whose vowel is shorter than 120 ms (syllableTempos: «при» of «прибежала» was a 40 ms
- * slice heard as «пры»). Part of the cache key, so the old audio is never served again; whole-word
+ * a syllable whose vowel sounds shorter than 120 ms (vowelNuclei, syllableTempos: «при» of
+ * «прибежала» was a 40 ms slice heard as «пры»). Part of the cache key, so the old audio is never served again; whole-word
  * clips keep their keys.
  */
 const SYLLABLE_VERSION = "aligned-v4";
@@ -214,6 +214,19 @@ function cutSyllables(audio, segments, signal, gap = SYLLABLE_GAP, tempo = 1) {
   return ffmpeg(["-i", "pipe:0", "-filter_complex", cutFilter(segments, gap, tempo), "-map", "[out]", ...MP3_OUT], audio, signal);
 }
 
+/** How long the vowel of each cut piece sounds (vowelNuclei on 16 kHz PCM), or null when it cannot be measured. */
+async function vowelLengths(audio, pieces, signal) {
+  try {
+    const pcm = await ffmpeg(["-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], audio, signal);
+    const samples = new Int16Array(Math.floor(pcm.length / 2));
+    for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2);
+    return vowelNuclei(samples, 16000, pieces);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
 /** The text as the voice should hear it: names respelled, numbers written out. */
 function sayAs(language, text) {
   return spellNumbers(language, SAY_AS[language].reduce((line, [pattern, spoken]) => line.replace(pattern, spoken), text));
@@ -316,7 +329,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       const spans = parts.length > 1 ? syllableSpans(parts, timed.alignment) : null;
       const cuts = spans && syllableSegments(spans);
       // A syllable with a very short (reduced) vowel is slowed, so it is not heard as another vowel.
-      const tempos = cuts && syllableTempos(syllableVowels(parts, timed.alignment), { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
+      const tempos = cuts && syllableTempos(await vowelLengths(timed.audio, cuts, signal), { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
       const segments = cuts && cuts.map((segment, i) => ({ ...segment, tempo: tempos?.[i] ?? tempo }));
       const audio = segments ? await cutSyllables(timed.audio, segments, signal, SYLLABLE_GAP, tempo)
         : tempo !== 1 ? await slowDown(timed.audio, signal, tempo) : timed.audio;

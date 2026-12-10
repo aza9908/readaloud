@@ -18,7 +18,6 @@
 const MARK = /\p{M}/u;
 const LETTER = /\p{L}/u;
 /** Vowel letters of Russian, Kazakh and English, for the vowel of each syllable. */
-const VOWELS = "аеёиоуыэюяәөұүіaeiouy";
 
 /** Letters of a text for comparison: NFC, lower case, ё as е, marks and non-letters dropped. */
 function letters(text) {
@@ -84,15 +83,39 @@ function syllableSpans(syllables, alignment) {
 }
 
 /**
- * How long the vowel of each syllable lasts in the recording, in seconds (its first vowel letter),
- * or null for a syllable without a vowel letter. null when the syllables do not match.
+ * How long the vowel of each piece sounds, in seconds, measured on the audio itself: ElevenLabs'
+ * character timings are an estimate (most vowels came back as exactly 81 ms, the last letter of a
+ * word as up to 0.6 s), so they cannot say that a vowel is short. `samples` is mono 16-bit PCM
+ * (Int16Array) at `rate`; for each piece { start, end } the loudest voiced 10 ms frame is found
+ * (voiced: low zero-crossing rate, not quieter than the word by more than 35 dB) and the vowel is
+ * the run of voiced frames around it within 6 dB of it. null for a piece with no voiced frame.
  */
-function syllableVowels(syllables, alignment) {
-  const groups = syllableLetters(syllables, alignment);
-  if (!groups) return null;
-  return groups.map(group => {
-    const vowel = group.find(({ letter }) => VOWELS.includes(letter));
-    return vowel ? Math.max(0, vowel.end - vowel.start) : null;
+function vowelNuclei(samples, rate, pieces) {
+  if (!samples?.length || !rate || !Array.isArray(pieces)) return null;
+  const hop = Math.round(rate * 0.01);
+  const frames = Math.floor(samples.length / hop);
+  const db = new Float64Array(frames), voiced = new Uint8Array(frames);
+  let loudest = -Infinity;
+  for (let f = 0; f < frames; f++) {
+    let energy = 0, crossings = 0;
+    for (let i = f * hop; i < (f + 1) * hop; i++) {
+      energy += samples[i] * samples[i];
+      if (i > f * hop && (samples[i] >= 0) !== (samples[i - 1] >= 0)) crossings++;
+    }
+    db[f] = 10 * Math.log10(energy / hop + 1e-9);
+    voiced[f] = crossings / hop < 0.25 ? 1 : 0;
+    loudest = Math.max(loudest, db[f]);
+  }
+  for (let f = 0; f < frames; f++) if (db[f] < loudest - 35) voiced[f] = 0;
+  return pieces.map(({ start, end }) => {
+    const from = Math.max(0, Math.floor(start * 100)), to = Math.min(frames - 1, Math.ceil(end * 100) - 1);
+    let peak = -1;
+    for (let f = from; f <= to; f++) if (voiced[f] && (peak < 0 || db[f] > db[peak])) peak = f;
+    if (peak < 0) return null;
+    let lo = peak, hi = peak;
+    while (lo > from && voiced[lo - 1] && db[lo - 1] > db[peak] - 6) lo--;
+    while (hi < to && voiced[hi + 1] && db[hi + 1] > db[peak] - 6) hi++;
+    return (hi - lo + 1) / 100;
   });
 }
 
@@ -111,7 +134,7 @@ const STRESS_SHARE = 0.85;
 
 /**
  * The atempo factor of each syllable piece. `base` is the tempo every piece gets anyway (1, or the
- * eleven_v3 slow-down), `vowels` come from syllableVowels, `stressed` is the index of the stressed
+ * eleven_v3 slow-down), `vowels` come from vowelNuclei (seconds in the recording), `stressed` is the index of the stressed
  * syllable or -1.
  */
 function syllableTempos(vowels, { base = 1, stressed = -1, minVowel = MIN_VOWEL, maxStretch = MAX_STRETCH, stressShare = STRESS_SHARE } = {}) {
@@ -200,5 +223,5 @@ function cutFilter(segments, gap, tempo = 1) {
   return [head, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
+module.exports = { letters, syllableSpans, vowelNuclei, syllableTempos, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
   LONGEST_LETTER, TAIL, END_PAD, MIN_VOWEL, MAX_STRETCH, STRESS_SHARE };

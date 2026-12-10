@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { letters, syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, MIN_VOWEL } = require("../syllable-align");
+const { letters, syllableSpans, vowelNuclei, syllableTempos, syllableSegments, cutFilter, MIN_VOWEL } = require("../syllable-align");
 
 /** An ElevenLabs-style alignment: each character lasts `step` seconds from `at`, a combining mark lasts 0. */
 function alignment(text, at = 0.1, step = 0.1) {
@@ -87,27 +87,30 @@ test("the cut filter trims, fades and pads every piece but the last, and slows p
   assert.match(pieces[2], /areverse,silenceremove[^;]*,areverse/u);
 });
 
-/** An alignment with its own duration per character (a combining mark lasts 0). */
-function timed(pairs, at = 0) {
-  const characters = [], starts = [], ends = [];
-  let t = at;
-  for (const [char, length] of pairs) {
-    characters.push(char); starts.push(+t.toFixed(3)); t += length; ends.push(+t.toFixed(3));
+/** 16 kHz PCM: [kind, seconds] with kind "tone" (a vowel), "hiss" (a fricative) or "quiet". */
+function pcm(parts, rate = 16000) {
+  const out = [];
+  let seed = 7;
+  const noise = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+  for (const [kind, seconds] of parts) {
+    for (let i = 0; i < Math.round(seconds * rate); i++) {
+      out.push(kind === "tone" ? Math.round(8000 * Math.sin(2 * Math.PI * 220 * i / rate)) : kind === "hiss" ? Math.round(3000 * noise()) : 0);
+    }
   }
-  return { characters, character_start_times_seconds: starts, character_end_times_seconds: ends };
+  return Int16Array.from(out);
 }
 
-// «прибежа́ла» as the slow voice says it: a 40 ms «и» in «при», a long stressed «а».
-const pribezhala = timed([["п", 0.06], ["р", 0.05], ["и", 0.04], ["б", 0.07], ["е", 0.09], ["ж", 0.08], ["а", 0.22], ["\u0301", 0], ["л", 0.06], ["а", 0.14]]);
-
-test("syllableVowels: the duration of each syllable's vowel, null for a mismatch", () => {
-  assert.deepEqual(syllableVowels(["при", "бе", "жа́", "ла"], pribezhala).map(v => +v.toFixed(3)), [0.04, 0.09, 0.22, 0.14]);
-  assert.equal(syllableVowels(["при", "бе"], pribezhala), null);
-  assert.deepEqual(syllableVowels(["бүр", "кіт"], alignment("бүркіт")).map(v => +v.toFixed(3)), [0.1, 0.1]);
+test("vowelNuclei: the voiced loud part of each piece, not the fricative or the quiet", () => {
+  // «при»: a hiss (consonants), a 40 ms vowel; «бе»: quiet, a 90 ms vowel; «жа́»: a 220 ms vowel.
+  const samples = pcm([["hiss", 0.1], ["tone", 0.04], ["quiet", 0.06], ["tone", 0.09], ["hiss", 0.08], ["tone", 0.22], ["quiet", 0.1]]);
+  const nuclei = vowelNuclei(samples, 16000, [{ start: 0, end: 0.2 }, { start: 0.2, end: 0.3 }, { start: 0.3, end: 0.69 }]);
+  assert.deepEqual(nuclei.map(seconds => Math.round(seconds * 100) / 100), [0.04, 0.09, 0.22]);
+  assert.deepEqual(vowelNuclei(pcm([["hiss", 0.2]]), 16000, [{ start: 0, end: 0.2 }]), [null], "no voiced frame");
+  assert.equal(vowelNuclei(new Int16Array(0), 16000, []), null);
 });
 
 test("syllableTempos: a reduced vowel is slowed to 120 ms, never past the stressed vowel, at most 2x", () => {
-  const vowels = syllableVowels(["при", "бе", "жа́", "ла"], pribezhala);
+  const vowels = [0.04, 0.09, 0.22, 0.14]; // при, бе, жа́, ла as measured on the audio
   const tempos = syllableTempos(vowels, { stressed: 2 });
   assert.equal(tempos[0], 0.5, "40 ms «и» would need 3x; capped at 2x (80 ms)");
   assert.equal(tempos[1], 0.75, "90 ms «е» to 120 ms");
