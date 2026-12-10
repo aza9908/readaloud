@@ -110,7 +110,10 @@ function buildWords(language, work, words, book) {
 const KAZAKH_LETTERS = /[әғқңөұүһі]/gu;
 const syllables = (word, language) => (word.match(language === "en" ? /[aeiouy]+/gu : /[аеёиоуыэюяәөұүі]/gu) ?? []).length;
 async function hardWord(language) {
-  const { RU_HOMOGRAPHS } = await import("../../src/lib/narrationStress.ts");
+  // The scorecard checkout's list (GITHUB_WORKSPACE), so control and candidate score the same words.
+  const home = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE, "src/lib/narrationStress.ts") : undefined;
+  const file = home && existsSync(home) ? home : join(ROOT, "src/lib/narrationStress.ts");
+  const { RU_HOMOGRAPHS } = existsSync(file) ? await import(file) : { RU_HOMOGRAPHS: [] };
   const homographs = new Set(RU_HOMOGRAPHS);
   return word => language === "kk" ? (word.match(KAZAKH_LETTERS) ?? []).length >= 2
     : language === "ru" ? homographs.has(word) || syllables(word, "ru") >= 4
