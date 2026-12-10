@@ -150,7 +150,7 @@
         "Winter forest: two little huts side by side, the fox's sparkling blue ice hut and the hare's wooden bark hut; the fox in her pink apron boasts, the hare listens.",
         "Spring sunshine: the ice hut has melted into a puddle; the fox knocks politely at the hare's wooden door.",
         "Inside the hare's hut the fox lies comfortably on top of the stove and waves the hare out; the hare stands at the door, sad.",
-        "Only one of each character. The ice hut is gone, only a small puddle remains. The hare sits sadly on a tree stump in front of his wooden bark hut; the fox's face is seen in the hut's window. The friendly shaggy dog stops beside the hare and asks what is wrong.",
+        "In a spring forest the grey-white hare in a blue vest sits sadly on a tree stump in front of a wooden bark hut; a friendly shaggy brown dog stands beside him and asks what is wrong; a small fox face peeks from the hut window; a little puddle on the ground.",
         "The big kind bear knocks at the window of the hut; inside, the fox turns her back towards the wall.",
         "Only one of each character. The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
         "The fox looks out of the window thoughtfully and then apologises to the hare, paw on her heart.",
@@ -159,6 +159,9 @@
       "seeds": {
         "04": 8504,
         "06": 8315
+      },
+      "cast": {
+        "04": "The hare: a grey-white hare with a blue vest. The dog: a friendly shaggy brown dog. The fox appears only as a small face in the hut window. Nobody else."
       }
     },
     "makta": {
@@ -213,7 +216,7 @@
         "The old woman fries golden bauyrsaks in a big black kazan on the hearth; the old man smiles and waits.",
         "The little bauyrsak jumps from the window sill of the white clay house and rolls along the path into the steppe.",
         "On the path the grey-white hare meets the bauyrsak; the bauyrsak sings happily with its mouth open.",
-        "Only ONE grey wolf in the picture: the little bauyrsak rolls past a grey wolf with a friendly face who sits by the path and listens to its song.",
+        "On a steppe path the little round golden bauyrsak rolls along singing; one grey wolf with a friendly face sits beside the path and listens with his head tilted. Only these two.",
         "A big brown bear listens to the bauyrsak's song and nods his head kindly.",
         "The red fox sits by the path, cupping her ear with her paw and pointing at her nose, sweetly asking the bauyrsak to sing again.",
         "The bauyrsak notices the fox licking her lips and quickly rolls away home along the path; the fox looks surprised.",
@@ -221,6 +224,9 @@
       ],
       "seeds": {
         "04": 8500
+      },
+      "cast": {
+        "04": "Bauyrsak: a small round golden-brown fried dough ball with a cheerful face and tiny rosy cheeks, rolling on the path. The wolf: one grey wolf with a friendly face, mouth closed. Nobody else."
       }
     },
     "red-hen": {
@@ -283,7 +289,7 @@
       "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce. Goldilocks is an ordinary human girl with no animal ears, and she appears only once.",
       "cover": "The three bears (big Father Bear in a green waistcoat, Mother Bear in a flowered apron, tiny Baby Bear in red overalls) stand in front of their little cottage in the woods; little Goldilocks with golden curls peeks from behind a tree.",
       "scenes": [
-        "Outside the little cottage with a red door: Father Bear, Mother Bear and tiny Baby Bear walk out of the door together for a walk in the woods. No girl in this picture.",
+        "In front of the little cottage in the woods, exactly three bears, a big one, a middle-sized one and a tiny one, walk away from the red door along a forest path, holding paws.",
         "Goldilocks with golden curls finds the little cottage, knocks on the red door and pushes it open.",
         "Goldilocks tastes porridge from three bowls at the table and happily eats all of the tiny bowl.",
         "Goldilocks sits on the tiny chair and it breaks; she sits on the floor, surprised, among the chair pieces.",
@@ -298,6 +304,9 @@
         "05": 8306,
         "06": 8114,
         "07": 8307
+      },
+      "cast": {
+        "01": "Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. Exactly three bears, no girl, no people."
       }
     },
     "turnip": {
@@ -533,9 +542,9 @@
       "scenes": [
         "In the sunny country field by the burrow under a tree, the Country Mouse in a straw hat welcomes the Town Mouse in a red waistcoat with open arms.",
         "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
-        "Inside the grand dining room at night, just two mice: the brown Country Mouse in a straw hat and the grey Town Mouse in a red waistcoat tiptoe across the floor towards a long table.",
+        "Inside a grand dining room at night, exactly two mice, the brown Country Mouse in a straw hat and the grey Town Mouse in a red waistcoat, tiptoe side by side across the polished floor towards a long table with cakes.",
         "Inside the grand dining room, just two mice sit on the long table among jellies and cakes: the brown Country Mouse in a straw hat and the grey Town Mouse in a red waistcoat, ears pricked up.",
-        "Inside the grand dining room, on the table among cakes, the brown Country Mouse holds his straw hat and looks worried; the grey Town Mouse shrugs calmly. No dogs in this picture.",
+        "On a long dining table among cakes, exactly two mice: the brown Country Mouse holds his straw hat and looks worried, the grey Town Mouse in a red waistcoat shrugs calmly. One room, one picture.",
         "Inside the grand dining room, two big friendly fluffy dogs trot in through an open door; the two little mice run along the floor towards a mouse hole in the wall. One room, one single picture.",
         "In the sunny country field, the Country Mouse in a straw hat walks home happily along a path with a small bundle, waving."
       ],
@@ -547,6 +556,10 @@
         "05": 8503,
         "06": 8313,
         "07": 8129
+      },
+      "cast": {
+        "03": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Exactly two mice, no other animals.",
+        "05": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Exactly two mice, no other animals."
       }
     },
     "ant-dove": {
@@ -1119,12 +1132,7 @@
     }
   },
   "pending": {
-    "reason": "2026-12-10: pictures drawn by FLUX.1 schnell on the Actions CPU (illustrate-flux-cpu.yml); these sets still have pictures rejected in review (text, signatures, duplicated characters, split pictures, wrong scene), redrawn with new seeds (set.seeds) in a follow-up run. Every book already has a cover or page pictures, never the pattern cover.",
-    "sets": [
-      "zayushkina",
-      "bauyrsaq",
-      "goldilocks",
-      "town-mouse"
-    ]
+    "reason": "2026-12-11: every library picture is drawn and reviewed (Gemini, then FLUX.1 schnell on the Actions CPU). List a set here only while its pictures are being redrawn.",
+    "sets": []
   }
 }
