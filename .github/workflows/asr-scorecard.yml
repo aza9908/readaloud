@@ -39,7 +39,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}
+  group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.candidate_ref }}-${{ github.event.inputs.candidate_env }}
   cancel-in-progress: false
 env:
   SMOKE: ${{ github.ref == 'refs/heads/eval/asr-scorecard-smoke' }}
