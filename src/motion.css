@@ -1,0 +1,172 @@
+/* Motion and touch polish (the «10 design tips» pass). Loaded last, after polish.css.
+   Nothing here changes layout, colour or what is on a screen: it only decides how things arrive,
+   confirm and leave. Rules from DESIGN.md «Движение» hold: the spring is --spring, sheets use the
+   iOS curve, every animation is a reaction to the child's action (nothing loops by itself), and with
+   prefers-reduced-motion everything below is off (the block at the end), leaving plain state changes.
+   The reading engine is untouched: word classes are still toggled by useSpeechReader; the only
+   word rule here restyles the existing `.word-verified-pop` class that ReadingPage already adds. */
+
+:root {
+  --ease-ios: cubic-bezier(.32, .72, 0, 1);
+  --ease-out-soft: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* ── 1. Pulse to confirm ───────────────────────────────────────────────── */
+/* A quick scale with a ring that opens and fades. The ring is an outline, so the lift shadow
+   (the «can be pressed» edge) stays where it is. */
+@keyframes motion-pulse {
+  0% { transform: scale(1); outline-color: color-mix(in srgb, var(--flame) 70%, transparent); outline-offset: 0; }
+  35% { transform: scale(1.04); }
+  100% { transform: scale(1); outline-color: transparent; outline-offset: .6rem; }
+}
+.motion-pulse,
+.coin-counter[data-pulse],
+.coin-pill[data-pulse],
+.hero-card[data-fresh],
+.reader-page-rewards[data-done="true"],
+.reward-pending {
+  outline: 3px solid transparent;
+  animation: motion-pulse 420ms var(--spring);
+}
+.reward-pending { outline-width: 2px; }
+.reader-coin-award { animation: motion-pulse 420ms var(--spring); outline: 2px solid transparent; border-radius: var(--radius-pill); }
+/* The four code dots: one beat when the code is complete, a short shake when it is wrong. */
+@keyframes pin-beat { 40% { transform: scale(1.18); } }
+@keyframes pin-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.pin-dots[data-full] > span { animation: pin-beat 300ms var(--spring); }
+.pin-dots[data-full] > span:nth-child(2) { animation-delay: 30ms; }
+.pin-dots[data-full] > span:nth-child(3) { animation-delay: 60ms; }
+.pin-dots[data-full] > span:nth-child(4) { animation-delay: 90ms; }
+.pin-dots[data-error] { animation: pin-shake 320ms ease-in-out; }
+/* A word confirmed by the aligner: a thin ring in the reading focus colour opens around it and
+   fades. No colour flash (purple stays the only highlight while reading, DESIGN.md), no layout. */
+@keyframes word-confirm {
+  0% { outline: .12em solid color-mix(in srgb, var(--guide-focus, #554276) 55%, transparent); outline-offset: 0; }
+  100% { outline: .12em solid transparent; outline-offset: .32em; }
+}
+.reader-shell .reading-canvas .word-verified-pop { animation: word-confirm 420ms var(--ease-out-soft); }
+
+/* ── 2. Expand the same element ────────────────────────────────────────── */
+/* expandInto() (src/lib/motion.ts) names the tapped cover and its counterpart on the next screen;
+   the browser morphs one into the other. Unsupported browsers just navigate. */
+::view-transition-group(bookser-expand) { animation-duration: 380ms; animation-timing-function: var(--ease-ios); }
+::view-transition-old(bookser-expand),
+::view-transition-new(bookser-expand) { height: 100%; object-fit: cover; overflow: clip; animation-duration: 300ms; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; }
+/* A sheet that is (or holds) the counterpart of the tapped cover is moved by the transition, not by
+   its own entrance, or the cover would be captured mid-slide. */
+.room-sheet:is([style*="view-transition-name"], :has([style*="view-transition-name"])) { animation: none; }
+
+/* Sheets: centred sheets grow out of the point that was tapped (--sheet-origin, set by sheetOrigin),
+   bottom sheets on a phone slide up with the iOS curve. Only on open: on close Radix unmounts at
+   once, exactly as before. The reward sheet keeps its own entrance. */
+@keyframes sheet-grow {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.82); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes sheet-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes scrim-in { from { opacity: 0; } }
+.room-sheet[data-state="open"]:not(.reward-sheet) {
+  transform-origin: var(--sheet-origin, 50% 50%);
+  animation: sheet-grow 300ms var(--ease-ios);
+}
+.room-scrim[data-state="open"] { animation: scrim-in 220ms ease-out; }
+@media (max-width: 39.99rem) {
+  .room-sheet[data-state="open"]:not(.reward-sheet) { animation: sheet-rise 340ms var(--ease-ios); }
+}
+
+/* ── 3. Crossfade icons with blur ──────────────────────────────────────── */
+/* Lucide icons are separate components, so a state swap (moon/sun, mic/stop, coins/badge,
+   lock/shield, compass/sparkles, read/next, pause) mounts a fresh <svg>: it arrives from a slight
+   blur and scale instead of snapping. */
+@keyframes icon-swap-in {
+  from { opacity: 0; filter: blur(4px); transform: scale(.55) rotate(-10deg); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+:is(.theme-switch, .reader-reward-medal, .shyraq-talk-status, .tricky-say, .shyraq-mic, .reader-go,
+  .reader-pause, .pin-icon, .scene-explore-trigger, .sample-play) > svg {
+  animation: icon-swap-in 260ms var(--ease-out-soft) both;
+}
+.reader-page-arrow > svg { transition: transform 200ms var(--spring); }
+.reader-page-arrow[data-ready="true"] > svg { transform: translateX(2px) scale(1.1); }
+/* The padlock of a hero bought a moment ago opens and dissolves. */
+.hero-card { position: relative; }
+.hero-unlock {
+  position: absolute; top: calc(.75rem + 52px); left: calc(50% + 14px); display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--good); color: var(--paper-raised);
+  pointer-events: none; animation: hero-unlock 900ms var(--ease-out-soft) forwards;
+}
+@keyframes hero-unlock {
+  0% { opacity: 1; transform: scale(.8); filter: blur(0); }
+  35% { opacity: 1; transform: scale(1.2) rotate(-14deg); filter: blur(0); }
+  100% { opacity: 0; transform: scale(1.6) rotate(-14deg); filter: blur(5px); }
+}
+
+/* ── 5. Reveal with masks ──────────────────────────────────────────────── */
+@keyframes mask-down { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes mask-radial { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(75% at 50% 50%); } }
+/* A new page: its text is uncovered top to bottom, in reading order. `backwards` so no clip stays
+   behind afterwards (focus rings and underlines may stick out of the box). */
+.reader-page .reading-canvas > * { animation: mask-down 460ms var(--ease-ios) backwards; }
+/* The page picture opens as a circle from its centre. */
+.reader-page .reader-illustration { animation: mask-radial 560ms var(--ease-ios) backwards; }
+/* Covers that were still loading open the same way once they arrive (revealOnLoad). While waiting
+   the picture is transparent, not clipped: a clipped lazy image never counts as visible and never loads. */
+img[data-reveal="wait"] { opacity: 0; }
+img[data-reveal="in"] { animation: mask-radial 520ms var(--ease-ios) backwards; }
+/* Rewards: the badge, the new hero, Shyraq celebrating. */
+.reward-art { animation: mask-radial 520ms var(--ease-ios) 80ms backwards; }
+.hero-card[data-fresh] > :first-child { animation: mask-radial 560ms var(--ease-ios) backwards; }
+
+/* ── 6. Stage the focus ────────────────────────────────────────────────── */
+/* While the child reads aloud, the picture, the page arrows and the type controls step back, so the
+   text is the one bright thing. While Shyraq speaks, the secondary buttons step back. Everything
+   stays where it is and stays pressable. */
+.reader-shell :is(.reader-illustration, .reader-page-nav, .type-controls, .reader-toolbar .theme-switch, .reader-paused-actions, .warmup-offer) {
+  transition: opacity 300ms ease, filter 300ms ease;
+}
+.reader-shell[data-focus="reading"] .reader-illustration { opacity: .5; filter: saturate(.7); }
+.reader-shell[data-focus="reading"] :is(.reader-page-nav, .type-controls, .reader-toolbar .theme-switch) { opacity: .5; }
+.reader-shell[data-focus="guide"] :is(.reader-page-nav, .reader-paused-actions, .warmup-offer) { opacity: .62; }
+/* Sheets (Shyraq, the retelling question, rewards) soften what is behind them a little more. */
+.room-scrim { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+@media (prefers-reduced-transparency: reduce) { .room-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* ── 7. Fitts's law: bigger targets without moving anything ────────────── */
+/* Controls that must stay visually small (44 px header family, A−/A+) get an invisible hit area
+   that reaches 56-60 px (offsets count from inside the border). The pseudo-element belongs to the
+   button, so taps on it are taps on the button. */
+.child-bar :is(.library-back, .round-control), .type-controls button, .reader-toolbar .theme-switch,
+.library-dock > :is(button, a), .reader-page-nav .reader-bookmark, .warmup-offer { position: relative; }
+.child-bar :is(.library-back, .round-control)::after, .reader-toolbar .theme-switch::after { content: ""; position: absolute; inset: -8px; }
+/* Neighbours in one group only grow up and down, so two buttons never share a tap. */
+.type-controls button::after, .library-dock > :is(button, a)::after,
+.reader-page-nav .reader-bookmark::after, .warmup-offer::after { content: ""; position: absolute; inset: -7px 0; }
+/* Page arrows are the child's «next»: wider columns (56 px), the same row height. */
+.reader-page-nav { grid-template-columns: 56px minmax(0, 1fr) 56px; }
+/* Pause while reading is pressed by the child mid-sentence: 56 px like every child action. */
+.reader-live-actions .reader-pause { width: 56px; min-height: 56px; }
+
+/* ── 8. Hick's law: one primary action ─────────────────────────────────── */
+/* A finished page offers the big flame «Дальше» button; the arrow in the page row asks for the same
+   thing, so it goes back to paper instead of competing in solid purple. It still works. */
+.reader-controls:has(.reader-paused > .reader-go) .reader-page-arrow[data-ready="true"] {
+  color: var(--guide-focus); background: var(--surface); border-color: var(--guide-focus);
+}
+
+/* ── Less motion ───────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .motion-pulse, .coin-counter[data-pulse], .coin-pill[data-pulse], .hero-card[data-fresh], .reader-page-rewards[data-done="true"],
+  .reward-pending, .reader-coin-award, .pin-dots[data-full] > span, .pin-dots[data-error],
+  .reader-shell .reading-canvas .word-verified-pop,
+  .room-sheet[data-state="open"]:not(.reward-sheet), .room-scrim[data-state="open"],
+  :is(.theme-switch, .reader-reward-medal, .shyraq-talk-status, .tricky-say, .shyraq-mic, .reader-go,
+    .reader-pause, .pin-icon, .scene-explore-trigger, .sample-play) > svg,
+  .reader-page .reading-canvas > *, .reader-page .reader-illustration, img[data-reveal], .reward-art,
+  .hero-card[data-fresh] > :first-child { animation: none !important; }
+  .hero-unlock { display: none; }
+  img[data-reveal="wait"] { opacity: 1; }
+  .reader-page-arrow > svg, .reader-shell :is(.reader-illustration, .reader-page-nav, .type-controls, .reader-toolbar .theme-switch, .reader-paused-actions, .warmup-offer) { transition: none; }
+  .reader-page-arrow[data-ready="true"] > svg { transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

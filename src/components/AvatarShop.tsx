@@ -6,9 +6,9 @@
  * мгновенное подкрепление, родительская — крупную цель.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Coins, Check, Lock, X } from "lucide-react";
+import { Coins, Check, Lock, LockOpen, X } from "lucide-react";
 import {
   AVATARS, RARITY_COLOR, RARITY_LABEL, toAvatarValue, isAvatarId, fromAvatarValue,
   type AvatarDef, type Rarity,
@@ -21,6 +21,7 @@ import { purchaseAvatar, setProfileAvatar } from "@/lib/firestore";
 import { useToast } from "@/components/Toast";
 import { RewardSheet } from "@/components/RewardSheet";
 import type { ChildProfile, Language } from "@/lib/types";
+import { pulse } from "@/lib/motion";
 
 const COPY = {
   ru: {
@@ -96,6 +97,14 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
   const { portrait, otherAnimals } = useFamilyReaders();
   const [choice, setEquipped] = useState<string | null>(null);
   const [unlocked, setUnlocked] = useState<AvatarDef | null>(null);
+  /** The hero bought a moment ago: its card pulses, the padlock opens and the portrait is unmasked. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const owner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    const t = window.setTimeout(() => setFresh(null), 1400);
+    return () => window.clearTimeout(t);
+  }, [fresh]);
   const equipped = portrait(profile.id, choice ?? profile.avatar);
 
   const list = useMemo(() => {
@@ -132,6 +141,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
         await setProfileAvatar(uid, profile.id, toAvatarValue(def.id));
         setEquipped(toAvatarValue(def.id));
         setUnlocked(def);
+        setFresh(def.id);
         onChanged(toAvatarValue(def.id), { id: def.id, coins: res.coinsLeft });
       } else if (res.reason === "not_enough") {
         toast({ icon: "🪙", title: c.notEnough, description: c.keepReading });
@@ -148,6 +158,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
     try {
       await setProfileAvatar(uid, profile.id, value);
       setEquipped(value);
+      pulse(owner.current);
       toast({ icon: "✨", title: c.equipped_toast });
       onChanged(value);
     } catch {
@@ -161,10 +172,10 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
     title: c.bought, text: unlocked.name[language] ?? unlocked.name.ru, unit: "coins", amount: `−${unlocked.price}`,
     art: <span className="reward-badge"><AvatarPortrait def={unlocked} size={120} language={language} /></span> }} />;
   const body = <>
-          <div className="hero-owner">
+          <div className="hero-owner" ref={owner}>
             <ProfileAvatar value={equipped} size={64} language={language} />
             <strong>{profile.name}</strong>
-            <span className="coin-pill"><Coins size={18} strokeWidth={2.4} aria-hidden="true" /><span>{coins}</span></span>
+            <span className="coin-pill" data-pulse={fresh ? true : undefined}><Coins size={18} strokeWidth={2.4} aria-hidden="true" /><span>{coins}</span></span>
           </div>
           <fieldset className="starter-display">
             <legend>{c.starters}</legend>
@@ -190,8 +201,9 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
               const affordable = coins >= def.price;
               const short = def.price - coins;
               return (
-                <div key={def.id} className="hero-card" data-on={isOn || undefined} data-owned={isOwned || undefined}>
+                <div key={def.id} className="hero-card" data-on={isOn || undefined} data-owned={isOwned || undefined} data-fresh={fresh === def.id || undefined}>
                   <AvatarPortrait def={def} size={78} locked={!isOwned} language={language} />
+                  {fresh === def.id && <span className="hero-unlock" aria-hidden="true"><LockOpen size={22} strokeWidth={2.6} /></span>}
                   <p className="hero-name">{def.name[language] ?? def.name.ru}</p>
                   <span className="hero-rarity" style={{ color: RARITY_COLOR[def.rarity] }}>
                     {RARITY_LABEL[def.rarity][language] ?? RARITY_LABEL[def.rarity].ru}

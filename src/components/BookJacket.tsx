@@ -5,6 +5,7 @@ import { useContext, useMemo, useState } from "react";
 import { assignedImage } from "@/lib/pageOriginals";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { hasTitleArt, jacketArt, titleKey, type JacketBook } from "@/lib/storyArt";
+import { revealOnLoad } from "@/lib/motion";
 
 export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?: string }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -21,7 +22,7 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
     .map(url => assignedImage(book, url)).find(url => url && !broken.includes(url));
   return (
     <span className="book-jacket" aria-hidden="true" data-age-band={band} data-art={photo ? "original" : art.id} data-kind={photo ? "photo" : art.kind}>
-      <img className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"
+      <img ref={revealOnLoad} className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"
         referrerPolicy="no-referrer" src={photo || src}
         srcSet={!photo && src === art.cover && art.cover !== art.page && art.kind === "scene" ? `${art.cover} 360w, ${art.page} 840w` : undefined}
         sizes={sizes}

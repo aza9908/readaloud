@@ -11,6 +11,8 @@ import { CloseButton, RoomSheet } from "@/components/RoomControls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { useRubberBand } from "@/hooks/useRubberBand";
+import { expandInto } from "@/lib/motion";
 import {
   deleteCustomBook, getAchievements, getBooks, getProfile, getSessions,
 } from "@/lib/firestore";
@@ -257,6 +259,10 @@ export default function LibraryPage() {
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 
+  // The topic chips stretch past their first and last chip like the book feed.
+  const topicsRow = useRef<HTMLDivElement>(null);
+  useRubberBand(topicsRow, [!!user && !!profile]);
+
   if (profileUnavailable) return <ReaderUnavailable />;
   if (!user || !profile) return <ChildSkeleton cards={2} />;
 
@@ -281,12 +287,13 @@ export default function LibraryPage() {
     reload();
   };
 
-  const openBook = ({ book, block }: FeedEntry) => {
+  const openBook = ({ book, block }: FeedEntry, from?: HTMLElement) => {
     if (block) {
       toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[block].ru });
       return;
     }
-    navigate(`/read/${book.id}?profile=${profile.id}`);
+    // The tapped cover grows into the book that opens.
+    expandInto(from?.querySelector<HTMLElement>(".feed-cover, .book-jacket") ?? from, () => navigate(`/read/${book.id}?profile=${profile.id}`));
   };
 
   return (
@@ -325,7 +332,7 @@ export default function LibraryPage() {
             ))}
           </div>
 
-          <div className="shelf-topics" role="group" aria-label="Темы книг">
+          <div className="shelf-topics" role="group" aria-label="Темы книг" ref={topicsRow}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>Моя полка</button>
             {shelfTopics.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-topic={id}
               aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{label}</button>)}

@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import { BookJacket } from "./BookJacket";
 import { BookserIcon } from "./BookserIcon";
+import { useRubberBand } from "@/hooks/useRubberBand";
 import type { Book, Language, ReadingSession } from "@/lib/types";
 import type { AgeBand, LevelFit, PickBlock } from "@/lib/readingLevel";
 
@@ -86,7 +87,7 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
 }
 
 export function BookCard({ entry, fresh, index, sizes, onOpen }: {
-  entry: FeedEntry; fresh?: boolean; index: number; sizes: string; onOpen: (entry: FeedEntry) => void;
+  entry: FeedEntry; fresh?: boolean; index: number; sizes: string; onOpen: (entry: FeedEntry, from?: HTMLElement) => void;
 }) {
   const { book, band, fit, block, progress, percent, mission } = entry;
   const t = feedLabels[book.language] ?? feedLabels.ru;
@@ -97,7 +98,7 @@ export function BookCard({ entry, fresh, index, sizes, onOpen }: {
   return (
     <article className="feed-card book-tile" role="listitem" lang={book.language} data-index={index}
       data-book-id={book.id} data-mission={mission ? "true" : undefined} data-blocked={block ? "true" : undefined} data-new={fresh ? "true" : undefined}>
-      <button className="shelf-choice" onClick={() => onOpen(entry)} aria-labelledby={`${titleId} ${cueId}`}>
+      <button className="shelf-choice" onClick={event => onOpen(entry, event.currentTarget)} aria-labelledby={`${titleId} ${cueId}`}>
         <span className="feed-cover">
           <BookJacket book={book} sizes={sizes} />
           {started && <ProgressRing percent={percent} label={`${Math.round(percent)}%`} />}
@@ -129,13 +130,15 @@ const MAX_DOTS = 10;
 
 export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children }: {
   id: string; heading: string; entries: FeedEntry[]; language: Language; highlightId?: string | null;
-  onOpen: (entry: FeedEntry) => void; children?: ReactNode;
+  onOpen: (entry: FeedEntry, from?: HTMLElement) => void; children?: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLOListElement>(null);
   const counter = useRef<HTMLOutputElement>(null);
   const t = feedLabels[language] ?? feedLabels.ru;
   const count = entries.length;
+  // Past the first or the last book the row stretches and springs back instead of stopping dead.
+  useRubberBand(scroller);
 
   // The card in the middle is marked on the DOM; no React state changes while the child swipes.
   useEffect(() => {
