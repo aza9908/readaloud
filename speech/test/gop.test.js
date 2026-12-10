@@ -22,17 +22,16 @@ test("the page word fits its own audio better than a misreading, and the misread
   assert.equal(decide(score(said, "кот"), [{ word: "кит", score: score(said, "кит") }], 1).refuse, false);
 });
 
-test("a word cut short does not pass for the whole word, and the whole word is not beaten by its start", () => {
-  const whole = frames("кота");
-  assert.ok(score(whole, "кота") > score(whole, "кот"));
-  const cut = frames("ко");
-  assert.ok(score(cut, "ко") > score(cut, "кот") + 2);
+test("a word with a letter dropped inside is told apart from the whole word", () => {
+  const said = frames("кота");
+  assert.ok(score(said, "кота") > score(said, "кта") + 3);
+  assert.ok(score(frames("кта"), "кта") > score(frames("кта"), "кота") + 2);
 });
 
 test("rivals: one letter changed, dropped or added, never the end of the word itself", () => {
   const rivals = competitors("кот", "ru");
-  for (const rival of ["кит", "код", "кота", "ко"]) assert.ok(rivals.includes(rival), rival);
-  assert.ok(!rivals.includes("от") && !rivals.includes("т") && !rivals.includes("кот"));
+  for (const rival of ["кит", "код", "кт", "коат"]) assert.ok(rivals.includes(rival), rival);
+  for (const rival of ["от", "ко", "кота", "скот", "кот"]) assert.ok(!rivals.includes(rival), rival);
   const kazakh = competitors("қол", "kk");
   assert.ok(kazakh.includes("қөл") && kazakh.includes("кол"));
 });

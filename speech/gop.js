@@ -4,8 +4,8 @@
 // The reading decoder is biased towards the page, so a near miss («кит» for «кот») can come back
 // spelled as the page word. The word's audio is scored with an independent character CTC model
 // (speech/ctc-model.js) for the page word and for its likely misreadings (one letter changed,
-// dropped or added, the first syllable only), each summed over ALL alignments (forward algorithm,
-// not one best path). If a misreading fits the audio clearly better than the page word, the word
+// dropped or added inside the word), each summed over ALL alignments (forward algorithm, not one
+// best path). If a misreading fits the audio clearly better than the page word, the word
 // is not credited: it is answered as "[unk]", which the cursor treats as "not heard, say it again",
 // neither a credit nor a miss.
 //
@@ -33,35 +33,32 @@ function competitors(word, language) {
     else for (const other of partners[letter] ?? "") swap(other);
     if (letters.length >= 3) out.add(letters.filter((_, j) => j !== i).join(""));
   });
-  for (const ending of ENDINGS[language] ?? []) out.add(word + ending);
-  // A changed last vowel or ending: «стол» / «стола», «бала» / «баланы».
+  // A vowel slipped in between two letters.
+  for (let i = 1; i < letters.length; i++) for (const vowel of vowels) out.add([...letters.slice(0, i), vowel, ...letters.slice(i)].join(""));
+  // A changed ending: «стола» / «столу», «баланы» / «балаға».
   if (letters.length >= 4 && vowels.includes(letters.at(-1))) for (const ending of ENDINGS[language] ?? []) out.add(letters.slice(0, -1).join("") + ending);
-  const firstVowel = letters.findIndex(letter => vowels.includes(letter));
-  if (firstVowel >= 0 && letters.length >= 4) {
-    const syllable = letters.slice(0, firstVowel + 1).join("");
-    if ([...syllable].length >= 2) out.add(syllable);
-  }
   out.delete(word);
-  // Anything may precede the word in its stretch of audio, so a rival that is the end of the word
-  // («от» for «кот») would always fit at least as well: such rivals are left out.
-  return [...out].filter(rival => rival && !word.endsWith(rival));
+  // Anything may come before and after the word in its stretch of audio (the word boundaries of
+  // the reading decoder are a few frames off), so a rival that starts or ends the word, or that
+  // the word starts or ends («ко», «от», «кота» for «кот»), cannot be told apart this way: left out.
+  return [...out].filter(rival => rival && !word.startsWith(rival) && !word.endsWith(rival) && !rival.startsWith(word) && !rival.endsWith(word));
 }
 
 const NEG = -1e30;
 const logAdd = (a, b) => a < b ? (a < NEG / 2 ? b : b + Math.log1p(Math.exp(a - b))) : (b < NEG / 2 ? a : a + Math.log1p(Math.exp(b - a)));
 
 /**
- * log P(word) on frames of CTC log-probabilities, summed over every alignment: anything may come
- * before the word (the previous word's tail, a breath), only blanks after it (the stretch ends where
- * the next word starts, so a word that stops early cannot hide the rest of what was said).
+ * log P(word) on frames of CTC log-probabilities, summed over every alignment, with anything before
+ * and after the word (the previous word's tail, the next word's onset).
  * `logProbs`: Float32Array frames × vocabulary, already normalised per frame.
  */
 function forwardScore(logProbs, frames, vocabulary, blank, ids) {
   const L = ids?.length ?? 0;
   if (!L || frames < L) return NEG;
   const row = t => logProbs.subarray(t * vocabulary, (t + 1) * vocabulary);
-  // States: 0 = before (any token, log 1 per frame), 1..2L+1 = CTC states (odd blank, even letter).
-  const S = 2 * L + 2;
+  // States: 0 = before (any token, log 1 per frame), 1..2L+1 = CTC states (odd blank, even letter),
+  // 2L+2 = after (any token).
+  const S = 2 * L + 3, after = S - 1;
   let score = new Float64Array(S).fill(NEG), next = new Float64Array(S);
   const token = s => (s % 2 === 0 ? ids[s / 2 - 1] : blank);
   score[0] = 0; score[1] = row(0)[blank]; score[2] = row(0)[ids[0]];
@@ -69,7 +66,8 @@ function forwardScore(logProbs, frames, vocabulary, blank, ids) {
     const r = row(t);
     next.fill(NEG);
     next[0] = score[0];
-    for (let s = 1; s < S; s++) {
+    next[after] = logAdd(score[after], logAdd(score[2 * L], score[2 * L + 1]));
+    for (let s = 1; s < after; s++) {
       let incoming = score[s];
       if (s === 1 || s === 2) incoming = logAdd(incoming, score[0]);
       if (s > 1) incoming = logAdd(incoming, score[s - 1]);
@@ -78,7 +76,7 @@ function forwardScore(logProbs, frames, vocabulary, blank, ids) {
     }
     [score, next] = [next, score];
   }
-  return logAdd(score[2 * L], score[2 * L + 1]);
+  return logAdd(score[after], logAdd(score[2 * L], score[2 * L + 1]));
 }
 
 /**

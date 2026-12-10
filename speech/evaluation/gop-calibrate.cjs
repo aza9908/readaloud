@@ -35,6 +35,7 @@ function childLike(samples, semitones) {
   return out;
 }
 
+let shown = 0;
 async function leads(samples, result) {
   const heard = answerWords(result);
   const rows = [];
@@ -47,7 +48,9 @@ async function leads(samples, result) {
     if (!lp) continue;
     const score = spelled => { const ids = ctc.encodeWord(spelled); return ids ? gop.forwardScore(lp.data, lp.frames, lp.vocabulary, lp.blank, ids) : -Infinity; };
     const rivalsOf = target => gop.competitors(target, language).map(rival => ({ word: rival, score: score(rival) })).filter(r => Number.isFinite(r.score) && r.score > -1e29);
-    const own = gop.decide(score(word), rivalsOf(word), 0).lead;
+    const mine = gop.decide(score(word), rivalsOf(word), 0);
+    const own = mine.lead;
+    if (own !== null && own < -2 && shown++ < 12) console.log(`LOST ${word} to ${mine.rival} by ${-own}`);
     // The misreading: a rival of the true word whose own rivals include the true word.
     const options = gop.competitors(word, language).filter(rival => [...rival].length >= 3 && gop.competitors(rival, language).includes(word));
     const misread = options[hash(word) % Math.max(1, options.length)];
