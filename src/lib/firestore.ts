@@ -40,6 +40,7 @@ import { mergeVerifiedWords } from "../../server/verified-words.mjs";
 import { isProfane, maskProfanity } from "../../server/profanity.mjs";
 import { taleProblem } from "../../server/taleSafety.mjs";
 import { scienceShelf } from "./scienceShelf";
+import { foldCopies } from "./libraryDedupe";
 import {
   queueKey, decideJoin, teamForNextPlayer,
   type JoinCandidate, type MatchStatus,
@@ -126,7 +127,8 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
   const ids = new Set(available.map(book => book.id));
   const { libraryShelf } = await import("./licensedLibrary");
   const builtIn = [...scienceShelf, ...libraryShelf].filter(book => book.language === language && !ids.has(book.id));
-  return [...available, ...builtIn].sort((a, b) => a.title.localeCompare(b.title));
+  // One copy per tale: shared seeds, installed starters and the built-in shelf can hold the same one.
+  return foldCopies([...available, ...builtIn]).sort((a, b) => a.title.localeCompare(b.title));
 }
 
 export async function getBook(bookId: string): Promise<Book | null> {

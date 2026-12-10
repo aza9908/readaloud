@@ -7,6 +7,7 @@ import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, Flame, Mic } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getBooks } from "@/lib/firestore";
+import { startedCopies } from "@/lib/libraryDedupe";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { badgeProgress, dailyGoalMinutes, dayKey, liveStreak, nextBadge, readingPath, readingWeek, readToday, type PathNode } from "@/lib/childHome";
@@ -56,9 +57,9 @@ export default function HomePage() {
   }, [user, bookLanguage]);
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
   const path = useMemo(() => profile && books && sessions
-    ? readingPath({ books, sessions, profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
+    ? readingPath({ books: startedCopies(books, sessions), sessions, profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
   [books, sessions, profile, firstRun]);
-  const byId = useMemo(() => new Map((books ?? []).map(book => [book.id, book])), [books]);
+  const byId = useMemo(() => new Map((books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).map(book => [book.id, book])), [books]);
   const guideVoice = useGuideVoice();
   const currentTitle = path?.find(node => node.state === "current" && node.reason === "open")?.title;
   /** Talking with Shyraq starts here too: tap him, his bubble or the button under it. */

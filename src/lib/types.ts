@@ -74,6 +74,11 @@ export interface Book {
   createdAt: number;
   /** Built-in books only: source and licence, see BookSource. */
   source?: BookSource;
+  /**
+   * Runtime only, never stored: other copies of the same tale that getBooks folded into this one
+   * (libraryDedupe.ts). The shelf shows one copy; `startedCopies` swaps in the copy a child began.
+   */
+  copies?: Book[];
 }
 
 export interface ChildProfile {

@@ -5,6 +5,7 @@ import { checkPronunciation, type PronunciationResult } from "@/lib/speechServic
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { CloseButton, RoomSheet } from "./RoomControls";
+import { PRONUNCIATION_COPY, READER_COPY, RECORDING_COPY } from "@/lib/readerCopy";
 
 export function PronunciationSheet({word,language,uid,profileId,sessionId,onClose,onMatch}: {
   word: string; language: Language; uid: string; profileId: string; sessionId: string;
@@ -26,25 +27,26 @@ export function PronunciationSheet({word,language,uid,profileId,sessionId,onClos
     const result = await checkPronunciation(target, language, segment, signal);
     if (!signal.aborted) await savePronunciationAttempt(uid, profileId, sessionId, target, result.status);
     return result;
-  }, (value,ms) => { setAnswer(value); setDuration(ms); },setNotice);
+  }, (value,ms) => { setAnswer(value); setDuration(ms); }, (_message, problem) => setNotice(RECORDING_COPY[language][problem]));
   const idle = capture.stage === "idle";
-  return <RoomSheet title="Произношение" onClose={onClose} className="small-sheet space-y-4">
+  const c = PRONUNCIATION_COPY[language];
+  return <RoomSheet title={c.title} onClose={onClose} className="small-sheet space-y-4">
     <div className="flex items-center justify-between gap-3">
-      <h2 className="text-xl font-bold">Произнеси одно слово</h2>
-      <CloseButton onClick={onClose} />
+      <h2 className="text-xl font-bold">{c.heading}</h2>
+      <CloseButton onClick={onClose} label={READER_COPY[language].close} />
     </div>
     <p className="text-3xl font-bold" lang={language}>{word}</p>
     {voice && <button className="bar-link" disabled={!idle} onClick={() => {
       const sample = new SpeechSynthesisUtterance(word); sample.voice=voice; sample.lang=SPEECH_LANG_TAGS[language]; sample.rate=0.82;
       speechSynthesis.cancel(); speechSynthesis.speak(sample);
-    }}><Ear size={16}/>Послушать слово</button>}
-    <p role="status">{notice || (answer?.status === "matched" ? "Звуки похожи на образец."
-      : answer?.status === "practice" ? (answer.focus ? "Попробуй ещё раз. Обрати внимание на звук /"+answer.focus+"/." : "Попробуй ещё раз произнести слово целиком.")
-      : answer?.status === "unclear" ? "Запись не удалось уверенно оценить. Можно повторить." : "Нажми на микрофон и произнеси слово. Запись длится до четырёх секунд.")}</p>
-    {answer?.status === "matched" && <button className="world-primary" onClick={() => onMatch(duration)}>Продолжить чтение</button>}
+    }}><Ear size={16}/>{c.listen}</button>}
+    <p role="status">{notice || (answer?.status === "matched" ? c.matched
+      : answer?.status === "practice" ? (answer.focus ? c.focus(answer.focus) : c.again)
+      : answer?.status === "unclear" ? c.unclear : c.idle)}</p>
+    {answer?.status === "matched" && <button className="world-primary" onClick={() => onMatch(duration)}>{c.continue}</button>}
     <button className="world-secondary" disabled={capture.stage === "requesting" || capture.stage === "transcribing"} onClick={() => {
       if (idle) { setAnswer(null); setNotice(""); window.speechSynthesis?.cancel(); }
       void capture.toggle();
-    }}><Mic size={17}/>{capture.stage === "recording" ? "Закончить запись" : capture.stage === "transcribing" ? "Слушаем звуки…" : capture.stage === "requesting" ? "Включаем микрофон…" : "Произнести слово"}</button>
+    }}><Mic size={17}/>{capture.stage === "recording" ? c.stop : capture.stage === "transcribing" ? c.checking : capture.stage === "requesting" ? c.mic : c.say}</button>
   </RoomSheet>;
 }

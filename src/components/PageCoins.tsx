@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { BadgeCheck, Coins, Flame, Sparkle, Star } from "lucide-react";
 import type { ComboStore } from "@/lib/readingCombo";
 import type { Language } from "@/lib/types";
+import { PAGE_REWARDS_COPY } from "@/lib/readerCopy";
 
 export interface CoinOrigin { left: number; top: number; dx: number; dy: number }
 
@@ -20,11 +21,7 @@ export function coinOrigins(indices: number[]): Record<number, CoinOrigin> {
   }));
 }
 
-const labels = {
-  ru: { title: "Монеты за страницу", done: "Страница прочитана!", end: "Страница закончена", saving: "Собираем монеты…", count: "Слова на странице", earned: "В копилке", tip: "Монеты за верно прочитанные слова", streak: "Слов подряд без ошибки", stars: "Звёзды за страницу", best: "Лучшая серия" },
-  kk: { title: "Беттегі тиындар", done: "Бетті оқып шықтың!", end: "Бет аяқталды", saving: "Тиындар жиналып жатыр…", count: "Беттегі сөздер", earned: "Қоржынға түсті", tip: "Дұрыс оқылған сөздер үшін тиын", streak: "Қатесіз қатарынан оқылған сөздер", stars: "Беттің жұлдыздары", best: "Ең ұзын қатар" },
-  en: { title: "Page coins", done: "Page read!", end: "Page finished", saving: "Collecting coins…", count: "Words on this page", earned: "Added to your wallet", tip: "Earn coins for words you read correctly", streak: "Words in a row without a mistake", stars: "Page stars", best: "Best streak" },
-};
+const labels = PAGE_REWARDS_COPY;
 
 const zero = () => 0;
 const quiet = () => () => {};

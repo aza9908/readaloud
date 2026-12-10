@@ -39,7 +39,8 @@ import { ProfileAvatar } from "@/components/ProfileAvatar";
 import {
   bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
 } from "@/lib/readingLevel";
-import { installStarterLibrary, STARTER_COUNT } from "@/lib/starterLibrary";
+import { installStarterLibrary, STARTER_COUNT, starterTalesShown } from "@/lib/starterLibrary";
+import { startedCopies } from "@/lib/libraryDedupe";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable } from "@/components/ChildShell";
 import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
@@ -182,7 +183,8 @@ export default function LibraryPage() {
    */
   const decorated = useMemo(() => {
     if (!books || !profile) return null;
-    return books.map((book) => {
+    // One copy per tale (getBooks), and where the child began a folded copy, that copy is shown.
+    return startedCopies(books, sessions).map((book) => {
       const band = bandForBook(book);
       return {
         book,
@@ -192,7 +194,7 @@ export default function LibraryPage() {
         topic: topicForBook(book),
       };
     });
-  }, [books, profile]);
+  }, [books, profile, sessions]);
 
   const shelfBooks = useMemo(() => {
     if (!decorated || !profile) return null;
@@ -253,9 +255,10 @@ export default function LibraryPage() {
     }, language);
     void idle.say(line, language, guide.spoken, true);
   });
-  const ownBooks = (books ?? []).filter(book => book.isCustom);
+  // A family's own books, including own copies folded behind a shared copy of the same tale.
+  const ownBooks = (books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).filter(book => book.isCustom);
   /** Built-in books fill every shelf now, so the starter stories get their own offer until installed. */
-  const hasStarters = ownBooks.some(book => (book as Book & { starterTag?: string }).starterTag);
+  const hasStarters = ownBooks.some(book => (book as Book & { starterTag?: string }).starterTag) || starterTalesShown(books ?? [], language);
   const avgWpm = profile && profile.totalMs > 3000
     ? Math.round(profile.totalWords / (profile.totalMs / 60000)) : 0;
 

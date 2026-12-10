@@ -12,6 +12,7 @@ import { spokenWord, stressOf, syllablePlan } from "@/lib/pronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 import { WARMUP_COPY as copy } from "@/lib/warmupCopy";
+import { RECORDING_COPY } from "@/lib/readerCopy";
 
 
 /** Labels of the teaching pronunciation (kept apart from the sheet's explanation copy). */
@@ -101,7 +102,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
       setNotice(said && attempts === 1 ? c.heard(said) + " " + line : line);
       void play([{ language: guideLanguage, text: line }, { language, text: spoken, slow: true }]);
     },
-    message => setNotice(message), { endSilence: END_SILENCE });
+    (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]), { endSilence: END_SILENCE });
 
   if (!current) return null;
   const mood: ShyraqMood = clip.stage === "recording" ? "listen" : clip.stage === "transcribing" ? "think"

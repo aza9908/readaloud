@@ -12,6 +12,7 @@ import { db } from "./bookserStore";
 import { BAND_RANGE, bandForText, type AgeBand } from "./readingLevel";
 import { paginateText, countWords } from "./firestore";
 import type { Book, Language } from "./types";
+import { normaliseTitle } from "./libraryDedupe";
 import starter from "./starterBooks.json";
 
 interface StarterBook {
@@ -31,6 +32,17 @@ const STARTER = starter as StarterBook[];
 
 export const STARTER_COUNT = STARTER.length;
 
+function starterKey(language: string, title: string) {
+  return language + ":" + normaliseTitle(title);
+}
+
+/** True when every starter tale of this language is already on the shelf (in any copy). */
+export function starterTalesShown(books: Pick<Book, "title" | "language">[], language: Language) {
+  const shown = new Set(books.map(book => starterKey(book.language, book.title)));
+  const wanted = STARTER.filter(book => book.language === language);
+  return wanted.length > 0 && wanted.every(book => shown.has(starterKey(book.language, book.title)));
+}
+
 /** Marks books created by this installer so we don't add them twice. */
 const STARTER_TAG = "starter-v1";
 
@@ -48,8 +60,17 @@ export async function hasStarterLibrary(uid: string): Promise<boolean> {
 export async function installStarterLibrary(uid: string): Promise<number> {
   const batch = writeBatch(db);
   let created = 0;
+  // A tale the family already has (an earlier install, a second tap, a shared seeded copy) is not
+  // added again: a second copy split the child's progress and showed the tale twice.
+  const [own, shared] = await Promise.all([
+    getDocs(query(collection(db, "books"), where("ownerId", "==", uid))),
+    getDocs(query(collection(db, "books"), where("ownerId", "==", null))),
+  ]);
+  const present = new Set([...own.docs, ...shared.docs].map(d => d.data() as Pick<Book, "title" | "language">)
+    .filter(book => book.title && book.language).map(book => starterKey(book.language, book.title)));
 
   for (const b of STARTER) {
+    if (present.has(starterKey(b.language, b.title))) continue;
     const pages = b.pages?.length ? b.pages : paginateText(b.text);
     if (!pages.length) continue;
     const totalWords = countWords(pages.join(" "));

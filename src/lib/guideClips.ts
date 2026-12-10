@@ -1,0 +1,21 @@
+/**
+ * Shyraq's fixed lines (guideLines.json) are pre-recorded per language in src/assets/guide as
+ * `<language>-<line>.mp3`. When a recording is missing or fails to load, the same line is spoken by
+ * live speech synthesis IN THE SAME LANGUAGE: a reader never hears another language's clip.
+ */
+import lines from "./guideLines.json";
+import type { Language } from "./types";
+
+export type GuideLine = keyof typeof lines.ru;
+
+export const GUIDE_LINES = lines as Record<Language, Record<GuideLine, string>>;
+
+/** The file name (without the folder) of a recorded line. */
+export function guideClipName(language: Language, line: GuideLine) {
+  return `${language}-${line}`;
+}
+
+/** The live-synthesis stand-in for a recorded line: the same words, the same language. */
+export function guideLineAsText(language: Language, line: GuideLine) {
+  return { language, text: GUIDE_LINES[language][line] };
+}

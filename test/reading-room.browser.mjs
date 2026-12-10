@@ -375,14 +375,14 @@ async function check(screen) {
     await shelf.waitFor();
     await lang.getByRole("button", { name: /English/ }).click();
     await page.locator('[data-book-id="bruno"] .shelf-choice').click();
-    const resume = page.getByRole("dialog", { name: "Продолжить чтение?" });
+    const resume = page.getByRole("dialog", { name: "Continue reading?" });
     await resume.locator('[data-art="bruno-library"] img').evaluate(img => img.decode());
-    await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await resume.getByRole("button", { name: "Continue", exact: true }).click();
     const scene = page.locator('.reader-illustration[data-art="bruno-discovery"] img');
     await scene.evaluate(img => img.decode());
-    const meter = page.getByRole("progressbar", { name: "Прочитано" });
+    const meter = page.getByRole("progressbar", { name: "Read so far" });
     await page.waitForFunction(expected => document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
-    assert.match(await meter.getAttribute("aria-valuetext"), /страница 3 из 6/);
+    assert.match(await meter.getAttribute("aria-valuetext"), /page 3 of 6/);
     assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
     const fontOK = await page.evaluate(async () => {
       const text = document.querySelector(".reading-canvas p");
@@ -391,7 +391,7 @@ async function check(screen) {
     });
     assert.equal(fontOK, true);
     await inspect("bruno");
-    await button("Включить тёмную тему").click();
+    await button("Switch to the dark theme").click();
     await inspect("bruno-night");
     if (screen.label === "iphone" || screen.label === "compact") {
       await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
@@ -402,6 +402,7 @@ async function check(screen) {
       assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
       await inspect("bruno-illustration");
     }
+    // An English book has an English reader (the app language here is Russian).
     const enterScene = button("Inside the story");
     await enterScene.click();
     const exploration = page.getByRole("dialog", { name: "Inside the story" });
@@ -425,15 +426,15 @@ async function check(screen) {
     await enterScene.click();
     await exploration.getByText(/You spotted it!/).waitFor();
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
-    for (let size = initial + 2; size > 16; size -= 2) await button("Меньше").click();
-    assert.equal(await button("Меньше").isDisabled(), true);
-    assert.ok((await button("Больше").boundingBox()).height >= 44);
+    for (let size = initial + 2; size > 16; size -= 2) await button("Smaller").click();
+    assert.equal(await button("Smaller").isDisabled(), true);
+    assert.ok((await button("Bigger").boundingBox()).height >= 44);
     // Young bands may go up to 36 px (philologist review: bigger letters for the youngest readers).
-    for (let size = 16; size < 36; size += 2) await button("Больше").click();
-    assert.equal(await button("Больше").isDisabled(), true);
+    for (let size = 16; size < 36; size += 2) await button("Bigger").click();
+    assert.equal(await button("Bigger").isDisabled(), true);
     await inspect("large-type");
-    await button("Включить светлую тему").click();
-    await button("Назад").click();
+    await button("Switch to the light theme").click();
+    await button("Back").click();
     await shelf.waitFor();
     await button("Читатели").click();
     await button("Я родитель").click();
