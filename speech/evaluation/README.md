@@ -317,3 +317,27 @@ for a trial without a new release; with all switches off the server decodes exac
    CTC branch (73.6 % single words) is the candidate, through the same `ctcScores`.
 3. English reading goes through this server too (`src/lib/readingEngine.ts`), with the same
    text-aware decoding; the device and browser engines are its fallback.
+
+## GOP accept (BOOKSER_GOP_ACCEPT), scored with the ASR scorecard (11 Dec 2026)
+
+A near miss at the cursor is credited only when GigaAM Multilingual CTC scores the page word above
+the heard spelling and every likely misreading of the page word (one letter changed, a consonant
+dropped, a vowel slipped in; Russian unstressed-vowel pairs and final voicing pairs are not rivals),
+each summed over all alignments inside its best stretch of frames (`speech/gop.js`). Off by default.
+
+Margins come from public adult read speech, not from synthetic speech (`gop-calibrate.cjs`,
+`gop-calibrate.yml`): FLEURS (CC BY 4.0) for ru, kk, en, plus the ISSAI KSC test sample (CC BY 4.0)
+for kk, as recorded and raised 3 and 5 semitones. Share of true words the check would credit (hit)
+and of misreadings it would credit (slip):
+
+| Margin | ru hit / slip | kk hit / slip | en hit / slip |
+| --- | --- | --- | --- |
+| 2 (adult) | 66.0 / 0.0 | 63.2 / 0.0 | 24.1 / 0.2 |
+| 3 (adult) | 47.3 / 0.0 | 49.6 / 0.0 | 14.7 / 0.0 |
+| 3 (+3 semitones) | 36.7 / 0.0 | 40.6 / 0.0 | 9.4 / 0.0 |
+
+Scorecard gate (control = the same branch with the switch off, same audio, run 48617865854):
+margin 3 PASSES (accept +1.4 / +1.7 / +0.5, FA +0.5 / +0.9 / +0.5); margin 2 failed (RU FA +1.1).
+The other levers of the research report failed the gate and were not kept: the veto direction of
+the same test (no FA reduction, accept −0.8 / −3.1), the veto with the first-word context (FA +3 to
++4), and likely misreadings as weaker hotwords (no effect).
