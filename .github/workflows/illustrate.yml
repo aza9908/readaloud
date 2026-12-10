@@ -40,6 +40,8 @@ jobs:
           # Leave time to commit what was drawn before the job times out.
           ILLUSTRATE_DEADLINE_MIN: 215
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Free Pollinations account: without it the anonymous tier serves only Sana (non-commercial), which is refused.
+          POLLINATIONS_TOKEN: ${{ secrets.POLLINATIONS_TOKEN }}
           SHARP_PATH: /tmp/art/node_modules/sharp/lib/index.js
         run: node scripts/art/illustrate.mjs ${{ github.event.inputs.sets }}
       - name: Commit the pictures to this branch

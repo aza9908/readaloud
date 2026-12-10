@@ -15,8 +15,10 @@
  * Apache-2.0 licence allows commercial use): there are no reference pictures, so every prompt carries
  * the whole character sheet, the setting and the same style (prompts.flux), and every picture of a
  * set uses the set's fixed seed (set.seed, else a hash of the set id; set.seeds["cover" | "NN"]
- * overrides one picture after a rejection). The anonymous tier allows about one request per 15 s:
- * requests go one at a time, spaced, with backoff on 429 and 5xx.
+ * overrides one picture after a rejection). Requests go one at a time, spaced, with backoff on 429,
+ * 402 FREE_LIMIT and 5xx. Only pictures that Pollinations reports as drawn by FLUX are kept: its
+ * anonymous tier now serves the non-commercial "sana" model instead, so in practice it needs
+ * POLLINATIONS_TOKEN (a free account) to draw anything.
  * Needs sharp: from the project, or from SHARP_PATH (the workflow installs it outside the project).
  *
  * Env: ART_PROVIDER (gemini | pollinations, default gemini), GEMINI_API_KEY (Gemini only),
@@ -24,7 +26,8 @@
  * drawn at once with Gemini, default 4), ILLUSTRATE_LIMIT (max new pictures), ILLUSTRATE_KIND
  * (covers | pages | all, default all: covers of every set first, then pages), ILLUSTRATE_DEADLINE_MIN
  * (stop starting new pictures after this many minutes, so the workflow can still commit),
- * POLLINATIONS_GAP_MS (pause between requests, default 16000).
+ * POLLINATIONS_TOKEN (optional, uses gen.pollinations.ai), POLLINATIONS_GAP_MS (pause between
+ * requests, default 50000 anonymous, 6000 with a token).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -47,7 +50,7 @@ const concurrency = provider === "pollinations" ? 1 : Math.max(1, Number(process
 let budget = Number(process.env.ILLUSTRATE_LIMIT) || Infinity;
 const kind = (process.env.ILLUSTRATE_KIND || "all").toLowerCase();
 const deadline = Date.now() + (Number(process.env.ILLUSTRATE_DEADLINE_MIN) || Infinity) * 60_000;
-const gapMs = Number(process.env.POLLINATIONS_GAP_MS) || 16_000;
+const gapMs = Number(process.env.POLLINATIONS_GAP_MS) || (process.env.POLLINATIONS_TOKEN ? 6_000 : 50_000);
 const only = new Set(process.argv.slice(2));
 
 const WIDTH = 960, HEIGHT = 640, MAX_BYTES = 60 * 1024;
@@ -96,6 +99,12 @@ function seedOf(text) {
 }
 
 let lastRequest = 0;
+// The anonymous tier answers 402 FREE_LIMIT ("1 image every 45 seconds per IP") and, since late 2026,
+// serves only the "sana" model whatever model is asked for (x-model-used: sana). Sana's weights are
+// not licensed for commercial use, so a picture from any model other than FLUX is refused, never saved.
+// POLLINATIONS_TOKEN (free account at enter.pollinations.ai) uses gen.pollinations.ai, which serves FLUX.
+const token = process.env.POLLINATIONS_TOKEN;
+let wrongModel = null;
 async function callPollinations(prompt, seed) {
   const wait = lastRequest + gapMs - Date.now();
   if (wait > 0) await sleep(wait);
@@ -104,14 +113,23 @@ async function callPollinations(prompt, seed) {
     width: String(WIDTH), height: String(HEIGHT), model: "flux", seed: String(seed),
     nologo: "true", enhance: "false", private: "true", safe: "true",
   });
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`;
+  const url = token
+    ? `https://gen.pollinations.ai/image/${encodeURIComponent(prompt)}?${params}`
+    : `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 180_000);
   try {
-    const response = await fetch(url, { signal: controller.signal, headers: { "user-agent": "bookser-illustrate/1.0" } });
+    const headers = { "user-agent": "bookser-illustrate/1.0", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+    const response = await fetch(url, { signal: controller.signal, headers });
     const type = response.headers.get("content-type") ?? "";
+    const used = response.headers.get("x-model-used");
     const body = Buffer.from(await response.arrayBuffer());
-    if (!response.ok) return { status: response.status, error: body.toString("utf8").slice(0, 300) };
+    if (!response.ok) {
+      const text = body.toString("utf8");
+      const retry = Number(text.match(/Retry after (\d+)s/i)?.[1]);
+      return { status: response.status, error: text.slice(0, 200), retryMs: retry ? (retry + 5) * 1000 : undefined, freeLimit: /FREE_LIMIT/.test(text) };
+    }
+    if (used && !/^flux/i.test(used)) { wrongModel = used; return { status: 451, error: `served by "${used}", not FLUX.1 [schnell]: refused (licence)` }; }
     if (!type.startsWith("image/") || body.length < 8_000) return { status: 502, error: `not a picture: ${type} ${body.length} B ${body.toString("utf8").slice(0, 200)}` };
     return { image: body };
   } catch (error) {
@@ -123,6 +141,7 @@ async function callPollinations(prompt, seed) {
 }
 
 async function drawPollinations(prompt, seed, label) {
+  if (wrongModel) return null;
   for (let attempt = 0; attempt < 6; attempt++) {
     const result = await callPollinations(prompt, seed);
     if (result.image) {
@@ -130,8 +149,10 @@ async function drawPollinations(prompt, seed, label) {
       return result.image;
     }
     console.warn(`  ${label}: pollinations → ${result.status} ${result.error}`);
-    if (result.status >= 400 && result.status < 500 && result.status !== 429 && result.status !== 408) return null;
-    await sleep(Math.min(240_000, 20_000 * 2 ** attempt));
+    if (result.status === 451) { console.error("Pollinations does not serve FLUX here: stopping."); return null; }
+    const retryable = result.status === 0 || result.status === 408 || result.status === 429 || result.status >= 500 || result.freeLimit;
+    if (!retryable) return null;
+    await sleep(result.retryMs ?? Math.min(240_000, 20_000 * 2 ** attempt));
   }
   return null;
 }
