@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
+const { syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -69,10 +69,12 @@ const SYLLABLE_GAP = 0.3;
 /**
  * Version of syllable audio. v1 joined one request per syllable (every syllable got its own
  * stress: the accent pilot testers heard); v2 cuts one slow recording of the whole word; v3 keeps the
- * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s). Part
- * of the cache key, so the old audio is never served again.
+ * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s); v4 slows
+ * a syllable whose vowel is shorter than 120 ms (syllableTempos: «при» of «прибежала» was a 40 ms
+ * slice heard as «пры»). Part of the cache key, so the old audio is never served again; whole-word
+ * clips keep their keys.
  */
-const SYLLABLE_VERSION = "aligned-v3";
+const SYLLABLE_VERSION = "aligned-v4";
 const speedSupported = model => model !== "eleven_v3";
 
 /**
@@ -207,7 +209,7 @@ function slowDown(audio, signal, tempo = SLOW_TEMPO) {
   return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${TRIM_END},atempo=${tempo},${PAD_END}`, ...MP3_OUT], audio, signal);
 }
 
-/** One recording of a word cut at `segments`, each piece slowed by `tempo`, SYLLABLE_GAP between them. */
+/** One recording of a word cut at `segments`, each piece slowed by its own tempo or `tempo`, SYLLABLE_GAP between them. */
 function cutSyllables(audio, segments, signal, gap = SYLLABLE_GAP, tempo = 1) {
   return ffmpeg(["-i", "pipe:0", "-filter_complex", cutFilter(segments, gap, tempo), "-map", "[out]", ...MP3_OUT], audio, signal);
 }
@@ -312,7 +314,10 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
     if (timed) {
       const tempo = speedSupported(model) ? 1 : SLOW_TEMPO;
       const spans = parts.length > 1 ? syllableSpans(parts, timed.alignment) : null;
-      const segments = spans && syllableSegments(spans);
+      const cuts = spans && syllableSegments(spans);
+      // A syllable with a very short (reduced) vowel is slowed, so it is not heard as another vowel.
+      const tempos = cuts && syllableTempos(syllableVowels(parts, timed.alignment), { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
+      const segments = cuts && cuts.map((segment, i) => ({ ...segment, tempo: tempos?.[i] ?? tempo }));
       const audio = segments ? await cutSyllables(timed.audio, segments, signal, SYLLABLE_GAP, tempo)
         : tempo !== 1 ? await slowDown(timed.audio, signal, tempo) : timed.audio;
       remember(file, audio);

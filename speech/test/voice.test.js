@@ -263,7 +263,13 @@ test("the mood is part of the cache key; no mood keeps the old key; syllable aud
   assert.equal(keys.size, voice.MOODS.length);
   assert.ok(!keys.has(voice.cacheKey("ru", "Привет!", false)));
   assert.equal(voice.cacheKey("ru", "Привет!", false, "nonsense"), voice.cacheKey("ru", "Привет!", false));
-  assert.equal(voice.SYLLABLE_VERSION, "aligned-v3");
+  assert.equal(voice.SYLLABLE_VERSION, "aligned-v4");
+  assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `syllables-aligned-v3-${voice.SYLLABLE_GAP}-${voice.SLOW_SPEED}`, "кор·зи́н·ка"]),
+    "v3 cuts with a 40 ms «при» are never served again");
+  assert.equal(voice.cacheKey("ru", "корзи́нка", true),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `slow-${voice.SLOW_SPEED}`, "корзи́нка"]),
+    "the whole slow word keeps its key");
   assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"),
     createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `syllables-aligned-v2-${voice.SYLLABLE_GAP}-${voice.SLOW_SPEED}`, "кор·зи́н·ка"]),
     "v2 audio with the last letter clipped at 0.45 s is never served again");

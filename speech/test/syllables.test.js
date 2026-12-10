@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { letters, syllableSpans, syllableSegments, cutFilter } = require("../syllable-align");
+const { letters, syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, MIN_VOWEL } = require("../syllable-align");
 
 /** An ElevenLabs-style alignment: each character lasts `step` seconds from `at`, a combining mark lasts 0. */
 function alignment(text, at = 0.1, step = 0.1) {
@@ -85,4 +85,57 @@ test("the cut filter trims, fades and pads every piece but the last, and slows p
   assert.match(pieces[0], /silenceremove/u);
   assert.doesNotMatch(pieces[1], /silenceremove/u);
   assert.match(pieces[2], /areverse,silenceremove[^;]*,areverse/u);
+});
+
+/** An alignment with its own duration per character (a combining mark lasts 0). */
+function timed(pairs, at = 0) {
+  const characters = [], starts = [], ends = [];
+  let t = at;
+  for (const [char, length] of pairs) {
+    characters.push(char); starts.push(+t.toFixed(3)); t += length; ends.push(+t.toFixed(3));
+  }
+  return { characters, character_start_times_seconds: starts, character_end_times_seconds: ends };
+}
+
+// «прибежа́ла» as the slow voice says it: a 40 ms «и» in «при», a long stressed «а».
+const pribezhala = timed([["п", 0.06], ["р", 0.05], ["и", 0.04], ["б", 0.07], ["е", 0.09], ["ж", 0.08], ["а", 0.22], ["\u0301", 0], ["л", 0.06], ["а", 0.14]]);
+
+test("syllableVowels: the duration of each syllable's vowel, null for a mismatch", () => {
+  assert.deepEqual(syllableVowels(["при", "бе", "жа́", "ла"], pribezhala).map(v => +v.toFixed(3)), [0.04, 0.09, 0.22, 0.14]);
+  assert.equal(syllableVowels(["при", "бе"], pribezhala), null);
+  assert.deepEqual(syllableVowels(["бүр", "кіт"], alignment("бүркіт")).map(v => +v.toFixed(3)), [0.1, 0.1]);
+});
+
+test("syllableTempos: a reduced vowel is slowed to 120 ms, never past the stressed vowel, at most 2x", () => {
+  const vowels = syllableVowels(["при", "бе", "жа́", "ла"], pribezhala);
+  const tempos = syllableTempos(vowels, { stressed: 2 });
+  assert.equal(tempos[0], 0.5, "40 ms «и» would need 3x; capped at 2x (80 ms)");
+  assert.equal(tempos[1], 0.75, "90 ms «е» to 120 ms");
+  assert.equal(tempos[2], 1, "the stressed vowel is long enough");
+  assert.equal(tempos[3], 1, "140 ms needs nothing");
+  // Played length: unstressed vowels stay shorter than the stressed one.
+  const played = vowels.map((v, i) => v / tempos[i]);
+  for (const i of [0, 1, 3]) assert.ok(played[i] < played[2], `syllable ${i}`);
+  assert.ok(played.every((v, i) => i === 2 || v >= Math.min(MIN_VOWEL, 2 * vowels[i]) - 1e-9));
+});
+
+test("syllableTempos: the stressed vowel stays the longest; eleven_v3 keeps its slow-down as the base", () => {
+  // A short stressed vowel: everything reaches at most 85% of it once it is stretched itself.
+  const tempos = syllableTempos([0.05, 0.08, 0.05], { stressed: 1 });
+  const played = [0.05, 0.08, 0.05].map((v, i) => v / tempos[i]);
+  assert.ok(Math.abs(played[1] - MIN_VOWEL) < 0.002);
+  assert.ok(played[0] <= 0.85 * played[1] + 0.002 && played[2] <= 0.85 * played[1] + 0.002);
+  // base 0.8 (eleven_v3): a 150 ms vowel already plays 187 ms and keeps the base; 60 ms plays 75 ms, slowed 1.6x more.
+  assert.deepEqual(syllableTempos([0.15, 0.06], { base: 0.8, stressed: 0 }), [0.8, 0.5]);
+  // No stress known, no vowel letter, no timings.
+  assert.deepEqual(syllableTempos([0.03, null, 0.2]), [0.5, 1, 1]);
+  assert.equal(syllableTempos(null), null);
+});
+
+test("the cut filter slows each piece by its own tempo when it has one", () => {
+  const filter = cutFilter([{ start: 0, end: 0.2, tempo: 0.5 }, { start: 0.19, end: 0.4 }, { start: 0.39, end: 0.8, tempo: 1 }], 0.3, 0.8);
+  const pieces = filter.split(";").slice(1, 4);
+  assert.match(pieces[0], /atempo=0\.5,/u);
+  assert.match(pieces[1], /atempo=0\.8,/u, "no own tempo: the common one");
+  assert.doesNotMatch(pieces[2], /atempo/u, "own tempo 1: unchanged");
 });

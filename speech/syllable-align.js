@@ -17,6 +17,8 @@
 
 const MARK = /\p{M}/u;
 const LETTER = /\p{L}/u;
+/** Vowel letters of Russian, Kazakh and English, for the vowel of each syllable. */
+const VOWELS = "аеёиоуыэюяәөұүіaeiouy";
 
 /** Letters of a text for comparison: NFC, lower case, ё as е, marks and non-letters dropped. */
 function letters(text) {
@@ -41,19 +43,22 @@ function validAlignment(alignment) {
   return { chars, starts, ends };
 }
 
-/**
- * Time span of each syllable: [{ start, end, lastStart }] in seconds, from the first letter's
- * start to the last letter's end (lastStart: when its last letter begins). null when the
- * syllables do not spell exactly the letters that were spoken.
- */
-function syllableSpans(syllables, alignment) {
+/** The spoken letters with their times, or null when the alignment is missing or malformed. */
+function spokenLetters(alignment) {
   const timing = validAlignment(alignment);
-  if (!timing || !Array.isArray(syllables) || !syllables.length) return null;
+  if (!timing) return null;
   const spoken = [];
   timing.chars.forEach((char, i) => {
     for (const letter of letters(char)) spoken.push({ letter, start: timing.starts[i], end: timing.ends[i] });
   });
-  const spans = [];
+  return spoken;
+}
+
+/** For each syllable, its letters as spoken, or null when the syllables do not spell exactly the spoken letters. */
+function syllableLetters(syllables, alignment) {
+  const spoken = spokenLetters(alignment);
+  if (!spoken || !Array.isArray(syllables) || !syllables.length) return null;
+  const out = [];
   let at = 0;
   for (const syllable of syllables) {
     const wanted = letters(syllable);
@@ -63,9 +68,62 @@ function syllableSpans(syllables, alignment) {
       if (at >= spoken.length || spoken[at].letter !== letter) return null;
       at++;
     }
-    spans.push({ start: spoken[first].start, end: spoken[at - 1].end, lastStart: spoken[at - 1].start });
+    out.push(spoken.slice(first, at));
   }
-  return at === spoken.length ? spans : null;
+  return at === spoken.length ? out : null;
+}
+
+/**
+ * Time span of each syllable: [{ start, end, lastStart }] in seconds, from the first letter's
+ * start to the last letter's end (lastStart: when its last letter begins). null when the
+ * syllables do not spell exactly the letters that were spoken.
+ */
+function syllableSpans(syllables, alignment) {
+  const groups = syllableLetters(syllables, alignment);
+  return groups && groups.map(group => ({ start: group[0].start, end: group.at(-1).end, lastStart: group.at(-1).start }));
+}
+
+/**
+ * How long the vowel of each syllable lasts in the recording, in seconds (its first vowel letter),
+ * or null for a syllable without a vowel letter. null when the syllables do not match.
+ */
+function syllableVowels(syllables, alignment) {
+  const groups = syllableLetters(syllables, alignment);
+  if (!groups) return null;
+  return groups.map(group => {
+    const vowel = group.find(({ letter }) => VOWELS.includes(letter));
+    return vowel ? Math.max(0, vowel.end - vowel.start) : null;
+  });
+}
+
+/**
+ * An unstressed vowel in a slow word can be very short: «при» in «прибежа́ла» lasted 40 ms against
+ * 140 to 300 ms in other при- words (sandbox measurement, 10 Dec 2026). Inside the word that is
+ * ordinary Russian reduction; cut out and played alone, a 40 ms «и» after «р» is heard as «ы»
+ * («пры-бе-жа-ла», owner review). So a syllable whose vowel would play shorter than MIN_VOWEL is
+ * slowed (ffmpeg atempo keeps the pitch and the vowel colour) until it reaches MIN_VOWEL, at most
+ * MAX_STRETCH times, and an unstressed one never past STRESS_SHARE of the stressed vowel, which
+ * stays the longest.
+ */
+const MIN_VOWEL = 0.12;
+const MAX_STRETCH = 2;
+const STRESS_SHARE = 0.85;
+
+/**
+ * The atempo factor of each syllable piece. `base` is the tempo every piece gets anyway (1, or the
+ * eleven_v3 slow-down), `vowels` come from syllableVowels, `stressed` is the index of the stressed
+ * syllable or -1.
+ */
+function syllableTempos(vowels, { base = 1, stressed = -1, minVowel = MIN_VOWEL, maxStretch = MAX_STRETCH, stressShare = STRESS_SHARE } = {}) {
+  if (!Array.isArray(vowels)) return null;
+  const played = vowels.map(seconds => Number.isFinite(seconds) && seconds > 0 ? seconds / base : null);
+  const stretchFor = (seconds, target) => seconds === null ? 1 : Math.min(maxStretch, Math.max(1, target / seconds));
+  const stressedPlayed = stressed >= 0 && played[stressed] !== null ? played[stressed] * stretchFor(played[stressed], minVowel) : null;
+  return played.map((seconds, i) => {
+    let target = minVowel;
+    if (i !== stressed && stressedPlayed !== null) target = Math.min(target, stressShare * stressedPlayed);
+    return round(base / stretchFor(seconds, target));
+  });
 }
 
 /**
@@ -123,7 +181,8 @@ const TRIM_END = `areverse,${TRIM},areverse`;
 const PAD_END = `apad=pad_dur=${END_PAD}`;
 
 /**
- * ffmpeg filter that cuts one input at `segments`, slows each piece by `tempo` (1: unchanged),
+ * ffmpeg filter that cuts one input at `segments`, slows each piece by its own `tempo` or else by
+ * `tempo` (1: unchanged),
  * fades both edges of every piece by FADE, puts `gap` seconds of quiet after every piece but the
  * last, and joins them into one mono 24 kHz track labelled [out].
  */
@@ -132,11 +191,14 @@ function cutFilter(segments, gap, tempo = 1) {
   const labels = segments.map((_, i) => `[c${i}]`).join("");
   const head = `[0:a]aresample=24000,aformat=sample_fmts=fltp:channel_layouts=mono${count > 1 ? `,asplit=${count}${labels}` : `${labels}`}`;
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
-  const pieces = segments.map(({ start, end }, i) =>
-    `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${i === 0 ? `,${TRIM_START}` : ""}${i === count - 1 ? `,${TRIM_END}` : ""}` +
-    `${tempo !== 1 ? `,atempo=${tempo}` : ""},${fade},${i < count - 1 ? `apad=pad_dur=${gap}` : PAD_END}[s${i}]`);
+  const pieces = segments.map(({ start, end, tempo: own }, i) => {
+    const pace = Number.isFinite(own) && own > 0 ? own : tempo;
+    return `[c${i}]atrim=start=${start}:end=${end},asetpts=PTS-STARTPTS${i === 0 ? `,${TRIM_START}` : ""}${i === count - 1 ? `,${TRIM_END}` : ""}` +
+      `${pace !== 1 ? `,atempo=${pace}` : ""},${fade},${i < count - 1 ? `apad=pad_dur=${gap}` : PAD_END}[s${i}]`;
+  });
   const joined = segments.map((_, i) => `[s${i}]`).join("");
   return [head, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER, TAIL, END_PAD };
+module.exports = { letters, syllableSpans, syllableVowels, syllableTempos, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
+  LONGEST_LETTER, TAIL, END_PAD, MIN_VOWEL, MAX_STRETCH, STRESS_SHARE };

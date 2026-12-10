@@ -6,7 +6,8 @@ name: Shyraq voice samples
 on:
   workflow_dispatch:
   # Manual runs need the workflow on the default branch; pushing a branch named
-  # voice-samples/<anything> renders from that branch instead (as record-guide.yml does).
+  # voice-samples/<anything> renders from that branch instead (as record-guide.yml does);
+# voice-samples/syllables<anything> renders only the Russian syllable set with raw recordings.
   push:
     branches: ["voice-samples/**"]
 permissions:
@@ -28,6 +29,7 @@ jobs:
       - name: Render samples
         env:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          VOICE_SAMPLES: ${{ startsWith(github.ref_name, 'voice-samples/syllables') && 'syllables' || '' }}
         run: npx tsx scripts/voice-samples.mts out/voice-samples
       - name: Measure durations and silences
         if: always()

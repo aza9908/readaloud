@@ -6,6 +6,10 @@
  * given as the first argument. Needs ELEVENLABS_API_KEY; the key is never printed.
  *
  *   npx tsx scripts/voice-samples.mts out/voice-samples
+ *
+ * VOICE_SAMPLES=syllables renders only Russian words by syllables (unstressed «при», «ри», «ли»
+ * and ы for reference) and keeps each raw with-timestamps recording (raw-*.mp3), so the cut can be
+ * redone and measured offline (speech/evaluation/syllable-vowels.py).
  */
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,12 +34,19 @@ globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes("/with-timestamps") && response.ok) {
     const data = await response.clone().json();
-    timings[JSON.parse(String(init?.body)).text] = data.alignment ?? data.normalized_alignment;
+    const text = JSON.parse(String(init?.body)).text;
+    timings[text] = data.alignment ?? data.normalized_alignment;
+    if (syllablesOnly && typeof data.audio_base64 === "string") writeFileSync(path.join(out, `raw-${safeName(text)}.mp3`), Buffer.from(data.audio_base64, "base64"));
   }
   return response;
 };
 
-const words: Record<"ru" | "kk", string[]> = {
+const syllablesOnly = process.env.VOICE_SAMPLES === "syllables";
+const words: Record<"ru" | "kk", string[]> = syllablesOnly ? {
+  ru: ["прибежала", "прибежал", "приплыла", "пришла", "принесла", "приходили", "прискакала", "пригрело", "пригожий", "привет",
+    "приветливо", "старика", "старику", "лисичка", "жили", "старик", "говорила", "рыбка", "были", "машина", "черепаха"],
+  kk: [],
+} : {
   ru: ["машина", "черепаха", "карандаш", "яблоко", "снеговик"],
   kk: ["балапан", "қарлығаш", "көбелек", "домбыра", "велосипед"],
 };
@@ -63,11 +74,11 @@ for (const language of ["ru", "kk"] as const) {
   for (const [index, raw] of words[language].entries()) {
     const word = practiceWord(raw, language);
     const base = `${language}-${index + 1}-${safeName(raw)}`;
-    await render(`${base}-slow.mp3`, { language, kind: "slow", text: word.spoken }, () => voice.synthesizeVoice(language, word.spoken, true));
+    if (!syllablesOnly) await render(`${base}-slow.mp3`, { language, kind: "slow", text: word.spoken }, () => voice.synthesizeVoice(language, word.spoken, true));
     await render(`${base}-syllables.mp3`, { language, kind: "syllables", text: word.syllableText, syllables: word.voiceSyllables },
       () => voice.synthesizeSyllables(language, word.voiceSyllables));
   }
-  for (const mood of moods) {
+  for (const mood of syllablesOnly ? [] : moods) {
     await render(`${language}-reply-${mood}.mp3`, { language, kind: "reply", text: replies[language], mood },
       () => voice.synthesizeVoice(language, replies[language], false, undefined, undefined, mood));
   }
