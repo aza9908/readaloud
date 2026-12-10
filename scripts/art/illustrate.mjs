@@ -169,7 +169,10 @@ async function drawPollinations(prompt, seed, label) {
 /**
  * flux-cpu: FLUX.1 [schnell] run locally by stable-diffusion.cpp (scripts/art/setup-flux-cpu.sh):
  * SD_BIN is the binary, SD_MODELS the folder with the pinned model files. 4 steps, no guidance.
+ * A 960×640 picture takes about 35 min on a 4-core runner, so it is drawn at 768×512 (about 20 min)
+ * and enlarged to 960×640 by toWebp; soft watercolour survives that well.
  */
+const CPU_WIDTH = 768, CPU_HEIGHT = 512;
 function drawFluxCpu(prompt, seed, label) {
   const out = `${tmpdir()}/${label}.png`;
   const m = process.env.SD_MODELS;
@@ -177,11 +180,11 @@ function drawFluxCpu(prompt, seed, label) {
     "--diffusion-model", `${m}/flux1-schnell-Q5_0.gguf`, "--t5xxl", `${m}/t5xxl-Q4_0.gguf`,
     "--clip_l", `${m}/clip_l.safetensors`, "--vae", `${m}/ae.safetensors`,
     "-p", prompt, "--cfg-scale", "1.0", "--sampling-method", "euler", "--steps", "4",
-    "-W", String(WIDTH), "-H", String(HEIGHT), "-s", String(seed), "-t", String(availableParallelism()), "-o", out,
+    "-W", String(CPU_WIDTH), "-H", String(CPU_HEIGHT), "-s", String(seed), "-t", String(availableParallelism()), "-o", out,
   ];
   const started = Date.now();
   return new Promise(resolve => {
-    execFile(process.env.SD_BIN, args, { maxBuffer: 64 * 1024 * 1024, timeout: 40 * 60_000 }, (error, _stdout, stderr) => {
+    execFile(process.env.SD_BIN, args, { maxBuffer: 64 * 1024 * 1024, timeout: 60 * 60_000 }, (error, _stdout, stderr) => {
       if (error || !existsSync(out)) {
         console.warn(`  ${label}: stable-diffusion.cpp failed: ${String(error?.message ?? "").slice(0, 200)} ${String(stderr).slice(-600)}`);
         return resolve(null);

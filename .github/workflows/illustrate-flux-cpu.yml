@@ -20,13 +20,13 @@ concurrency:
 
 env:
   # covers | pages | all (covers of every set first)
-  ILLUSTRATE_KIND: covers
+  ILLUSTRATE_KIND: all
   SHARDS: 20
 
 jobs:
   draw:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
@@ -54,7 +54,7 @@ jobs:
         env:
           ART_PROVIDER: flux-cpu
           ILLUSTRATE_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
-          ILLUSTRATE_DEADLINE_MIN: 300
+          ILLUSTRATE_DEADLINE_MIN: 290
           SD_MODELS: /tmp/flux/models
           SHARP_PATH: /tmp/art/node_modules/sharp/lib/index.js
         run: node scripts/art/illustrate.mjs

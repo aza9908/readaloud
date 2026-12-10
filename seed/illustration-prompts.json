@@ -9,13 +9,13 @@
   "reference": "The attached picture is the cover of this same book. Keep exactly the same characters (same faces, body shapes, colours and clothes), the same place and the same watercolour painting style. Draw a new scene:",
   "flux": {
     "about": "ART_PROVIDER=pollinations (FLUX.1 [schnell], Apache-2.0, free): no reference picture, so every prompt is lead + scene, style, the whole character sheet, the setting and avoid, with one fixed seed per set (set.seed or a hash of the set id; set.seeds[\"cover\" | \"NN\"] for one picture). Keep the style in step with the Gemini pictures already in the library. Style reference: the makta set (owner's favourite, 2026-12-10): keep those pictures as they are.",
-    "lead": "A children's picture-book illustration, one single calm scene:",
-    "style": "Soft watercolour and gouache with thin brown ink outlines, a soft cream paper border frame with rounded corners around the picture, gentle warm palette of honey yellow, sage green, sky blue, soft terracotta and cream, warm soft daylight, rounded friendly shapes, clean friendly characters with kind faces, simple uncluttered composition, cosy calm mood, wide landscape picture. Kazakh yurts are white felt with red ornamented wooden doors.",
+    "lead": "A children's picture-book illustration, one single continuous calm scene (not a diptych, not split in two):",
+    "style": "Soft watercolour and gouache with thin brown ink outlines, a soft cream paper border frame with rounded corners around the picture, gentle warm palette of honey yellow, sage green, sky blue, soft terracotta and cream, warm soft daylight, rounded friendly shapes, clean friendly characters with kind faces, simple uncluttered composition, cosy calm mood, wide landscape picture.",
     "avoid": "Each character appears only once. One single picture, not split into panels, no frames. No text, no letters, no words, no numbers, no signature, no watermark, no labels on sacks or jars. Nothing scary: no sharp teeth, no claws, no weapons, no dark shadows."
   },
   "sets": {
     "rybak": {
-      "cover": "The kind old fisherman with a long white beard stands barefoot on the sandy shore by the calm blue sea and gently holds out his open hands to the small shining golden fish, which rises from the water; the poor turf dugout hut stands behind him.",
+      "cover": "The kind old fisherman with a long white beard and bare head (no hat, no crown) stands barefoot on the sandy shore by the calm blue sea and gently holds out his open hands towards the small shining golden fish rising from the water; the poor turf dugout hut stands on the shore behind him.",
       "setting": "Russian folk tale by the sea: a wide blue sea, a sandy shore with grass tufts, a poor turf dugout hut with a tiny window by the shore; later a log izba, a carved wooden tower-house (terem) and a Russian tsarist palace with onion domes.",
       "characters": "The old fisherman: thin, kind old man with a long white beard, bushy white eyebrows, grey linen shirt with a rope belt, patched blue trousers, bare feet. The old woman: plump, grey hair under a faded blue headscarf, brown sarafan dress (later she wears rich clothes as described in the scene). The golden fish: a small shining golden fish with flowing fins and a tiny crown-like golden fin on its head, big gentle eyes.",
       "scenes": [
@@ -33,7 +33,10 @@
         "The old woman as tsaritsa sits on a golden throne and imperiously points towards the sea; two noblemen in long coats politely lead the shy old fisherman before her.",
         "Big grey-green waves roll under a cloudy sky; the old fisherman stands on the shore holding his cap against the wind, the golden fish appears in a wave. Dramatic weather but a calm, gentle picture-book mood.",
         "Quiet evening by the sea: the golden fish's tail makes a small splash far out in the water. On the shore stands the old poor dugout hut again, the old woman sits on its threshold in her old brown sarafan in front of the cracked wooden trough, the old fisherman walks home."
-      ]
+      ],
+      "seeds": {
+        "cover": 7105
+      }
     },
     "vorobey": {
       "setting": "A Russian country estate garden in summer: a long avenue (alley) of tall white birch trees swaying in the wind, a sandy path, green grass.",
@@ -308,7 +311,7 @@
     "kuvshin": {
       "setting": "A Russian summer meadow by the forest edge, tall grass, bushes, a dirt path to the village.",
       "characters": "The woman (baba): a kind village woman in a red headscarf, white embroidered blouse and blue sarafan, with a wooden rake. The fox: a slim red fox with a white tail tip. The jug: a brown clay milk jug with a narrow neck.",
-      "cover": "A slim red fox sits in the tall grass with a brown clay jug on her head, looking puzzled; a kind village woman with a rake smiles from the meadow.",
+      "cover": "In a Russian summer meadow a kind village woman in a red headscarf and blue sarafan, holding a wooden rake, laughs kindly at a slim red fox sitting in the tall grass with a brown clay jug stuck on her head; log izbas of the village in the distance.",
       "scenes": [
         "The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
         "The red fox sneaks to the bushes and pushes her head into the clay jug, drinking the milk.",
@@ -317,7 +320,10 @@
         "The village woman comes back, laughs kindly and gently lifts the jug off the fox's head.",
         "The village woman talks kindly to the fox, wagging her finger; the fox listens with her ears down.",
         "The fox runs off into the forest, embarrassed; the woman walks home along the path with her empty jug."
-      ]
+      ],
+      "seeds": {
+        "cover": 7107
+      }
     },
     "petushok": {
       "setting": "A Russian village yard: a log izba, a barn, a green pasture and haystacks.",
@@ -332,7 +338,10 @@
         "The cow eats the grass and gives milk; the housewife churns butter in a wooden churn and gives some to the hen.",
         "The hen gently gives the cockerel butter; the bean slips down and the cockerel crows loudly on the fence.",
         "The cockerel now eats slowly and calmly next to the hen; everyone in the yard smiles."
-      ]
+      ],
+      "seeds": {
+        "cover": 7101
+      }
     },
     "kasha": {
       "setting": "A Russian village in autumn with log izbas; inside an izba: a wooden bench, a Russian stove, a big iron pot on the fire, a wooden table.",
@@ -377,7 +386,10 @@
         "The Sun comes out and shines warmly over the whole steppe, the road and the traveller.",
         "The warm traveller smiles, takes off his cloak and ties it to his saddle.",
         "The Sun and the small Wind cloud sit side by side in the sky; the Sun smiles kindly, the Wind listens."
-      ]
+      ],
+      "seeds": {
+        "cover": 7103
+      }
     },
     "mouse-year": {
       "setting": "Kazakh steppe with white felt yurts with red ornaments, a green hill, wide sky at dusk and dawn.",
@@ -397,7 +409,7 @@
     "zhirenshe": {
       "setting": "Kazakh steppe of long ago: white felt yurts with red ornaments, a stone well with a wooden frame, a river with a muddy ford and a sturdy wooden bridge, a field of wheat, felt-making.",
       "characters": "Zhirenshe: a wise man of middle age with a neat black beard, a white felt kalpak with a black brim, a dark green chapan, riding a grey horse. Karashash: a young woman with long black braids decorated with silver pendants, a red dress, an embroidered dark blue velvet vest and a small skullcap with an owl feather. Her father: an elderly man with a grey beard in a brown chapan.",
-      "cover": "At a stone well in the steppe young Karashash with long black braids offers a bowl of water to wise Zhirenshe in a white kalpak, who sits on a grey horse.",
+      "cover": "Wise Zhirenshe, a middle-aged man with a neat short black beard in a white kalpak and a dark green chapan, sits on his grey horse beside a stone well in the steppe; young Karashash with long black braids stands on the ground by the well and holds up a bowl of water to him.",
       "scenes": [
         "Inside a big yurt wise Zhirenshe sits on a carpet and people come to him for advice.",
         "Zhirenshe rides up on his grey horse to a stone well where girls draw water; Karashash offers him a bowl of cool water.",
@@ -407,7 +419,10 @@
         "Zhirenshe rides his grey horse over the wooden bridge; the horse's hooves stay clean.",
         "In the evening in the aul, Zhirenshe talks with Karashash's father on a carpet by a dastarkhan with tea.",
         "Zhirenshe and Karashash sit together in their yurt and people come to both of them for advice."
-      ]
+      ],
+      "seeds": {
+        "cover": 7106
+      }
     },
     "asan": {
       "setting": "Kazakhstan's lands: Sary-Arka summer pastures with tall grass, Zhetysu with seven rivers and blossoming apple orchards, a sandy desert with a well, white yurts with red ornaments.",
@@ -437,7 +452,10 @@
         "The birds flap and cry out; the owl looks up at the blue sky and smiles.",
         "The owl holds up the acorn in his wing; the sky is blue and safe; the birds look relieved.",
         "The birds laugh and plant the acorn in the ground; behind them a big oak tree has grown."
-      ]
+      ],
+      "seeds": {
+        "cover": 7104
+      }
     },
     "aldar-coat": {
       "setting": "Snowy winter Kazakh steppe with white yurts with red ornaments in the distance, a frosty pale-blue sky.",
@@ -469,7 +487,7 @@
     "town-mouse": {
       "setting": "A country field with a little burrow under a tree; and a grand town house dining room with a long table of leftover cakes and jellies, a mouse hole in the wall.",
       "characters": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Two big fluffy mastiff dogs with friendly faces, mouths closed.",
-      "cover": "The brown Country Mouse in a straw hat and the sleek grey Town Mouse in a red waistcoat stand side by side, one with a country field behind, the other with a grand town house.",
+      "cover": "In a sunny country field beside a little burrow under a hedge, the brown Country Mouse in a straw hat warmly greets his visitor, the sleek grey Town Mouse in a red waistcoat; both mice smile at each other.",
       "scenes": [
         "The Town Mouse in a red waistcoat arrives at the country burrow; the Country Mouse in a straw hat welcomes him with open arms.",
         "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
@@ -478,7 +496,10 @@
         "The Country Mouse looks worried and holds his straw hat; the Town Mouse shrugs calmly.",
         "The door opens and two big fluffy dogs run in; the two mice scamper down from the table into the mouse hole.",
         "The Country Mouse waves goodbye and walks home happily to his peaceful field with his bundle."
-      ]
+      ],
+      "seeds": {
+        "cover": 7102
+      }
     },
     "ant-dove": {
       "setting": "A Kazakh steppe river bank in summer: a clear stream with small waves, a tall willow tree, green grass and wild flowers, distant yurts with red ornaments.",

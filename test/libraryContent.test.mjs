@@ -12,7 +12,8 @@ import { RU_HOMOGRAPHS, bookStressTable, stressDecided, stressKey } from "../src
 
 const root = new URL("../", import.meta.url);
 const books = JSON.parse(readFileSync(new URL("seed/books.full.json", root), "utf8"));
-const GENERATED_ILLUSTRATOR = "Bookser (сгенерировано ИИ)";
+// Gemini (PR #86), FLUX.1 schnell (Apache-2.0), or a book with pictures from both.
+const GENERATED_ILLUSTRATORS = new Set(["Bookser (сгенерировано ИИ)", "Bookser (сгенерировано ИИ, FLUX.1 schnell)", "Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell)"]);
 const prompts = JSON.parse(readFileSync(new URL("seed/illustration-prompts.json", root), "utf8"));
 
 const LICENSES = new Set(["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain", "LicenseRef-Bookser-Original"]);
@@ -83,7 +84,7 @@ test("licence, source and attribution are recorded for every book", () => {
         assert.match(s.attribution, /^Bookser original/u, label(book) + " says it is our own text");
         assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
         // No third-party art: either the generated BookJacket cover or our own generated pictures.
-        if (book.images) assert.equal(s.illustrator, GENERATED_ILLUSTRATOR, label(book) + ": only our own generated pictures");
+        if (book.images) assert.ok(GENERATED_ILLUSTRATORS.has(s.illustrator), label(book) + ": only our own generated pictures");
       } else {
         assert.equal(book.collection, "starter", label(book) + ": only the team's own retellings");
       }
@@ -106,9 +107,9 @@ test("licence, source and attribution are recorded for every book", () => {
 
 test("illustrations are openly licensed or our own generated art, and exist as small WebP", () => {
   for (const book of books.filter(b => b.images)) {
-    const generated = book.source.illustrator === GENERATED_ILLUSTRATOR;
+    const generated = GENERATED_ILLUSTRATORS.has(book.source.illustrator);
     if (generated) {
-      assert.ok(book.source.attribution.includes("Иллюстрации: Bookser (сгенерировано ИИ)"), label(book) + " credits the generated pictures");
+      assert.ok(book.source.attribution.includes(`Иллюстрации: ${book.source.illustrator}.`), label(book) + " credits the generated pictures");
       const plan = prompts.books[book.id];
       assert.ok(plan, label(book) + " has its prompts in seed/illustration-prompts.json");
       for (const key of [book.images.cover, ...book.images.pages].filter(Boolean)) {
