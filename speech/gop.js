@@ -18,6 +18,8 @@ const PARTNERS = {
   kk: { б: "п", п: "б", д: "т", т: "д", г: "ғк", ғ: "гқ", к: "қг", қ: "кғ", з: "с", с: "зш", ж: "ш", ш: "жс", м: "н", н: "ңм", ң: "н", л: "р", р: "л", х: "қһ", һ: "х" },
   en: { b: "p", p: "b", d: "t", t: "d", g: "k", k: "g", c: "g", z: "s", s: "z", v: "fw", f: "v", m: "n", n: "m", l: "r", r: "l", w: "v", j: "g" },
 };
+const REDUCED = { о: "а", а: "о", е: "иья", и: "ея", я: "еи" };
+const VOICING = { б: "п", д: "т", г: "к", з: "с", ж: "ш", в: "ф", b: "p", d: "t", g: "k", z: "s", v: "f" };
 // Endings a reader adds or swaps (case endings, plural, past).
 const ENDINGS = { ru: ["а", "и", "ы", "у", "е", "о", "й", "м", "ь"], kk: ["ы", "і", "а", "е", "н", "ң", "м", "да", "ға"], en: ["s", "es", "ed", "y", "e", "ing"] };
 
@@ -27,10 +29,24 @@ function competitors(word, language) {
   const vowels = VOWELS[language] ?? VOWELS.ru;
   const partners = PARTNERS[language] ?? {};
   const out = new Set();
+  const syllables = letters.filter(letter => vowels.includes(letter)).length;
   letters.forEach((letter, i) => {
     const swap = other => { const next = [...letters]; next[i] = other; out.add(next.join("")); };
-    if (vowels.includes(letter)) for (const other of vowels) { if (other !== letter) swap(other); }
-    else for (const other of partners[letter] ?? "") swap(other);
+    const last = i === letters.length - 1;
+    if (vowels.includes(letter)) {
+      for (const other of vowels) {
+        if (other === letter) continue;
+        // Russian unstressed vowels merge (о/а, е/и/я) and the stress is not known here, so in a
+        // word of two or more syllables these pairs sound alike: not rivals.
+        if (language === "ru" && syllables >= 2 && (REDUCED[letter] ?? "").includes(other)) continue;
+        swap(other);
+      }
+    } else for (const other of partners[letter] ?? "") {
+      // A final voiced consonant is devoiced (Russian, Kazakh «код» sounds as «кот»; English
+      // "believed" ends in /t/): at the end of a word a voicing pair is not a rival.
+      if (last && (VOICING[letter] === other || VOICING[other] === letter)) continue;
+      swap(other);
+    }
     // A dropped consonant. Not a vowel (an unstressed vowel is reduced in fluent speech, so «мн» would
     // fit «мен» as well as «мен» does) and not one of a doubled pair («occured», «канабис»).
     if (letters.length >= 3 && !vowels.includes(letter) && letters[i - 1] !== letter && letters[i + 1] !== letter) out.add(letters.filter((_, j) => j !== i).join(""));

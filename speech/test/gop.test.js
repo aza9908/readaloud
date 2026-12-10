@@ -29,10 +29,10 @@ test("a word with a letter dropped inside is told apart from the whole word", ()
 
 test("rivals: one letter changed, dropped or added, never the end of the word itself", () => {
   const rivals = competitors("кот", "ru");
-  for (const rival of ["кит", "код", "коат"]) assert.ok(rivals.includes(rival), rival);
+  for (const rival of ["кит", "гот", "коат"]) assert.ok(rivals.includes(rival), rival);
   assert.ok(competitors("сказка", "ru").includes("саза") === false && competitors("сказка", "ru").includes("сказа"));
   assert.ok(!competitors("мен", "kk").includes("мн") && !competitors("occurred", "en").includes("occured"));
-  for (const rival of ["от", "ко", "кота", "скот", "кот"]) assert.ok(!rivals.includes(rival), rival);
+  for (const rival of ["от", "ко", "кота", "скот", "кот", "код"]) assert.ok(!rivals.includes(rival), rival);
   const kazakh = competitors("қол", "kk");
   assert.ok(kazakh.includes("қөл") && kazakh.includes("кол"));
 });
