@@ -1,18 +1,30 @@
 #!/usr/bin/env node
 /**
- * Draws the library illustrations with a Gemini image model (run by .github/workflows/illustrate.yml).
+ * Draws the library illustrations (run by .github/workflows/illustrate.yml) with one of two providers:
  *
- *   GEMINI_API_KEY=… node scripts/art/illustrate.mjs [set …]
+ *   ART_PROVIDER=pollinations node scripts/art/illustrate.mjs [set …]   free: FLUX.1 [schnell] (Apache-2.0)
+ *   GEMINI_API_KEY=… node scripts/art/illustrate.mjs [set …]            Gemini image model (paid)
  *
  * Reads seed/illustration-prompts.json: one set per tale (the same tale in RU/KK/EN shares it),
  * each with a setting, a character sheet and one prompt per scene. Writes
  * src/assets/library/<set>-cover.webp and <set>-NN.webp as 960×640 WebP (≤ 60 KB; a busy scene steps down to 864 or 768 px wide). A file that
  * already exists is skipped, so deleting a picture and running again redraws only that picture.
- * The cover is drawn first and sent with every scene as the reference picture, so the characters
- * look the same on every page. Needs sharp: from the project, or from SHARP_PATH (the workflow installs it outside the project).
+ * Gemini: the cover is drawn first and sent with every scene as the reference picture, so the
+ * characters look the same on every page.
+ * Pollinations (https://image.pollinations.ai, no key, model "flux" = FLUX.1 [schnell], whose
+ * Apache-2.0 licence allows commercial use): there are no reference pictures, so every prompt carries
+ * the whole character sheet, the setting and the same style (prompts.flux), and every picture of a
+ * set uses the set's fixed seed (set.seed, else a hash of the set id; set.seeds["cover" | "NN"]
+ * overrides one picture after a rejection). The anonymous tier allows about one request per 15 s:
+ * requests go one at a time, spaced, with backoff on 429 and 5xx.
+ * Needs sharp: from the project, or from SHARP_PATH (the workflow installs it outside the project).
  *
- * Env: GEMINI_API_KEY (required), ILLUSTRATE_MODELS (comma list, overrides the prompts file),
- * ILLUSTRATE_CONCURRENCY (sets drawn at once, default 4), ILLUSTRATE_LIMIT (max new pictures).
+ * Env: ART_PROVIDER (gemini | pollinations, default gemini), GEMINI_API_KEY (Gemini only),
+ * ILLUSTRATE_MODELS (Gemini model list, overrides the prompts file), ILLUSTRATE_CONCURRENCY (sets
+ * drawn at once with Gemini, default 4), ILLUSTRATE_LIMIT (max new pictures), ILLUSTRATE_KIND
+ * (covers | pages | all, default all: covers of every set first, then pages), ILLUSTRATE_DEADLINE_MIN
+ * (stop starting new pictures after this many minutes, so the workflow can still commit),
+ * POLLINATIONS_GAP_MS (pause between requests, default 16000).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -24,11 +36,18 @@ const prompts = JSON.parse(readFileSync(new URL("seed/illustration-prompts.json"
 const outDir = fileURLToPath(new URL("src/assets/library/", root));
 mkdirSync(outDir, { recursive: true });
 
+const provider = (process.env.ART_PROVIDER || "gemini").toLowerCase();
+if (!["gemini", "pollinations"].includes(provider)) { console.error(`Unknown ART_PROVIDER ${provider}`); process.exit(1); }
 const apiKey = process.env.GEMINI_API_KEY;
-if (!apiKey) { console.error("GEMINI_API_KEY is not set"); process.exit(1); }
-const models = (process.env.ILLUSTRATE_MODELS?.split(",").map(s => s.trim()).filter(Boolean)) ?? prompts.model;
-const concurrency = Math.max(1, Number(process.env.ILLUSTRATE_CONCURRENCY) || 4);
+if (provider === "gemini" && !apiKey) { console.error("GEMINI_API_KEY is not set"); process.exit(1); }
+const models = provider === "pollinations" ? ["flux"]
+  : (process.env.ILLUSTRATE_MODELS?.split(",").map(s => s.trim()).filter(Boolean)) ?? prompts.model;
+// The free tier limits requests per IP: one picture at a time.
+const concurrency = provider === "pollinations" ? 1 : Math.max(1, Number(process.env.ILLUSTRATE_CONCURRENCY) || 4);
 let budget = Number(process.env.ILLUSTRATE_LIMIT) || Infinity;
+const kind = (process.env.ILLUSTRATE_KIND || "all").toLowerCase();
+const deadline = Date.now() + (Number(process.env.ILLUSTRATE_DEADLINE_MIN) || Infinity) * 60_000;
+const gapMs = Number(process.env.POLLINATIONS_GAP_MS) || 16_000;
 const only = new Set(process.argv.slice(2));
 
 const WIDTH = 960, HEIGHT = 640, MAX_BYTES = 60 * 1024;
@@ -69,6 +88,54 @@ async function callModel(model, parts) {
   }
 }
 
+/** FNV-1a of the set id: the same set always gets the same seed. */
+function seedOf(text) {
+  let hash = 2166136261;
+  for (const char of text) hash = Math.imul(hash ^ char.codePointAt(0), 16777619) >>> 0;
+  return hash % 1_000_000;
+}
+
+let lastRequest = 0;
+async function callPollinations(prompt, seed) {
+  const wait = lastRequest + gapMs - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastRequest = Date.now();
+  const params = new URLSearchParams({
+    width: String(WIDTH), height: String(HEIGHT), model: "flux", seed: String(seed),
+    nologo: "true", enhance: "false", private: "true", safe: "true",
+  });
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${params}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180_000);
+  try {
+    const response = await fetch(url, { signal: controller.signal, headers: { "user-agent": "bookser-illustrate/1.0" } });
+    const type = response.headers.get("content-type") ?? "";
+    const body = Buffer.from(await response.arrayBuffer());
+    if (!response.ok) return { status: response.status, error: body.toString("utf8").slice(0, 300) };
+    if (!type.startsWith("image/") || body.length < 8_000) return { status: 502, error: `not a picture: ${type} ${body.length} B ${body.toString("utf8").slice(0, 200)}` };
+    return { image: body };
+  } catch (error) {
+    return { status: 0, error: String(error?.message ?? error) };
+  } finally {
+    clearTimeout(timer);
+    lastRequest = Date.now();
+  }
+}
+
+async function drawPollinations(prompt, seed, label) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const result = await callPollinations(prompt, seed);
+    if (result.image) {
+      stats.models.flux = (stats.models.flux ?? 0) + 1;
+      return result.image;
+    }
+    console.warn(`  ${label}: pollinations → ${result.status} ${result.error}`);
+    if (result.status >= 400 && result.status < 500 && result.status !== 429 && result.status !== 408) return null;
+    await sleep(Math.min(240_000, 20_000 * 2 ** attempt));
+  }
+  return null;
+}
+
 async function draw(parts, label) {
   for (let attempt = 0; attempt < 3; attempt++) {
     for (const model of models) {
@@ -102,6 +169,13 @@ async function toWebp(buffer) {
   return out;
 }
 
+/** FLUX reads about 256 tokens: the scene first, then the style, the character sheet, the setting and what to avoid. */
+function fluxPrompt(set, scene) {
+  const { lead, style, avoid } = prompts.flux;
+  return [lead + " " + scene, style, "Characters: " + set.characters, "Setting: " + set.setting, avoid]
+    .map(part => part.trim().replace(/\s+/g, " ")).join(" ");
+}
+
 function promptFor(set, scene, withReference) {
   return [
     prompts.style,
@@ -112,38 +186,53 @@ function promptFor(set, scene, withReference) {
   ].join("\n\n");
 }
 
-async function drawSet(id, set) {
+function jobsOf(id, set) {
   const jobs = [];
-  if (set.cover !== false) jobs.push({ file: `${id}-cover.webp`, scene: set.cover });
-  set.scenes.forEach((scene, i) => jobs.push({ file: `${id}-${pad(i + 1)}.webp`, scene }));
-  // The cover (or, for a set without one, the first scene) is the character reference.
-  const referenceFile = jobs[0].file;
-  for (const job of jobs) {
-    const path = outDir + job.file;
-    if (existsSync(path)) { stats.skipped++; continue; }
-    if (budget <= 0 || outOfCredits) { stats.failed.push(job.file); continue; }
-    budget--;
+  if (set.cover !== false) jobs.push({ id, set, file: `${id}-cover.webp`, key: "cover", scene: set.cover, cover: true });
+  set.scenes.forEach((scene, i) => jobs.push({ id, set, file: `${id}-${pad(i + 1)}.webp`, key: pad(i + 1), scene, cover: false }));
+  return jobs;
+}
+
+async function drawJob(job) {
+  const path = outDir + job.file;
+  if (existsSync(path)) { stats.skipped++; return; }
+  if (budget <= 0 || outOfCredits || Date.now() > deadline) { stats.failed.push(job.file); return; }
+  budget--;
+  let image;
+  if (provider === "pollinations") {
+    const seed = job.set.seeds?.[job.key] ?? job.set.seed ?? seedOf(job.id);
+    image = await drawPollinations(fluxPrompt(job.set, job.scene), seed, job.file);
+  } else {
+    // The cover (or, for a set without one, the first scene) is the character reference.
+    const referenceFile = jobsOf(job.id, job.set)[0].file;
     const reference = job.file !== referenceFile && existsSync(outDir + referenceFile)
       ? await sharp(readFileSync(outDir + referenceFile)).png().toBuffer() : null;
     const parts = reference
-      ? [{ inlineData: { mimeType: "image/png", data: reference.toString("base64") } }, { text: promptFor(set, job.scene, true) }]
-      : [{ text: promptFor(set, job.scene, false) }];
-    const image = await draw(parts, job.file);
-    if (!image) { stats.failed.push(job.file); console.error(`✗ ${job.file}`); continue; }
-    const webp = await toWebp(image);
-    writeFileSync(path, webp);
-    stats.drawn++;
-    console.log(`✓ ${job.file} ${(webp.length / 1024).toFixed(1)} KB`);
+      ? [{ inlineData: { mimeType: "image/png", data: reference.toString("base64") } }, { text: promptFor(job.set, job.scene, true) }]
+      : [{ text: promptFor(job.set, job.scene, false) }];
+    image = await draw(parts, job.file);
   }
+  if (!image) { stats.failed.push(job.file); console.error(`✗ ${job.file}`); return; }
+  const webp = await toWebp(image);
+  writeFileSync(path, webp);
+  stats.drawn++;
+  console.log(`✓ ${job.file} ${(webp.length / 1024).toFixed(1)} KB`);
 }
 
-const queue = Object.entries(prompts.sets).filter(([id]) => !only.size || only.has(id));
-console.log(`Models: ${models.join(", ")}; sets: ${queue.length}; concurrency ${concurrency}`);
-await Promise.all(Array.from({ length: concurrency }, async () => {
-  while (queue.length) {
-    const [id, set] = queue.shift();
-    await drawSet(id, set);
-  }
-}));
+const sets = Object.entries(prompts.sets).filter(([id]) => !only.size || only.has(id));
+console.log(`Provider: ${provider}; models: ${models.join(", ")}; sets: ${sets.length}; kind: ${kind}; concurrency ${concurrency}`);
+const covers = sets.flatMap(([id, set]) => jobsOf(id, set).filter(job => job.cover));
+if (kind !== "pages") {
+  // Covers of every set first: a shelf book should never be left with only page pictures.
+  const queue = [...covers];
+  await Promise.all(Array.from({ length: concurrency }, async () => { while (queue.length) await drawJob(queue.shift()); }));
+}
+if (kind !== "covers") {
+  // With Gemini a set's pages follow its cover (the reference); sets are drawn in parallel.
+  const queue = sets.map(([id, set]) => jobsOf(id, set).filter(job => !job.cover));
+  await Promise.all(Array.from({ length: concurrency }, async () => {
+    while (queue.length) for (const job of queue.shift()) await drawJob(job);
+  }));
+}
 console.log(JSON.stringify(stats, null, 2));
 if (stats.failed.length) process.exitCode = 2;
