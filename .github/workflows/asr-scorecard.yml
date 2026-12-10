@@ -115,6 +115,18 @@ jobs:
                    en/en_US/lessac/medium/en_US-lessac-medium; do
             curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
           done
+          # Newer voice configs list multi-letter phonemes ("aɪ") that the pinned Piper cannot load;
+          # its espeak phonemiser never produces them, so they are dropped (ids unchanged).
+          python3 - <<'PY'
+          import glob, json
+          for name in glob.glob("*.onnx.json"):
+              config = json.load(open(name, encoding="utf-8"))
+              table = config["phoneme_id_map"]
+              extra = [key for key in table if len(key) != 1]
+              for key in extra: del table[key]
+              json.dump(config, open(name, "w", encoding="utf-8"), ensure_ascii=False)
+              print(name, "dropped", extra)
+          PY
       - name: Sizes
         id: size
         run: |

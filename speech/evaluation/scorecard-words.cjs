@@ -98,9 +98,10 @@ async function decode() {
     clips.get(key).push(row);
   }
   const previousClip = row => {
-    const list = clips.get(row.voice + "|" + row.pitch) ?? clips.get([...clips.keys()][0]);
+    const list = clips.get(row.voice + "|" + row.pitch) ?? clips.get([...clips.keys()][0]) ?? [];
     const others = list.filter(other => other.target !== row.target && other.target !== row.said);
-    const other = others[hash("tail:" + row.id) % others.length];
+    const other = others[hash("tail:" + row.id) % Math.max(1, others.length)];
+    if (!other) return { word: undefined, samples: undefined };
     const audio = load(path.join(dir, other.audio + ".s16"));
     // The clip has 0.3 s of room noise on both sides; the session holds the last 0.45 s of the word.
     const end = audio.length - Math.round(RATE * 0.3);
