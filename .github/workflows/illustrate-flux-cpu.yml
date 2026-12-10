@@ -1,0 +1,95 @@
+name: Illustrate the library (FLUX.1 schnell on CPU)
+
+# Draws the missing library pictures with FLUX.1 [schnell] (Apache-2.0) on the runners' own CPUs:
+# stable-diffusion.cpp and the model files come from their official sources, pinned and checked by
+# sha256 (scripts/art/setup-flux-cpu.sh). The work is split over a matrix of runners
+# (ILLUSTRATE_SHARD); the last job commits every new picture back to this branch.
+# Only missing files are drawn: to redraw one, delete it, change its seed in
+# seed/illustration-prompts.json (set.seeds) and push again.
+on:
+  push:
+    branches: ["illustrate/flux-cpu", "illustrate/flux-cpu-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: illustrate-flux-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # covers | pages | all (covers of every set first)
+  ILLUSTRATE_KIND: all
+  SHARDS: 20
+
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install sharp (not saved to package.json)
+        run: mkdir -p /tmp/art && cd /tmp/art && npm init -y >/dev/null && npm install --no-audit --no-fund sharp@0.34
+      - name: Count this shard's pictures
+        id: count
+        env:
+          ART_PROVIDER: flux-cpu
+          ILLUSTRATE_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
+          ILLUSTRATE_COUNT_ONLY: "1"
+          SHARP_PATH: /tmp/art/node_modules/sharp/lib/index.js
+        run: node scripts/art/illustrate.mjs
+      - name: Fetch stable-diffusion.cpp and FLUX.1 schnell (pinned, sha256-checked)
+        if: steps.count.outputs.count != '0'
+        run: echo "SD_BIN=$(bash scripts/art/setup-flux-cpu.sh /tmp/flux)" >> "$GITHUB_ENV"
+      - name: Draw this shard
+        if: steps.count.outputs.count != '0'
+        env:
+          ART_PROVIDER: flux-cpu
+          ILLUSTRATE_SHARD: ${{ matrix.shard }}/${{ env.SHARDS }}
+          ILLUSTRATE_DEADLINE_MIN: 300
+          SD_MODELS: /tmp/flux/models
+          SHARP_PATH: /tmp/art/node_modules/sharp/lib/index.js
+        run: node scripts/art/illustrate.mjs
+      - name: Keep the new pictures
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          git ls-files --others --exclude-standard src/assets/library | xargs -r cp -t /tmp/out
+          ls /tmp/out | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.shard }}
+          path: /tmp/out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  commit:
+    needs: draw
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/pictures
+          pattern: pictures-*
+          merge-multiple: true
+      - name: Commit the pictures to this branch
+        run: |
+          mkdir -p src/assets/library
+          [ -d /tmp/pictures ] && cp -n /tmp/pictures/*.webp src/assets/library/ 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add src/assets/library
+          if git diff --cached --quiet; then echo "No new pictures"; exit 0; fi
+          git commit -m "Library illustrations: $(git diff --cached --name-only | wc -l) pictures drawn by FLUX.1 schnell (CPU)"
+          git push origin HEAD:${GITHUB_REF_NAME}

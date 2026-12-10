@@ -7,7 +7,7 @@ name: Illustrate the library
 # Runs on a push to an illustrate/** branch (workflow_dispatch works only from main).
 on:
   push:
-    branches: ["illustrate/**", "!illustrate/flux-cpu"]
+    branches: ["illustrate/**", "!illustrate/flux-cpu", "!illustrate/flux-cpu-*"]
   workflow_dispatch:
     inputs:
       sets:
