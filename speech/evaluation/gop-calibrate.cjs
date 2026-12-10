@@ -19,7 +19,7 @@ const gop = require("../gop");
 const verify = require("../verify");
 
 const [language, ...dirs] = process.argv.slice(2);
-const MARGINS = [0, 0.5, 1, 1.5, 2, 3, 4, 6];
+const MARGINS = [1, 2, 3, 4, 5, 6, 7, 8, 10];
 const load = file => { const pcm = fs.readFileSync(file); const s = new Float32Array(pcm.length / 2); for (let i = 0; i < s.length; i++) s[i] = pcm.readInt16LE(i * 2) / 32768; return s; };
 const hash = text => { let h = 2166136261; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
 const words = text => (text.normalize("NFKC").toLowerCase().replace(/ё/gu, "е").match(/[\p{L}\p{M}]+/gu) ?? []);

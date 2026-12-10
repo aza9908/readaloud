@@ -31,7 +31,9 @@ function competitors(word, language) {
     const swap = other => { const next = [...letters]; next[i] = other; out.add(next.join("")); };
     if (vowels.includes(letter)) for (const other of vowels) { if (other !== letter) swap(other); }
     else for (const other of partners[letter] ?? "") swap(other);
-    if (letters.length >= 3) out.add(letters.filter((_, j) => j !== i).join(""));
+    // A dropped consonant. Not a vowel (an unstressed vowel is reduced in fluent speech, so «мн» would
+    // fit «мен» as well as «мен» does) and not one of a doubled pair («occured», «канабис»).
+    if (letters.length >= 3 && !vowels.includes(letter) && letters[i - 1] !== letter && letters[i + 1] !== letter) out.add(letters.filter((_, j) => j !== i).join(""));
   });
   // A vowel slipped in between two letters.
   for (let i = 1; i < letters.length; i++) for (const vowel of vowels) out.add([...letters.slice(0, i), vowel, ...letters.slice(i)].join(""));
@@ -48,35 +50,41 @@ const NEG = -1e30;
 const logAdd = (a, b) => a < b ? (a < NEG / 2 ? b : b + Math.log1p(Math.exp(a - b))) : (b < NEG / 2 ? a : a + Math.log1p(Math.exp(b - a)));
 
 /**
- * log P(word) on frames of CTC log-probabilities, summed over every alignment, with anything before
- * and after the word (the previous word's tail, the next word's onset).
+ * log P(word) on frames of CTC log-probabilities: summed over every alignment of the word inside a
+ * stretch of frames, maximised over where that stretch starts and ends (the frames outside it are
+ * free: the previous word's tail, the next word's onset). The maximum, not a sum, over the stretch
+ * keeps a word from scoring higher just because it could be placed in more ways.
  * `logProbs`: Float32Array frames × vocabulary, already normalised per frame.
  */
 function forwardScore(logProbs, frames, vocabulary, blank, ids) {
   const L = ids?.length ?? 0;
   if (!L || frames < L) return NEG;
   const row = t => logProbs.subarray(t * vocabulary, (t + 1) * vocabulary);
-  // States: 0 = before (any token, log 1 per frame), 1..2L+1 = CTC states (odd blank, even letter),
-  // 2L+2 = after (any token).
-  const S = 2 * L + 3, after = S - 1;
-  let score = new Float64Array(S).fill(NEG), next = new Float64Array(S);
   const token = s => (s % 2 === 0 ? ids[s / 2 - 1] : blank);
-  score[0] = 0; score[1] = row(0)[blank]; score[2] = row(0)[ids[0]];
-  for (let t = 1; t < frames; t++) {
-    const r = row(t);
-    next.fill(NEG);
-    next[0] = score[0];
-    next[after] = logAdd(score[after], logAdd(score[2 * L], score[2 * L + 1]));
-    for (let s = 1; s < after; s++) {
-      let incoming = score[s];
-      if (s === 1 || s === 2) incoming = logAdd(incoming, score[0]);
-      if (s > 1) incoming = logAdd(incoming, score[s - 1]);
-      if (s % 2 === 0 && s > 2 && ids[s / 2 - 1] !== ids[s / 2 - 2]) incoming = logAdd(incoming, score[s - 2]);
-      if (incoming > NEG / 2) next[s] = incoming + r[token(s)];
+  // States 1..2L+1: CTC states of the word (odd blank, even letter); a stretch may begin with a blank.
+  const S = 2 * L + 2;
+  let best = NEG;
+  let score = new Float64Array(S), next = new Float64Array(S);
+  for (let start = 0; start + L <= frames; start++) {
+    score.fill(NEG);
+    const r0 = row(start);
+    score[1] = r0[blank]; score[2] = r0[ids[0]];
+    for (let t = start; ; t++) {
+      // The stretch ends on the word's last letter (trailing blanks are free anyway).
+      best = Math.max(best, score[2 * L]);
+      if (t + 1 >= frames) break;
+      const r = row(t + 1);
+      next.fill(NEG);
+      for (let s = 2; s < S; s++) {
+        let incoming = score[s];
+        incoming = logAdd(incoming, score[s - 1]);
+        if (s % 2 === 0 && s > 2 && ids[s / 2 - 1] !== ids[s / 2 - 2]) incoming = logAdd(incoming, score[s - 2]);
+        if (incoming > NEG / 2) next[s] = incoming + r[token(s)];
+      }
+      [score, next] = [next, score];
     }
-    [score, next] = [next, score];
   }
-  return logAdd(score[after], logAdd(score[2 * L], score[2 * L + 1]));
+  return best;
 }
 
 /**
