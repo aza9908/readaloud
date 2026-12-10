@@ -109,7 +109,9 @@ async function decode() {
   };
   const every = Number(everyArg), augmentEvery = Number(augmentEveryArg);
   const [shard, of] = shardArg.split("/").map(Number);
-  const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0).filter((_, n) => n % of === shard);
+  // A hash of the case id, not its parity: word-cases.mjs writes a near word and the same word after
+  // a page word next to each other, so every second id would drop one kind entirely.
+  const mine = cases.filter(row => row.cls === "noise" || hash("pick:" + row.id) % every === 0).filter((_, n) => n % of === shard);
   const result = [];
   let done = 0;
   const started = Date.now();
