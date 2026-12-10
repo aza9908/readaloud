@@ -156,6 +156,10 @@ jobs:
       - name: Control (production configuration)
         run: |
           set -e
+          # With a candidate branch the control is that branch with its switches off, so the gate
+          # judges the switch alone; without one, this checkout (production).
+          dir=.; [ -n "$CANDIDATE_REF" ] && dir=candidate
+          cd "$dir"
           a="${{ steps.size.outputs.args }}"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
           if [ "${{ matrix.part }}" = words ]; then
@@ -183,7 +187,7 @@ jobs:
             $s reading /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             $s latency /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             # The control's latency again after the candidate's: runner drift shows as a control-to-control change.
-            (cd "$GITHUB_WORKSPACE" && $s latency /tmp/parts/control-again $a --tag again)
+            $s latency /tmp/parts/control-again $a --tag again
             $s fleurs /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
             if [ "${{ matrix.language }}" = kk ]; then
               $s ksc /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"

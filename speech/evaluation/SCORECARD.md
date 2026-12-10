@@ -101,6 +101,13 @@ From the engine simulator, per pacing:
   `drift.ahead`: the most words the cursor ever ran ahead of the reader (should stay 0).
 - `lag.word`: median seconds from the end of a word to its credit (word by word).
 
+- Latency to highlight (`highlight.*`): seconds from the end of a word in the audio to the
+  server's credit of it (median and p90, word by word and fluent), and to the purple focus that a
+  partial result already moves (`highlight.focus*`). It is measured on the simulator's clock: the
+  app's own windows and probes, a 0.12 s round trip and the VPS decode model above. Client-side
+  rendering is not included (measured separately by the client work). The gate refuses a change
+  that makes the credit p90 more than 0.15 s slower.
+
 ### 4. Free transcription (base model)
 
 WER and CER of `recognizeReading` without page words (the plain decoder, no hotwords) on FLEURS
@@ -145,6 +152,7 @@ audio, only from which cases flip.
 | `pages.*` | may lose at most one page (of 24) | one stuck page is what a child notices |
 | `stalls.*` | at most +0.25 per page | |
 | `latency.p95` per language, `load.p95` | at most +20 % | owner's rule; the scorecard also re-measures the control after the candidate, so runner drift is visible |
+| `highlight.creditWordP90`, `highlight.creditFluentP90` | at most +0.15 s | the cursor already lags fast readers; a change must not add to it |
 | `wer.fleurs`, `wer.ksc` | at most +1.0 point | the base model must not get worse |
 | gain | mean `accept.alone` change ≥ +0.5 point, or mean `accept.readingWord` ≥ +1.0 point, or p95 ≤ 90 % of the control in every language | "acceptance should grow"; a pure speed-up with equal accuracy also passes |
 
@@ -161,7 +169,8 @@ its output by the hash of the scripts and the books; a new book changes the audi
 - A branch: `candidate_ref` = `codex/asr-second-opinion` and `candidate_env` =
   `BOOKSER_FIRST_WORD_CONTEXT=session`. The candidate's speech server and client engine run with this
   branch's evaluation scripts, which pass the request fields of PR #79 (`at`, `lead`, the session's
-  last word) when the code has them.
+  last word) when the code has them. The control is then the same branch with its switches off, so
+  the gate judges the switch alone.
 - Locally (needs Piper, voices and ffmpeg, see the workflow):
   `node --import tsx speech/evaluation/scorecard.mjs run kk words /tmp/parts/control`, then
   `node --import tsx speech/evaluation/scorecard.mjs collect /tmp/parts/control /tmp/out`.

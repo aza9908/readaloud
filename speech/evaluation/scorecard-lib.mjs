@@ -31,6 +31,12 @@ export const METRICS = [
   { key: "drift.fluent", label: "drift behind, fluent", unit: "words", better: "down", text: "" },
   { key: "drift.ahead", label: "drift ahead (max)", unit: "words", better: "down", text: "most words the cursor ever ran ahead of the reader" },
   { key: "lag.word", label: "credit lag median, word by word", unit: "s", better: "down", text: "end of a word to its credit" },
+  { key: "highlight.creditWord", label: "latency to highlight (credit), word by word, median", unit: "sec", better: "down", text: "end of a word in the audio to the server's credit of it" },
+  { key: "highlight.creditWordP90", label: "latency to highlight (credit), word by word, p90", unit: "sec", better: "down", text: "" },
+  { key: "highlight.creditFluent", label: "latency to highlight (credit), fluent, median", unit: "sec", better: "down", text: "" },
+  { key: "highlight.creditFluentP90", label: "latency to highlight (credit), fluent, p90", unit: "sec", better: "down", text: "" },
+  { key: "highlight.focusWord", label: "latency to focus (partial result), word by word, median", unit: "sec", better: "down", text: "end of a word to the purple focus moving past it" },
+  { key: "highlight.focusFluent", label: "latency to focus (partial result), fluent, median", unit: "sec", better: "down", text: "" },
   { key: "wer.fleurs", label: "FLEURS WER", unit: "%", better: "down", text: "free transcription, no page text (base model)" },
   { key: "cer.fleurs", label: "FLEURS CER", unit: "%", better: "down", text: "" },
   { key: "wer.ksc", label: "KSC WER", unit: "%", better: "down", text: "ISSAI Kazakh Speech Corpus test sample (kk only)" },
@@ -70,6 +76,7 @@ export const THRESHOLDS = {
   pagesDrop: 1,          // pages of the simulator (24 per pacing)
   stallsRise: 0.25,      // stall episodes per page
   latency: 1.2,          // p95 ratio, 2 s window decode and load test
+  highlightRise: 0.15,   // seconds of latency to highlight (credit, p90): what a fast reader sees
   werRise: 1.0,          // points of base-model WER (FLEURS, KSC)
   gainAccept: 0.5,       // points: mean accept.alone gain over the languages, or
   gainReading: 1.0,      // points: mean connected-reading (word by word) gain, or
@@ -102,7 +109,7 @@ export function formatValue(key, v) {
   const unit = metricInfo(key)?.unit;
   if (unit === "%") return v.toFixed(1) + "%";
   if (unit === "ms") return Math.round(v) + " ms";
-  if (unit === "s") return v.toFixed(2) + " s";
+  if (unit === "s" || unit === "sec") return v.toFixed(2) + " s";
   return v.toFixed(2);
 }
 export function formatDelta(key, d) {
@@ -110,13 +117,13 @@ export function formatDelta(key, d) {
   const unit = metricInfo(key)?.unit;
   if (isRelative(unit)) { const pct = Math.round((d - 1) * 100); return (pct >= 0 ? "+" : "") + pct + "%"; }
   const digits = unit === "%" ? 1 : 2;
-  return (d >= 0 ? "+" : "") + d.toFixed(digits);
+  return (d >= 0 ? "+" : "") + d.toFixed(digits) + (unit === "sec" ? " s" : "");
 }
 
 // The one-line summary per language.
 export const LINE = [
   ["accept", "accept.alone"], ["ctx", "accept.afterWord"], ["FA", "fa.all"], ["reading", "accept.readingWord"],
-  ["pages", "pages.word"], ["stalls", "stalls.word"], ["WER", "wer.fleurs"], ["p95", "latency.p95"],
+  ["pages", "pages.word"], ["stalls", "stalls.word"], ["highlight", "highlight.creditFluent"], ["WER", "wer.fleurs"], ["p95", "latency.p95"],
 ];
 export function summaryLine(card, baseline, language) {
   const parts = LINE.map(([name, key]) => {
@@ -177,6 +184,8 @@ export function gate(candidate, baseline, thresholds = THRESHOLDS) {
       check(language, key, `may lose at most ${t.pagesDrop} page`, -limit, d => d >= -limit - 1e-9);
     }
     for (const key of ["stalls.word", "stalls.fluent"]) check(language, key, `may rise at most ${t.stallsRise} per page`, t.stallsRise, d => d <= t.stallsRise + 1e-9);
+    // Latency to highlight: the cursor must not fall further behind a reader.
+    for (const key of ["highlight.creditWordP90", "highlight.creditFluentP90"]) check(language, key, `may rise at most ${t.highlightRise} s`, t.highlightRise, d => d <= t.highlightRise + 1e-9);
     // Latency and the base model.
     check(language, "latency.p95", `p95 may rise at most ${Math.round((t.latency - 1) * 100)} %`, t.latency, d => d <= t.latency + 1e-9);
     for (const key of ["wer.fleurs", "wer.ksc"]) check(language, key, `WER may rise at most ${t.werRise} point`, t.werRise, d => d <= t.werRise + 1e-9);
@@ -246,7 +255,7 @@ export function markdown(card, baseline, { title = "ASR scorecard", gateResult }
   table("2. False acceptance by type", METRICS.filter(m => m.key.startsWith("fa.")).map(m => m.key));
   table("3. Pages, stalls, drift", ["pages.word", "pages.fluent", "pages.cleanWord", "pages.afterSkip", "stalls.word", "stalls.fluent", "drift.word", "drift.fluent", "drift.ahead", "lag.word"]);
   table("4. Free transcription (base model)", ["wer.fleurs", "cer.fleurs", "wer.ksc", "cer.ksc"]);
-  table("5. Latency", ["latency.p50", "latency.p95"]);
+  table("5. Latency", ["latency.p50", "latency.p95", "highlight.creditWord", "highlight.creditWordP90", "highlight.creditFluent", "highlight.creditFluentP90", "highlight.focusWord", "highlight.focusFluent"]);
   if (shared) lines.push(`Load test: p50 ${formatValue("load.p50", value(card, "shared", "load.p50"))}, p95 ${formatValue("load.p95", value(card, "shared", "load.p95"))} (16 readers, kk, 4 decodes x 1 thread).`, "");
   table("6. Robustness slices", METRICS.filter(m => m.key.startsWith("slice")).map(m => m.key));
   if (card.notes?.length) lines.push("## Notes", "", ...card.notes.map(note => `- ${note}`), "");

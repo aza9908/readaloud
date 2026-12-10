@@ -200,6 +200,11 @@ async function partReading(language, work, opts, env) {
     "drift.word": word.driftBehindWords, "drift.fluent": fluent.driftBehindWords,
     "drift.ahead": Math.max(word.driftAheadMaxWords ?? 0, fluent.driftAheadMaxWords ?? 0),
     "lag.word": word.lagMedianS,
+    // Latency to highlight: from the end of a word in the audio to the server's credit of it
+    // (median and p90), and to the purple focus a partial result already moves.
+    "highlight.creditWord": word.lagMedianS, "highlight.creditWordP90": word.lagP90S,
+    "highlight.creditFluent": fluent.lagMedianS, "highlight.creditFluentP90": fluent.lagP90S,
+    "highlight.focusWord": word.focusMoveMedianS, "highlight.focusFluent": fluent.focusMoveMedianS,
     "fa.skip": percent(skip.falseCredit), "fa.substitute": percent(substitute.falseCredit), "fa.silence": percent(silence.falseCredit),
   };
   // Words on the simulator's pages, for the gate's "2 words" allowance.
