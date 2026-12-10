@@ -101,12 +101,30 @@ class HotwordSpeller {
       .filter(pieces => { const key = pieces.join(" "); return !seen.has(key) && seen.add(key); });
   }
 
-  phrases(words, wordScore) {
+  phrases(words, wordScore, distractors) {
     const lines = [];
     for (const word of words) {
       for (const pieces of this.spellings(word)) {
         const perToken = wordScore / pieces.length;
         lines.push(pieces.join(" ") + " :" + perToken.toFixed(3));
+      }
+    }
+    // Miscue options (arXiv 2306.03444): likely misreadings of the first words get a smaller bonus,
+    // so a near word that was really said has a biased path of its own instead of being pulled
+    // onto the page word. One spelling each (the fewest pieces) keeps the graph small.
+    if (distractors?.score > 0) {
+      const seen = new Set(words);
+      for (const word of words.slice(0, distractors.words)) {
+        let added = 0;
+        for (const rival of distractors.rivals(word)) {
+          if (added >= distractors.perWord) break;
+          if (seen.has(rival)) continue;
+          seen.add(rival);
+          const pieces = this.segmentations(rival)[0];
+          if (!pieces) continue;
+          lines.push(pieces.join(" ") + " :" + (distractors.score / pieces.length).toFixed(3));
+          added++;
+        }
       }
     }
     return lines.join("/");

@@ -57,10 +57,32 @@ let speller;
 let russian;
 
 /** sherpa-onnx hotwords for the expected page words, or "" when there is nothing to bias towards. */
-function readingHotwords(expect, score = hotwordScore, directory = modelDir) {
+function readingHotwords(expect, score = hotwordScore, directory = modelDir, language = undefined, distractors = distractorConfig) {
   if (!textAware || !score || !expect?.length) return "";
   speller ??= HotwordSpeller.fromTokensFile(path.join(directory, "tokens.txt"));
-  return speller.phrases(expect, score);
+  const rivals = distractors && language ? { ...distractors, rivals: word => rivalOrder(word, gop.competitors(word, language)) } : undefined;
+  return speller.phrases(expect, score, rivals);
+}
+
+// Miscue options (speech/hotwords.js phrases): BOOKSER_HOTWORD_DISTRACTORS=SCORE[:WORDS[:PER_WORD]],
+// the total bonus of a likely misreading of each of the first WORDS page words (default 3 words,
+// 12 misreadings each). Off unless set.
+const distractorConfig = (() => {
+  const match = /^(\d+(?:\.\d+)?)(?::(\d+))?(?::(\d+))?$/u.exec(String(process.env.BOOKSER_HOTWORD_DISTRACTORS ?? "").trim());
+  return match && Number(match[1]) > 0 ? { score: Number(match[1]), words: Number(match[2] ?? 3), perWord: Number(match[3] ?? 12) } : undefined;
+})();
+/**
+ * The misreadings to bias first: a word cut short or lengthened (a dropped letter, an added ending,
+ * the first syllable), then a changed consonant, then a changed vowel.
+ */
+function rivalOrder(word, rivals) {
+  const vowels = /[аеёиоуыэюяәөұүіaeiouy]/u;
+  const rank = rival => {
+    if ([...rival].length !== [...word].length) return 0;
+    const at = [...rival].findIndex((letter, i) => letter !== [...word][i]);
+    return vowels.test([...word][at] ?? "") ? 2 : 1;
+  };
+  return rivals.map((rival, i) => ({ rival, i, r: rank(rival) })).sort((a, b) => a.r - b.r || a.i - b.i).map(item => item.rival);
 }
 
 async function recognizeRussian(samples, checkConfidence) {
@@ -241,14 +263,14 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
   if (language === "ru" && russianReadingModel === "zipformer") return recognizeRussian(samples, true);
   // Tests pass their own recognizer and hotwords; production opens the model once.
   const decoder = options.recognizer ?? (recognizer ??= openRecognizer());
-  const hotwords = options.hotwords ?? (textAwareLanguages.has(language) ? readingHotwords(expect) : "");
+  const hotwords = options.hotwords ?? (textAwareLanguages.has(language) ? readingHotwords(expect, hotwordScore, modelDir, language) : "");
   const pitch = normalizePitch(samples, options.pitch === undefined ? pitchConfig : options.pitch);
   const input = pitch.samples;
   // Without hotwords there is nothing to bias, so no context is needed for the first word.
   const context = hotwords ? windowContext(options) : undefined;
   const joined = prependContext(input, context);
   const firstScore = options.contextScore === undefined ? contextScore : options.contextScore;
-  const biased = context && firstScore !== undefined && !options.hotwords ? readingHotwords(expect, firstScore) : hotwords;
+  const biased = context && firstScore !== undefined && !options.hotwords ? readingHotwords(expect, firstScore, modelDir, language) : hotwords;
   const stream = biased ? decoder.createStream(biased) : decoder.createStream();
   stream.acceptWaveform({ sampleRate: 16000, samples: joined.samples });
   const raw = await decoder.decodeAsync(stream);
