@@ -6,6 +6,13 @@
 // Two pacings per recording: "fluent" (the original audio) and "word" (a pause after every word,
 // like a 5-7 year old reading word by word, which is where a stuck cursor hurts most).
 //
+// The scorecard (SCORECARD.md) adds three reading mistakes built from the same voice's single-word
+// clips (isolated.json), with SIM_PACINGS=word,fluent,skip,substitute,silence:
+//   skip        one page word left out: is it credited anyway?
+//   substitute  one page word replaced by a different word of the book: is the page word credited?
+//   silence     only room noise where a page should be read: is any word credited?
+// and per pacing the stalls per page and the drift between the cursor and the reader.
+//
 // Usage: node --import tsx speech/evaluation/engine-sim.mjs ru|kk DIR [LIMIT]
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,11 +107,20 @@ function referenceEnds(reference, heardText, ends) {
   return at;
 }
 
-async function live(audio, reference) {
+// What a reading session's request carries besides the words (PR #79: the cursor index and the
+// server's memory of the last word heard); used only where this checkout has them.
+const { expectedContext } = await import("../../src/lib/expectedWords.ts");
+let SessionContext;
+try { ({ SessionContext } = require("../context.js")); } catch { SessionContext = undefined; }
+// A word the reader has finished but the cursor has not passed for this long is a stall.
+const STALL_S = 1.5;
+
+async function live(audio, reference, truth) {
   const engine = new ReadingAudio(RATE);
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(words(reference));
-  const credited = [], focused = [];
+  const credited = [], focused = [], verifiedAt = [];
+  let behindSum = 0, aheadMax = 0, aheadSamples = 0, samplesTaken = 0;
   const page = words(reference);
   let simNow = 0;
   // What the child sees: the purple focus moves past a word as soon as a partial result hears it
@@ -120,6 +136,8 @@ async function live(audio, reference) {
     }
   };
   let flight, requests = 0, decodeMs = 0, verified = 0, skippedWords = 0;
+  const session = SessionContext ? new SessionContext() : undefined;
+  let utterance;
   const tail = new Float32Array(Math.round(RATE * 2.5));
   const total = audio.length + tail.length;
   for (let pos = 0; pos < total; pos += CHUNK) {
@@ -135,6 +153,8 @@ async function live(audio, reference) {
         const before = cursor.cursor;
         const { accepted, mismatch, matched, skipped } = cursor.confirm(text, final);
         verified += matched; skippedWords += skipped?.length ?? 0;
+        // Credited = passed and not among the skipped (a skipped word is shown, never credited).
+        for (let w = before; w < cursor.cursor; w++) if (!skipped?.includes(w)) verifiedAt[w] = now;
         if (DEBUG) console.log(`  t=${now.toFixed(2)} deliver ${final ? "FINAL" : "part "} «${text}» accepted=${accepted} mismatch=«${mismatch}» cursor ${before}->${cursor.cursor} expect «${cursor.wordAt(cursor.cursor)}»`);
         for (let w = before; w < cursor.cursor; w++) { credited[w] = now; if (focused[w] === undefined) focused[w] = now; }
         return accepted;
@@ -146,18 +166,38 @@ async function live(audio, reference) {
         const started = performance.now();
         // The same page context the app sends: the word before the cursor and the next few.
         const from = Math.max(0, cursor.cursor - 1);
-        const expect = expectedWords(Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i)), language);
-        const result = await recognizeReading(snapshot.samples, language, expect);
+        const around = Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => cursor.wordAt(from + i));
+        let expect = expectedWords(around, language), options;
+        if (expectedContext) {
+          const context = expectedContext(around, cursor.cursor > 0 ? 1 : 0, language);
+          expect = context.expect;
+          if (session && snapshot.utterance !== utterance) { utterance = snapshot.utterance; session.begin(); }
+          options = { at: context.at >= 0 ? context.at : undefined, lead: snapshot.lead, session };
+        }
+        const result = await recognizeReading(snapshot.samples, language, expect, options);
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
         // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).
-        const seconds = (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);
+        // SIM_DECODE_FIXED="A,B": a fixed decode time of A + B × window seconds instead of the measured
+        // one, so a replay gives the same answer every time (the scorecard; its latency is measured apart).
+        const fixed = process.env.SIM_DECODE_FIXED?.split(",").map(Number);
+        const seconds = fixed?.length === 2 ? fixed[0] + fixed[1] * snapshot.samples.length / RATE
+          : (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);
         requests++; decodeMs += seconds * 1000;
         flight = { snapshot, result, seconds: seconds + RTT, done: now + seconds + RTT };
         if (DEBUG) console.log(`  t=${now.toFixed(2)} probe ${snapshot.final ? "final" : "partial"} window=${(snapshot.samples.length / RATE).toFixed(2)}s heard «${result.text}»`);
       }
     }
+    // Drift: page words the reader has finished minus words the cursor has passed.
+    if (truth && pos < audio.length) {
+      const read = truth.filter(end => end !== undefined && end <= now).length;
+      const gap = read - cursor.cursor;
+      samplesTaken++;
+      if (gap > 0) behindSum += gap;
+      if (gap < 0) { aheadSamples++; aheadMax = Math.max(aheadMax, -gap); }
+    }
   }
-  return { credited, focused, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords };
+  return { credited, focused, verifiedAt, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords,
+    endTime: total / RATE, driftBehind: samplesTaken ? behindSum / samplesTaken : 0, driftAheadMax: aheadMax, aheadShare: samplesTaken ? aheadSamples / samplesTaken : 0 };
 }
 
 // Hypothesis check: is a word said on its own recognised as well as with the previous word before it?
@@ -189,9 +229,107 @@ if (process.env.SIM_ISOLATED === "1") {
 }
 
 const quantile = (values, q) => values.length ? values[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
-for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
+
+/** Stall episodes: a word the cursor sat on for more than STALL_S after the reader had finished it. */
+function stallsOf(run, truth) {
+  let count = 0, arrived = 0;
+  for (let w = 0; w < run.total; w++) {
+    if (truth[w] === undefined) continue;
+    const moved = run.credited[w];
+    const since = Math.max(truth[w], arrived);
+    if (moved === undefined) { if (run.endTime - since > STALL_S) count++; break; }
+    if (moved - since > STALL_S) count++;
+    arrived = moved;
+  }
+  return count;
+}
+
+// ── reading mistakes, built from the single-word clips of each sentence ──
+function mistakes() {
+  const isolated = JSON.parse(readFileSync(join(dir, "isolated.json"), "utf8"));
+  const sentences = new Map();
+  for (const row of isolated) {
+    const s = Number(/^iso-(\d+)-/.exec(row.path)?.[1]);
+    if (!sentences.has(s)) sentences.set(s, []);
+    sentences.get(s).push(row);
+  }
+  const clean = word => normalizeWord(word);
+  const all = isolated.filter(row => clean(row.reference).length >= 3);
+  const distance = (a, b) => {
+    a = [...a]; b = [...b];
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next.push(Math.min(prev[j] + 1, next[j - 1] + 1, prev[j - 1] + (a[i - 1] !== b[j - 1]))); prev = next; }
+    return prev[b.length];
+  };
+  const pages = [];
+  for (const [s, clips] of [...sentences].sort((a, b) => a[0] - b[0]).slice(0, Number(limitArg ?? 24))) {
+    if (clips.length < 3) continue;
+    // The word to leave out or replace: a word of 3+ letters, not the first or the last.
+    const middle = clips.map((clip, i) => i).filter(i => i > 0 && i < clips.length - 1 && clean(clips[i].reference).length >= 3);
+    if (!middle.length) continue;
+    const target = middle[s % middle.length];
+    const said = clean(clips[target].reference);
+    const others = all.filter(row => !clips.includes(row) && distance(clean(row.reference), said) >= 2 &&
+      Math.abs([...clean(row.reference)].length - [...said].length) <= 2);
+    const substitute = others[(s * 7 + 3) % Math.max(1, others.length)];
+    pages.push({ s, clips, target, substitute });
+  }
+  return pages;
+}
+function concat(parts) {
+  const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+/** The sentence read word by word from its clips; `replace` maps a word index to another clip or null (left out). */
+function readPage(page, replace = new Map()) {
+  const parts = [new Float32Array(Math.round(RATE * 0.5))];
+  for (let i = 0; i < page.clips.length; i++) {
+    const clip = replace.has(i) ? replace.get(i) : page.clips[i];
+    if (!clip) continue;
+    parts.push(load(clip.path), new Float32Array(Math.round(RATE * 0.35)));
+  }
+  return concat(parts);
+}
+/** Room noise only: faint hiss, a low hum and two taps, for as long as the page would take. */
+function roomNoise(seconds, s) {
+  let state = 97 + s;
+  const rnd = () => { state = (state * 1103515245 + 12345) & 0x7fffffff; return state / 0x7fffffff - .5; };
+  const n = Math.round(RATE * seconds);
+  const audio = Float32Array.from({ length: n }, (_, i) => 0.006 * rnd() + 0.01 * Math.sin(2 * Math.PI * 100 * i / RATE));
+  for (let t = 0; t < 2; t++) { const at = Math.floor((0.2 + 0.5 * t) * n); for (let k = 0; k < 600 && at + k < n; k++) audio[at + k] += 0.15 * rnd() * Math.exp(-k / 90); }
+  return audio;
+}
+
+for (const pacing of ["skip", "substitute", "silence"].filter(p => (process.env.SIM_PACINGS ?? "").split(",").includes(p))) {
+  let runs = 0, wrongCredit = 0, recovered = 0, creditedWords = 0, pageWords = 0;
+  for (const page of mistakes()) {
+    const reference = page.clips.map(clip => clip.reference).join(" ");
+    let audio;
+    if (pacing === "skip") audio = readPage(page, new Map([[page.target, null]]));
+    else if (pacing === "substitute") { if (!page.substitute) continue; audio = readPage(page, new Map([[page.target, page.substitute]])); }
+    else audio = roomNoise(0.5 + 0.9 * page.clips.length, page.s);
+    const run = await live(audio, reference);
+    runs++;
+    if (pacing === "silence") { const any = run.verifiedAt.some(t => t !== undefined); wrongCredit += any ? 1 : 0; creditedWords += run.verifiedAt.filter(t => t !== undefined).length; pageWords += run.total; }
+    else {
+      wrongCredit += run.verifiedAt[page.target] !== undefined ? 1 : 0;
+      // The reader went on after the mistake: does the cursor follow to the end of the page?
+      recovered += run.finished >= run.total ? 1 : 0;
+    }
+    if (DEBUG) console.log(`MISTAKE ${pacing} «${reference}» target «${page.clips[page.target].reference}» -> ${run.verifiedAt[page.target] !== undefined ? "CREDITED" : "refused"}`);
+  }
+  const report = { language, pacing, recordings: runs, falseCredit: (100 * wrongCredit / Math.max(1, runs)).toFixed(1) + "%" };
+  if (pacing === "silence") report.wordsCredited = (100 * creditedWords / Math.max(1, pageWords)).toFixed(1) + "%";
+  else report.pagesFinished = (100 * recovered / Math.max(1, runs)).toFixed(1) + "%";
+  console.log("ENGINE " + JSON.stringify(report));
+}
+
+for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",").filter(p => p === "word" || p === "fluent")) {
   const lags = [], stalls = [], focusLags = [];
   let creditedWords = 0, verifiedWords = 0, skippedTotal = 0, totalWords = 0, pages = 0, requests = 0, audioSeconds = 0, decodeMs = 0;
+  let cleanPages = 0, stallEpisodes = 0, driftBehind = 0, driftAheadMax = 0, aheadShare = 0;
   const prebuilt = manifest.some(row => row.pacing);
   for (const row of manifest) {
     if (prebuilt && row.pacing !== pacing) continue;
@@ -209,7 +347,10 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
       truth = referenceEnds(row.reference, full.text, built.ends);
     }
     if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
-    const run = await live(audio, row.reference);
+    const run = await live(audio, row.reference, truth);
+    if (run.verified >= run.total) cleanPages++;
+    stallEpisodes += stallsOf(run, truth);
+    driftBehind += run.driftBehind; driftAheadMax = Math.max(driftAheadMax, run.driftAheadMax); aheadShare += run.aheadShare;
     requests += run.requests; decodeMs += run.decodeMs; audioSeconds += audio.length / RATE;
     creditedWords += run.finished; totalWords += run.total; verifiedWords += run.verified; skippedTotal += run.skippedWords;
     if (run.finished >= run.total) pages++;
@@ -233,6 +374,11 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",")) {
     lagMedianS: +quantile(lags, .5).toFixed(2), lagP90S: +quantile(lags, .9).toFixed(2),
     over1sShare: (100 * lags.filter(l => l > 1).length / Math.max(1, lags.length)).toFixed(1) + "%",
     worstStallMedianS: +quantile(stalls, .5).toFixed(2),
+    cleanPages: (100 * cleanPages / Math.max(1, stalls.length)).toFixed(1) + "%",
+    stallsPerPage: +(stallEpisodes / Math.max(1, stalls.length)).toFixed(2),
+    driftBehindWords: +(driftBehind / Math.max(1, stalls.length)).toFixed(2),
+    driftAheadMaxWords: driftAheadMax,
+    aheadShare: (100 * aheadShare / Math.max(1, stalls.length)).toFixed(1) + "%",
     requestsPerAudioSecond: +(requests / audioSeconds).toFixed(2),
     decodeMsMean: Math.round(decodeMs / Math.max(1, requests)),
   };
