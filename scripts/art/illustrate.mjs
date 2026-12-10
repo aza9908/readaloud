@@ -232,9 +232,11 @@ async function toWebp(buffer) {
 }
 
 /** FLUX reads about 256 tokens: the scene first, then the style, the character sheet, the setting and what to avoid. */
-function fluxPrompt(set, scene) {
+function fluxPrompt(set, scene, key) {
   const { lead, style, avoid } = prompts.flux;
-  return [lead + " " + scene, style, "Characters: " + set.characters, "Setting: " + set.setting, avoid]
+  // set.cast["NN"]: only the characters of this one picture (FLUX draws everyone in the sheet otherwise).
+  const characters = set.cast?.[key] ?? set.characters;
+  return [lead + " " + scene, style, "Characters: " + characters, "Setting: " + set.setting, avoid]
     .map(part => part.trim().replace(/\s+/g, " ")).join(" ");
 }
 
@@ -264,8 +266,8 @@ async function drawJob(job) {
   if (provider !== "gemini") {
     const seed = (job.set.seeds?.[job.key] ?? job.set.seed ?? seedOf(job.id)) + (job.seedOffset ?? 0);
     image = provider === "flux-cpu"
-      ? await drawFluxCpu(fluxPrompt(job.set, job.scene), seed, job.file)
-      : await drawPollinations(fluxPrompt(job.set, job.scene), seed, job.file);
+      ? await drawFluxCpu(fluxPrompt(job.set, job.scene, job.key), seed, job.file)
+      : await drawPollinations(fluxPrompt(job.set, job.scene, job.key), seed, job.file);
   } else {
     // The cover (or, for a set without one, the first scene) is the character reference.
     const referenceFile = jobsOf(job.id, job.set)[0].file;
