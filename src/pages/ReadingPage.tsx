@@ -2,6 +2,7 @@ import { resumeWord } from "@/lib/readingEdition";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookJacket } from "@/components/BookJacket";
+import { FloatingGo } from "@/components/FloatingGo";
 import { BookserIcon } from "@/components/BookserIcon";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
@@ -1183,6 +1184,14 @@ function ReadingSessionPage() {
           )}
         </div>
       </footer>}
+      {!finished && !reader.isListening && !reader.isStarting && !tricky && !talk && !shyraqOpen && !retellFor && !resumePrompt && (
+        <FloatingGo watch={`${pageIndex}/${pageDone}/${trickyWords.length}`}
+          label={pageDone ? ui.go : startLabel} onClick={pageDone ? forward : startReading}
+          disabled={pageDone ? false : (!reader.isSupported || guidePlaying)}>
+          {pageDone ? <>{ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" /></>
+            : <><Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}</>}
+        </FloatingGo>
+      )}
       </div>
 
       {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}
