@@ -1,0 +1,233 @@
+name: ASR scorecard
+# One fixed set of numbers for the production speech configuration of each language (RU, KK, EN):
+# word acceptance, false acceptance by type, pages / stalls / drift, free-transcription WER on public
+# corpora, latency, robustness slices. Definitions and thresholds: speech/evaluation/SCORECARD.md.
+#
+# Production only (no inputs, weekly, or a push to eval/asr-scorecard): results against the stored
+# baseline. A candidate (candidate_env and/or candidate_ref): the control (production) and the
+# candidate are measured in the same jobs on the same audio, and scorecard-gate.mjs says PASS/FAIL.
+#
+# Privacy: synthetic Piper speech and public corpora only; no production audio, transcripts or
+# children's voices. Artifacts hold numbers only.
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_env:
+        description: 'Server switches for a candidate, e.g. "BOOKSER_HOTWORD_SCORE=4.5" (empty = production only)'
+        default: ""
+      candidate_ref:
+        description: Branch or commit whose speech server and client engine to score as the candidate (empty = this checkout)
+        default: ""
+      label:
+        description: Name of the candidate in the report
+        default: candidate
+      languages:
+        description: Languages as a JSON list
+        default: '["ru","kk","en"]'
+      words:
+        description: Book words per language in the word benchmark
+        default: "120"
+  schedule:
+    - cron: "17 2 * * 1"   # Mondays 02:17 UTC
+  push:
+    branches: [eval/asr-scorecard, eval/asr-scorecard-smoke]
+  pull_request:
+    paths:
+      - "speech/evaluation/scorecard*"
+      - "speech/test/scorecard.test.js"
+      - ".github/workflows/asr-scorecard.yml"
+permissions:
+  contents: read
+concurrency:
+  group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+env:
+  SMOKE: ${{ github.ref == 'refs/heads/eval/asr-scorecard-smoke' }}
+  CANDIDATE_ENV: ${{ github.event.inputs.candidate_env || '' }}
+  CANDIDATE_REF: ${{ github.event.inputs.candidate_ref || '' }}
+jobs:
+  selftest:
+    # Pull requests: the gate and the scripts, no model (seconds).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Gate and summary tests
+        run: node --test speech/test/scorecard.test.js
+      - name: Scripts parse
+        run: |
+          for f in scorecard.mjs scorecard-lib.mjs scorecard-gate.mjs scorecard-words.cjs engine-sim.mjs production-words.cjs load-test.cjs; do node --check speech/evaluation/$f; done
+          python3 -m py_compile speech/evaluation/reading-prepare.py speech/evaluation/fleurs.py
+      - name: Stored baseline passes its own schema
+        run: |
+          [ -f speech/evaluation/scorecard/baseline.json ] || { echo "no baseline yet"; exit 0; }
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { gate, LANGUAGES } from "./speech/evaluation/scorecard-lib.mjs";
+            const card = JSON.parse(readFileSync("speech/evaluation/scorecard/baseline.json", "utf8"));
+            for (const l of LANGUAGES) if (!card.languages[l]) throw new Error("baseline lacks " + l);
+            const same = gate(card, card);
+            if (same.failed.length) throw new Error("baseline fails against itself");
+            console.log("baseline", card.date, card.commit, Object.keys(card.languages).join(","));'
+
+  measure:
+    if: github.event_name != 'pull_request'
+    needs: selftest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        language: ${{ fromJSON(github.event.inputs.languages || '["ru","kk","en"]') }}
+        part: [words, reading]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+      WORK: /tmp/scorecard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        if: matrix.part == 'reading'
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Python for the public corpora
+        if: matrix.part == 'reading'
+        run: pip install -q pyarrow
+      - name: App and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium \
+                   en/en_US/lessac/medium/en_US-lessac-medium; do
+            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+          done
+      - name: Sizes
+        id: size
+        run: |
+          if [ "$SMOKE" = "true" ]; then echo "args=--words 12 --sentences 3 --fleurs 3" >> "$GITHUB_OUTPUT";
+          else echo "args=--words ${{ github.event.inputs.words || '120' }} --sentences 24 --fleurs 32" >> "$GITHUB_OUTPUT"; fi
+      # The same synthetic audio week after week (Piper does not repeat itself bit for bit). Only
+      # Piper output is cached, never a public corpus.
+      - name: Synthetic speech cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.WORK }}/${{ matrix.language }}/book
+            ${{ env.WORK }}/${{ matrix.language }}/words
+          key: scorecard-tts-v1-${{ matrix.language }}-${{ matrix.part }}-${{ steps.size.outputs.args }}-${{ hashFiles('speech/evaluation/tts-reading.mjs', 'speech/evaluation/word-cases.mjs', 'seed/books.full.json') }}
+      - name: Candidate checkout
+        if: env.CANDIDATE_REF != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_REF }}
+          path: candidate
+      - name: Candidate dependencies (its server and engine, this branch's evaluation scripts)
+        if: env.CANDIDATE_REF != ''
+        run: |
+          rm -rf candidate/speech/evaluation && cp -r speech/evaluation candidate/speech/evaluation
+          (cd candidate && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
+      - name: Control (production configuration)
+        run: |
+          set -e
+          a="${{ steps.size.outputs.args }}"
+          s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
+          if [ "${{ matrix.part }}" = words ]; then
+            BOOKSER_DECODE_THREADS=4 $s words /tmp/parts/control $a
+          else
+            $s reading /tmp/parts/control $a
+            $s latency /tmp/parts/control $a
+            $s fleurs /tmp/parts/control $a --optional
+            if [ "${{ matrix.language }}" = kk ]; then
+              $s ksc /tmp/parts/control $a --optional
+              $s load /tmp/parts/control $a
+            fi
+          fi
+      - name: Candidate
+        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != ''
+        run: |
+          set -e
+          dir=.; [ -n "$CANDIDATE_REF" ] && dir=candidate
+          cd "$dir"
+          a="${{ steps.size.outputs.args }} --tag candidate"
+          s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
+          if [ "${{ matrix.part }}" = words ]; then
+            BOOKSER_DECODE_THREADS=4 $s words /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
+          else
+            $s reading /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
+            $s latency /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
+            # The control's latency again after the candidate's: runner drift shows as a control-to-control change.
+            (cd "$GITHUB_WORKSPACE" && $s latency /tmp/parts/control-again $a --tag again)
+            $s fleurs /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
+            if [ "${{ matrix.language }}" = kk ]; then
+              $s ksc /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
+              $s load /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
+            fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scorecard-parts-${{ matrix.language }}-${{ matrix.part }}
+          path: /tmp/parts
+          if-no-files-found: warn
+
+  summarize:
+    if: always() && github.event_name != 'pull_request' && needs.measure.result != 'skipped'
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: scorecard-parts-*
+          path: /tmp/download
+          merge-multiple: true
+      - name: Scorecard of the production configuration
+        run: |
+          node --import tsx speech/evaluation/scorecard.mjs collect /tmp/download/control /tmp/out --history --label production --commit "$(git rev-parse --short HEAD)"
+          cat /tmp/out/latest.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Candidate against the control of this run
+        id: gate
+        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != ''
+        run: |
+          label="${{ github.event.inputs.label || 'candidate' }}"
+          [ -n "$CANDIDATE_REF" ] && label="$label ($CANDIDATE_REF)"
+          [ -n "$CANDIDATE_ENV" ] && label="$label $CANDIDATE_ENV"
+          node --import tsx speech/evaluation/scorecard.mjs collect /tmp/download/candidate /tmp/out --name candidate --label "$label" \
+            --baseline /tmp/out/latest.json --gate --title "ASR scorecard: candidate against this run's production control"
+          cat /tmp/out/candidate.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -d /tmp/download/control-again ]; then
+            echo "Control latency measured again after the candidate (runner drift):" >> "$GITHUB_STEP_SUMMARY"
+            for f in /tmp/download/control-again/*-latency.json; do node -e 'const p=require(process.argv[1]); console.log(`- ${p.language}: p50 ${p.metrics["latency.p50"]} ms, p95 ${p.metrics["latency.p95"]} ms`)' "$f" >> "$GITHUB_STEP_SUMMARY"; done
+          fi
+          set +e
+          node speech/evaluation/scorecard-gate.mjs /tmp/out/candidate.json /tmp/out/latest.json | tee /tmp/out/gate.txt
+          echo "verdict=$(tail -1 /tmp/out/gate.txt | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: asr-scorecard
+          path: /tmp/out
+      - name: Verdict
+        if: steps.gate.outputs.verdict != ''
+        run: |
+          echo "GATE ${{ steps.gate.outputs.verdict }}"
+          [ "${{ steps.gate.outputs.verdict }}" = PASS ]

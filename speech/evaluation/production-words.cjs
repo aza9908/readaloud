@@ -131,4 +131,6 @@ async function latency() {
   fs.writeFileSync(out, JSON.stringify({ language, report }));
 }
 
-(mode === "latency" ? latency() : decode()).catch(error => { console.error(error); process.exitCode = 1; });
+// The scorecard (scorecard-words.cjs) reuses the page context; run as a script otherwise.
+module.exports = { pageContext };
+if (require.main === module) (mode === "latency" ? latency() : decode()).catch(error => { console.error(error); process.exitCode = 1; });
