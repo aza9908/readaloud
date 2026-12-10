@@ -83,6 +83,7 @@ test("server switches are the only overrides accepted", async () => {
   assert.deepEqual(parseEnv("BOOKSER_HOTWORD_SCORE=4.5 BOOKSER_FIRST_WORD_CONTEXT=session,voice"),
     { BOOKSER_HOTWORD_SCORE: "4.5", BOOKSER_FIRST_WORD_CONTEXT: "session,voice" });
   assert.deepEqual(parseEnv(""), {});
+  assert.deepEqual(parseEnv("BOOKSER_GOP_VETO=ru=5,kk=7"), { BOOKSER_GOP_VETO: "ru=5,kk=7" });
   assert.throws(() => parseEnv("PATH=/tmp"));
   assert.throws(() => parseEnv("NODE_OPTIONS=--require=x"));
 });

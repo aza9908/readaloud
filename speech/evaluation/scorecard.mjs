@@ -49,7 +49,7 @@ function options(args) {
 /** "A=1 B=two" → { A: "1", B: "two" }; only BOOKSER_* switches are accepted. */
 export function parseEnv(text = "") {
   const env = {};
-  for (const pair of String(text).split(/[\s;]+/u).filter(Boolean)) {
+  for (const pair of String(text).split(/\s+/u).filter(Boolean)) {
     const at = pair.indexOf("=");
     const key = pair.slice(0, at), value = pair.slice(at + 1);
     if (at < 1 || !/^BOOKSER_[A-Z0-9_]+$/u.test(key)) throw new Error(`not a server switch: ${pair}`);
