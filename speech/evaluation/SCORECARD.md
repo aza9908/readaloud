@@ -56,7 +56,8 @@ points for rates, a relative change for times.
 A correctly read word is credited at the cursor: the cursor's exact match, as `verifiedReading.ts`
 judges it (`word-score.mjs credited`).
 
-- `accept.alone`: the word benchmark (`word-cases.mjs`, 120 book words) said alone after a pause,
+- `accept.alone`: the word benchmark (`word-cases.mjs`, 120 book words; every second case by a
+  fixed hash of its id, all noise cases, decoded in four one-thread processes) said alone after a pause,
   two voices per language (one for EN), natural and with a child-like pitch (+4, sometimes +6
   semitones), plus the single words of the model comparison. The headline "accept".
 - `accept.afterWord`: the same word after the previous page word (what the app sends while a child

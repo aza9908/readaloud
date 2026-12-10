@@ -5,6 +5,11 @@ Actions (`.github/workflows/word-bench.yml`, `engine-latency.yml`, `asr-bench.ym
 runners; the model is downloaded by `npm ci --prefix speech`. The numbers below are from runs of
 4 December 2026 on the GigaAM Multilingual v2 int8 export the site runs today.
 
+**ASR scorecard:** one fixed set of metrics for the production configuration of each language,
+weekly and on demand, with a PASS/FAIL gate for any proposed change: `SCORECARD.md`,
+`scorecard.mjs`, `scorecard-gate.mjs`, `.github/workflows/asr-scorecard.yml`. Latest numbers:
+`scorecard/latest.md`.
+
 | Script | What it measures |
 | --- | --- |
 | `word-cases.mjs` | Builds the word benchmark: every book word said alone (two Piper voices, child-like pitch shifts), the same word after the previous page word (as `readingAudio.keepContext` sends it), wrong words one letter away, random words, truncated words, noise. |
