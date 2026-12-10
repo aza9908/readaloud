@@ -25,7 +25,7 @@
    "Ничего не сказала рыбка,\n\nЛишь хвостом по воде плеснула\n\nИ ушла в глубокое море.\n\nДолго у моря ждал он ответа,\n\nНе дождался, к старухе воротился,\n\nГлядь: опять перед ним землянка;\n\nНа пороге сидит его старуха,\n\nА пред нею разбитое корыто."
   ],
   "images": {
-   "cover": null,
+   "cover": "rybak-cover",
    "pages": [
     "rybak-01",
     "rybak-02",
@@ -52,12 +52,12 @@
    "url": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
    "license": "public-domain",
    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы. Сокращено для детского чтения: опущены шесть строк о том, как старуха бьёт слуг и мужа, и о страже с топорами. Иллюстрации: Bookser (сгенерировано ИИ).",
+   "attribution": "А. С. Пушкин, «Сказка о рыбаке и рыбке» (1833). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё; тире в шести строках заменены запятой или двоеточием для режима чтения по словам), разбит на страницы. Сокращено для детского чтения: опущены шесть строк о том, как старуха бьёт слуг и мужа, и о страже с топорами. Иллюстрации: Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell).",
    "adapted": true,
    "originalTitle": null,
    "textUrl": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/Сказка%20о%20рыбаке%20и%20рыбке.txt",
    "translator": null,
-   "illustrator": "Bookser (сгенерировано ИИ)",
+   "illustrator": "Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell)",
    "retrieved": "2026-12-07"
   }
  },
@@ -667,7 +667,7 @@
     "red-hen-03",
     "red-hen-04",
     null,
-    null,
+    "red-hen-06",
     "red-hen-07",
     "red-hen-08",
     "red-hen-09",
@@ -754,7 +754,7 @@
     "goldilocks-03",
     "goldilocks-04",
     null,
-    null,
+    "goldilocks-06",
     null,
     "goldilocks-08",
     "goldilocks-09"
@@ -873,7 +873,7 @@
   "images": {
    "cover": "kuvshin-cover",
    "pages": [
-    null,
+    "kuvshin-01",
     "kuvshin-02",
     null,
     "kuvshin-04",
@@ -914,14 +914,14 @@
   "images": {
    "cover": "petushok-cover",
    "pages": [
-    null,
-    null,
+    "petushok-01",
+    "petushok-02",
     "petushok-03",
     "petushok-04",
     "petushok-05",
     "petushok-06",
     "petushok-07",
-    null
+    "petushok-08"
    ]
   },
   "source": {
@@ -1040,8 +1040,8 @@
    "cover": "camel-horns-cover",
    "pages": [
     "camel-horns-01",
-    null,
-    null,
+    "camel-horns-03",
+    "camel-horns-04",
     null,
     "camel-horns-06",
     "camel-horns-07",
@@ -1126,7 +1126,7 @@
     "mouse-year-04",
     "mouse-year-05",
     "mouse-year-06",
-    null,
+    "mouse-year-07",
     "mouse-year-08"
    ]
   },
@@ -1162,13 +1162,13 @@
   "images": {
    "cover": "zhirenshe-cover",
    "pages": [
+    "zhirenshe-01",
+    "zhirenshe-02",
+    "zhirenshe-03",
     null,
     null,
     null,
-    null,
-    null,
-    null,
-    null,
+    "zhirenshe-07",
     null
    ]
   },
@@ -1248,8 +1248,8 @@
    "pages": [
     "camel-horns-01",
     "camel-horns-02",
-    null,
-    null,
+    "camel-horns-03",
+    "camel-horns-04",
     null,
     "camel-horns-06",
     "camel-horns-07",
@@ -1289,11 +1289,11 @@
    "pages": [
     "ant-dove-01",
     "ant-dove-02",
-    null,
-    null,
+    "ant-dove-03",
+    "ant-dove-04",
     "ant-dove-05",
     null,
-    null
+    "ant-dove-07"
    ]
   },
   "source": {
@@ -1376,7 +1376,7 @@
     "mouse-year-04",
     "mouse-year-05",
     "mouse-year-06",
-    null,
+    "mouse-year-07",
     "mouse-year-08"
    ]
   },
@@ -1412,13 +1412,13 @@
   "images": {
    "cover": "zhirenshe-cover",
    "pages": [
+    "zhirenshe-01",
+    "zhirenshe-02",
+    "zhirenshe-03",
     null,
     null,
     null,
-    null,
-    null,
-    null,
-    null,
+    "zhirenshe-07",
     null
    ]
   },
@@ -1540,8 +1540,8 @@
    "pages": [
     "camel-horns-01",
     "camel-horns-02",
-    null,
-    null,
+    "camel-horns-03",
+    "camel-horns-04",
     null,
     "camel-horns-06",
     "camel-horns-07",
@@ -1586,7 +1586,7 @@
     "mouse-year-04",
     "mouse-year-05",
     "mouse-year-06",
-    null,
+    "mouse-year-07",
     "mouse-year-08"
    ]
   },
@@ -1739,15 +1739,15 @@
    "“Good-bye, Cousin,” said the Country Mouse. “What! going so soon?” said the other. “Yes,” he replied:\n\n“Better beans and bacon in peace than cakes and ale in fear.”"
   ],
   "images": {
-   "cover": null,
+   "cover": "town-mouse-cover",
    "pages": [
-    null,
+    "town-mouse-01",
     "town-mouse-02",
     null,
     null,
     null,
     null,
-    null
+    "town-mouse-07"
    ]
   },
   "source": {
