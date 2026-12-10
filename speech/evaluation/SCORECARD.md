@@ -65,7 +65,10 @@ judges it (`word-score.mjs credited`).
 - `accept.readingWord` / `accept.readingFluent`: connected reading in the engine simulator
   (`engine-sim.mjs`: `ReadingAudio` windows → production decode → `VerifiedReadingCursor`), share of
   page words credited (not merely passed) on 24 book sentences, read with a pause after every word
-  (0.35–1.1 s) and fluently.
+  (0.35–1.1 s) and fluently. The simulated clock charges a fixed decode time of 0.10 s + 0.11 s per
+  second of window (about the VPS with hotwords, 0.32 s for 2 s) instead of the runner's measured
+  time, so a replay is repeatable (with measured times two runs of the same code differed by up to
+  7 points of credit); decode speed is scored by metric 5.
 
 ### 2. False acceptance (the safety metric)
 

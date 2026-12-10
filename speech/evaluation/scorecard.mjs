@@ -186,7 +186,7 @@ async function partWords(language, work, opts, env) {
 async function partReading(language, work, opts, env) {
   const book = buildBook(language, work, opts.sentences);
   const output = run("node", ["--import", "tsx", "speech/evaluation/engine-sim.mjs", language, book, String(opts.sentences * 2)],
-    { env: { SIM_DECODE_SCALE: "0.4", SIM_PACINGS: "word,fluent,skip,substitute,silence", ...env } });
+    { env: { SIM_DECODE_FIXED: "0.1,0.11", SIM_PACINGS: "word,fluent,skip,substitute,silence", ...env } });
   const engine = Object.fromEntries(tagged(output, "ENGINE").map(row => [row.pacing, row]));
   const { word = {}, fluent = {}, skip = {}, substitute = {}, silence = {} } = engine;
   const metrics = {

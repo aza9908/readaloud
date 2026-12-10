@@ -177,7 +177,11 @@ async function live(audio, reference, truth) {
         const result = await recognizeReading(snapshot.samples, language, expect, options);
         // SIM_DECODE_SCALE: scale this machine's decode time to the production server's
         // (measured on the VPS: 1 s window 0.17 s, 2 s window 0.22-0.26 s).
-        const seconds = (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);
+        // SIM_DECODE_FIXED="A,B": a fixed decode time of A + B × window seconds instead of the measured
+        // one, so a replay gives the same answer every time (the scorecard; its latency is measured apart).
+        const fixed = process.env.SIM_DECODE_FIXED?.split(",").map(Number);
+        const seconds = fixed?.length === 2 ? fixed[0] + fixed[1] * snapshot.samples.length / RATE
+          : (performance.now() - started) / 1000 * Number(process.env.SIM_DECODE_SCALE ?? 1);
         requests++; decodeMs += seconds * 1000;
         flight = { snapshot, result, seconds: seconds + RTT, done: now + seconds + RTT };
         if (DEBUG) console.log(`  t=${now.toFixed(2)} probe ${snapshot.final ? "final" : "partial"} window=${(snapshot.samples.length / RATE).toFixed(2)}s heard «${result.text}»`);
