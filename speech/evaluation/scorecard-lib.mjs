@@ -11,6 +11,7 @@ export const METRICS = [
   { key: "accept.afterWord", label: "accept after a word", unit: "%", better: "up", text: "word said after the previous page word credited" },
   { key: "accept.readingWord", label: "reading credit, word by word", unit: "%", better: "up", text: "page words credited, reader pausing after every word" },
   { key: "accept.readingFluent", label: "reading credit, fluent", unit: "%", better: "up", text: "page words credited, fluent reading" },
+  { key: "abstain.alone", label: "asked to repeat (correct word)", unit: "%", better: "down", text: "a correctly read word answered as not understood: no credit, no miss (not gated)" },
   { key: "fa.all", label: "FA", unit: "%", better: "down", text: "any wrong sound said alone credited as the cursor word" },
   { key: "fa.near", label: "FA near word", unit: "%", better: "down", text: "a word one letter away, said alone" },
   { key: "fa.nearAfterWord", label: "FA near word after a word", unit: "%", better: "down", text: "a near word said after the previous page word" },
@@ -241,7 +242,7 @@ export function markdown(card, baseline, { title = "ASR scorecard", gateResult }
     }
     lines.push("");
   };
-  table("1. Word acceptance", ["accept.alone", "accept.afterWord", "accept.readingWord", "accept.readingFluent"]);
+  table("1. Word acceptance", ["accept.alone", "accept.afterWord", "accept.readingWord", "accept.readingFluent", "abstain.alone"]);
   table("2. False acceptance by type", METRICS.filter(m => m.key.startsWith("fa.")).map(m => m.key));
   table("3. Pages, stalls, drift", ["pages.word", "pages.fluent", "pages.cleanWord", "pages.afterSkip", "stalls.word", "stalls.fluent", "drift.word", "drift.fluent", "drift.ahead", "lag.word"]);
   table("4. Free transcription (base model)", ["wer.fleurs", "cer.fleurs", "wer.ksc", "cer.ksc"]);

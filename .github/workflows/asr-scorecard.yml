@@ -108,12 +108,12 @@ jobs:
           npm ci --no-audit --no-fund --prefix speech
       - name: Install Piper and voices
         run: |
-          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
           mkdir -p voices && cd voices
           base=https://huggingface.co/rhasspy/piper-voices/resolve/main
           for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium ru/ru_RU/irina/medium/ru_RU-irina-medium \
                    en/en_US/lessac/medium/en_US-lessac-medium; do
-            curl -fsSLO "$base/$f.onnx"; curl -fsSLO "$base/$f.onnx.json"
+            curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx"; curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx.json"
           done
           # Newer voice configs list multi-letter phonemes ("aɪ") that the pinned Piper cannot load;
           # its espeak phonemiser never produces them, so they are dropped (ids unchanged).

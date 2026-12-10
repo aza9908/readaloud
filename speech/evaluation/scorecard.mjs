@@ -167,6 +167,12 @@ async function partWords(language, work, opts, env) {
   };
   const counts = { "accept.alone": n.pos, "accept.afterWord": n.context, "fa.all": n.neg, "fa.near": n.near, "fa.nearAfterWord": n.nearctx, "fa.random": n.random,
     "fa.trunc": n.trunc, "fa.noise": n.noise, "slice.adult": n.adult, "slice.child": n.child, "slice.hard": nh.pos, "sliceFa.hard": nh.neg };
+  // "Say it again": a correctly read word answered as not understood ([unk]), neither credited nor
+  // counted as a miss. Zero for production; a verifier that abstains shows here.
+  const byId = new Map(cases.map(row => [row.id, row]));
+  const alone = decodedRows.filter(row => { const item = byId.get(row.i); return item?.cls === "pos" && !item.context; });
+  metrics["abstain.alone"] = +(100 * alone.filter(row => /\[unk\]/u.test(row.v.prod?.t ?? "")).length / Math.max(1, alone.length)).toFixed(1);
+  counts["abstain.alone"] = alone.length;
   for (const name of ["fast", "slow", "snr20", "snr10"]) {
     const row = all["prod@" + name];
     if (!row) continue;
