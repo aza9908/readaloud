@@ -34,7 +34,7 @@ jobs:
         run: |
           mkdir -p /tmp/art && cd /tmp/art && npm init -y >/dev/null && npm install --no-audit --no-fund sharp@0.34
       - name: Probe
-        run: node scripts/art/probe.mjs
+        run: bash scripts/art/probe.sh
       - name: Draw missing pictures
         if: false
         env:
