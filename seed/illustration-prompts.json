@@ -7,6 +7,12 @@
   ],
   "style": "Children's picture-book illustration, soft watercolour and gouache on warm textured paper, gentle warm palette (honey yellow, sage green, sky blue, soft terracotta, cream), rounded friendly shapes, soft daylight, calm cosy mood, kind expressive faces, simple uncluttered composition with one clear action in the middle of the frame, wide landscape picture. Calm and not scary for children aged 4 to 12: no sharp teeth, no claws shown, no weapons, no blood, no injury, no dark menacing shadows, no nudity. Every character appears only once in the picture (never repeated copies of the same character to show movement), and the picture is one single scene, not split into panels. Sacks, bags, jars, baskets, signs and books are plain, with no labels; no speech bubbles with words and no sound words. Absolutely no text, no letters, no numbers, no words, no captions, no signs, no signature, no watermark anywhere in the picture. No real people and no characters from existing cartoons, films or games.",
   "reference": "The attached picture is the cover of this same book. Keep exactly the same characters (same faces, body shapes, colours and clothes), the same place and the same watercolour painting style. Draw a new scene:",
+  "flux": {
+    "about": "ART_PROVIDER=pollinations (FLUX.1 [schnell], Apache-2.0, free): no reference picture, so every prompt is lead + scene, style, the whole character sheet, the setting and avoid, with one fixed seed per set (set.seed or a hash of the set id; set.seeds[\"cover\" | \"NN\"] for one picture). Keep the style in step with the Gemini pictures already in the library. Style reference: the makta set (owner's favourite, 2026-12-10): keep those pictures as they are.",
+    "lead": "A children's picture-book illustration, one single continuous calm scene (not a diptych, not split in two):",
+    "style": "Soft watercolour and gouache with thin brown ink outlines, a soft cream paper border frame with rounded corners around the picture, gentle warm palette of honey yellow, sage green, sky blue, soft terracotta and cream, warm soft daylight, rounded friendly shapes, clean friendly characters with kind faces, simple uncluttered composition, cosy calm mood, wide landscape picture.",
+    "avoid": "Each character appears only once. One single picture, not split into panels, no frames. No text, no letters, no words, no numbers, no signature, no watermark, no labels on sacks or jars. Nothing scary: no sharp teeth, no claws, no weapons, no dark shadows."
+  },
   "sets": {
     "rybak": {
       "cover": false,
@@ -27,7 +33,10 @@
         "The old woman as tsaritsa sits on a golden throne and imperiously points towards the sea; two noblemen in long coats politely lead the shy old fisherman before her.",
         "Big grey-green waves roll under a cloudy sky; the old fisherman stands on the shore holding his cap against the wind, the golden fish appears in a wave. Dramatic weather but a calm, gentle picture-book mood.",
         "Quiet evening by the sea: the golden fish's tail makes a small splash far out in the water. On the shore stands the old poor dugout hut again, the old woman sits on its threshold in her old brown sarafan in front of the cracked wooden trough, the old fisherman walks home."
-      ]
+      ],
+      "seeds": {
+        "cover": 7105
+      }
     },
     "vorobey": {
       "setting": "A Russian country estate garden in summer: a long avenue (alley) of tall white birch trees swaying in the wind, a sandy path, green grass.",
@@ -146,7 +155,11 @@
         "The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
         "The fox looks out of the window thoughtfully and then apologises to the hare, paw on her heart.",
         "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
-      ]
+      ],
+      "seeds": {
+        "04": 8130,
+        "06": 8131
+      }
     },
     "makta": {
       "setting": "A Kazakh aul in summer: white felt yurts with red and ochre koshkar-muiz ornaments, a painted wooden chest and shelf inside the yurt, a green meadow, a clear spring among stones, distant blue mountains.",
@@ -205,7 +218,10 @@
         "The red fox sits by the path, cupping her ear with her paw and pointing at her nose, sweetly asking the bauyrsak to sing again.",
         "The bauyrsak notices the fox licking her lips and quickly rolls away home along the path; the fox looks surprised.",
         "The old man and the old woman happily welcome the bauyrsak back at their yurt."
-      ]
+      ],
+      "seeds": {
+        "04": 8106
+      }
     },
     "red-hen": {
       "setting": "An English farmyard with a red barn, a cottage kitchen with a brick oven, a wheat field and a windmill on a hill.",
@@ -222,7 +238,11 @@
         "The ginger cat, the brown dog and the white duck eagerly rush to the table, paws and wings raised.",
         "The little red hen and her yellow chicks eat the bread at a little table; the cat, dog and duck watch sheepishly.",
         "Next spring: the cat, the dog and the duck all help the little red hen plant wheat together in a field, smiling; a plain woven basket of grain (no label)."
-      ]
+      ],
+      "seeds": {
+        "05": 8122,
+        "06": 8123
+      }
     },
     "kolosok": {
       "setting": "A cosy village house with a white clay stove, a wooden table, a yard and a small water mill by a stream.",
@@ -252,7 +272,11 @@
         "The gingerbread man stops at a wide river; a red fox sits on the bank and offers his bushy tail.",
         "The gingerbread man rides across the river on the fox's back, climbing up towards the fox's nose.",
         "The gingerbread man hops from the fox onto a stone and runs up the bank towards home; the fox looks surprised in the water."
-      ]
+      ],
+      "seeds": {
+        "01": 8110,
+        "03": 8111
+      }
     },
     "goldilocks": {
       "setting": "A little cottage in the woods with a red door, a kitchen table, three chairs, a staircase and a bedroom with three beds.",
@@ -268,7 +292,13 @@
         "The three bears look at their chairs; Baby Bear sadly holds a broken chair leg.",
         "Upstairs the bears find Goldilocks in Baby Bear's bed; she wakes up startled and climbs out of the low window; the bears look surprised, not angry.",
         "The bears mend the little chair together and make fresh porridge; far away Goldilocks walks home thoughtfully."
-      ]
+      ],
+      "seeds": {
+        "01": 8112,
+        "05": 8113,
+        "06": 8114,
+        "07": 8115
+      }
     },
     "turnip": {
       "setting": "A Russian village vegetable garden in front of a log izba with a fence and sunflowers.",
@@ -302,7 +332,7 @@
     "kuvshin": {
       "setting": "A Russian summer meadow by the forest edge, tall grass, bushes, a dirt path to the village.",
       "characters": "The woman (baba): a kind village woman in a red headscarf, white embroidered blouse and blue sarafan, with a wooden rake. The fox: a slim red fox with a white tail tip. The jug: a brown clay milk jug with a narrow neck.",
-      "cover": "A slim red fox sits in the tall grass with a brown clay jug on her head, looking puzzled; a kind village woman with a rake smiles from the meadow.",
+      "cover": "In a Russian summer meadow a kind village woman in a red headscarf and blue sarafan, holding a wooden rake, laughs kindly at a slim red fox sitting in the tall grass with a brown clay jug stuck on her head; log izbas of the village in the distance.",
       "scenes": [
         "The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
         "The red fox sneaks to the bushes and pushes her head into the clay jug, drinking the milk.",
@@ -311,7 +341,12 @@
         "The village woman comes back, laughs kindly and gently lifts the jug off the fox's head.",
         "The village woman talks kindly to the fox, wagging her finger; the fox listens with her ears down.",
         "The fox runs off into the forest, embarrassed; the woman walks home along the path with her empty jug."
-      ]
+      ],
+      "seeds": {
+        "cover": 7107,
+        "01": 8116,
+        "03": 8117
+      }
     },
     "petushok": {
       "setting": "A Russian village yard: a log izba, a barn, a green pasture and haystacks.",
@@ -326,7 +361,13 @@
         "The cow eats the grass and gives milk; the housewife churns butter in a wooden churn and gives some to the hen.",
         "The hen gently gives the cockerel butter; the bean slips down and the cockerel crows loudly on the fence.",
         "The cockerel now eats slowly and calmly next to the hen; everyone in the yard smiles."
-      ]
+      ],
+      "seeds": {
+        "cover": 7101,
+        "01": 8119,
+        "02": 8120,
+        "08": 8121
+      }
     },
     "kasha": {
       "setting": "A Russian village in autumn with log izbas; inside an izba: a wooden bench, a Russian stove, a big iron pot on the fire, a wooden table.",
@@ -356,7 +397,12 @@
         "The deer with the antlers runs away up into the snowy mountains.",
         "The camel without antlers drinks at the lake, raising his head to look towards the mountains, waiting.",
         "Evening in the steppe: the camel without antlers rests by the yurts and gazes at the mountains in the sunset."
-      ]
+      ],
+      "seeds": {
+        "03": 8107,
+        "04": 8108,
+        "05": 8109
+      }
     },
     "wind-sun": {
       "setting": "Wide sunny steppe with a dusty road, a few bushes and trees, and distant hills.",
@@ -371,7 +417,10 @@
         "The Sun comes out and shines warmly over the whole steppe, the road and the traveller.",
         "The warm traveller smiles, takes off his cloak and ties it to his saddle.",
         "The Sun and the small Wind cloud sit side by side in the sky; the Sun smiles kindly, the Wind listens."
-      ]
+      ],
+      "seeds": {
+        "cover": 7103
+      }
     },
     "mouse-year": {
       "setting": "Kazakh steppe with white felt yurts with red ornaments, a green hill, wide sky at dusk and dawn.",
@@ -386,12 +435,15 @@
         "The animals laugh in surprise; the wise old man smiles and the animals line up in a big circle behind the mouse.",
         "The camel, a little sulky, rolls in the warm grey ashes of an old campfire near the yurts.",
         "The camel and the tiny mouse smile at each other as friends in the morning sun."
-      ]
+      ],
+      "seeds": {
+        "07": 8118
+      }
     },
     "zhirenshe": {
       "setting": "Kazakh steppe of long ago: white felt yurts with red ornaments, a stone well with a wooden frame, a river with a muddy ford and a sturdy wooden bridge, a field of wheat, felt-making.",
       "characters": "Zhirenshe: a wise man of middle age with a neat black beard, a white felt kalpak with a black brim, a dark green chapan, riding a grey horse. Karashash: a young woman with long black braids decorated with silver pendants, a red dress, an embroidered dark blue velvet vest and a small skullcap with an owl feather. Her father: an elderly man with a grey beard in a brown chapan.",
-      "cover": "At a stone well in the steppe young Karashash with long black braids offers a bowl of water to wise Zhirenshe in a white kalpak, who sits on a grey horse.",
+      "cover": "Wise Zhirenshe, a middle-aged man with a neat short black beard in a white kalpak and a dark green chapan, sits on his grey horse beside a stone well in the steppe; young Karashash with long black braids stands on the ground by the well and holds up a bowl of water to him.",
       "scenes": [
         "Inside a big yurt wise Zhirenshe sits on a carpet and people come to him for advice.",
         "Zhirenshe rides up on his grey horse to a stone well where girls draw water; Karashash offers him a bowl of cool water.",
@@ -401,7 +453,18 @@
         "Zhirenshe rides his grey horse over the wooden bridge; the horse's hooves stay clean.",
         "In the evening in the aul, Zhirenshe talks with Karashash's father on a carpet by a dastarkhan with tea.",
         "Zhirenshe and Karashash sit together in their yurt and people come to both of them for advice."
-      ]
+      ],
+      "seeds": {
+        "cover": 7106,
+        "01": 8132,
+        "02": 8133,
+        "03": 8134,
+        "04": 8135,
+        "05": 8136,
+        "06": 8137,
+        "07": 8138,
+        "08": 8139
+      }
     },
     "asan": {
       "setting": "Kazakhstan's lands: Sary-Arka summer pastures with tall grass, Zhetysu with seven rivers and blossoming apple orchards, a sandy desert with a well, white yurts with red ornaments.",
@@ -431,7 +494,10 @@
         "The birds flap and cry out; the owl looks up at the blue sky and smiles.",
         "The owl holds up the acorn in his wing; the sky is blue and safe; the birds look relieved.",
         "The birds laugh and plant the acorn in the ground; behind them a big oak tree has grown."
-      ]
+      ],
+      "seeds": {
+        "cover": 7104
+      }
     },
     "aldar-coat": {
       "setting": "Snowy winter Kazakh steppe with white yurts with red ornaments in the distance, a frosty pale-blue sky.",
@@ -463,7 +529,7 @@
     "town-mouse": {
       "setting": "A country field with a little burrow under a tree; and a grand town house dining room with a long table of leftover cakes and jellies, a mouse hole in the wall.",
       "characters": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Two big fluffy mastiff dogs with friendly faces, mouths closed.",
-      "cover": "The brown Country Mouse in a straw hat and the sleek grey Town Mouse in a red waistcoat stand side by side, one with a country field behind, the other with a grand town house.",
+      "cover": "In a sunny country field beside a little burrow under a hedge, the brown Country Mouse in a straw hat warmly greets his visitor, the sleek grey Town Mouse in a red waistcoat; both mice smile at each other.",
       "scenes": [
         "The Town Mouse in a red waistcoat arrives at the country burrow; the Country Mouse in a straw hat welcomes him with open arms.",
         "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
@@ -472,11 +538,20 @@
         "The Country Mouse looks worried and holds his straw hat; the Town Mouse shrugs calmly.",
         "The door opens and two big fluffy dogs run in; the two mice scamper down from the table into the mouse hole.",
         "The Country Mouse waves goodbye and walks home happily to his peaceful field with his bundle."
-      ]
+      ],
+      "seeds": {
+        "cover": 8101,
+        "01": 8124,
+        "03": 8125,
+        "04": 8126,
+        "05": 8127,
+        "06": 8128,
+        "07": 8129
+      }
     },
     "ant-dove": {
       "setting": "A Kazakh steppe river bank in summer: a clear stream with small waves, a tall willow tree, green grass and wild flowers, distant yurts with red ornaments.",
-      "characters": "The ant: a tiny friendly brown ant with big round eyes. The dove: a soft grey-white dove with a pink beak and kind eyes. The bird-catcher: a young man in a simple blue shirt, a white felt kalpak and boots, carrying a rope net (no weapon).",
+      "characters": "The ant: a tiny friendly brown ant with big round eyes. The dove: a soft grey-white dove with a pink beak and kind eyes. The bird-catcher: a young man in a simple blue shirt, a white felt kalpak and boots, carrying a rope net (no weapon). The ant is a tiny black insect with six thin legs, never a bird.",
       "cover": "A tiny brown ant sits on a green leaf floating to the river bank while a grey-white dove watches kindly from a willow branch above.",
       "scenes": [
         "A tiny thirsty brown ant drinks at the edge of a clear stream; a small wave carries it away into the water.",
@@ -486,7 +561,13 @@
         "The tiny ant sees this, walks up to the bird-catcher's boot and pinches his ankle.",
         "The bird-catcher hops with a surprised comic face and drops his net; the dove flutters up and flies away safely.",
         "The dove and the tiny ant sit together happily on the river bank as friends in the evening sun."
-      ]
+      ],
+      "seeds": {
+        "03": 8102,
+        "04": 8103,
+        "06": 8104,
+        "07": 8105
+      }
     }
   },
   "books": {
@@ -1038,33 +1119,18 @@
     }
   },
   "pending": {
-    "reason": "2026-12-10: Gemini prepaid credits ran out after 150 pictures (HTTP 402). Push to an illustrate/** branch after topping up; the workflow draws only the missing files.",
+    "reason": "2026-12-10: pictures drawn by FLUX.1 schnell on the Actions CPU (illustrate-flux-cpu.yml); these sets still have pictures rejected in review (text, signatures, duplicated characters, split pictures, wrong scene), redrawn with new seeds (set.seeds) in a follow-up run. Every book already has a cover or page pictures, never the pattern cover.",
     "sets": [
-      "lion-mouse",
-      "hare-tortoise",
-      "fox-crane",
       "zayushkina",
-      "makta",
-      "aldar-shygaybai",
-      "qanbaq",
       "bauyrsaq",
       "red-hen",
-      "kolosok",
       "gingerbread",
       "goldilocks",
-      "turnip",
-      "rukavichka",
       "kuvshin",
       "petushok",
-      "kasha",
       "camel-horns",
-      "wind-sun",
       "mouse-year",
       "zhirenshe",
-      "asan",
-      "henny-penny",
-      "aldar-coat",
-      "fox-grapes",
       "town-mouse",
       "ant-dove"
     ]
