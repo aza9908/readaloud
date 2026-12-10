@@ -49,6 +49,11 @@ jobs:
           python3 -m pip install -q --disable-pip-version-check praat-parselmouth librosa
           node speech/evaluation/syllable-cuts.cjs out/voice-samples > out/voice-samples/cuts.json
           python3 speech/evaluation/syllable-vowels.py out/voice-samples out/voice-samples/cuts.json | tee out/voice-samples/vowels.md
+          # The raw recordings and timings in the log as well (base64, 4 KB lines): readable where
+          # artifact downloads are not.
+          cd out/voice-samples && for file in raw-*.mp3 timings.json; do
+            base64 -w 4000 "$file" | sed "s|^|SAMPLE $file |"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
