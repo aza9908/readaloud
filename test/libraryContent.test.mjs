@@ -137,6 +137,10 @@ test("every shelf book has its own cover and a picture on every page", () => {
   for (const book of books.filter(b => b.collection === "library")) {
     const plan = prompts.books[book.id];
     assert.ok(plan, label(book) + " has illustration prompts");
+    // Never the title-pattern fallback on the shelf (owner, 2026-12-10): a drawn cover, a page picture
+    // standing in for it while its cover is redrawn, or the painted catalogue cover (cover: false).
+    assert.ok(book.images?.cover || book.images?.pages.some(Boolean) || prompts.sets[plan.set].cover === false,
+      label(book) + " shows a real picture on the shelf, not the pattern cover");
     if (pending.has(plan.set)) continue;
     assert.ok(book.images, label(book) + " is illustrated");
     assert.ok(book.images.pages.every(Boolean), label(book) + ": a picture on every page");

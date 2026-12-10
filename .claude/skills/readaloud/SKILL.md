@@ -60,8 +60,14 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
    The same rule covers artwork: never import third-party game skins or
    character art (Roblox, Minecraft, Disney and the like). Reward characters
    in `src/lib/avatars.ts` are original parametric SVG owned by the project.
-   Library pictures are our own: drawn by Gemini from `seed/illustration-prompts.json`
-   (`.github/workflows/illustrate.yml` on a push to `illustrate/**`, draws only missing files),
+   Library pictures are our own: drawn from `seed/illustration-prompts.json` by Gemini
+   (`.github/workflows/illustrate.yml` on a push to `illustrate/**`) or, since 2026-12-10, free by
+   FLUX.1 [schnell] (Apache-2.0) on the Actions CPU with stable-diffusion.cpp
+   (`.github/workflows/illustrate-flux-cpu.yml` on `illustrate/flux-cpu*`, 20-runner matrix, ~20 min a
+   picture, official pinned sha256-checked downloads in `scripts/art/setup-flux-cpu.sh`; no reference
+   image, so the full character sheet and one seed per set, `seeds` to redraw one). The Pollinations
+   anonymous tier now serves only non-commercial Sana with a watermark: not usable. Both draw only missing files.
+   The makta set is the owner's style reference (cream rounded border, warm steppe, calm). Pictures are
    looked at one by one (no text on sacks, no repeated characters, calm), then wired with
    `node scripts/art/wire-illustrations.mjs && node scripts/build-library.mjs`, which also adds
    them to `seed/content-audit.json`. A book without art gets a title-hash pattern cover
