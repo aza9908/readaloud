@@ -413,7 +413,7 @@
     "zayushkina-01",
     "zayushkina-02",
     "zayushkina-03",
-    null,
+    "zayushkina-04",
     "zayushkina-05",
     "zayushkina-06",
     "zayushkina-07",
@@ -621,7 +621,7 @@
     "bauyrsaq-01",
     "bauyrsaq-02",
     "bauyrsaq-03",
-    null,
+    "bauyrsaq-04",
     "bauyrsaq-05",
     "bauyrsaq-06",
     "bauyrsaq-07",
@@ -634,11 +634,11 @@
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: «Бауырсақ» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды: бауырсақ түлкінің айласын түсініп, үйіне аман қайтады. Иллюстрации: Bookser (сгенерировано ИИ).",
+   "attribution": "Bookser original: «Бауырсақ» қазақ халық ертегісінің желісі бойынша Bookser командасы жазған әдеби мазмұндама. Сюжеті халықтікі, мәтінін Bookser командасы жазды: бауырсақ түлкінің айласын түсініп, үйіне аман қайтады. Иллюстрации: Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell).",
    "retrieved": null,
    "adapted": false,
    "basis": "folk-tale",
-   "illustrator": "Bookser (сгенерировано ИИ)"
+   "illustrator": "Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell)"
   }
  },
  {
@@ -749,7 +749,7 @@
   "images": {
    "cover": "goldilocks-cover",
    "pages": [
-    null,
+    "goldilocks-01",
     "goldilocks-02",
     "goldilocks-03",
     "goldilocks-04",
@@ -1743,9 +1743,9 @@
    "pages": [
     "town-mouse-01",
     "town-mouse-02",
-    null,
+    "town-mouse-03",
     "town-mouse-04",
-    null,
+    "town-mouse-05",
     "town-mouse-06",
     "town-mouse-07"
    ]
