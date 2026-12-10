@@ -43,6 +43,9 @@ function speakable(language, text) {
  */
 // A native female speaker per language: an English voice reading Russian or Kazakh carried an
 // English accent and wrong stress. Russian uses Multilingual v2, which places Russian stress best.
+// Measured 10 Dec 2026 (speech/evaluation/README.md): eleven_v3 with language_code "ru" and a stress
+// mark on every word did no better, and marking every word on v2 added a mispronunciation. Measure
+// with speech/evaluation/tts-roundtrip.mjs before changing the Russian model, voice or marks.
 const SHYRAQ_VOICES = {
   ru: { voice: process.env.BOOKSER_ELEVEN_VOICE_RU || "GN4wbsbejSnGSa1AzjH5", model: "eleven_multilingual_v2" }, // Ekaterina
   kk: { voice: process.env.BOOKSER_ELEVEN_VOICE_KK || "biokABXKofsvZPlKbROC", model: "eleven_v3" },              // Azhar

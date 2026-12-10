@@ -12,6 +12,7 @@ runners; the model is downloaded by `npm ci --prefix speech`. The numbers below 
 | `word-score.mjs` | Acceptance (the cursor's exact match) and false acceptance per variant, with an optional guard on the model's token log-probabilities. |
 | `engine-sim.mjs` | Replays book sentences through the live engine (`ReadingAudio` → server decode → `VerifiedReadingCursor`) on a simulated clock: words credited, pages finished, how long after a word ends the cursor moves. |
 | `asr-bench.py`, `tts-reading.mjs`, `reading-prepare.py`, `fleurs.py` | `tts-reading.mjs` speaks book sentences (RU, KK, EN) for the simulator and the word benchmark. Model comparison (FLEURS, book sentences, single words) across GigaAM v2/v3/v4 and others. Result: GigaAM Multilingual v2 stays the best choice for RU + KK. |
+| `tts-roundtrip.mjs`, `roundtrip-score.js`, `ru-voice-words.json` | Shyraq's Russian voice: the 150 test words said through the production request, transcribed by ElevenLabs Scribe, each word scored as heard, heard with a merged unstressed ending, split, or misheard. Needs `ELEVENLABS_API_KEY`; prints the cost and stops without `--yes`. |
 | `ctc-verify-bench.py` | Exploration: CTC forced alignment of the expected word as a second check. Not wired into production. |
 
 ## Text-aware decoding (hotwords): what was measured
@@ -147,3 +148,50 @@ Beam with 4 paths and hotwords gives the same credit at twice the decoder time (
    `verifiedReading.ts` for words the child has already failed once.
 3. English reading now goes through this server too (`src/lib/readingEngine.ts`), with the
    same text-aware decoding; the device and browser engines are its fallback.
+
+## Shyraq's Russian voice: accent and stress (10 Dec 2026)
+
+Owner report: some words still sound accented or wrongly stressed, «прибежала» heard as
+«прыбежала». The test list (`ru-voice-words.json`) has 150 words: all 36 warm-up words, 89 words
+from the Russian library books and 25 from Shyraq's own lines, chosen for unstressed и/е/я after
+р, ж, ш, ц, for ы/и and ё, and for words whose stress is often misplaced. Audio was made with the
+ElevenLabs flow tools (same voice, model and settings as `guide-voice.js`), transcribed again with
+Scribe from a fresh copy of the file (a transcription wired straight to the TTS node returns the
+prompt text, accents included, and measures nothing).
+
+| Setting (Ekaterina unless noted) | Words | Heard as written | Merged ending / split | Misheard | Scribe P(Russian) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A. Production: Multilingual v2, speed 0.75, app stress marks | 150 | 147 | 3 | 0 | 0.938 |
+| A. Production, targeted subset | 40 | 37 | 3 | 0 | 0.969 |
+| B. Multilingual v2, speed 0.75, a mark on every word, style 0, stability 0.6 | 40 | 37 | 2 | 1 (приветливо → «приветливу») | 0.907 |
+| C. eleven_v3 with `language_code: "ru"`, a mark on every word | 40 | 37 | 3 | 0 | 0.940 |
+
+The three non-exact words are the same in every setting and are not voice errors: родителем /
+«родителям», пригрело / «пригрела», чёрная / «чёрное» differ only in an unstressed ending that
+Russian pronounces the same way, and подсвечу / «под свечу» sound the same. «Прибежала» was
+heard correctly in every setting.
+
+What this decides and what it cannot:
+
+- Production stays as it is. Neither eleven_v3 nor marking every word did better, and B
+  introduced the only real mispronunciation of the run and the lowest Russian score. ElevenLabs
+  notes that Professional Voice Clones such as Ekaterina are not fully optimised for eleven_v3,
+  and eleven_v3 has no speed setting (its slow words are stretched by ffmpeg).
+- A pronunciation dictionary does not help here: Multilingual v2 and eleven_v3 take only alias
+  rules (another spelling), not phonemes.
+- Scribe's language model writes the word it expects, so a slightly reduced «при» that still reads
+  as «прибежала» passes. An acoustic pass in an ElevenLabs sandbox (loudness peaks, pitch, LPC
+  formants per vowel) did not give a trustworthy verdict either: its stress guess agreed with the
+  dictionary on 107 of 148 words, including warm-up words the voice certainly says right. It did
+  show that the first vowel of прибежала and прибежал is the shortest of all 11 «при-» words
+  (a 40 ms loudness plateau, against 50 to 300 ms). That is ordinary Russian reduction in the
+  whole word; it becomes audible when the syllable «при» is cut out and played alone in the
+  syllable warm-up, which is the most likely place the owner heard «пры».
+- Syllables said as «при-бе-жа́-ла» in one request come out as the plain word (1.29 s against
+  1.10 s, no pauses), so hyphens are no way to get unreduced syllables from the voice.
+- Credits: 3,325 of the 12,060 left this month (27.6%): 1,343 for speech, 1,915 for
+  transcription, 67 for the sandbox.
+
+Next steps that need a human ear or the production key: listen to the cached syllable clips of
+прибежала, приплыла, приходили, говорила on the VPS; run `tts-roundtrip.mjs` with the key
+(about 1,060 characters plus three minutes of transcription) after any voice change.
