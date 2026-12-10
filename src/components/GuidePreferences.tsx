@@ -3,6 +3,7 @@ import { Moon, Settings2, Volume2 } from "lucide-react";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { setDarkAppearance, useDarkAppearance } from "./ThemeToggle";
+import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
 
 const key = "bookser.guide.preferences";
 interface Preferences { language: Language; spoken: boolean; effects: boolean; warmup: boolean }
@@ -47,17 +48,13 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
 
 export const useGuidePreferences = () => useContext(GuideSettingsContext);
 
-const copy = {
-  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык Шырақа", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", dark: "Тёмная тема" },
-  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Шырақтың тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", dark: "Қараңғы тақырып" },
-  en: { short: "More", title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", dark: "Dark theme" },
-};
+const copy = GUIDE_SETTINGS_COPY;
 
 export function GuideSettingsButton({ language }: { language?: keyof typeof copy } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
   const dark = useDarkAppearance();
-  // On the reading screen the menu follows the book's language.
+  // On the reading screen the menu follows the book's language (and has no language choice).
   const labels = copy[language ?? preferences.language];
   return <>
     <button type="button" className="round-control guide-settings-button" aria-label={labels.title} title={labels.title} onClick={() => setOpen(true)}>
@@ -66,9 +63,10 @@ export function GuideSettingsButton({ language }: { language?: keyof typeof copy
     {open && <RoomSheet title={labels.title} onClose={() => setOpen(false)} className="small-sheet guide-settings">
       <div className="sheet-heading">
         <h2>{labels.title}</h2>
-        <CloseButton onClick={() => setOpen(false)} />
+        <CloseButton label={labels.close} onClick={() => setOpen(false)} />
       </div>
-      <div className="guide-setting-row">
+      {/* In the reader the book decides the language, so the app-language choice stays outside it. */}
+      {!language && <div className="guide-setting-row">
         <p>{labels.language}</p>
         <div className="language-choices" role="group" aria-label={labels.language}>
           {LANGUAGES.map(option => <button type="button" key={option.value} lang={option.value}
@@ -76,7 +74,7 @@ export function GuideSettingsButton({ language }: { language?: keyof typeof copy
             {option.label}
           </button>)}
         </div>
-      </div>
+      </div>}
       <label className="guide-switch">
         <span><Volume2 size={17} aria-hidden="true" />{labels.spoken}</span>
         <input type="checkbox" checked={preferences.spoken} onChange={event => preferences.setSpoken(event.target.checked)} />

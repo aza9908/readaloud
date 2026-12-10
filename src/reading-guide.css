@@ -589,10 +589,14 @@
 .tricky-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .tricky-nav > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); }
 .tricky-nav > button:disabled { opacity: .35; }
-.tricky-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem; }
-.tricky-dots button { width: 1.15rem; height: 1.15rem; border-radius: 50%; border: 2px solid #9aa3a7; background: transparent; padding: 0; }
-.tricky-dots button[aria-current="true"] { border-color: var(--guide-focus); box-shadow: 0 0 0 3px var(--guide-lilac); }
-.tricky-dots button[data-done="true"] { background: #2f9a5c; border-color: #2f9a5c; }
+.tricky-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; }
+/* A 48 px target (sheets give every button min-height 48, which stretched the dots into ovals);
+   the round dot is drawn inside it. */
+.tricky-dots button { position: relative; width: 48px; height: 48px; min-height: 48px; border: 0; border-radius: 50%; background: transparent; padding: 0; }
+.tricky-dots button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 1.15rem; height: 1.15rem; transform: translate(-50%, -50%);
+  box-sizing: border-box; border-radius: 50%; border: 2px solid #9aa3a7; background: transparent; }
+.tricky-dots button[aria-current="true"]::before { border-color: var(--guide-focus); box-shadow: 0 0 0 3px var(--guide-lilac); }
+.tricky-dots button[data-done="true"]::before { background: #2f9a5c; border-color: #2f9a5c; }
 @media (max-width: 39.99rem) {
   .tricky-sheet { width: 100%; }
   /* By syllables on its own row, then Listen and Say side by side. */

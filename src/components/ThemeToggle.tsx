@@ -18,9 +18,9 @@ export function setDarkAppearance(next: boolean) {
   try { localStorage.setItem("theme", next ? "dark" : "light"); } catch { /* Use this tab's theme. */ }
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ labels = { light: "Включить светлую тему", dark: "Включить тёмную тему" } }: { labels?: { light: string; dark: string } } = {}) {
   const dark = useDarkAppearance();
-  const label = dark ? "Включить светлую тему" : "Включить тёмную тему";
+  const label = dark ? labels.light : labels.dark;
   return (
     <button type="button" className="theme-switch" aria-label={label} title={label}
       onClick={() => setDarkAppearance(!isDark())}>

@@ -422,6 +422,29 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   the generated BookJacket. A public-domain text goes in only typed from a source we fetched (GitHub
   mirrors work here, Wikisource does not); otherwise write a retelling and say so in the attribution.
 
+## The reader speaks the book's language (owner, 2026-12-10)
+
+- Inside the reader the BOOK's language drives everything: buttons, meters, sheets, Shyraq's bubble,
+  his voice and the recorded guide clips (`readerLanguage(book)` in `src/lib/readerCopy.ts`). An English
+  book gets an English reader even when the app is in Russian. The app language
+  (`useGuidePreferences().language`) is used only before the book loads (`LOAD_COPY`) and outside the reader.
+- Every reader string lives in a table in `readerCopy.ts` (or `shyraqLines.ts`, `warmupCopy.ts`,
+  `guideLines.json`); `test/readerCopy.test.mjs` fails on a missing language, a Russian string left in the
+  Kazakh table, Cyrillic in English, or Cyrillic written straight into the reader components.
+- The speech engine reports in Russian; `engineText` shows its messages in the book's language. A new
+  engine message must be added to `ENGINE_MESSAGES` (the test scans the engine sources).
+- A missing or broken guide clip is spoken live in the SAME language (`guideClips.ts`), never another one.
+- Kazakh numbers with a possessive take their own ending (`kkPossessive`: 1-і, 2-сі, 6-сы), never a fixed «-сі».
+
+## One copy of each tale
+
+- `getBooks` folds copies of the same tale (same language and normalised title, or pages ≥ 0.6
+  shingled Jaccard) with `foldCopies` (`src/lib/libraryDedupe.ts`): seeded shared starters, installed
+  starters and the built-in shelf used to show a tale twice. Copies are never deleted; the built-in edition
+  is kept unless the child began another copy (`startedCopies`), so bookmarks and paid pages stay.
+  A family's own upload is never folded. `installStarterLibrary` skips tales the family already has.
+- `test/libraryDuplicates.test.mjs` forbids two editions of one tale in `seed/books.full.json`.
+
 ## Shyraq's voice and talk (v3)
 
 - **Syllables come from one recording of the whole word.** `synthesizeSyllables` asks ElevenLabs

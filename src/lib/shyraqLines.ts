@@ -65,10 +65,22 @@ export const WARMUP_WHY: Record<Language, { label: string; text: string }> = {
   en: { label: "Why?", text: "Then these words are easy when you meet them in the story." },
 };
 
+/**
+ * A number with the Kazakh possessive ending, as in «3 сөздің 1-і» (бірі), «2-сі» (екісі),
+ * «6-сы» (алтысы): the ending follows the last number word, not one fixed «-сі».
+ */
+export function kkPossessive(n: number) {
+  const units = ["", "і", "сі", "і", "і", "і", "сы", "сі", "і", "ы"];
+  const tens = ["", "ы", "сы", "ы", "ы", "і", "ы", "і", "і", "ы"];
+  const value = Math.abs(Math.trunc(n));
+  const ending = value % 10 ? units[value % 10] : value % 100 ? tens[(value % 100) / 10] : value % 1000 ? "і" : "ы";
+  return `${n}-${ending}`;
+}
+
 /** Warm-up progress and the skip that is always on screen. */
 export const WARMUP_STEP: Record<Language, (word: number, total: number) => string> = {
   ru: (word, total) => `Слово ${word} из ${total}`,
-  kk: (word, total) => `${total} сөздің ${word}-сі`,
+  kk: (word, total) => `${total} сөздің ${kkPossessive(word)}`,
   en: (word, total) => `Word ${word} of ${total}`,
 };
 export const WARMUP_SKIP: Record<Language, string> = { ru: "Пропустить", kk: "Өткізу", en: "Skip" };

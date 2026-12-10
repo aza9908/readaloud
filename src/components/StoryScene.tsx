@@ -61,7 +61,8 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
         src={original} onError={() => onError(original)} />
     </div>
   ) : isScene ? (
-    <img width={840} height={560} lang={art.language} alt={art.alt} decoding="async" src={src}
+    <img width={840} height={560} lang={language}
+      alt={art.language === language ? art.alt : originalLabel[language] + " " + picture.initial.pageNumber} decoding="async" src={src}
       onError={() => onError(src)}
       srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
       sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
@@ -73,8 +74,8 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
       <div className="reader-picture">{view}</div>
       {(hasDetail || clue) && <figcaption className="reader-picture-footer" lang={language}>
-        {hasDetail && (
-          <span lang={art.language}>{detailLabel[art.language]} · {art.alt}</span>
+        {hasDetail && art.language === language && (
+          <span lang={language}>{detailLabel[language]} · {art.alt}</span>
         )}
         {clue && <button type="button" className="scene-explore-trigger" aria-label={exploreLabels[language].open}
           data-solved={solved} onClick={event => {

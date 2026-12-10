@@ -2,6 +2,8 @@
  * The warm-up sheet's copy (TrickyWordsSheet). Kept apart from the component so the line inventory
  * (scripts/shyraq-lines.mjs) can read the lines Shyraq says aloud here: `silent`, `heard`.
  */
+import { kkPossessive } from "./shyraqLines";
+
 export const WARMUP_COPY = {
   ru: { title: "Разминка: трудные слова", glossary: "Словарик трудных слов", intro: "Послушай слово, потом скажи его сам.",
     listen: "Послушать", slow: "Медленно", say: "Скажи сам", stop: "Готово", checking: "Слушаю…", yes: "Отлично! Слово твоё.",
@@ -11,7 +13,7 @@ export const WARMUP_COPY = {
   kk: { title: "Жаттығу: қиын сөздер", glossary: "Қиын сөздер сөздігі", intro: "Сөзді тыңда, сосын өзің айт.",
     listen: "Тыңдау", slow: "Баяу", say: "Өзің айт", stop: "Дайын", checking: "Тыңдап тұрмын…", yes: "Керемет! Сөз сенікі.",
     read: "Оқыдым", start: "Кітапты оқу", close: "Жабу", practised: "бұрын қиын болған", prev: "Артқа", next: "Әрі қарай",
-    done: (n: number, total: number) => `${total} сөздің ${n}-і дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс.",
+    done: (n: number, total: number) => `${total} сөздің ${kkPossessive(n)} дайын`, finish: "Жаттығу аяқталды! Енді бұл сөздер саған таныс.",
     silent: "Мен ештеңе естімедім. Микрофонды басып, сөзді қаттырақ айт.", heard: (said: string) => `Мен «${said}» деп естідім. Тағы бір рет байқап көр.` },
   en: { title: "Warm-up: tricky words", glossary: "Tricky words glossary", intro: "Listen to the word, then say it yourself.",
     listen: "Listen", slow: "Slowly", say: "Say it", stop: "Done", checking: "Listening…", yes: "Great! That word is yours.",

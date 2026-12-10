@@ -65,6 +65,8 @@ import { showsSyllables } from "@/lib/syllableDisplay";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
+import { LOAD_COPY, READER_COPY, engineText, readerLanguage } from "@/lib/readerCopy";
+import { BADGE_COPY } from "@/lib/childCopy";
 
 const AUTOSAVE_MS = 15_000; // READ-10
 /**
@@ -137,7 +139,7 @@ function ReadingSessionPage() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [bookId, profileId]);
 
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<"" | "link" | "missing" | "network">("");
   const [retry, setRetry] = useState(0);
   const [savingExit, setSavingExit] = useState(false);
   const readyToSave = useRef(false);
@@ -207,7 +209,10 @@ function ReadingSessionPage() {
   const guide = useGuidePreferences();
   const guideRef = useRef(guide);
   guideRef.current = guide;
-  const guideLanguage = book && book.language !== "en" ? book.language : guide.language;
+  // One language for the whole reading screen: the book's. Chrome, Shyraq's bubble, his voice and
+  // the recorded guide clips all follow it (readerCopy.ts); the app's own language applies outside.
+  const guideLanguage = readerLanguage(book, guide.language);
+  const ui = READER_COPY[guideLanguage];
   const { activate: activateGuide, isReady: audioReady, speak: speakGuide, prepare: prepareGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
   const voiceInUse = useRef(false);
   const guideRun = useRef(0);
@@ -259,7 +264,7 @@ function ReadingSessionPage() {
   // ── Load book, profile, and any open session ──
   useEffect(() => {
     if (!user) return;
-    if (!bookId || !profileId) { setLoadError("В ссылке не указан читатель или книга."); return; }
+    if (!bookId || !profileId) { setLoadError("link"); return; }
     readyToSave.current = false;
     setLoadError("");
     let cancelled = false;
@@ -269,7 +274,7 @@ function ReadingSessionPage() {
         getProfile(user.uid, profileId),
       ]);
       if (cancelled) return;
-      if (!b || !p) { setLoadError("Эта книга или профиль не найдены в открытой семье."); return; }
+      if (!b || !p) { setLoadError("missing"); return; }
       const open = await openReadingSession(user.uid,profileId,b);
       if (cancelled) return;
       setBook(b);
@@ -303,7 +308,7 @@ function ReadingSessionPage() {
           if (!seen && guideRef.current.warmup && pickTrickyWords(b.pages, b.language, p.hardWords).length >= 2) setTricky("warmup");
         }
       }
-    })().catch(() => { if (!cancelled) setLoadError("Не удалось открыть книгу. Проверьте соединение и убедитесь, что выбран её читатель."); });
+    })().catch(() => { if (!cancelled) setLoadError("network"); });
     return () => {
       cancelled = true;
     };
@@ -433,11 +438,12 @@ function ReadingSessionPage() {
       });
       fresh.forEach((b, i) =>
         setTimeout(
-          () => toast({ icon: b.icon, title: b.title, description: b.description }),
+          () => toast({ icon: b.icon, title: BADGE_COPY[b.id]?.[book.language].title ?? b.title,
+            description: BADGE_COPY[b.id]?.[book.language].goal ?? b.description }),
           800 + i * 1200,
         ),
       );
-    })().catch(() => toast({ title: "Книга и ответы сохранены. Не удалось обновить дополнительные награды." }));
+    })().catch(() => toast({ title: READER_COPY[book.language].extrasError }));
   }, [user, sessionId, book, profile, profileId, persist, toast]);
 
   const finishBookRef = useRef(finishBook);
@@ -654,7 +660,7 @@ function ReadingSessionPage() {
         if (pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, line: "praise" }], { automatic: true }).finally(settle);
         else settle();
       }, earned ? 650 : 0);
-    }).catch(() => { settle(); toast({ title: "Не удалось сохранить награду за страницу" }); });
+    }).catch(() => { settle(); toast({ title: ui.rewardSaveError }); });
     if (manually) nextPage();
   }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
 
@@ -674,19 +680,18 @@ function ReadingSessionPage() {
   // Поделиться результатом: Web Share API на телефоне, иначе копирование.
   const shareResult = useCallback(async () => {
     const wpm = reader.wpm || latestSnapRef.current.wpm || 0;
-    const text = `${profile?.name ?? "Ребёнок"} прочитал книгу «${book?.title ?? ""}» в Bookser` +
-      (wpm ? ` — скорость ${wpm} слов/мин! 📚` : " 📚");
+    const text = ui.shareText(profile?.name ?? ui.someone, book?.title ?? "", wpm) + " 📚";
     try {
       if (navigator.share) {
         await navigator.share({ title: "Bookser", text });
       } else {
         await navigator.clipboard.writeText(text);
-        toast({ icon: "📋", title: "Скопировано", description: "Можно отправить в мессенджер" });
+        toast({ icon: "📋", title: ui.copied, description: ui.copiedHint });
       }
     } catch {
       /* пользователь отменил — это не ошибка */
     }
-  }, [reader, profile, book, toast]);
+  }, [reader, profile, book, toast, ui]);
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
@@ -891,7 +896,7 @@ function ReadingSessionPage() {
       autoHints.current.add(key);
       if (!repeat) setGuideMessage("idle");
       const parts: GuideAudio[] = repeat
-        ? [repeat.attempts >= 3 || guideLanguage !== book?.language
+        ? [repeat.attempts >= 3
           ? { language: guideLanguage, text: stuckLine(guideLanguage, repeat.attempts, repeat.index) }
           : { language: guideLanguage, line: "retry" }]
         : [{ language: guideLanguage, line: "idle" }];
@@ -951,42 +956,21 @@ function ReadingSessionPage() {
     };
   }, [persist, stopGuide]);
 
+  // Before a book is open there is no book language yet: these two screens use the app's language.
   if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
-    <h1 className="text-2xl font-bold">Не удалось открыть книгу</h1><p role="alert">{loadError}</p>
-    <button className="world-primary" onClick={() => setRetry(n => n + 1)}>Попробовать снова</button>
-    <a className="world-secondary" href="/profiles">Выбрать читателя</a>
-    <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести прежний гостевой профиль</a>
+    <h1 className="text-2xl font-bold">{LOAD_COPY[guide.language].title}</h1><p role="alert">{LOAD_COPY[guide.language][loadError]}</p>
+    <button className="world-primary" onClick={() => setRetry(n => n + 1)}>{LOAD_COPY[guide.language].retry}</button>
+    <a className="world-secondary" href="/profiles">{LOAD_COPY[guide.language].readers}</a>
+    <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>{LOAD_COPY[guide.language].transfer}</a>
   </main>;
   if (!book || !profile || !sessionId) {
     return (
-      <div className="min-h-dvh flex items-center justify-center text-slate-400">
-        Загрузка…
+      <div className="min-h-dvh flex items-center justify-center text-slate-400" role="status">
+        {LOAD_COPY[guide.language].loading}
       </div>
     );
   }
 
-  // The reading controls speak the book's language: a Kazakh book gets a Kazakh menu.
-  const ui = book.language === "kk" ? {
-    continue: "Оқуды жалғастыру", read: "Дауыстап оқу", device: "Құрылғыда оқу", preparing: "Тіл дайындалуда…", mic: "Микрофон қосылуда…",
-    listen: "Бетті тыңдау", prev: "Алдыңғы бет", next: "Келесі бет", finish: "Кітапты аяқтау", unchecked: "Тексерусіз әрі қарай",
-    voiceDown: "Дыбыстау әзірге қолжетімсіз. Оқуды жалғастыра бер.", listening: "Тыңдап тұрмын", listeningDevice: "Құрылғыда тыңдап тұрмын",
-    skip: "Өткізу", pause: "Үзіліс", words: "Сөздер", wordsTitle: "Қиын сөздер сөздігі", sounds: "Дыбыстар",
-    soundsTitle: "Сөздің айтылуын тексеру", stop: "Кідіріс", stopTitle: "Тоқтап, кейін жалғастыру", cancel: "Болдырмау",
-    pages: "Кітап беттері", controls: "Оқуды басқару",
-    go: "Әрі қарай", wellDone: "Жарайсың", bookRead: "оқылды", wordsRead: "сөз", coins: "тиын", pace: "сөз/мин", stars: "жұлдыз",
-    streak: "күн қатарынан", quizAll: "Барлық жауап дұрыс", quiz: "Сұрақтар", practise: "Осы сөздерді жаттықтыр", clean: "Бірде-бір қиын сөз жоқ. Сен нағыз чемпионсың!",
-    share: "Бөлісу", review: "Оқуды талдау", result: "Оқу нәтижесі",
-  } : {
-    continue: "Продолжить чтение", read: "Читать вслух", device: "Читать на устройстве", preparing: "Готовим язык…", mic: "Включаем микрофон…",
-    listen: "Послушать страницу", prev: "Предыдущая страница", next: "Следующая страница", finish: "Закончить книгу", unchecked: "Дальше без проверки",
-    voiceDown: "Озвучка пока недоступна. Можно продолжить читать.", listening: "Слушаю", listeningDevice: "Слушаю на устройстве",
-    skip: "Пропустить", pause: "Пауза", words: "Слова", wordsTitle: "Словарик трудных слов", sounds: "Звуки",
-    soundsTitle: "Проверить произношение слова", stop: "Пауза", stopTitle: "Остановиться и продолжить позже", cancel: "Отмена",
-    pages: "Страницы книги", controls: "Управление чтением",
-    go: "Дальше", wellDone: "Молодец", bookRead: "прочитана", wordsRead: "слов", coins: "монет", pace: "слов/мин", stars: "звёзд",
-    streak: "подряд", quizAll: "Все ответы верные", quiz: "Вопросы", practise: "Потренируй эти слова", clean: "Ни одного трудного слова. Ты читаешь как настоящий чемпион!",
-    share: "Поделиться", review: "Разбор чтения", result: "Результат чтения",
-  };
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
   let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? ui.continue : ui.read;
   if (reader.engine === "device") startLabel = ui.device;
@@ -1023,7 +1007,7 @@ function ReadingSessionPage() {
     readerRef.current.pause();
     stopGuide();
     if (!await persist(latestSnapRef.current, true)) {
-      setSavingExit(false); toast({ title: "Закладка не сохранилась. Проверь соединение и нажми «Отложить» ещё раз." }); return;
+      setSavingExit(false); toast({ title: ui.bookmarkError(ui.stop) }); return;
     }
     navigate(`/library?profile=${profileId}`);
   };
@@ -1037,30 +1021,30 @@ function ReadingSessionPage() {
       {/* Header — updates ≤1×/sec, cheap */}
       <header className="reader-toolbar sticky z-20 px-4 pt-3 pb-2.5">
         <div className="reader-topline">
-          <BackButton onClick={stopAndExit} />
+          <BackButton onClick={stopAndExit} label={ui.back} />
           <div className="reader-book">
             <h1 lang={book.language}>{book.title}</h1>
-            <p>{book.readingCategory === "reference" && "Справочный текст · "}Страница {pageIndex + 1} из {book.pages.length}
-              {source && <> · <button type="button" className="reader-credit" onClick={() => setShowSource(true)}>Источник</button></>}</p>
+            <p>{book.readingCategory === "reference" && ui.reference + " · "}{ui.pageOf(pageIndex + 1, book.pages.length)}
+              {source && <> · <button type="button" className="reader-credit" onClick={() => setShowSource(true)}>{ui.source}</button></>}</p>
           </div>
-          <div className="type-controls" role="group" aria-label="Размер текста">
-            <button type="button" disabled={fontSizePx <= TYPE_MIN} onClick={() => adjustType(-2)} aria-label="Меньше" title="Уменьшить текст">
+          <div className="type-controls" role="group" aria-label={ui.typeSize}>
+            <button type="button" disabled={fontSizePx <= TYPE_MIN} onClick={() => adjustType(-2)} aria-label={ui.smaller} title={ui.smallerTitle}>
               <span aria-hidden="true">A</span><Minus size={11} aria-hidden="true" />
             </button>
-            <output aria-label="Размер шрифта" aria-live="polite">{fontSizePx}<span className="sr-only"> пикселей</span></output>
-            <button type="button" disabled={fontSizePx >= TYPE_MAX} onClick={() => adjustType(2)} aria-label="Больше" title="Увеличить текст">
+            <output aria-label={ui.fontSize} aria-live="polite">{fontSizePx}<span className="sr-only"> {ui.pixels}</span></output>
+            <button type="button" disabled={fontSizePx >= TYPE_MAX} onClick={() => adjustType(2)} aria-label={ui.larger} title={ui.largerTitle}>
               <span aria-hidden="true">A</span><Plus size={12} aria-hidden="true" />
             </button>
           </div>
-          <ThemeToggle />
+          <ThemeToggle labels={ui.theme} />
         </div>
         <div className="reader-meter">
           <div className="reader-meter-stats">
-            <span className="meter-caption"><strong>{progressPct}%</strong><span className="meter-qualifier"> прочитано</span></span>
-            <span>{fmtClock(baseMsRef.current + reader.elapsedMs)} · {reader.wpm} сл/мин</span>
+            <span className="meter-caption"><strong>{progressPct}%</strong><span className="meter-qualifier"> {ui.percentRead}</span></span>
+            <span>{fmtClock(baseMsRef.current + reader.elapsedMs)} · {reader.wpm} {ui.wpm}</span>
             <CoinCounter coins={coins} />
           </div>
-          <div role="progressbar" aria-label="Прочитано" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-valuetext={progressPct + "%, страница " + (pageIndex + 1) + " из " + book.pages.length} className="reader-progress">
+          <div role="progressbar" aria-label={ui.progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-valuetext={ui.progressText(progressPct, pageIndex + 1, book.pages.length)} className="reader-progress">
             <div data-empty={progressPct === 0} style={{ width: `${progressPct}%` }} />
           </div>
         </div>
@@ -1090,7 +1074,7 @@ function ReadingSessionPage() {
       {!finished && <footer className="reader-controls z-20" aria-label={ui.controls}
         data-stay-visible={reader.isListening || pageDone}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
-          issue={reader.issue} hint={reader.listeningHint} message={guideMessage} cheer={cheer} combo={combo}
+          issue={reader.issue} hint={engineText(guideLanguage, reader.listeningHint)} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[book.language].title : shyraqCopy[book.language].open, open: openShyraq } : undefined}
@@ -1148,15 +1132,14 @@ function ReadingSessionPage() {
             {pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
               onClick={() => { openTricky("warmup"); }}>
               <Flame size={18} aria-hidden="true" />
-              <span><strong>{guideLanguage === "kk" ? "Жаттығу" : guideLanguage === "en" ? "Warm-up" : "Разминка"}</strong>
-                {guideLanguage === "kk" ? `: ${Math.min(3, trickyWords.length)} қиын сөз` : guideLanguage === "en" ? `: ${Math.min(3, trickyWords.length)} tricky words` : `: ${Math.min(3, trickyWords.length)} ${Math.min(3, trickyWords.length) === 2 || Math.min(3, trickyWords.length) === 3 ? "трудных слова" : "трудных слов"}`}</span>
+              <span><strong>{ui.warmup}</strong>: {ui.warmupWords(Math.min(3, trickyWords.length))}</span>
             </button>}
           </>)}
 
-          {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>Курсор стоит? Читать на устройстве</button>}
+          {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>{ui.deviceSwitch}</button>}
           {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>{ui.cancel}</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
-            При первом запуске загрузится язык книги, около {reader.deviceDownloadMB} МБ. Голос обрабатывается на устройстве.
+            {ui.deviceDownload(reader.deviceDownloadMB)}
           </p>}
           {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
             {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
@@ -1169,18 +1152,16 @@ function ReadingSessionPage() {
             <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
             </button>
-            <GuideSettingsButton language={book.language} />
+            <GuideSettingsButton language={guideLanguage} />
           </div>}
 
-          {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{reader.listeningHint}</p>}
-          {reader.speechError && <p role="alert" className="reader-compatibility">{reader.speechError}</p>}
+          {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{engineText(guideLanguage, reader.listeningHint)}</p>}
+          {reader.speechError && <p role="alert" className="reader-compatibility">{engineText(guideLanguage, reader.speechError)}</p>}
           {!reader.isSupported && (
-            <p className="reader-compatibility">
-              Это окно не даёт Bookser доступ к чтению с микрофоном. Открой книгу в Safari или Chrome с разрешённым микрофоном.
-            </p>
+            <p className="reader-compatibility">{ui.unsupported}</p>
           )}
           {(!reader.isSupported || reader.speechError) && !reader.isStarting && !reader.isListening && (
-            <button className="reader-manual-step" onClick={reader.skipWord}>Следующее слово без проверки</button>
+            <button className="reader-manual-step" onClick={reader.skipWord}>{ui.manualStep}</button>
           )}
         </div>
       </footer>}
@@ -1224,28 +1205,28 @@ function ReadingSessionPage() {
       )}
       {/* READ-09: resume dialog */}
       {resumePrompt && (
-        <RoomSheet title="Продолжить чтение?" onClose={stopAndExit} className="small-sheet text-center space-y-4">
+        <RoomSheet title={ui.resumeTitle} onClose={stopAndExit} className="small-sheet text-center space-y-4">
             <div className="resume-cover"><BookJacket book={book} sizes="224px" /></div>
             <h2 className="font-display font-extrabold text-2xl text-ink dark:text-white" lang={book.language}>{book.title}</h2>
             <p className="text-sm text-ink-soft dark:text-ink-faint">
-              Ты остановился на{" "}
+              {ui.resumeBefore}{" "}
               <span className="text-brand-500 font-extrabold">
                 {positionPercent(pageOffsets, resumePrompt.page, resumePrompt.wordIndex)}%
               </span>{" "}
-              книги
+              {ui.resumeAfter}
             </p>
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-4 grid grid-cols-2 gap-2">
               <div>
                 <p className="font-display font-extrabold text-2xl text-ink dark:text-white">{resumePrompt.wordsRead}</p>
-                <p className="text-xs text-ink-faint">слов прочитано</p>
+                <p className="text-xs text-ink-faint">{ui.resumeWords}</p>
               </div>
               <div>
                 <p className="font-display font-extrabold text-2xl text-ink dark:text-white">{fmtClock(resumePrompt.durationMs)}</p>
-                <p className="text-xs text-ink-faint">времени</p>
+                <p className="text-xs text-ink-faint">{ui.resumeTime}</p>
               </div>
             </div>
-            <button className="btn-primary w-full" onClick={() => resume(true)}>Продолжить</button>
-            <button className="btn-ghost w-full" onClick={() => resume(false)}><RotateCcw className="w-4 h-4 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Начать сначала</button>
+            <button className="btn-primary w-full" onClick={() => resume(true)}>{ui.resumeContinue}</button>
+            <button className="btn-ghost w-full" onClick={() => resume(false)}><RotateCcw className="w-4 h-4 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />{ui.restart}</button>
         </RoomSheet>
       )}
 
@@ -1290,18 +1271,18 @@ function ReadingSessionPage() {
         />
       )}
 
-      {showSource && source && <RoomSheet title="Источник" onClose={() => setShowSource(false)} className="small-sheet space-y-3 source-sheet">
+      {showSource && source && <RoomSheet title={ui.source} onClose={() => setShowSource(false)} className="small-sheet space-y-3 source-sheet">
         <h2 className="font-display font-extrabold text-xl text-ink dark:text-white" lang={book.language}>{book.title}</h2>
         <p>{source.attribution}</p>
-        <p className="text-sm text-ink-faint">Лицензия: {LICENSE_NAME[source.license] ?? source.license}{source.licenseUrl ? ` (${source.licenseUrl})` : ""}</p>
-        {source.url && <p className="text-sm text-ink-faint">Источник: <span translate="no">{source.url}</span></p>}
-        <p className="text-sm text-ink-faint">Все источники библиотеки собраны на странице «Источники и лицензии» в кабинете родителя.</p>
-        <button type="button" className="btn-primary w-full" onClick={() => setShowSource(false)}>Понятно</button>
+        <p className="text-sm text-ink-faint">{ui.license}: {(ui.licenseNames as Record<string, string>)[source.license] ?? LICENSE_NAME[source.license] ?? source.license}{source.licenseUrl ? ` (${source.licenseUrl})` : ""}</p>
+        {source.url && <p className="text-sm text-ink-faint">{ui.sourceUrl}: <span translate="no">{source.url}</span></p>}
+        <p className="text-sm text-ink-faint">{ui.allSources}</p>
+        <button type="button" className="btn-primary w-full" onClick={() => setShowSource(false)}>{ui.ok}</button>
       </RoomSheet>}
-      {completionSave !== "idle" && <RoomSheet title="Результат чтения" className="small-sheet space-y-4">
-        {completionSave === "saving" ? <p role="status">Сохраняем книгу и ответы…</p> : <>
-          <p role="alert">Не удалось сохранить результат. Проверь соединение. Ответы можно отправить ещё раз.</p>
-          <button className="world-primary" onClick={() => finalizeBook(quizResult ?? undefined)}>Повторить сохранение</button>
+      {completionSave !== "idle" && <RoomSheet title={ui.result} className="small-sheet space-y-4">
+        {completionSave === "saving" ? <p role="status">{ui.saving}</p> : <>
+          <p role="alert">{ui.saveError}</p>
+          <button className="world-primary" onClick={() => finalizeBook(quizResult ?? undefined)}>{ui.retrySave}</button>
         </>}
       </RoomSheet>}
 
@@ -1333,7 +1314,7 @@ function ReadingSessionPage() {
 
       <CardReveal
         card={wonCard}
-        language={book?.language ?? "ru"}
+        language={guideLanguage}
         onClose={() => setWonCard(null)}
       />
 
@@ -1348,7 +1329,7 @@ function ReadingSessionPage() {
               </span>
               <div className="shyraq-says-bubble">
                 <h2 lang={book.language}>{ui.wellDone}, {profile.name}!</h2>
-                <p lang={book.language}>«{book.title}» {ui.bookRead}: {savedWordsRef.current} {ui.wordsRead}</p>
+                <p lang={book.language}>{ui.finishLine(book.title, savedWordsRef.current)}</p>
               </div>
             </section>
 
@@ -1356,14 +1337,14 @@ function ReadingSessionPage() {
               <CoinBurst event={coinBurst} inline />
               <BookserIcon value="coins" size={44} />
               <strong>+{awardInfo?.coins ?? 0}</strong>
-              <span>{ui.coins}</span>
+              <span>{ui.coins(awardInfo?.coins ?? 0)}</span>
             </div>
 
             <ul className="finish-chips" aria-label={ui.review}>
               <li><Star size={18} aria-hidden="true" /><b>{[...bookStars.current.values()].reduce((a, b) => a + b, 0)}</b> / {book.pages.length * 3} {ui.stars}</li>
               <li><BookserIcon value="pace" size={20} /><b>{reader.wpm || latestSnapRef.current.wpm || "—"}</b> {ui.pace}</li>
               {streakInfo && streakInfo.grew && streakInfo.streak > 1 &&
-                <li data-tone="flame"><BookserIcon value="🔥" size={20} /><b>{streakInfo.streak}</b> {book.language === "kk" ? ui.streak : `${streakPlural(streakInfo.streak)} ${ui.streak}`}</li>}
+                <li data-tone="flame"><BookserIcon value="🔥" size={20} /><b>{streakInfo.streak}</b> {ui.streak(streakInfo.streak)}</li>}
               {missionDone && <li data-tone="flame" className="finish-mission" lang={guideLanguage}><Flag size={18} aria-hidden="true" /><b>{MISSION[guideLanguage].finished}</b></li>}
               {quizResult && <li data-tone={quizResult.correct === quizResult.total ? "good" : undefined}>
                 {quizResult.correct === quizResult.total ? ui.quizAll : ui.quiz}: <b>{quizResult.correct}</b> / {quizResult.total}
@@ -1382,7 +1363,7 @@ function ReadingSessionPage() {
 
             {/* If the award was reduced, the child is told why; otherwise it looks like a bug. */}
             {awardInfo && awardInfo.reason !== "full" && awardInfo.reason !== "none" && (
-              <p className="finish-note">{AWARD_EXPLANATION[awardInfo.reason][(book?.language ?? "ru") as "ru" | "kk" | "en"]}</p>
+              <p className="finish-note">{AWARD_EXPLANATION[awardInfo.reason][guideLanguage]}</p>
             )}
 
             <button className="btn-primary reader-go finish-go" onClick={() => navigate(`/library?profile=${profileId}`)}>
@@ -1397,11 +1378,4 @@ function ReadingSessionPage() {
     </div>
     </IllustrationAgeProvider>
   );
-}
-
-function streakPlural(n: number): string {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "день";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return "дня";
-  return "дней";
 }

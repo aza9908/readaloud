@@ -5,6 +5,7 @@ import { BookserIcon } from "./BookserIcon";
 import { useRubberBand } from "@/hooks/useRubberBand";
 import type { Book, Language, ReadingSession } from "@/lib/types";
 import type { AgeBand, LevelFit, PickBlock } from "@/lib/readingLevel";
+import { kkPossessive } from "@/lib/shyraqLines";
 
 /**
  * BookFeed: one shelf as a horizontal feed a child swipes through.
@@ -45,7 +46,7 @@ export const feedLabels: Record<Language, {
     reference: "анықтамалық мәтін", locked: "Алдымен жасыңа лайық кітапты оқы",
     pages: n => `${n} бет`, ages: band => `${band.replace("-", "–")} жас`,
     shelf: "Менің сөрем", tales: "Ертегілер", adventure: "Шытырман оқиғалар", science: "Ғылым", games: "Ойын-кітаптар",
-    position: (i, n) => `${n} кітаптың ${i}-сі`,
+    position: (i, n) => `${n} кітаптың ${kkPossessive(i)}`,
     otherAges: "Басқа жасқа арналған", allAges: n => `Барлық жасқа арналған кітаптарды көрсету (тағы ${n})`, fewerAges: "Үлкендер мен кішілерге арналғанын жасыру",
   },
   en: {

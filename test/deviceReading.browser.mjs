@@ -207,15 +207,17 @@ function installTestAudio({ firestore, auth }) {
   }});
 }
 
+// The reader speaks the book's language, so «listening on this device» comes in RU, KK or EN.
+const LISTENING_ON_DEVICE = ["Слушаю на устройстве", "Құрылғыда тыңдап тұрмын", "Listening on this device"];
 async function waitForListening(page) {
-  await page.waitForFunction(() => document.querySelector(".reader-controls .eyebrow")?.textContent === "Слушаю на устройстве"
-    || Boolean(document.querySelector(".reader-controls [role=alert]")), { }, { timeout: 150000 });
+  await page.waitForFunction(labels => labels.includes(document.querySelector(".reader-controls .eyebrow")?.textContent)
+    || Boolean(document.querySelector(".reader-controls [role=alert]")), LISTENING_ON_DEVICE, { timeout: 150000 });
   const alert = page.locator(".reader-controls [role=alert]");
   if (await alert.count()) {
-    assert.match(await alert.innerText(), /Язык готов/);
-    await page.getByRole("button", { name: "Читать на устройстве", exact: true }).click();
+    assert.match(await alert.innerText(), /Язык готов|Тіл дайын|The language is ready/u);
+    await page.getByRole("button", { name: /^(Читать на устройстве|Құрылғыда оқу|Read on this device)$/u }).click();
   }
-  await page.getByText("Слушаю на устройстве", { exact: true }).waitFor();
+  await page.getByText(new RegExp("^(" + LISTENING_ON_DEVICE.join("|") + ")$", "u")).waitFor();
 }
 
 async function check(engine) {
@@ -229,14 +231,22 @@ async function check(engine) {
   // Shyraq opens a tricky-word warm-up before a new book; openStory closes it explicitly.
   let warmups = 0;
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
-  // Reading controls follow the book's language: Kazakh books show Kazakh labels.
-  const KAZAKH = { "Послушать страницу": "Бетті тыңдау", "Продолжить чтение": "Оқуды жалғастыру", "Читать вслух": "Дауыстап оқу",
-    "Пауза": "Үзіліс", "Следующая страница": "Келесі бет", "Предыдущая страница": "Алдыңғы бет", "Закончить книгу": "Кітапты аяқтау",
-    "Дальше без проверки": "Тексерусіз әрі қарай", "Пропустить": "Өткізу", "Остановиться и продолжить позже": "Тоқтап, кейін жалғастыру",
-    "Словарик трудных слов": "Қиын сөздер сөздігі", "Проверить произношение слова": "Сөздің айтылуын тексеру", "Отмена": "Болдырмау" };
+  // The reader speaks the book's language: Kazakh and English books show Kazakh and English labels.
+  const READER = { "Послушать страницу": ["Бетті тыңдау", "Listen to the page"], "Продолжить чтение": ["Оқуды жалғастыру", "Continue reading"],
+    "Читать вслух": ["Дауыстап оқу", "Read aloud"], "Читать на устройстве": ["Құрылғыда оқу", "Read on this device"],
+    "Пауза": ["Үзіліс", "Pause"], "Следующая страница": ["Келесі бет", "Next page"], "Предыдущая страница": ["Алдыңғы бет", "Previous page"],
+    "Закончить книгу": ["Кітапты аяқтау", "Finish the book"], "Дальше без проверки": ["Тексерусіз әрі қарай", "Go on without checking"],
+    "Пропустить": ["Өткізу", "Skip"], "Остановиться и продолжить позже": ["Тоқтап, кейін жалғастыру", "Stop and continue later"],
+    "Словарик трудных слов": ["Қиын сөздер сөздігі", "Tricky words glossary"], "Проверить произношение слова": ["Сөздің айтылуын тексеру", "Check how you say a word"],
+    "Отмена": ["Болдырмау", "Cancel"] };
   const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const button = name => page.getByRole("button", { name: KAZAKH[name]
-    ? new RegExp("^(?:" + escape(name) + "|" + escape(KAZAKH[name]) + ")$") : name, exact: !KAZAKH[name] });
+  const anyOf = names => new RegExp("^(?:" + names.map(escape).join("|") + ")$");
+  const button = name => page.getByRole("button", { name: READER[name] ? anyOf([name, ...READER[name]]) : name, exact: !READER[name] });
+  /** «Page 2 of 3» in the book's language. */
+  const pageLabel = (n, total) => page.getByText(anyOf([`Страница ${n} из ${total}`, `${total} беттің ${n}-беті`, `Page ${n} of ${total}`]), { exact: true });
+  /** The «Continue reading?» sheet's continue button, in the book's language. */
+  const resumeButton = () => page.getByRole("dialog", { name: anyOf(["Продолжить чтение?", "Оқуды жалғастырамыз ба?", "Continue reading?"]) })
+    .getByRole("button", { name: anyOf(["Продолжить", "Жалғастыру", "Continue"]) });
   const network = [];
   context.on("request", req => network.push(req.url()));
   page.on("console", msg => {
@@ -346,8 +356,8 @@ async function check(engine) {
       startedAt:Date.now(), updatedAt:Date.now(), currentPage:1, currentWordIndex:0,
       wordsRead:1, durationMs:4000, completed:false});
     await openStory(shortPrepositionBook,"ru",["Утро.","На заводе были обнаружены следы.","Вечер."]);
-    await page.getByRole("dialog", {name:"Продолжить чтение?"}).getByRole("button",{name:"Продолжить",exact:true}).click();
-    await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
+    await resumeButton().click();
+    await pageLabel(2, 3).waitFor();
     await button("Читать на устройстве").click();
     await waitForListening(page);
     await page.evaluate(() => { window.micTest.traceRussian = true; });
@@ -386,7 +396,7 @@ async function check(engine) {
     const callsBeforeRecording = await page.evaluate(() => window.micTest.calls);
     assert.equal(await parentSetup.count(), 0);
     await button("Дальше без проверки").click();
-    await page.getByText("Страница 2 из 2", {exact:true}).waitFor();
+    await pageLabel(2, 2).waitFor();
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedManual = (await profile.collection("sessions").where("bookId","==",manualBook).get()).docs[0].data();
@@ -496,7 +506,7 @@ async function check(engine) {
     }
     await page.evaluate(() => { window.micTest.refuseMic = true; });
     await startReading.click();
-    await page.locator(".reader-controls [role=alert]").filter({hasText:/доступ к микрофону/u}).waitFor();
+    await page.locator(".reader-controls [role=alert]").filter({hasText:/доступ к микрофону|микрофонды қолдануға рұқсат/u}).waitFor();
     assert.equal(readingWindows.length,0);
     const beforeStart = await page.evaluate(() => window.micTest.calls);
     await startReading.click();
@@ -581,7 +591,7 @@ async function check(engine) {
     await kazakhRetell.locator(".retell-stars").waitFor();
     await kazakhRetell.locator('.shyraq-reply[lang="kk"]').filter({hasText:/\p{L}{3}/u}).waitFor();
     await retellAction("Әрі қарай оқу").click();
-    await page.getByText("Страница 2 из 3",{exact:true}).waitFor();
+    await pageLabel(2, 3).waitFor();
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedKazakh = (await profile.collection("sessions").where("bookId","==",approvedBook).get()).docs[0].data();
@@ -623,7 +633,7 @@ async function check(engine) {
         await waitForListening(page);
       }
       await play(page, "sentence-" + lang);
-      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори/u}).waitFor({timeout:15000});
+      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори|Try once more|Say “/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       const next = button("Следующая страница");
@@ -665,7 +675,7 @@ async function check(engine) {
         assert.match(answer, last);
         assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
         await tell("Keep reading").click();
-        await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
+        await pageLabel(2, 3).waitFor();
         assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
         assert.equal(downloads.length, modelRequests, "Server reading downloads no language pack");
         await button("Остановиться и продолжить позже").click();
@@ -701,7 +711,7 @@ async function check(engine) {
       await tell(copy[1]).click();
       await tell(copy[2]).waitFor();
       await tell(copy[4]).click();
-      await page.getByText("Страница 2 из 3", { exact: true }).waitFor();
+      await pageLabel(2, 3).waitFor();
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
       assert.equal(downloads.length, modelRequests, "Retelling reuses the active language pack");
@@ -767,7 +777,7 @@ async function check(engine) {
     assert.match(await nativeAnswer.innerText(), conversations.en.last);
     assert.ok(await page.evaluate(n => window.micTest.processors > n, processors));
     await tell("Keep reading").click();
-    await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
+    await pageLabel(2, 3).waitFor();
     console.log(engine, "native word corrections repaint immediately, two-part retelling survives a pause and a silent service recovers");
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
@@ -777,10 +787,10 @@ async function check(engine) {
       startedAt: Date.now(), updatedAt: Date.now(), currentPage: 0, currentWordIndex: 3,
       wordsRead: 3, durationMs: 4000, completed: false});
     await openStory(boundaryBook, "en", Array(3).fill("We saw flowers."));
-    await page.getByRole("dialog", {name: "Продолжить чтение?"}).getByRole("button", {name: "Продолжить", exact: true}).click();
+    await resumeButton().click();
     await button("Следующая страница").click();
     await tell("Skip").click();
-    await page.getByText("Страница 2 из 3", {exact: true}).waitFor();
+    await pageLabel(2, 3).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
     await button("Продолжить чтение").click();
     await button("Пауза").waitFor();
@@ -788,7 +798,7 @@ async function check(engine) {
     assert.equal(await nativeEvent(0, [["we flowers", true]]), "1", "Only the first spoken word counts");
     await nativeEvent(0, [["we saw flowers", true]]);
     await button("Следующая страница").click();
-    await page.getByText("Страница 3 из 3", {exact: true}).waitFor();
+    await pageLabel(3, 3).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0");
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");

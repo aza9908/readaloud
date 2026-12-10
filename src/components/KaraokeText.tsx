@@ -12,12 +12,9 @@ import { Volume2 } from "lucide-react";
 import type { Language } from "@/lib/types";
 import { syllablePieces } from "@/lib/syllableDisplay";
 import { glossaryKey } from "@/lib/glossary";
+import { WORD_HELP_COPY } from "@/lib/readerCopy";
 
-const wordHelp = {
-  ru: { tap: "Нажми на слово, чтобы услышать его", hover: "Нажми на слово или наведи на него мышь" },
-  kk: { tap: "Айтылуын тыңдау үшін сөзді бас", hover: "Сөзді бас немесе оған тінтуірді апар" },
-  en: { tap: "Tap a word to hear it", hover: "Click a word or hover over it to hear it" },
-};
+const wordHelp = WORD_HELP_COPY;
 
 interface KaraokeTextProps {
   words: string[];

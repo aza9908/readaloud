@@ -11,10 +11,11 @@ import { RoomSheet, CloseButton } from "@/components/RoomControls";
 import { useMemo } from "react";
 import { Sparkles, Lock } from "lucide-react";
 import {
-  CARDS, CARD_SETS, CARD_RARITY_COLOR, CARD_RARITY_LABEL,
+  CARDS, CARD_SETS, CARD_RARITY_COLOR,
   cardsInSet, isSetComplete, SET_BONUS,
 } from "@/lib/cards";
 import type { Language } from "@/lib/types";
+import { READER_COPY } from "@/lib/readerCopy";
 
 export function CardCollection({
   open, owned, language, onClose,
@@ -94,8 +95,8 @@ export function CardReveal({
 }: { card: (typeof CARDS)[number] | null; language: Language; onClose: () => void }) {
   if (!card) return null;
   return (
-    <RoomSheet title="Новая карточка" onClose={onClose} className="small-sheet text-center">
-        <p className="eyebrow mb-2">Новая карточка!</p>
+    <RoomSheet title={READER_COPY[language].card.title} onClose={onClose} className="small-sheet text-center">
+        <p className="eyebrow mb-2">{READER_COPY[language].card.eyebrow}</p>
         <div className="rounded-3xl p-6 border-4 mb-3"
           style={{ borderColor: CARD_RARITY_COLOR[card.rarity] }}>
           <div className="text-6xl mb-2"><BookserIcon value={card.emoji} size={80} /></div>
@@ -104,13 +105,13 @@ export function CardReveal({
           </p>
           <span className="text-[11px] font-extrabold uppercase tracking-wide"
             style={{ color: CARD_RARITY_COLOR[card.rarity] }}>
-            {CARD_RARITY_LABEL[card.rarity]}
+            {READER_COPY[language].card.rarity[card.rarity]}
           </span>
         </div>
         <p className="text-sm text-ink-soft dark:text-ink-faint leading-relaxed px-1">
           {card.fact[language] ?? card.fact.ru}
         </p>
-        <button className="btn-primary w-full mt-4" onClick={onClose}>Здорово!</button>
+        <button className="btn-primary w-full mt-4" onClick={onClose}>{READER_COPY[language].card.ok}</button>
     </RoomSheet>
   );
 }

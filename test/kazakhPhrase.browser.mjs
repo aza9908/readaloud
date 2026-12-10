@@ -64,17 +64,18 @@ export async function checkKazakhPronunciation(page, base, inspect) {
     await inspect("kazakh-reader");
   }
   await page.getByRole("button", { name: /^(Проверить произношение слова|Сөздің айтылуын тексеру)$/ }).click();
-  const practice = page.getByRole("dialog", {name:"Произношение"});
+  // A Kazakh book: the pronunciation sheet speaks Kazakh too.
+  const practice = page.getByRole("dialog", {name:"Айтылуы"});
   await page.evaluate(() => { window.__refuseTestMic = true; });
-  await practice.getByRole("button", {name:"Произнести слово"}).click();
-  await practice.getByText("Разреши доступ к микрофону, чтобы записать фразу.", {exact:true}).waitFor();
+  await practice.getByRole("button", {name:"Сөзді айту"}).click();
+  await practice.getByText("Фразаны жазу үшін микрофонға рұқсат бер.", {exact:true}).waitFor();
   assert.equal(attempts, 0);
-  for (const response of ["Попробуй ещё раз. Обрати внимание на звук /q/.", "Звуки похожи на образец."]) {
-    await practice.getByRole("button", {name:"Произнести слово"}).click();
-    await practice.getByRole("button", {name:"Закончить запись"}).click();
+  for (const response of ["Тағы бір рет байқап көр. /q/ дыбысына назар аудар.", "Дыбыстар үлгіге ұқсас."]) {
+    await practice.getByRole("button", {name:"Сөзді айту"}).click();
+    await practice.getByRole("button", {name:"Жазбаны аяқтау"}).click();
     await practice.getByText(response, {exact:true}).waitFor();
   }
-  await practice.getByRole("button", {name:"Закрыть"}).click();
+  await practice.getByRole("button", {name:"Жабу"}).click();
   assert.equal(attempts, 2);
   assert.equal(await page.evaluate(() => window.__phraseTrack.readyState), "ended");
   await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();

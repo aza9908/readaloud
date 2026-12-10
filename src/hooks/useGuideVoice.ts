@@ -9,6 +9,7 @@ import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
+import { guideClipName, guideLineAsText } from "@/lib/guideClips";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
 const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
@@ -116,7 +117,7 @@ export function useGuideVoice() {
    * One part as decoded audio. Short lines (a taught word, a fixed phrase of a conversation) are
    * kept, so a line said twice costs one synthesis and the second time starts at once.
    */
-  const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false) => {
+  const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false): Promise<AudioBuffer> => {
     if ("text" in part) {
       const key = textKey(part);
       const stored = key ? wordCache.current.get(key) : undefined;
@@ -139,18 +140,26 @@ export function useGuideVoice() {
       }
       return decoded;
     }
-    const clip = "effect" in part ? part.effect : part.language + "-" + part.line;
+    const clip = "effect" in part ? part.effect : guideClipName(part.language, part.line);
     const existing = cache.current.get(clip);
     if (existing) return existing;
     const url = clips["/src/assets/guide/" + clip + ".mp3"];
-    if (!url) throw new Error("Guide clip unavailable");
-    const response = await fetch(url, { signal });
-    if (!response.ok) throw new Error("Guide clip unavailable");
-    const raw = await audio.decodeAudioData(await response.arrayBuffer());
-    const decoded = "effect" in part ? raw : withTail(audio, raw);
-    cache.current.set(clip, decoded);
-    return decoded;
+    try {
+      if (!url) throw new Error("Guide clip unavailable");
+      const response = await fetch(url, { signal });
+      if (!response.ok) throw new Error("Guide clip unavailable");
+      const raw = await audio.decodeAudioData(await response.arrayBuffer());
+      const decoded = "effect" in part ? raw : withTail(audio, raw);
+      cache.current.set(clip, decoded);
+      return decoded;
+    } catch (error) {
+      // A missing or broken recording of a line: say the same line live, in the same language.
+      if ("effect" in part || signal.aborted) throw error;
+      return loadPartRef.current(audio, { ...guideLineAsText(part.language, part.line), follow: part.follow }, signal, following);
+    }
   }, []);
+  const loadPartRef = useRef(loadPart);
+  loadPartRef.current = loadPart;
 
   /**
    * Synthesise lines ahead of time, so that when they are spoken they start from memory: the
