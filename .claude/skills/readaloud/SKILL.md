@@ -430,6 +430,14 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   300 ms gaps. Never go back to one TTS request per syllable: each syllable then got its own stress
   and a foreign "lonely syllable" tune. No timings or a mismatch: the whole slow word, unsplit.
   `SYLLABLE_VERSION` is in the cache key; bump it whenever the cut changes.
+- **A reduced vowel is slowed, not played as a 20–70 ms slice** (aligned-v4, owner heard «пры-бе-жа-ла»).
+  `vowelNuclei` finds each syllable's vowel on the decoded audio (ElevenLabs' character timings are an
+  estimate, most vowels come back as 81 ms); `syllableShaping` slows only the vowel (an 80 ms window,
+  atempo gives nothing for 20 ms) to 120 ms, at most 3x, and keeps the stressed vowel the longest and
+  loudest. Measure a change with the voice-samples workflow on a `voice-samples/syllables*` branch
+  (`syllable-cuts.cjs` + `syllable-vowels.py`, results in the job log). Do not send syllables as
+  separate sentences («при. бе. жа́. ла.»): the vowels are full, but the stressed one was the longest
+  in only 5 of 19 words (sandbox, 10 Dec 2026).
 - **Every Russian starter word has a dictionary stress** (`pronunciation.ts`); a test fails if a new
   starter word lacks one. Kazakh loanwords with non-final stress live in `KK_DICTIONARY`.
 - **Moods.** Lines carry one of `VOICE_MOODS`; Multilingual v2 gets voice settings, eleven_v3 one audio

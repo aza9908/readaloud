@@ -13,6 +13,7 @@ runners; the model is downloaded by `npm ci --prefix speech`. The numbers below 
 | `engine-sim.mjs` | Replays book sentences through the live engine (`ReadingAudio` → server decode → `VerifiedReadingCursor`) on a simulated clock: words credited, pages finished, how long after a word ends the cursor moves. |
 | `asr-bench.py`, `tts-reading.mjs`, `reading-prepare.py`, `fleurs.py` | `tts-reading.mjs` speaks book sentences (RU, KK, EN) for the simulator and the word benchmark. Model comparison (FLEURS, book sentences, single words) across GigaAM v2/v3/v4 and others. Result: GigaAM Multilingual v2 stays the best choice for RU + KK. |
 | `tts-roundtrip.mjs`, `roundtrip-score.js`, `ru-voice-words.json` | Shyraq's Russian voice: the 150 test words said through the production request, transcribed by ElevenLabs Scribe, each word scored as heard, heard with a merged unstressed ending, split, or misheard. Needs `ELEVENLABS_API_KEY`; prints the cost and stops without `--yes`. |
+| `syllable-cuts.cjs`, `syllable-vowels.py` | Syllable warm-up: from a voice-samples run on a `voice-samples/syllables*` branch (raw recordings and timings), both cuts of the same recording (aligned-v3, aligned-v4) and, with Praat, each vowel's length, loudness and F2. The job log carries the table and the raw recordings in base64. |
 | `ctc-verify-bench.py` | Exploration: CTC forced alignment of the expected word as a second check. Not wired into production. |
 
 ## Text-aware decoding (hotwords): what was measured
@@ -192,6 +193,37 @@ What this decides and what it cannot:
 - Credits: 3,325 of the 12,060 left this month (27.6%): 1,343 for speech, 1,915 for
   transcription, 67 for the sandbox.
 
-Next steps that need a human ear or the production key: listen to the cached syllable clips of
-прибежала, приплыла, приходили, говорила on the VPS; run `tts-roundtrip.mjs` with the key
-(about 1,060 characters plus three minutes of transcription) after any voice change.
+### The cause: a reduced vowel cut out of the word (aligned-v4, 11 Dec 2026)
+
+The syllable warm-up cuts one slow recording of the whole word. Measured with Praat on the real
+production recordings (voice-samples run, 21 words: the 11 при- words, other unstressed и after
+р/л, ы for reference), the unstressed «и» of «при» sounds 20 to 90 ms, median 75 ms: ordinary
+Russian reduction inside a word. Its colour is right (F2 2000 to 2800 Hz, the и range; ы in the
+same voice: плы 1487 Hz). Played alone between 300 ms pauses, a 20 to 70 ms «и» after «р» is
+heard as «ы». ElevenLabs' character timings cannot show it: most vowels come back as exactly 81 ms.
+
+aligned-v4 (`vowelNuclei`, `syllableShaping`): each syllable's vowel is found on the decoded audio,
+a vowel shorter than 120 ms is slowed (atempo on the vowel and 30 ms around it, at least 80 ms,
+at most 3x; the consonants keep their pace), and the stressed vowel is kept the longest and 1.5 dB
+louder than any other. Same recordings, both cuts:
+
+| 19 unstressed и after р/л | aligned-v3 | aligned-v4 |
+| --- | ---: | ---: |
+| Vowel length, median | 75 ms | 125 ms |
+| Shortest | 20 ms | 45 ms |
+| Under 100 ms | 13 | 6 |
+| F2 in 2000–3000 Hz (и) | 18 | 19 |
+| F2 under 1800 Hz (ы) | 0 | 0 |
+| Stressed vowel the longest | 6/10 words | 9/10 |
+| Stressed vowel the loudest | 6/10 words | 10/10 |
+
+Tried and rejected (ElevenLabs sandbox, same 19 words): the word at speed 0.7 instead of 0.75
+(the shortest vowel stayed 40 ms); syllables as separate sentences «при. бе. жа́. ла.» or with
+ellipses (full vowels, but the stressed one the longest in only 5 and 9 of 19 words, and each
+syllable said as an utterance of its own, which is what gave aligned-v1 its "lonely syllable" accent). Whether the slowed syllables sound
+natural is for a listener: the clips are in the `shyraq-voice-samples` artifact of the run.
+Whole-word clips did not change; only the syllable cache key moved to aligned-v4, so syllable audio
+is made again on first use (one with-timestamps request per word, as before).
+
+Next step that needs the production key: run `tts-roundtrip.mjs` (about 1,060 characters plus
+three minutes of transcription) after any voice change.
