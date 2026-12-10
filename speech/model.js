@@ -7,6 +7,7 @@ const { contextWord } = require("./context-voice");
 const { normalizePitch, pitchSetting } = require("./pitch");
 const verify = require("./verify");
 const ctc = require("./ctc-model");
+const gop = require("./gop");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
@@ -140,6 +141,8 @@ const contextScore = process.env.BOOKSER_CONTEXT_HOTWORD_SCORE === undefined ? u
 const pitchConfig = pitchSetting();
 // Second opinion on a near-miss at the cursor (speech/verify.js, speech/ctc-model.js).
 const verifyConfig = verify.verifySetting();
+// Competitor-normalised check of the credited cursor word (speech/gop.js). Off unless BOOKSER_GOP_VETO is set.
+const gopConfig = gop.gopSetting();
 
 /** The context to put before a window, or undefined (the client already sent context, or none is available). */
 function windowContext(options, sources = options.contextSources ?? contextSources) {
@@ -190,6 +193,42 @@ async function secondOpinion(samples, result, expect, at, setting, report) {
 }
 
 /**
+ * The ratio test of speech/gop.js on the word the cursor waits on, when the reading decoder heard it
+ * exactly: the page word against its likely misreadings, on that word's audio, with the CTC model.
+ * A refused word is answered as "[unk]" (not heard: no credit, no miss, the child says it again).
+ * `probs` are the reading decoder's token log-probabilities, for skipping confident words.
+ */
+async function gopVeto(samples, result, expect, at, language, setting, probs, report) {
+  const margin = setting.margins[language];
+  if (margin === undefined || !ctc.available()) return result;
+  const target = verify.fold(expect[at]);
+  const words = answerWords(result);
+  const index = words.findIndex(word => verify.fold(word.text) === target);
+  if (index < 0 || [...target].length < 2) return result;
+  const word = words[index];
+  if (setting.confidence < 1 && probs?.length === result.tokens.length) {
+    const pieces = probs.slice(word.first, word.last + 1);
+    if (pieces.reduce((a, b) => a + b, 0) / pieces.length >= Math.log(setting.confidence)) return result;
+  }
+  const span = verify.wordSpan(words, index, samples.length / 16000);
+  const ids = span && ctc.encodeWord(target);
+  if (!ids) return result;
+  const lp = await ctc.logProbs(samples.subarray(Math.round(span.from * 16000), Math.round(span.to * 16000)));
+  if (!lp) return result;
+  const score = spelled => { const t = ctc.encodeWord(spelled); return t ? gop.forwardScore(lp.data, lp.frames, lp.vocabulary, lp.blank, t) : -Infinity; };
+  const rivals = gop.competitors(target, language).map(rival => ({ word: rival, score: score(rival) })).filter(rival => Number.isFinite(rival.score) && rival.score > -1e29);
+  const decision = gop.decide(score(target), rivals, margin);
+  report?.({ gop: decision, target });
+  if (!decision.refuse) return result;
+  const tokens = [...result.tokens];
+  const lead = /^\s/u.test(tokens[word.first]) ? " " : "";
+  tokens.splice(word.first, word.last - word.first + 1, lead + "[unk]");
+  const timestamps = [...result.timestamps];
+  timestamps.splice(word.first, word.last - word.first + 1, result.timestamps[word.first]);
+  return { ...result, tokens, timestamps, text: tokens.join("").replace(/\s+/gu, " ").trim() };
+}
+
+/**
  * Recognises a live-reading window. `expect` holds the page words around the cursor (already
  * validated by expectedWords); with them the decoder is biased towards the text being read.
  * Options (all optional, an older client sends none):
@@ -219,10 +258,16 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
   options.session?.remember?.(input, result);
   // The evaluation scripts look at the token probabilities; the app does not get them.
   options.inspect?.(result, { context: !!context });
+  const tokenProbs = result.ys_log_probs;
   delete result.ys_log_probs;
   const setting = options.verify === undefined ? verifyConfig : options.verify;
   if (setting && expect.length && Number.isInteger(options.at)) {
     try { result = await secondOpinion(samples, result, expect, options.at, setting, options.report); }
+    catch (error) { if (options.report) throw error; }
+  }
+  const veto = options.gop === undefined ? gopConfig : options.gop;
+  if (veto && expect.length && Number.isInteger(options.at)) {
+    try { result = await gopVeto(input, result, expect, options.at, language, veto, tokenProbs, options.report); }
     catch (error) { if (options.report) throw error; }
   }
   return result;
@@ -240,4 +285,4 @@ async function recognize(samples, language) {
 }
 
 module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading,
-  contextSources, pitchConfig, verifyConfig, secondOpinion, wordEvidence, answerWords };
+  contextSources, pitchConfig, verifyConfig, gopConfig, secondOpinion, wordEvidence, answerWords, gopVeto };
