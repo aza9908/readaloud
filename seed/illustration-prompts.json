@@ -157,8 +157,8 @@
         "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
       ],
       "seeds": {
-        "04": 8130,
-        "06": 8131
+        "04": 8314,
+        "06": 8315
       }
     },
     "makta": {
@@ -220,7 +220,7 @@
         "The old man and the old woman happily welcome the bauyrsak back at their yurt."
       ],
       "seeds": {
-        "04": 8106
+        "04": 8301
       }
     },
     "red-hen": {
@@ -240,7 +240,7 @@
         "Next spring: the cat, the dog and the duck all help the little red hen plant wheat together in a field, smiling; a plain woven basket of grain (no label)."
       ],
       "seeds": {
-        "05": 8122,
+        "05": 8309,
         "06": 8123
       }
     },
@@ -274,8 +274,8 @@
         "The gingerbread man hops from the fox onto a stone and runs up the bank towards home; the fox looks surprised in the water."
       ],
       "seeds": {
-        "01": 8110,
-        "03": 8111
+        "01": 8303,
+        "03": 8304
       }
     },
     "goldilocks": {
@@ -294,10 +294,10 @@
         "The bears mend the little chair together and make fresh porridge; far away Goldilocks walks home thoughtfully."
       ],
       "seeds": {
-        "01": 8112,
-        "05": 8113,
+        "01": 8305,
+        "05": 8306,
         "06": 8114,
-        "07": 8115
+        "07": 8307
       }
     },
     "turnip": {
@@ -345,7 +345,7 @@
       "seeds": {
         "cover": 7107,
         "01": 8116,
-        "03": 8117
+        "03": 8308
       }
     },
     "petushok": {
@@ -401,7 +401,7 @@
       "seeds": {
         "03": 8107,
         "04": 8108,
-        "05": 8109
+        "05": 8302
       }
     },
     "wind-sun": {
@@ -459,11 +459,11 @@
         "01": 8132,
         "02": 8133,
         "03": 8134,
-        "04": 8135,
-        "05": 8136,
-        "06": 8137,
+        "04": 8316,
+        "05": 8317,
+        "06": 8318,
         "07": 8138,
-        "08": 8139
+        "08": 8319
       }
     },
     "asan": {
@@ -542,10 +542,10 @@
       "seeds": {
         "cover": 8101,
         "01": 8124,
-        "03": 8125,
-        "04": 8126,
-        "05": 8127,
-        "06": 8128,
+        "03": 8310,
+        "04": 8311,
+        "05": 8312,
+        "06": 8313,
         "07": 8129
       }
     },
@@ -565,7 +565,7 @@
       "seeds": {
         "03": 8102,
         "04": 8103,
-        "06": 8104,
+        "06": 8300,
         "07": 8105
       }
     }
@@ -1127,9 +1127,7 @@
       "gingerbread",
       "goldilocks",
       "kuvshin",
-      "petushok",
       "camel-horns",
-      "mouse-year",
       "zhirenshe",
       "town-mouse",
       "ant-dove"
