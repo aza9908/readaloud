@@ -157,7 +157,7 @@
         "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
       ],
       "seeds": {
-        "04": 8314,
+        "04": 8504,
         "06": 8315
       }
     },
@@ -220,7 +220,7 @@
         "The old man and the old woman happily welcome the bauyrsak back at their yurt."
       ],
       "seeds": {
-        "04": 8301
+        "04": 8500
       }
     },
     "red-hen": {
@@ -294,7 +294,7 @@
         "The bears mend the little chair together and make fresh porridge; far away Goldilocks walks home thoughtfully."
       ],
       "seeds": {
-        "01": 8305,
+        "01": 8501,
         "05": 8306,
         "06": 8114,
         "07": 8307
@@ -542,9 +542,9 @@
       "seeds": {
         "cover": 8101,
         "01": 8124,
-        "03": 8310,
+        "03": 8502,
         "04": 8311,
-        "05": 8312,
+        "05": 8503,
         "06": 8313,
         "07": 8129
       }
@@ -1123,14 +1123,8 @@
     "sets": [
       "zayushkina",
       "bauyrsaq",
-      "red-hen",
-      "gingerbread",
       "goldilocks",
-      "kuvshin",
-      "camel-horns",
-      "zhirenshe",
-      "town-mouse",
-      "ant-dove"
+      "town-mouse"
     ]
   }
 }
