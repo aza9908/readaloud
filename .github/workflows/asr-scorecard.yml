@@ -217,6 +217,8 @@ jobs:
         run: |
           node --import tsx speech/evaluation/scorecard.mjs collect /tmp/download/control /tmp/out --history --label production --commit "$(git rev-parse --short HEAD)"
           cat /tmp/out/latest.md >> "$GITHUB_STEP_SUMMARY"
+          # The scorecard in the log too (numbers only), for readers without artifact access.
+          echo "SCORECARD_JSON $(node -e 'console.log(JSON.stringify(require("/tmp/out/latest.json")))')"
       - name: Candidate against the control of this run
         id: gate
         if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != ''
@@ -227,6 +229,7 @@ jobs:
           node --import tsx speech/evaluation/scorecard.mjs collect /tmp/download/candidate /tmp/out --name candidate --label "$label" \
             --baseline /tmp/out/latest.json --gate --title "ASR scorecard: candidate against this run's production control"
           cat /tmp/out/candidate.md >> "$GITHUB_STEP_SUMMARY"
+          echo "CANDIDATE_JSON $(node -e 'console.log(JSON.stringify(require("/tmp/out/candidate.json")))')"
           if [ -d /tmp/download/control-again ]; then
             echo "Control latency measured again after the candidate (runner drift):" >> "$GITHUB_STEP_SUMMARY"
             for f in /tmp/download/control-again/*-latency.json; do node -e 'const p=require(process.argv[1]); console.log(`- ${p.language}: p50 ${p.metrics["latency.p50"]} ms, p95 ${p.metrics["latency.p95"]} ms`)' "$f" >> "$GITHUB_STEP_SUMMARY"; done
