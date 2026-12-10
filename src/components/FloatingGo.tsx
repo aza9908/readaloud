@@ -21,8 +21,9 @@ export function FloatingGo({ watch, onClick, disabled, label, children }: {
 
   if (!offscreen) return null;
   return (
-    <div className="reader-go-float">
-      <button type="button" className="btn-primary reader-go" aria-label={label} onClick={onClick} disabled={disabled}>
+    // A visual shortcut only: assistive tech and keyboards keep the one real button in the controls.
+    <div className="reader-go-float" aria-hidden="true" data-label={label}>
+      <button type="button" className="btn-primary reader-go" tabIndex={-1} onClick={onClick} disabled={disabled}>
         {children}
       </button>
     </div>
