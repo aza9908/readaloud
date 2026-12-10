@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { letters, syllableSpans, syllableSegments, cutFilter } = require("../syllable-align");
+const { letters, syllableSpans, vowelNuclei, syllableShaping, syllableSegments, cutFilter, MIN_VOWEL, MAX_SQUEEZE, STRESS_SHARE } = require("../syllable-align");
 
 /** An ElevenLabs-style alignment: each character lasts `step` seconds from `at`, a combining mark lasts 0. */
 function alignment(text, at = 0.1, step = 0.1) {
@@ -81,8 +81,77 @@ test("the cut filter trims, fades and pads every piece but the last, and slows p
   assert.equal((filter.match(/apad=pad_dur=0\.25/gu) ?? []).length, 1, "one end pad, after the last piece");
   assert.match(filter, /afade=t=in:st=0:d=0\.008,areverse,apad=pad_dur=0\.25\[s2\]/u, "the pad comes after the fade");
   // Only the outer edges of the word lose their quiet: the first piece's start, the last piece's end.
-  const pieces = filter.split(";").slice(1, 4);
+  const pieces = filter.split(";").filter(part => /\[s\d\]$/u.test(part));
   assert.match(pieces[0], /silenceremove/u);
   assert.doesNotMatch(pieces[1], /silenceremove/u);
   assert.match(pieces[2], /areverse,silenceremove[^;]*,areverse/u);
+});
+
+/** 16 kHz PCM: [kind, seconds] with kind "tone" (a vowel), "hiss" (a fricative) or "quiet". */
+function pcm(parts, rate = 16000) {
+  const out = [];
+  let seed = 7;
+  const noise = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+  for (const [kind, seconds, level = 8000] of parts) {
+    for (let i = 0; i < Math.round(seconds * rate); i++) {
+      out.push(kind === "tone" ? Math.round(level * Math.sin(2 * Math.PI * 220 * i / rate)) : kind === "hiss" ? Math.round(3000 * noise()) : 0);
+    }
+  }
+  return Int16Array.from(out);
+}
+
+test("vowelNuclei: the voiced loud part of each syllable, not the fricative or the quiet, nor the next vowel", () => {
+  // «при»: a hiss (consonants), a 40 ms vowel; «бе»: quiet, a 90 ms vowel; «жа́»: a hiss, a louder 220 ms vowel.
+  const samples = pcm([["hiss", 0.1], ["tone", 0.04], ["quiet", 0.06], ["tone", 0.09], ["hiss", 0.08], ["tone", 0.22, 16000], ["quiet", 0.1]]);
+  const nuclei = vowelNuclei(samples, 16000, [{ start: 0, end: 0.2 }, { start: 0.2, end: 0.3 }, { start: 0.3, end: 0.69 }]);
+  assert.deepEqual(nuclei.map(n => Math.round(n.seconds * 100) / 100), [0.04, 0.09, 0.22]);
+  assert.deepEqual(nuclei.map(n => [n.start, n.end]), [[0.1, 0.14], [0.2, 0.29], [0.37, 0.59]]);
+  assert.ok(nuclei[2].db > nuclei[0].db + 5, "the louder vowel reads louder");
+  // A syllable timed a little early still finds its own vowel, and never runs on into the next one.
+  assert.deepEqual(vowelNuclei(samples, 16000, [{ start: 0.06, end: 0.12 }]).map(n => [n.start, n.end]), [[0.1, 0.14]]);
+  assert.deepEqual(vowelNuclei(pcm([["hiss", 0.2]]), 16000, [{ start: 0, end: 0.2 }]), [null], "no voiced frame");
+  assert.equal(vowelNuclei(new Int16Array(0), 16000, []), null);
+});
+
+const nucleus = (seconds, db = -20) => ({ seconds, start: 0, end: seconds, db });
+const played = (nuclei, shaping) => nuclei.map((n, i) => n.seconds / shaping[i].tempo);
+
+test("syllableShaping: a reduced vowel is slowed to 120 ms; the stressed vowel stays the longest", () => {
+  // при, бе, жа́, ла as measured on «прибежа́ла»: a 40 ms «и».
+  const nuclei = [nucleus(0.04), nucleus(0.09), nucleus(0.22), nucleus(0.14)];
+  const shaping = syllableShaping(nuclei, { stressed: 2 });
+  const lengths = played(nuclei, shaping);
+  assert.ok(Math.abs(lengths[0] - MIN_VOWEL) < 0.002, "40 ms «и» slowed 3x to 120 ms");
+  assert.ok(Math.abs(lengths[1] - MIN_VOWEL) < 0.002);
+  for (const i of [0, 1, 3]) assert.ok(lengths[i] <= STRESS_SHARE * lengths[2] + 1e-6, `syllable ${i} stays shorter than the stressed one`);
+  assert.ok(lengths[3] < 0.14, "a drawn-out last vowel is sped up a little");
+  assert.ok(shaping[3].tempo <= MAX_SQUEEZE);
+  // Without a stress: only the minimum length.
+  assert.deepEqual(syllableShaping([nucleus(0.03), null, nucleus(0.2)]).map(s => s.tempo), [0.333, 1, 1], "30 ms: 3x at most");
+  assert.equal(syllableShaping(null), null);
+  // eleven_v3: the base slow-down stays, a short vowel is slowed further.
+  const v3 = syllableShaping([nucleus(0.2), nucleus(0.06)], { base: 0.8, stressed: 0 });
+  assert.equal(v3[0].tempo, 0.8);
+  assert.ok(v3[1].tempo < 0.8);
+});
+
+test("syllableShaping: an unstressed piece louder than the stressed one is turned down", () => {
+  const shaping = syllableShaping([nucleus(0.15, -10), nucleus(0.2, -14), nucleus(0.15, -25)], { stressed: 1 });
+  assert.equal(shaping[0].gain, -5.5, "1.5 dB under the stressed vowel");
+  assert.equal(shaping[1].gain, 0);
+  assert.equal(shaping[2].gain, 0, "already quieter");
+  assert.equal(syllableShaping([nucleus(0.15, 0), nucleus(0.2, -30)], { stressed: 1 })[0].gain, -9, "at most 9 dB down");
+});
+
+test("the cut filter slows only the vowel of a piece, with some room around it, and sets its level", () => {
+  const filter = cutFilter([{ start: 0, end: 0.3, tempo: 0.5, gain: -2, vowel: { start: 0.12, end: 0.16 } }, { start: 0.29, end: 0.6 }], 0.3);
+  assert.match(filter, /asplit=4/u, "the first piece in three");
+  assert.match(filter, /atrim=start=0:end=0\.09,asetpts=PTS-STARTPTS\[p0\]/u, "consonants before the vowel keep their pace");
+  assert.match(filter, /atrim=start=0\.09:end=0\.19,asetpts=PTS-STARTPTS,atempo=0\.5\[p1\]/u, "the vowel and 30 ms either side");
+  assert.match(cutFilter([{ start: 0, end: 0.3, tempo: 0.5, vowel: { start: 0.14, end: 0.15 } }], 0.3), /atrim=start=0\.105:end=0\.185,[^[]*atempo=0\.5/u,
+    "a 10 ms vowel is slowed on 80 ms around it: atempo gives nothing for 20 ms");
+  assert.match(filter, /\[p0\]\[p1\]\[p2\]concat=n=3/u);
+  assert.match(filter, /volume=-2dB/u);
+  assert.match(cutFilter([{ start: 0, end: 0.3, tempo: 0.25 }], 0.3), /atempo=0\.5,atempo=0\.5/u, "a tempo under 0.5 is a chain");
+  assert.doesNotMatch(cutFilter([{ start: 0, end: 0.3, tempo: 1, vowel: { start: 0.1, end: 0.2 } }], 0.3), /asplit|atempo/u, "nothing slowed, nothing split");
 });
