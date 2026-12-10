@@ -19,6 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Candidates per missing picture (the reviewer keeps the best, see illustrate.mjs).
+  ILLUSTRATE_VARIANTS: 2
   # covers | pages | all (covers of every set first)
   ILLUSTRATE_KIND: all
   SHARDS: 20

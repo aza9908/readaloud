@@ -1812,11 +1812,11 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Заюшкина избушка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser: петушок не грозит лисе, а уговаривает её, и звери вместе строят ей новый дом. Иллюстрации: Bookser (сгенерировано ИИ).",
+      "attribution": "Bookser original: литературный пересказ по мотивам русской народной сказки «Заюшкина избушка». Сюжет народный (общественное достояние), текст пересказа написан командой Bookser: петушок не грозит лисе, а уговаривает её, и звери вместе строят ей новый дом. Иллюстрации: Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale",
-      "illustrator": "Bookser (сгенерировано ИИ)"
+      "illustrator": "Bookser (сгенерировано ИИ: Gemini, FLUX.1 schnell)"
     },
     "bandNote": "Расчёт даёт 8–9 из-за народных слов (лубяная, крылечко, новоселье), они объяснены в словарике; сюжет простой и знаком дошкольникам. Оставлена в 6–7.",
     "glossary": [
@@ -1864,7 +1864,7 @@
         "zayushkina-03",
         null,
         "zayushkina-05",
-        null,
+        "zayushkina-06",
         "zayushkina-07",
         "zayushkina-08"
       ]
@@ -2354,7 +2354,7 @@
         "red-hen-02",
         "red-hen-03",
         "red-hen-04",
-        null,
+        "red-hen-05",
         "red-hen-06",
         "red-hen-07",
         "red-hen-08",
@@ -2424,9 +2424,9 @@
     "images": {
       "cover": "gingerbread-cover",
       "pages": [
-        null,
+        "gingerbread-01",
         "gingerbread-02",
-        null,
+        "gingerbread-03",
         "gingerbread-04",
         "gingerbread-05",
         "gingerbread-06",
@@ -2514,9 +2514,9 @@
         "goldilocks-02",
         "goldilocks-03",
         "goldilocks-04",
-        null,
+        "goldilocks-05",
         "goldilocks-06",
-        null,
+        "goldilocks-07",
         "goldilocks-08",
         "goldilocks-09"
       ]
@@ -2709,7 +2709,7 @@
       "pages": [
         "kuvshin-01",
         "kuvshin-02",
-        null,
+        "kuvshin-03",
         "kuvshin-04",
         "kuvshin-05",
         "kuvshin-06",
@@ -3032,7 +3032,7 @@
         "camel-horns-01",
         "camel-horns-03",
         "camel-horns-04",
-        null,
+        "camel-horns-05",
         "camel-horns-06",
         "camel-horns-07",
         "camel-horns-08"
@@ -3302,11 +3302,11 @@
         "zhirenshe-01",
         "zhirenshe-02",
         "zhirenshe-03",
-        null,
-        null,
-        null,
+        "zhirenshe-04",
+        "zhirenshe-05",
+        "zhirenshe-06",
         "zhirenshe-07",
-        null
+        "zhirenshe-08"
       ]
     }
   },
@@ -3450,7 +3450,7 @@
         "camel-horns-02",
         "camel-horns-03",
         "camel-horns-04",
-        null,
+        "camel-horns-05",
         "camel-horns-06",
         "camel-horns-07",
         "camel-horns-08"
@@ -3522,7 +3522,7 @@
         "ant-dove-03",
         "ant-dove-04",
         "ant-dove-05",
-        null,
+        "ant-dove-06",
         "ant-dove-07"
       ]
     }
@@ -3781,11 +3781,11 @@
         "zhirenshe-01",
         "zhirenshe-02",
         "zhirenshe-03",
-        null,
-        null,
-        null,
+        "zhirenshe-04",
+        "zhirenshe-05",
+        "zhirenshe-06",
         "zhirenshe-07",
-        null
+        "zhirenshe-08"
       ]
     }
   },
@@ -3989,7 +3989,7 @@
         "camel-horns-02",
         "camel-horns-03",
         "camel-horns-04",
-        null,
+        "camel-horns-05",
         "camel-horns-06",
         "camel-horns-07",
         "camel-horns-08"
@@ -4411,9 +4411,9 @@
         "town-mouse-01",
         "town-mouse-02",
         null,
+        "town-mouse-04",
         null,
-        null,
-        null,
+        "town-mouse-06",
         "town-mouse-07"
       ]
     }
