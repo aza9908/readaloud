@@ -232,7 +232,7 @@
         "The little red hen asks for help; the ginger cat, the brown dog and the white duck lazily shake their heads.",
         "The little red hen plants the wheat by herself, and the wheat grows tall and golden around her.",
         "The little red hen stands in the tall golden wheat and asks again; the cat, dog and duck snooze in the shade.",
-        "Only ONE hen in the picture: the little red hen carries a plain white sack (completely blank, no letters) down the hill from the windmill; a friendly old miller waves goodbye.",
+        "One hen only: the little red hen walks down a hill path carrying a plain white sack; one windmill behind her on the hill.",
         "In the cottage kitchen the little red hen stands at the table with a mixing bowl and a plain blank white sack; the cat, the dog and the duck turn away. No writing anywhere.",
         "The little red hen takes a golden loaf out of the brick oven; soft wavy lines of warm smell (no words) swirl through the farm and the chicks sniff happily.",
         "The ginger cat, the brown dog and the white duck eagerly rush to the table, paws and wings raised.",
@@ -264,7 +264,7 @@
       "characters": "The gingerbread man: a cookie man with raisin eyes, a cherry nose and white icing buttons. The little old woman: small, grey hair bun, round glasses, flowery apron. The little old man: bald, white beard, red braces. A brown cow, a white horse and a red fox with a bushy tail.",
       "cover": "The cheerful gingerbread man with raisin eyes and a cherry nose runs along a country road in the sunshine, a little cottage behind him.",
       "scenes": [
-        "In a cosy kitchen the little old woman opens the oven door; the gingerbread man with raisin eyes lies on the baking tray, smiling; the little old man looks over her shoulder. No animals indoors. Plain jars without labels.",
+        "In a cosy kitchen a little old woman with grey hair opens the oven door; the gingerbread man with raisin eyes lies on the baking tray, smiling; a little old man with a white beard and glasses looks over her shoulder.",
         "The gingerbread man runs out of the kitchen and down the road; the old woman and the old man wave and call from the cottage door.",
         "Only one of each character. The gingerbread man runs happily along the road, singing with a joyful open mouth, flowers and butterflies around.",
         "The gingerbread man runs past a brown cow in a pasture who calls after him.",
@@ -283,13 +283,13 @@
       "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce. Goldilocks is an ordinary human girl with no animal ears, and she appears only once.",
       "cover": "The three bears (big Father Bear in a green waistcoat, Mother Bear in a flowered apron, tiny Baby Bear in red overalls) stand in front of their little cottage in the woods; little Goldilocks with golden curls peeks from behind a tree.",
       "scenes": [
-        "Only one of each bear: Father Bear, Mother Bear and tiny Baby Bear set three bowls of steaming porridge on the table and walk out of their cottage door for a walk in the woods.",
+        "Outside the little cottage with a red door: Father Bear, Mother Bear and tiny Baby Bear walk out of the door together for a walk in the woods. No girl in this picture.",
         "Goldilocks with golden curls finds the little cottage, knocks on the red door and pushes it open.",
         "Goldilocks tastes porridge from three bowls at the table and happily eats all of the tiny bowl.",
         "Goldilocks sits on the tiny chair and it breaks; she sits on the floor, surprised, among the chair pieces.",
-        "Upstairs, only one girl: Goldilocks sleeps peacefully in the tiny bed; the big and middle-sized empty beds stand beside it.",
+        "Upstairs bedroom: Goldilocks with golden curls sleeps peacefully under the blanket in the tiny bed; the big and middle-sized beds stand empty beside it. No bears in this picture.",
         "The three bears come home and look at their bowls; Baby Bear holds up his empty little bowl.",
-        "The three bears look at their chairs; Baby Bear sadly holds a broken chair leg.",
+        "In the kitchen the three bears, one big, one middle-sized and one tiny, look at their chairs; tiny Baby Bear in red overalls holds a broken chair leg.",
         "Upstairs the bears find Goldilocks in Baby Bear's bed; she wakes up startled and climbs out of the low window; the bears look surprised, not angry.",
         "The bears mend the little chair together and make fresh porridge; far away Goldilocks walks home thoughtfully."
       ],
@@ -336,7 +336,7 @@
       "scenes": [
         "Only one of each character. The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
         "The red fox sneaks to the bushes and pushes her head into the clay jug, drinking the milk.",
-        "Only one of each character. The fox shakes her head but the clay jug is stuck on it; she wobbles around.",
+        "The red fox stands in the meadow with a brown clay jug stuck over her head, only her body and tail visible, wobbling. The village woman is not in this picture.",
         "The fox, with the jug on her head, sits and politely asks the jug to let her go.",
         "The village woman comes back, laughs kindly and gently lifts the jug off the fox's head.",
         "The village woman talks kindly to the fox, wagging her finger; the fox listens with her ears down.",
@@ -448,11 +448,11 @@
         "Inside a big white yurt wise Zhirenshe with a short black beard sits on a carpet and listens kindly to two villagers who came for advice.",
         "Zhirenshe on his grey horse stops at a stone well in the steppe; young Karashash with long black braids holds up a bowl of cool water to him.",
         "Zhirenshe, still on his grey horse, talks with Karashash by the stone well; she smiles and points towards a distant wheat field.",
-        "Near a white yurt Karashash and two village women roll a big piece of white felt together on the grass.",
-        "Karashash stands by a river and points: in front a muddy ford, a little further a sturdy wooden bridge; Zhirenshe on his grey horse listens.",
-        "Zhirenshe rides his grey horse across a sturdy wooden bridge over a calm river; the horse's hooves are clean.",
+        "Near a white yurt, young Karashash with long black braids and two smiling village women kneel on the grass and roll a big piece of white felt together. Only women in this picture.",
+        "By a calm river young Karashash in a red dress points ahead; Zhirenshe with a short black beard and a white kalpak sits on his one grey horse and listens; a wooden bridge in the distance.",
+        "One rider only: Zhirenshe with a short black beard on his one grey horse crosses a sturdy wooden bridge over a calm river.",
         "In the evening in front of a white yurt, Zhirenshe with a short black beard and Karashash's grey-bearded father drink tea together on a carpet by a low table.",
-        "Zhirenshe and Karashash sit side by side on a carpet inside their yurt, smiling, while a villager comes in for advice."
+        "Inside their yurt, Zhirenshe with a short black beard and Karashash with long black braids sit side by side on a carpet and smile; just these two people."
       ],
       "seeds": {
         "cover": 7106,
@@ -533,10 +533,10 @@
       "scenes": [
         "In the sunny country field by the burrow under a tree, the Country Mouse in a straw hat welcomes the Town Mouse in a red waistcoat with open arms.",
         "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
-        "Inside the grand dining room at night, the two mice tiptoe out of a mouse hole in the wall towards a long table.",
-        "Inside the grand dining room, the two mice sit on the long table among jellies and cakes, their ears pricked up as if hearing a sound.",
-        "Inside the grand dining room, on the table, the Country Mouse holds his straw hat and looks worried; the Town Mouse beside him shrugs calmly.",
-        "Inside the grand dining room, two big friendly fluffy dogs trot in through an open door while the two little mice scamper into the mouse hole in the wall.",
+        "Inside the grand dining room at night, just two mice: the brown Country Mouse in a straw hat and the grey Town Mouse in a red waistcoat tiptoe across the floor towards a long table.",
+        "Inside the grand dining room, just two mice sit on the long table among jellies and cakes: the brown Country Mouse in a straw hat and the grey Town Mouse in a red waistcoat, ears pricked up.",
+        "Inside the grand dining room, on the table among cakes, the brown Country Mouse holds his straw hat and looks worried; the grey Town Mouse shrugs calmly. No dogs in this picture.",
+        "Inside the grand dining room, two big friendly fluffy dogs trot in through an open door; the two little mice run along the floor towards a mouse hole in the wall. One room, one single picture.",
         "In the sunny country field, the Country Mouse in a straw hat walks home happily along a path with a small bundle, waving."
       ],
       "seeds": {

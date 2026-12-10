@@ -26,7 +26,7 @@
  * with the same prompts and seeds as the Pollinations path.
  *
  * Env: ART_PROVIDER (gemini | pollinations | flux-cpu, default gemini), GEMINI_API_KEY (Gemini only),
- * SD_BIN and SD_MODELS (flux-cpu), ILLUSTRATE_SHARD (i/n),
+ * SD_BIN and SD_MODELS (flux-cpu), ILLUSTRATE_SHARD (i/n), ILLUSTRATE_VARIANTS (candidates per picture),
  * ILLUSTRATE_MODELS (Gemini model list, overrides the prompts file), ILLUSTRATE_CONCURRENCY (sets
  * drawn at once with Gemini, default 4), ILLUSTRATE_LIMIT (max new pictures), ILLUSTRATE_KIND
  * (covers | pages | all, default all: covers of every set first, then pages), ILLUSTRATE_DEADLINE_MIN
@@ -262,7 +262,7 @@ async function drawJob(job) {
   budget--;
   let image;
   if (provider !== "gemini") {
-    const seed = job.set.seeds?.[job.key] ?? job.set.seed ?? seedOf(job.id);
+    const seed = (job.set.seeds?.[job.key] ?? job.set.seed ?? seedOf(job.id)) + (job.seedOffset ?? 0);
     image = provider === "flux-cpu"
       ? await drawFluxCpu(fluxPrompt(job.set, job.scene), seed, job.file)
       : await drawPollinations(fluxPrompt(job.set, job.scene), seed, job.file);
@@ -289,7 +289,11 @@ console.log(`Provider: ${provider}; models: ${models.join(", ")}; sets: ${sets.l
 const missing = [
   ...(kind !== "pages" ? sets.flatMap(([id, set]) => jobsOf(id, set).filter(job => job.cover)) : []),
   ...(kind !== "covers" ? sets.flatMap(([id, set]) => jobsOf(id, set).filter(job => !job.cover)) : []),
-].filter(job => !existsSync(outDir + job.file));
+].filter(job => !existsSync(outDir + job.file))
+  // ILLUSTRATE_VARIANTS=n: draw n candidates of each missing picture (<key>--v2.webp … with other
+  // seeds); the reviewer keeps the best one under the plain name and deletes the rest.
+  .flatMap(job => [job, ...Array.from({ length: Math.max(0, (Number(process.env.ILLUSTRATE_VARIANTS) || 1) - 1) }, (_, i) =>
+    ({ ...job, file: job.file.replace(/\.webp$/, `--v${i + 2}.webp`), seedOffset: 7919 * (i + 1) }))]);
 const mine = new Set(missing.filter((_, i) => i % shardCount === shardIndex).map(job => job.file));
 const inShard = job => shardCount === 1 || mine.has(job.file);
 console.log(`Shard ${shardIndex}/${shardCount}: ${mine.size} of ${missing.length} missing pictures`);
@@ -298,7 +302,7 @@ if (process.env.ILLUSTRATE_COUNT_ONLY) {
   if (process.env.GITHUB_OUTPUT) writeFileSync(process.env.GITHUB_OUTPUT, `count=${mine.size}\n`, { flag: "a" });
   process.exit(0);
 }
-const covers = sets.flatMap(([id, set]) => jobsOf(id, set).filter(job => job.cover && inShard(job)));
+const covers = missing.filter(job => job.cover && inShard(job));
 if (kind !== "pages") {
   // Covers of every set first: a shelf book should never be left with only page pictures.
   const queue = [...covers];
@@ -306,7 +310,7 @@ if (kind !== "pages") {
 }
 if (kind !== "covers") {
   // With Gemini a set's pages follow its cover (the reference); sets are drawn in parallel.
-  const queue = sets.map(([id, set]) => jobsOf(id, set).filter(job => !job.cover && inShard(job)));
+  const queue = sets.map(([id]) => missing.filter(job => job.id === id && !job.cover && inShard(job))).filter(jobs => jobs.length);
   await Promise.all(Array.from({ length: concurrency }, async () => {
     while (queue.length) for (const job of queue.shift()) await drawJob(job);
   }));
