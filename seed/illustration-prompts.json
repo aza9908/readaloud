@@ -15,7 +15,7 @@
   },
   "sets": {
     "rybak": {
-      "cover": false,
+      "cover": "The kind old fisherman with a long white beard, bare-headed, stands barefoot on the sandy shore by the calm blue sea and holds out his open hands; just ONE small shining golden fish rises from the water in front of him; the poor turf dugout hut stands behind him.",
       "setting": "Russian folk tale by the sea: a wide blue sea, a sandy shore with grass tufts, a poor turf dugout hut with a tiny window by the shore; later a log izba, a carved wooden tower-house (terem) and a Russian tsarist palace with onion domes.",
       "characters": "The old fisherman: thin, kind old man with a long white beard, bushy white eyebrows, grey linen shirt with a rope belt, patched blue trousers, bare feet. The old woman: plump, grey hair under a faded blue headscarf, brown sarafan dress (later she wears rich clothes as described in the scene). The golden fish: a small shining golden fish with flowing fins and a tiny crown-like golden fin on its head, big gentle eyes.",
       "scenes": [
@@ -35,7 +35,7 @@
         "Quiet evening by the sea: the golden fish's tail makes a small splash far out in the water. On the shore stands the old poor dugout hut again, the old woman sits on its threshold in her old brown sarafan in front of the cracked wooden trough, the old fisherman walks home."
       ],
       "seeds": {
-        "cover": 7105
+        "cover": 8200
       }
     },
     "vorobey": {
@@ -150,9 +150,9 @@
         "Winter forest: two little huts side by side, the fox's sparkling blue ice hut and the hare's wooden bark hut; the fox in her pink apron boasts, the hare listens.",
         "Spring sunshine: the ice hut has melted into a puddle; the fox knocks politely at the hare's wooden door.",
         "Inside the hare's hut the fox lies comfortably on top of the stove and waves the hare out; the hare stands at the door, sad.",
-        "The ice hut is gone, only a small puddle remains. The hare sits sadly on a tree stump in front of his wooden bark hut; the fox's face is seen in the hut's window. The friendly shaggy dog stops beside the hare and asks what is wrong.",
+        "Only one of each character. The ice hut is gone, only a small puddle remains. The hare sits sadly on a tree stump in front of his wooden bark hut; the fox's face is seen in the hut's window. The friendly shaggy dog stops beside the hare and asks what is wrong.",
         "The big kind bear knocks at the window of the hut; inside, the fox turns her back towards the wall.",
-        "The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
+        "Only one of each character. The proud rooster stands under the window of the wooden bark hut and crows loudly with his head high; inside, the fox peeks out of the window, surprised; the hare stands beside the rooster with hope.",
         "The fox looks out of the window thoughtfully and then apologises to the hare, paw on her heart.",
         "All the animals together build the fox a new little wooden hut with a porch; then they have a housewarming with tea and pies."
       ],
@@ -232,8 +232,8 @@
         "The little red hen asks for help; the ginger cat, the brown dog and the white duck lazily shake their heads.",
         "The little red hen plants the wheat by herself, and the wheat grows tall and golden around her.",
         "The little red hen stands in the tall golden wheat and asks again; the cat, dog and duck snooze in the shade.",
-        "Only ONE hen in the picture: the little red hen holds a plain sack of flour (no label) next to the windmill on the hill; a friendly old miller waves goodbye.",
-        "In the cottage kitchen the little red hen stands at the table with a mixing bowl and a plain sack of flour (no label) and asks about baking; the cat, dog and duck turn away.",
+        "Only ONE hen in the picture: the little red hen carries a plain white sack (completely blank, no letters) down the hill from the windmill; a friendly old miller waves goodbye.",
+        "In the cottage kitchen the little red hen stands at the table with a mixing bowl and a plain blank white sack; the cat, the dog and the duck turn away. No writing anywhere.",
         "The little red hen takes a golden loaf out of the brick oven; soft wavy lines of warm smell (no words) swirl through the farm and the chicks sniff happily.",
         "The ginger cat, the brown dog and the white duck eagerly rush to the table, paws and wings raised.",
         "The little red hen and her yellow chicks eat the bread at a little table; the cat, dog and duck watch sheepishly.",
@@ -264,9 +264,9 @@
       "characters": "The gingerbread man: a cookie man with raisin eyes, a cherry nose and white icing buttons. The little old woman: small, grey hair bun, round glasses, flowery apron. The little old man: bald, white beard, red braces. A brown cow, a white horse and a red fox with a bushy tail.",
       "cover": "The cheerful gingerbread man with raisin eyes and a cherry nose runs along a country road in the sunshine, a little cottage behind him.",
       "scenes": [
-        "The little old woman opens the oven door; the gingerbread man with raisin eyes and a cherry nose lies on the tray, smiling; the little old man looks over her shoulder. Plain kitchen jars and bags without labels.",
+        "In a cosy kitchen the little old woman opens the oven door; the gingerbread man with raisin eyes lies on the baking tray, smiling; the little old man looks over her shoulder. No animals indoors. Plain jars without labels.",
         "The gingerbread man runs out of the kitchen and down the road; the old woman and the old man wave and call from the cottage door.",
-        "The gingerbread man runs happily along the road, singing with a joyful open mouth, flowers and butterflies around.",
+        "Only one of each character. The gingerbread man runs happily along the road, singing with a joyful open mouth, flowers and butterflies around.",
         "The gingerbread man runs past a brown cow in a pasture who calls after him.",
         "The gingerbread man runs even faster past a white horse in a paddock.",
         "The gingerbread man stops at a wide river; a red fox sits on the bank and offers his bushy tail.",
@@ -280,14 +280,14 @@
     },
     "goldilocks": {
       "setting": "A little cottage in the woods with a red door, a kitchen table, three chairs, a staircase and a bedroom with three beds.",
-      "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce.",
+      "characters": "Goldilocks: a little girl with golden curly hair, a blue dress and a white pinafore. Father Bear: big brown bear in a green waistcoat. Mother Bear: middle-sized bear in a flowered apron. Baby Bear: tiny bear in red overalls. The bears are gentle and kind, never fierce. Goldilocks is an ordinary human girl with no animal ears, and she appears only once.",
       "cover": "The three bears (big Father Bear in a green waistcoat, Mother Bear in a flowered apron, tiny Baby Bear in red overalls) stand in front of their little cottage in the woods; little Goldilocks with golden curls peeks from behind a tree.",
       "scenes": [
         "Only one of each bear: Father Bear, Mother Bear and tiny Baby Bear set three bowls of steaming porridge on the table and walk out of their cottage door for a walk in the woods.",
         "Goldilocks with golden curls finds the little cottage, knocks on the red door and pushes it open.",
         "Goldilocks tastes porridge from three bowls at the table and happily eats all of the tiny bowl.",
         "Goldilocks sits on the tiny chair and it breaks; she sits on the floor, surprised, among the chair pieces.",
-        "Goldilocks sleeps peacefully in the tiny bed upstairs; the big and middle beds stand beside it.",
+        "Upstairs, only one girl: Goldilocks sleeps peacefully in the tiny bed; the big and middle-sized empty beds stand beside it.",
         "The three bears come home and look at their bowls; Baby Bear holds up his empty little bowl.",
         "The three bears look at their chairs; Baby Bear sadly holds a broken chair leg.",
         "Upstairs the bears find Goldilocks in Baby Bear's bed; she wakes up startled and climbs out of the low window; the bears look surprised, not angry.",
@@ -334,9 +334,9 @@
       "characters": "The woman (baba): a kind village woman in a red headscarf, white embroidered blouse and blue sarafan, with a wooden rake. The fox: a slim red fox with a white tail tip. The jug: a brown clay milk jug with a narrow neck.",
       "cover": "In a Russian summer meadow a kind village woman in a red headscarf and blue sarafan, holding a wooden rake, laughs kindly at a slim red fox sitting in the tall grass with a brown clay jug stuck on her head; log izbas of the village in the distance.",
       "scenes": [
-        "The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
+        "Only one of each character. The kind village woman goes into the meadow with her rake and hides a clay jug of milk in the bushes.",
         "The red fox sneaks to the bushes and pushes her head into the clay jug, drinking the milk.",
-        "The fox shakes her head but the clay jug is stuck on it; she wobbles around.",
+        "Only one of each character. The fox shakes her head but the clay jug is stuck on it; she wobbles around.",
         "The fox, with the jug on her head, sits and politely asks the jug to let her go.",
         "The village woman comes back, laughs kindly and gently lifts the jug off the fox's head.",
         "The village woman talks kindly to the fox, wagging her finger; the fox listens with her ears down.",
@@ -353,14 +353,14 @@
       "characters": "The cockerel: a golden rooster with a red comb and a colourful tail. The hen: a brown speckled hen. The housewife: a village woman with a white headscarf and red sarafan. The farmer: a man with a brown beard, a linen shirt and a straw hat. The cow: a gentle brown cow.",
       "cover": "The golden cockerel crows happily on a fence in a village yard; the brown speckled hen stands next to him.",
       "scenes": [
-        "The golden cockerel hurries about the yard while the brown speckled hen, wing raised, tells him not to rush.",
-        "The cockerel pecks beans in a hurry, then stops with a surprised face, a bean stuck in his throat; he cannot crow.",
+        "Only one of each character. The golden cockerel hurries about the yard while the brown speckled hen, wing raised, tells him not to rush.",
+        "Only one of each character. The cockerel pecks beans in a hurry, then stops with a surprised face, a bean stuck in his throat; he cannot crow.",
         "The hen runs to the housewife at the izba door and asks for butter.",
         "The hen asks the gentle brown cow in the pasture for milk.",
         "The farmer gives the hen an armful of sweet-smelling grass.",
         "The cow eats the grass and gives milk; the housewife churns butter in a wooden churn and gives some to the hen.",
         "The hen gently gives the cockerel butter; the bean slips down and the cockerel crows loudly on the fence.",
-        "The cockerel now eats slowly and calmly next to the hen; everyone in the yard smiles."
+        "Only one of each character. The cockerel now eats slowly and calmly next to the hen; everyone in the yard smiles."
       ],
       "seeds": {
         "cover": 7101,
@@ -391,9 +391,9 @@
       "scenes": [
         "The kind two-humped camel with big beautiful branching antlers stands by a small blue lake and admires his reflection.",
         "The slender red-brown deer without any antlers walks up to the camel across the steppe.",
-        "The deer politely asks the camel to lend him the antlers for a party; the camel listens kindly.",
-        "The camel bows his head and gives the deer his antlers; the camel now has no antlers.",
-        "A cheerful party (toi) by the yurts: the deer wears the beautiful antlers and the animals admire him.",
+        "Only one of each character. The deer politely asks the camel to lend him the antlers for a party; the camel listens kindly.",
+        "Only one of each character. The camel bows his head and gives the deer his antlers; the camel now has no antlers.",
+        "Only one of each character. A cheerful party (toi) by the yurts: the deer wears the beautiful antlers and the animals admire him.",
         "The deer with the antlers runs away up into the snowy mountains.",
         "The camel without antlers drinks at the lake, raising his head to look towards the mountains, waiting.",
         "Evening in the steppe: the camel without antlers rests by the yurts and gazes at the mountains in the sunset."
@@ -433,7 +433,7 @@
         "The tiny mouse quietly climbs up the camel's leg, over his hump and onto his head; the camel does not notice.",
         "Dawn: the first golden ray shines over the edge of the steppe; the tiny mouse on the camel's head squeaks happily.",
         "The animals laugh in surprise; the wise old man smiles and the animals line up in a big circle behind the mouse.",
-        "The camel, a little sulky, rolls in the warm grey ashes of an old campfire near the yurts.",
+        "The tall camel, a little sulky, lies on the dusty ground near the yurts with his head turned away; the tiny mouse watches from a tussock. No fire.",
         "The camel and the tiny mouse smile at each other as friends in the morning sun."
       ],
       "seeds": {
@@ -442,17 +442,17 @@
     },
     "zhirenshe": {
       "setting": "Kazakh steppe of long ago: white felt yurts with red ornaments, a stone well with a wooden frame, a river with a muddy ford and a sturdy wooden bridge, a field of wheat, felt-making.",
-      "characters": "Zhirenshe: a wise man of middle age with a neat black beard, a white felt kalpak with a black brim, a dark green chapan, riding a grey horse. Karashash: a young woman with long black braids decorated with silver pendants, a red dress, an embroidered dark blue velvet vest and a small skullcap with an owl feather. Her father: an elderly man with a grey beard in a brown chapan.",
+      "characters": "Zhirenshe: a wise man of middle age with a neat black beard, a white felt kalpak with a black brim, a dark green chapan, riding a grey horse. Karashash: a young woman with long black braids decorated with silver pendants, a red dress, an embroidered dark blue velvet vest and a small skullcap with an owl feather. Her father: an elderly man with a grey beard in a brown chapan. Zhirenshe always has a short black beard; only the father has a grey beard, and the father appears only where a scene names him.",
       "cover": "Wise Zhirenshe, a middle-aged man with a neat short black beard in a white kalpak and a dark green chapan, sits on his grey horse beside a stone well in the steppe; young Karashash with long black braids stands on the ground by the well and holds up a bowl of water to him.",
       "scenes": [
-        "Inside a big yurt wise Zhirenshe sits on a carpet and people come to him for advice.",
-        "Zhirenshe rides up on his grey horse to a stone well where girls draw water; Karashash offers him a bowl of cool water.",
-        "Zhirenshe drinks and asks a question; a soft dream-picture above shows her father sowing wheat seeds in a field.",
-        "A soft dream-picture shows her mother and neighbour women rolling felt for a yurt together.",
-        "Karashash points at the river: straight ahead a muddy, slippery ford, a little further a sturdy wooden bridge.",
-        "Zhirenshe rides his grey horse over the wooden bridge; the horse's hooves stay clean.",
-        "In the evening in the aul, Zhirenshe talks with Karashash's father on a carpet by a dastarkhan with tea.",
-        "Zhirenshe and Karashash sit together in their yurt and people come to both of them for advice."
+        "Inside a big white yurt wise Zhirenshe with a short black beard sits on a carpet and listens kindly to two villagers who came for advice.",
+        "Zhirenshe on his grey horse stops at a stone well in the steppe; young Karashash with long black braids holds up a bowl of cool water to him.",
+        "Zhirenshe, still on his grey horse, talks with Karashash by the stone well; she smiles and points towards a distant wheat field.",
+        "Near a white yurt Karashash and two village women roll a big piece of white felt together on the grass.",
+        "Karashash stands by a river and points: in front a muddy ford, a little further a sturdy wooden bridge; Zhirenshe on his grey horse listens.",
+        "Zhirenshe rides his grey horse across a sturdy wooden bridge over a calm river; the horse's hooves are clean.",
+        "In the evening in front of a white yurt, Zhirenshe with a short black beard and Karashash's grey-bearded father drink tea together on a carpet by a low table.",
+        "Zhirenshe and Karashash sit side by side on a carpet inside their yurt, smiling, while a villager comes in for advice."
       ],
       "seeds": {
         "cover": 7106,
@@ -527,17 +527,17 @@
       ]
     },
     "town-mouse": {
-      "setting": "A country field with a little burrow under a tree; and a grand town house dining room with a long table of leftover cakes and jellies, a mouse hole in the wall.",
+      "setting": "Each picture shows ONE place only: either a sunny country field with a little burrow under a tree, or a grand town-house dining room with a long table of cakes and jellies and a mouse hole in the wall. Never both places in one picture.",
       "characters": "The Country Mouse: a brown mouse in patched blue overalls and a little straw hat. The Town Mouse: a sleek grey mouse in a red waistcoat and a tiny bow tie. Two big fluffy mastiff dogs with friendly faces, mouths closed.",
-      "cover": "In a sunny country field beside a little burrow under a hedge, the brown Country Mouse in a straw hat warmly greets his visitor, the sleek grey Town Mouse in a red waistcoat; both mice smile at each other.",
+      "cover": "In a sunny country field by a little burrow under a tree, the brown Country Mouse in a straw hat warmly shakes hands with the sleek grey Town Mouse in a red waistcoat; one single scene in the field.",
       "scenes": [
-        "The Town Mouse in a red waistcoat arrives at the country burrow; the Country Mouse in a straw hat welcomes him with open arms.",
+        "In the sunny country field by the burrow under a tree, the Country Mouse in a straw hat welcomes the Town Mouse in a red waistcoat with open arms.",
         "The Country Mouse offers beans, cheese and bread on a simple wooden table; the Town Mouse turns up his nose.",
-        "Late at night the two mice arrive at a grand town house and tiptoe into a grand dining room.",
-        "The two mice feast on jellies and cakes on the long table; suddenly they hear barking and prick up their ears.",
-        "The Country Mouse looks worried and holds his straw hat; the Town Mouse shrugs calmly.",
-        "The door opens and two big fluffy dogs run in; the two mice scamper down from the table into the mouse hole.",
-        "The Country Mouse waves goodbye and walks home happily to his peaceful field with his bundle."
+        "Inside the grand dining room at night, the two mice tiptoe out of a mouse hole in the wall towards a long table.",
+        "Inside the grand dining room, the two mice sit on the long table among jellies and cakes, their ears pricked up as if hearing a sound.",
+        "Inside the grand dining room, on the table, the Country Mouse holds his straw hat and looks worried; the Town Mouse beside him shrugs calmly.",
+        "Inside the grand dining room, two big friendly fluffy dogs trot in through an open door while the two little mice scamper into the mouse hole in the wall.",
+        "In the sunny country field, the Country Mouse in a straw hat walks home happily along a path with a small bundle, waving."
       ],
       "seeds": {
         "cover": 8101,
@@ -551,7 +551,7 @@
     },
     "ant-dove": {
       "setting": "A Kazakh steppe river bank in summer: a clear stream with small waves, a tall willow tree, green grass and wild flowers, distant yurts with red ornaments.",
-      "characters": "The ant: a tiny friendly brown ant with big round eyes. The dove: a soft grey-white dove with a pink beak and kind eyes. The bird-catcher: a young man in a simple blue shirt, a white felt kalpak and boots, carrying a rope net (no weapon). The ant is a tiny black insect with six thin legs, never a bird.",
+      "characters": "The ant: a tiny friendly brown ant insect with six thin legs and big round eyes (an insect, never a bird). The dove: a soft grey-white dove with a pink beak and kind eyes. The bird-catcher: a young man in a simple blue shirt, a white felt kalpak and boots, carrying a rope net (no weapon).",
       "cover": "A tiny brown ant sits on a green leaf floating to the river bank while a grey-white dove watches kindly from a willow branch above.",
       "scenes": [
         "A tiny thirsty brown ant drinks at the edge of a clear stream; a small wave carries it away into the water.",
@@ -560,7 +560,7 @@
         "A young bird-catcher in a white kalpak quietly spreads a rope net under the willow tree, looking up at the dove.",
         "The tiny ant sees this, walks up to the bird-catcher's boot and pinches his ankle.",
         "The bird-catcher hops with a surprised comic face and drops his net; the dove flutters up and flies away safely.",
-        "The dove and the tiny ant sit together happily on the river bank as friends in the evening sun."
+        "In the evening sun on the river bank, the tiny brown ant insect sits on a pebble next to the grey-white dove standing on the grass; one ant and one dove, friends."
       ],
       "seeds": {
         "03": 8102,
