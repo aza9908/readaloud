@@ -133,4 +133,10 @@ function gopSetting(value = process.env.BOOKSER_GOP_VETO, confidence = process.e
   return Object.keys(margins).length ? { margins, confidence: Number.isFinite(conf) && conf > 0 && conf <= 1 ? conf : 1 } : undefined;
 }
 
-module.exports = { competitors, forwardScore, decide, gopSetting };
+/** BOOKSER_GOP_ACCEPT: the same syntax as BOOKSER_GOP_VETO, the lead (nats) the page word needs over every rival to be credited. */
+function acceptSetting(value = process.env.BOOKSER_GOP_ACCEPT) {
+  const setting = gopSetting(value, "1");
+  return setting && { margins: setting.margins };
+}
+
+module.exports = { competitors, forwardScore, decide, gopSetting, acceptSetting };

@@ -19,7 +19,7 @@ const gop = require("../gop");
 const verify = require("../verify");
 
 const [language, ...dirs] = process.argv.slice(2);
-const MARGINS = [1, 2, 3, 4, 5, 6, 7, 8, 10];
+const MARGINS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10];
 const load = file => { const pcm = fs.readFileSync(file); const s = new Float32Array(pcm.length / 2); for (let i = 0; i < s.length; i++) s[i] = pcm.readInt16LE(i * 2) / 32768; return s; };
 const hash = text => { let h = 2166136261; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
 const words = text => (text.normalize("NFKC").toLowerCase().replace(/ё/gu, "е").match(/[\p{L}\p{M}]+/gu) ?? []);
@@ -83,6 +83,9 @@ async function leads(samples, result) {
     const wrong = rows.map(r => r.wrong).filter(v => v !== null && v !== undefined);
     const keep = Object.fromEntries(MARGINS.map(m => [m, +(100 * own.filter(v => v >= -m).length / Math.max(1, own.length)).toFixed(1)]));
     const refuse = Object.fromEntries(MARGINS.map(m => [m, +(100 * wrong.filter(v => v < -m).length / Math.max(1, wrong.length)).toFixed(1)]));
-    console.log("GOPCAL " + JSON.stringify({ language, condition: name, words: own.length, misreadings: wrong.length, keep, refuse }));
+    // Accept direction (BOOKSER_GOP_ACCEPT): credited at lead ≥ m. "hit" for true words, "slip" for misreadings.
+    const hit = Object.fromEntries(MARGINS.map(m => [m, +(100 * own.filter(v => v >= m).length / Math.max(1, own.length)).toFixed(1)]));
+    const slip = Object.fromEntries(MARGINS.map(m => [m, +(100 * wrong.filter(v => v >= m).length / Math.max(1, wrong.length)).toFixed(1)]));
+    console.log("GOPCAL " + JSON.stringify({ language, condition: name, words: own.length, misreadings: wrong.length, keep, refuse, hit, slip }));
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

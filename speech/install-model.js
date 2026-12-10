@@ -42,6 +42,6 @@ const phones = require("./phones");
 const ctc = require("./ctc-model");
 // The second-opinion model (speech/ctc-model.js, 225 MB) only when BOOKSER_SECOND_OPINION is switched on.
 install(modelDir, baseUrl, files).then(() => install(phones.directory, phones.url, phones.files))
-  .then(() => ["", "0", "off"].includes(process.env.BOOKSER_SECOND_OPINION ?? "") && ["", "0", "off"].includes(process.env.BOOKSER_GOP_VETO ?? "")
+  .then(() => ["", "0", "off"].includes(process.env.BOOKSER_SECOND_OPINION ?? "") && ["", "0", "off"].includes(process.env.BOOKSER_GOP_VETO ?? "") && ["", "0", "off"].includes(process.env.BOOKSER_GOP_ACCEPT ?? "")
     ? undefined : install(ctc.directory, ctc.url, ctc.files))
   .catch((error) => { console.error(error.message); process.exitCode = 1; });
