@@ -2,8 +2,9 @@
 // both through the production entry point speech/model.js recognizeReading, so whatever the
 // server's environment switches on (hotwords, beam paths, a lever) is what gets measured.
 //
-//   node scorecard-words.cjs decode LANG WORDS_DIR OUT.json [AUGMENTS]
-//     every case once as recorded ("prod") and once per augmentation of the robustness slices:
+//   node scorecard-words.cjs decode LANG WORDS_DIR OUT.json [EVERY] [AUGMENT_EVERY] [AUGMENTS]
+//     every EVERY-th case (and all noise cases, as production-words.cjs picks them) once as recorded
+//     ("prod"), and every AUGMENT_EVERY-th of those once per augmentation of the robustness slices:
 //     fast / slow (tempo 1.25 and 0.8, pitch kept), snr20 / snr10 (pink noise at that SNR).
 //     Writes the format word-score.mjs reads: {language, cases:[{i, v:{variant:{t, p, ms}}}]}.
 //   node scorecard-words.cjs latency LANG BOOK_DIR OUT.json
@@ -22,7 +23,7 @@ const { normalizeExpected } = require("../hotwords");
 const { pageContext } = require("./production-words.cjs");
 
 const RATE = 16000;
-const [mode, language, dir, out, augmentsArg = "fast,slow,snr20,snr10"] = process.argv.slice(2);
+const [mode, language, dir, out, everyArg = "2", augmentEveryArg = "2", augmentsArg = "fast,slow,snr20,snr10"] = process.argv.slice(2);
 const load = file => { const pcm = fs.readFileSync(file); const s = new Float32Array(pcm.length / 2); for (let i = 0; i < s.length; i++) s[i] = pcm.readInt16LE(i * 2) / 32768; return s; };
 const hash = text => { let h = 2166136261; for (const c of text) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return h; };
 
@@ -105,10 +106,12 @@ async function decode() {
     const end = audio.length - Math.round(RATE * 0.3);
     return { word: other.target, samples: audio.slice(Math.max(Math.round(RATE * 0.3), end - Math.round(RATE * 0.45)), end) };
   };
+  const every = Number(everyArg), augmentEvery = Number(augmentEveryArg);
+  const mine = cases.filter(row => row.cls === "noise" || row.id % every === 0);
   const result = [];
   let done = 0;
   const started = Date.now();
-  for (const row of cases) {
+  for (const [n, row] of mine.entries()) {
     const samples = load(path.join(dir, row.audio + ".s16"));
     const tail = row.context ? undefined : previousClip(row);
     const previous = row.context ?? tail.word;
@@ -116,11 +119,11 @@ async function decode() {
     const at = expect.indexOf(normalizeExpected(row.target));
     const options = { at: at >= 0 ? at : undefined, lead: 0, session: { recent: () => tail?.samples } };
     const answer = { i: row.id, v: { prod: await decodeOnce(samples, expect, options) } };
-    for (const name of augments) answer.v["prod@" + name] = await decodeOnce(AUGMENTS[name](samples, row.id), expect, options);
+    if (n % augmentEvery === 0) for (const name of augments) answer.v["prod@" + name] = await decodeOnce(AUGMENTS[name](samples, row.id), expect, options);
     result.push(answer);
-    if (++done % 100 === 0 || done === cases.length) {
-      fs.writeFileSync(out, JSON.stringify({ language, set: "scorecard", cases: result }));
-      console.log(`decoded ${done}/${cases.length} in ${Math.round((Date.now() - started) / 1000)} s`);
+    if (++done % 100 === 0 || done === mine.length) {
+      fs.writeFileSync(out, JSON.stringify({ language, set: "scorecard", every, augmentEvery, cases: result }));
+      console.log(`decoded ${done}/${mine.length} in ${Math.round((Date.now() - started) / 1000)} s`);
     }
   }
 }

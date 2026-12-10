@@ -60,28 +60,33 @@ const manifest = [];
 // single word said alone, not only fluent sentences.
 const isolated = [];
 picked.forEach((sentence, s) => {
+  // A sentence the voice cannot phonemise is left out (logged), so one odd word cannot stop the benchmark.
+  try { build(sentence, s); } catch (error) { console.log(`skipped sentence ${s} «${sentence}»: ${String(error.message).split("\n")[0]}`); }
+});
+function build(sentence, s) {
   const speaker = speakers[s % speakers.length];
   const words = sentence.split(/\s+/).filter(Boolean);
   const lead = new Float32Array(Math.round(RATE * 0.5));
-  const parts = [lead], ends = [];
+  const parts = [lead], ends = [], clips = [];
   let at = lead.length;
   for (const word of words) {
     const clean = word.replace(/^[«"„(—–-]+|[»"“).,!?…:;—–-]+$/gu, "");
     if (!/[\p{L}\p{N}]/u.test(clean)) continue;
     const audio = speak(clean, speaker);
     parts.push(audio); at += audio.length; ends.push(at / RATE);
-    const name = `iso-${s}-${isolated.length}`;
+    const name = `iso-${s}-${isolated.length + clips.length}`;
     save(name, [new Float32Array(RATE * 0.3), audio, new Float32Array(RATE * 0.3)]);
-    isolated.push({ path: name, reference: clean });
+    clips.push({ path: name, reference: clean });
     const pause = new Float32Array(Math.round(RATE * (0.35 + 0.75 * random())));
     parts.push(pause); at += pause.length;
   }
+  const fluent = speak(sentence, speaker);
   save(`word-${s}`, parts);
   manifest.push({ path: `word-${s}`, reference: sentence, pacing: "word", ends });
-  const fluent = speak(sentence, speaker);
   save(`fluent-${s}`, [lead, fluent, new Float32Array(RATE)]);
   manifest.push({ path: `fluent-${s}`, reference: sentence, pacing: "fluent" });
-});
+  isolated.push(...clips);
+}
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 1));
 writeFileSync(join(out, "isolated.json"), JSON.stringify(isolated, null, 1));
 console.log(`built ${manifest.length} ${language} recordings from ${picked.length} sentences`);

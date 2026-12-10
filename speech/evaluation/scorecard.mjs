@@ -11,7 +11,7 @@
 //           load     load-test.cjs, 16 readers (language-independent, stored as "shared")
 //     options: --env "BOOKSER_X=1 BOOKSER_Y=2"  server switches for a candidate
 //              --work DIR (default /tmp/scorecard)  generated data, reused when present
-//              --words N (120)  --sentences N (24)  --fleurs N per gender (32)
+//              --words N (120)  --every N (2: every second word case, as README/PR #79)  --sentences N (24)  --fleurs N per gender (32)
 //              --optional  record a failure as "not measured" instead of failing
 //     Writes OUT_DIR/LANG-PART.json: { language, part, metrics, counts, info }.
 //
@@ -122,13 +122,18 @@ async function partWords(language, work, opts, env) {
   const book = buildBook(language, work, opts.sentences);
   const dir = buildWords(language, work, opts.words, book);
   const decoded = join(work, `decoded${opts.tag}.json`);
-  run("node", ["speech/evaluation/scorecard-words.cjs", "decode", language, dir, decoded], { env });
+  run("node", ["speech/evaluation/scorecard-words.cjs", "decode", language, dir, decoded, String(opts.every), "2"], { env });
   const score = file => {
     const rows = tagged(run("node", ["speech/evaluation/word-score.mjs", file, decoded], { quiet: true }), "WORDSCORE")[0].rows;
     return Object.fromEntries(rows.filter(row => row.guard === "none").map(row => [row.variant, row]));
   };
   const all = score(dir);
-  const cases = JSON.parse(readFileSync(join(dir, "cases.json"), "utf8"));
+  // Denominators of what was decoded: every EVERY-th case, and the augmented subset of those.
+  const decodedRows = JSON.parse(readFileSync(decoded, "utf8")).cases;
+  const picked = new Set(decodedRows.map(row => row.i));
+  const augmented = new Set(decodedRows.filter(row => row.v["prod@fast"]).map(row => row.i));
+  const cases = JSON.parse(readFileSync(join(dir, "cases.json"), "utf8")).filter(row => picked.has(row.id));
+  const na = classCounts(cases.filter(row => augmented.has(row.id)));
   const isHard = await hardWord(language);
   const hardDir = join(work, "words-hard");
   mkdirSync(hardDir, { recursive: true });
@@ -146,10 +151,10 @@ async function partWords(language, work, opts, env) {
   for (const name of ["fast", "slow", "snr20", "snr10"]) {
     const row = all["prod@" + name];
     if (!row) continue;
-    metrics["slice." + name] = row.acceptance; counts["slice." + name] = n.pos;
-    metrics["sliceFa." + name] = row.falseAcceptance; counts["sliceFa." + name] = n.neg;
+    metrics["slice." + name] = row.acceptance; counts["slice." + name] = na.pos;
+    metrics["sliceFa." + name] = row.falseAcceptance; counts["sliceFa." + name] = na.neg;
   }
-  return { metrics, counts, info: { words: opts.words, cases: cases.length, hardWords: new Set(hardCases.map(row => row.target)).size,
+  return { metrics, counts, info: { words: opts.words, every: opts.every, cases: cases.length, hardWords: new Set(hardCases.map(row => row.target)).size,
     decodeMsMean: prod.msMean, audio: { book: fingerprint(book), words: fingerprint(dir) } } };
 }
 
@@ -214,7 +219,7 @@ async function runPart([language, part, outDir], named) {
   const work = resolve(named.work ?? "/tmp/scorecard", language);
   mkdirSync(work, { recursive: true });
   mkdirSync(outDir, { recursive: true });
-  const opts = { words: Number(named.words ?? 120), sentences: Number(named.sentences ?? 24), fleurs: Number(named.fleurs ?? 32),
+  const opts = { words: Number(named.words ?? 120), every: Number(named.every ?? 2), sentences: Number(named.sentences ?? 24), fleurs: Number(named.fleurs ?? 32),
     tag: Object.keys(env).length || named.tag ? "-" + (named.tag ?? "candidate") : "" };
   const started = Date.now();
   const file = join(outDir, `${language}-${part}.json`);

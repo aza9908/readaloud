@@ -118,7 +118,7 @@ jobs:
       - name: Sizes
         id: size
         run: |
-          if [ "$SMOKE" = "true" ]; then echo "args=--words 12 --sentences 3 --fleurs 3" >> "$GITHUB_OUTPUT";
+          if [ "$SMOKE" = "true" ]; then echo "args=--words 12 --every 10 --sentences 3 --fleurs 3" >> "$GITHUB_OUTPUT";
           else echo "args=--words ${{ github.event.inputs.words || '120' }} --sentences 24 --fleurs 32" >> "$GITHUB_OUTPUT"; fi
       # The same synthetic audio week after week (Piper does not repeat itself bit for bit). Only
       # Piper output is cached, never a public corpus.
