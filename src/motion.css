@@ -134,12 +134,13 @@ img[data-reveal="in"] { animation: mask-radial 520ms var(--ease-ios) backwards; 
 
 /* ── 7. Fitts's law: bigger targets without moving anything ────────────── */
 /* Controls that must stay visually small (44 px header family, A−/A+) get an invisible hit area
-   that reaches 56-60 px (offsets count from inside the border). The pseudo-element belongs to the
-   button, so taps on it are taps on the button. */
+   that reaches 56-60 px in height (offsets count from inside the border). The pseudo-element
+   belongs to the button, so taps on it are taps on the button. It grows only up and down: sideways
+   it would widen the scrollable box of the header (the 360 px clipping check in
+   test/childShell.browser.mjs measures scrollWidth) and neighbours in one group would share a tap. */
 .child-bar :is(.library-back, .round-control), .type-controls button, .reader-toolbar .theme-switch,
 .library-dock > :is(button, a), .reader-page-nav .reader-bookmark, .warmup-offer { position: relative; }
-.child-bar :is(.library-back, .round-control)::after, .reader-toolbar .theme-switch::after { content: ""; position: absolute; inset: -8px; }
-/* Neighbours in one group only grow up and down, so two buttons never share a tap. */
+.child-bar :is(.library-back, .round-control)::after, .reader-toolbar .theme-switch::after { content: ""; position: absolute; inset: -8px 0; }
 .type-controls button::after, .library-dock > :is(button, a)::after,
 .reader-page-nav .reader-bookmark::after, .warmup-offer::after { content: ""; position: absolute; inset: -7px 0; }
 /* Page arrows are the child's «next»: wider columns (56 px), the same row height. */
