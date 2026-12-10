@@ -166,6 +166,11 @@ its output by the hash of the scripts and the books; a new book changes the audi
 - Production only: run the workflow without inputs. The summary lists one line per language, e.g.
   `kk accept 70.0% (+0.0) | ctx 81.7% (+0.0) | FA 6.7% (+0.0) | ...`, and the full tables.
 - A server switch: `candidate_env` = `BOOKSER_HOTWORD_SCORE=4.5` (any `BOOKSER_*`).
+- The verdict is a result, not a job error: the run stays green on FAIL, writes PASS/FAIL and a
+  table of the failed checks to the run summary, adds a "Gate PASS/FAIL" notice and sets the
+  `verdict` output of the summarize job. Tick `fail_on_gate` for a hard gate that turns red on
+  FAIL. The run goes red only on real errors: a crashed script, a measurement job that did not
+  finish, missing measurements or no stored baseline.
 - A branch: `candidate_ref` = `codex/asr-second-opinion` and `candidate_env` =
   `BOOKSER_FIRST_WORD_CONTEXT=session`. The candidate's speech server and client engine run with this
   branch's evaluation scripts, which pass the request fields of PR #79 (`at`, `lead`, the session's
