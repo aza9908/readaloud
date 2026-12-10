@@ -7,6 +7,7 @@ const { contextWord } = require("./context-voice");
 const { normalizePitch, pitchSetting } = require("./pitch");
 const verify = require("./verify");
 const ctc = require("./ctc-model");
+const gop = require("./gop");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
@@ -140,6 +141,8 @@ const contextScore = process.env.BOOKSER_CONTEXT_HOTWORD_SCORE === undefined ? u
 const pitchConfig = pitchSetting();
 // Second opinion on a near-miss at the cursor (speech/verify.js, speech/ctc-model.js).
 const verifyConfig = verify.verifySetting();
+// A second opinion that can only add a credit (speech/gop.js): BOOKSER_GOP_ACCEPT. Off unless set.
+const gopAcceptConfig = gop.acceptSetting();
 
 /** The context to put before a window, or undefined (the client already sent context, or none is available). */
 function windowContext(options, sources = options.contextSources ?? contextSources) {
@@ -190,6 +193,32 @@ async function secondOpinion(samples, result, expect, at, setting, report) {
 }
 
 /**
+ * A near miss at the cursor («воку» for «волку») is credited as the page word only when the CTC
+ * model hears the page word better than the heard spelling AND every likely misreading by at least
+ * the language's margin (a high bar: this path can only add credit).
+ */
+async function gopAccept(samples, result, expect, at, language, setting, report) {
+  const margin = setting.margins[language];
+  if (margin === undefined || !ctc.available()) return result;
+  const words = answerWords(result);
+  const index = verify.disputedWord(words, expect, at);
+  if (index < 0) return result;
+  const target = verify.fold(expect[at]);
+  const heard = verify.fold(words[index].text);
+  const span = verify.wordSpan(words, index, samples.length / 16000);
+  if (!span || !ctc.encodeWord(target)) return result;
+  const lp = await ctc.logProbs(samples.subarray(Math.round(span.from * 16000), Math.round(span.to * 16000)));
+  if (!lp) return result;
+  const score = spelled => { const t = ctc.encodeWord(spelled); return t ? gop.forwardScore(lp.data, lp.frames, lp.vocabulary, lp.blank, t) : -Infinity; };
+  const names = new Set([...gop.competitors(target, language), heard]);
+  names.delete(target);
+  const rivals = [...names].map(rival => ({ word: rival, score: score(rival) })).filter(rival => Number.isFinite(rival.score) && rival.score > -1e29);
+  const decision = gop.decide(score(target), rivals, 0);
+  report?.({ gopAccept: decision, target, heard });
+  return decision.lead !== null && decision.lead >= margin ? verify.rewriteWord(result, words, index, expect[at]) : result;
+}
+
+/**
  * Recognises a live-reading window. `expect` holds the page words around the cursor (already
  * validated by expectedWords); with them the decoder is biased towards the text being read.
  * Options (all optional, an older client sends none):
@@ -225,6 +254,11 @@ async function recognizeReading(samples, language, expect = [], options = {}) {
     try { result = await secondOpinion(samples, result, expect, options.at, setting, options.report); }
     catch (error) { if (options.report) throw error; }
   }
+  const accept = options.gopAccept === undefined ? gopAcceptConfig : options.gopAccept;
+  if (accept && expect.length && Number.isInteger(options.at)) {
+    try { result = await gopAccept(input, result, expect, options.at, language, accept, options.report); }
+    catch (error) { if (options.report) throw error; }
+  }
   return result;
 }
 
@@ -240,4 +274,4 @@ async function recognize(samples, language) {
 }
 
 module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading,
-  contextSources, pitchConfig, verifyConfig, secondOpinion, wordEvidence, answerWords };
+  contextSources, pitchConfig, verifyConfig, gopAcceptConfig, secondOpinion, wordEvidence, answerWords, gopAccept };

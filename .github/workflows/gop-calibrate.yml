@@ -1,0 +1,39 @@
+name: GOP accept calibration
+# Margins of BOOKSER_GOP_ACCEPT (speech/gop.js) from real adult read speech of public corpora, as
+# recorded and made child-like (speech/evaluation/gop-calibrate.cjs). Public corpora only; nothing kept.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/gop-calibrate]
+permissions:
+  contents: read
+jobs:
+  calibrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk, en]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      BOOKSER_GOP_ACCEPT: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q pyarrow
+      - name: Speech dependencies (GigaAM and the CTC model)
+        run: npm ci --no-audit --no-fund --prefix speech
+      - name: Public read speech
+        run: |
+          python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs 16
+          if [ "${{ matrix.language }}" = kk ]; then python3 speech/evaluation/reading-prepare.py ksc /tmp/ksc 32 || true; fi
+      - name: Calibrate
+        run: |
+          dirs=/tmp/fleurs; [ -f /tmp/ksc/manifest.json ] && dirs="$dirs /tmp/ksc"
+          node speech/evaluation/gop-calibrate.cjs ${{ matrix.language }} $dirs
