@@ -1,8 +1,11 @@
-// Batch small rendering quanta into ~85 ms at 48 kHz, keeping recognition off the audio thread.
+// Batch small rendering quanta into ~21 ms at 48 kHz, keeping recognition off the audio thread.
+// Larger batches held the end of every word back by up to 85 ms before a look could include it.
+const CHUNK = 1024;
+
 class ReaderMicrophone extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.chunk = new Float32Array(4096);
+    this.chunk = new Float32Array(CHUNK);
     this.used = 0;
     this.finished = false;
     this.port.onmessage = ({ data }) => {
@@ -26,7 +29,7 @@ class ReaderMicrophone extends AudioWorkletProcessor {
       offset += count;
       if (this.used === this.chunk.length) {
         this.port.postMessage(this.chunk, [this.chunk.buffer]);
-        this.chunk = new Float32Array(4096);
+        this.chunk = new Float32Array(CHUNK);
         this.used = 0;
       }
     }

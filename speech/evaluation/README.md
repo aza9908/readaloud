@@ -232,3 +232,52 @@ is made again on first use (one with-timestamps request per word, as before).
 
 Next step that needs the production key: run `tts-roundtrip.mjs` (about 1,060 characters plus
 three minutes of transcription) after any voice change.
+
+## Cursor latency for fast readers (11 Dec 2026)
+
+`cursor-latency.mjs` measures, per word, the time from the word's end in the audio to the visible
+cursor (the purple word, `useSpeechReader` showHeard) moving past it, on the production path: microphone
+blocks → `ReadingAudio` looks → the real `speech/kazakhstan.js` server over HTTP (delta windows,
+hotwords) → `CtcReading` → `VerifiedReadingCursor`. Decode time is the VPS model of the scorecard
+(0.10 s + 0.11 s per second of window), round trip 0.08 s. Audio: `fast-reading.mjs`, Piper, pages
+of three book sentences, fluent at 138-254 words a minute (KK 138/154, RU 173/197, EN 218/254) and
+word-joined (exact word ends), plus one word substituted or skipped per page for false credit.
+`reading-load.cjs` replays the app's own request trace for 16 readers. Workflow:
+`.github/workflows/cursor-latency.yml` (push to `eval/cursor-latency`); "before" is the release
+branch's own engine and server on the same recordings.
+
+| Language, pace | lag p50 before → after | lag p95 before → after | words credited before → after |
+| --- | --- | --- | --- |
+| RU fluent 173 wpm | 606 → 520 ms | 2267 → 2063 ms | 78.5 → 84.8 % |
+| RU fluent 197 wpm | 610 → 540 ms | 1419 → 1458 ms | 84.5 → 79.0 % |
+| KK fluent 138 wpm | 574 → 469 ms | 1339 → 1138 ms | 82.8 → 84.1 % |
+| KK fluent 154 wpm | 556 → 453 ms | 1751 → 1527 ms | 76.8 → 73.2 % |
+| EN fluent 218 wpm | 480 → 410 ms | 1250 → 1326 ms | 80.5 → 80.4 % |
+| EN fluent 254 wpm | 506 → 399 ms | 1143 → 1038 ms | 80.6 → 77.2 % |
+
+Credit moves ±4 points between two runs of the same code (a stall early on a page costs the rest
+of the page), so the credit column is unchanged within noise; false credit on the substitute/skip
+pages was 5 of 144 before and 3 of 144 after. Load, 16 readers on 4 cores replaying each version's
+own requests: answer p95 6.84/8.73 s before, 6.25/6.57 s after (KK/RU), CPU per second of reading
+0.72-0.76 → 0.84-0.87 core-seconds on the decode model, but shorter windows on average (2.3 vs 2.6 s).
+
+Where the time goes (mean, words passed after their end, after): network 80 ms, decode of the look
+that moved the cursor 340-450 ms, waiting for the reader's previous look 140-230 ms, extra looks
+until the model writes the word 70-350 ms, look timer 10-35 ms, microphone block 10 ms (was 40 ms).
+No UI timer is on the path (the focus is painted in the speech callback). What changed:
+microphone blocks of 1024 samples instead of 4096; first look after 0.3 s of speech, not 0.55 s;
+looks every 0.25-0.35 s that leave as soon as the last answer is back; looks continue through the
+short gaps between a fast reader's words (`quietHold` 0.24 s); the connection is opened while the
+microphone starts; the preflight is cached 10 minutes.
+
+Measured and rejected, because each lowered the credit of correctly read words by 5-20 points:
+a pause probe below 0.24 s (it closes the phrase, the next word is then decoded without the words
+before it), shorter windows (`minWindow` 1.6-2.4 s, `leftContext` 0.6 s) and overlapping looks
+(`parallel` 2: p50 about 200-330 ms, but also +50 % CPU). Overlapping looks stay implemented (answers
+applied in order, windows named by id on the server) and off. Padding each window with 0.3 s of
+silence on the server lowered RU p95 to 1158 ms at equal credit, but did not help KK; not shipped.
+
+The target of p95 under 300 ms is not reachable with this model: GigaAM Multilingual v2 is an
+offline transducer with no streaming variant in sherpa-onnx, so every look re-decodes its whole
+window (0.35-0.45 s on the VPS), and the model often writes a word only once 0.2-0.4 s of the next
+word is in the window. A streaming model (or a cache of encoder states) is the next step.

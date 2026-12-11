@@ -16,6 +16,9 @@ on:
       candidate_env:
         description: 'Server switches for a candidate, e.g. "BOOKSER_HOTWORD_SCORE=4.5" (empty = production only)'
         default: ""
+      control_env:
+        description: 'Settings for the control too, e.g. SIM_TUNE={...} with the release timing, when the candidate is this checkout (empty = production as it is)'
+        default: ""
       candidate_ref:
         description: Branch or commit whose speech server and client engine to score as the candidate (empty = this checkout)
         default: ""
@@ -49,6 +52,7 @@ concurrency:
 env:
   SMOKE: ${{ github.ref == 'refs/heads/eval/asr-scorecard-smoke' }}
   CANDIDATE_ENV: ${{ github.event.inputs.candidate_env || '' }}
+  CONTROL_ENV: ${{ github.event.inputs.control_env || '' }}
   CANDIDATE_REF: ${{ github.event.inputs.candidate_ref || '' }}
 jobs:
   selftest:
@@ -168,14 +172,14 @@ jobs:
           a="${{ steps.size.outputs.args }}"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
           if [ "${{ matrix.part }}" = words ]; then
-            $s words /tmp/parts/control $a
+            $s words /tmp/parts/control $a --env "$CONTROL_ENV"
           else
-            $s reading /tmp/parts/control $a
-            $s latency /tmp/parts/control $a
-            $s fleurs /tmp/parts/control $a --optional
+            $s reading /tmp/parts/control $a --env "$CONTROL_ENV"
+            $s latency /tmp/parts/control $a --env "$CONTROL_ENV"
+            $s fleurs /tmp/parts/control $a --optional --env "$CONTROL_ENV"
             if [ "${{ matrix.language }}" = kk ]; then
-              $s ksc /tmp/parts/control $a --optional
-              $s load /tmp/parts/control $a
+              $s ksc /tmp/parts/control $a --optional --env "$CONTROL_ENV"
+              $s load /tmp/parts/control $a --env "$CONTROL_ENV"
             fi
           fi
       - name: Candidate
@@ -192,7 +196,7 @@ jobs:
             $s reading /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             $s latency /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             # The control's latency again after the candidate's: runner drift shows as a control-to-control change.
-            $s latency /tmp/parts/control-again $a --tag again
+            $s latency /tmp/parts/control-again $a --tag again --env "$CONTROL_ENV"
             $s fleurs /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
             if [ "${{ matrix.language }}" = kk ]; then
               $s ksc /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
