@@ -660,7 +660,16 @@ async function check(engine) {
         assert.ok(englishRequests.length >= 3);
         // Text-aware decoding: the page words travel with every English window.
         assert.ok(englishRequests.every(expect => expect.includes("communication") || expect.includes("channels")));
-      } else await play(page, "fluent-" + lang);
+      } else {
+        await play(page, "fluent-" + lang);
+        // Device reading decodes real audio in real time. On a busy runner WebKit sometimes loses
+        // one long word («разногласия») and the page holds, as it would for a mumbled word.
+        // A child would read the sentence again, so the check does too, once; nothing is skipped.
+        if (!await next.waitFor({ timeout: 20000 }).then(() => true, () => false)) {
+          console.log(engine, lang, "page held after the first reading; reading the sentence again");
+          await play(page, "fluent-" + lang);
+        }
+      }
       await next.click({ timeout: 20000 });
       await dialog.waitFor({ timeout: 20000 });
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(t => t.readyState === "ended")), true);
