@@ -12,7 +12,9 @@
     "deploy": "npm run build && firebase deploy",
     "test": "node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/aiQuota.test.mjs && node test/cards.test.mjs && node test/architecture.test.mjs && node audit.mjs",
     "test:critic": "node test/architecture.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-bookser-rules \"node --test test/rules/firestore.rules.test.mjs\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-bookser-rules \"node --test test/rules/firestore.rules.test.mjs\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test && npm run test:rules"
   },
   "dependencies": {
     "@sparticuz/chromium": "^149.0.0",
