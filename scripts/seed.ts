@@ -30,7 +30,7 @@ interface SeedBook {
   /** Either raw `text` (auto-paginated) or ready-made `pages`. */
   text?: string;
   pages?: string[];
-  band?: "4-5" | "6-7" | "8-9" | "10-12";
+  band?: "6-7" | "8-9" | "10-11" | "12-14";
   collection?: "starter" | "library";
 }
 

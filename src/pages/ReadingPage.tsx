@@ -61,7 +61,7 @@ import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
-import { showsSyllables } from "@/lib/syllableDisplay";
+import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
@@ -158,8 +158,24 @@ function ReadingSessionPage() {
   function adjustType(delta: number) {
     setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
   }
-  // Long words in syllables for 4-5 and 6-7 books, unless a parent turned it off.
-  const syllablesOn = useMemo(() => showsSyllables(band) && syllablesEnabled(deviceStore(), profileId), [band, profileId]);
+  // Long words split by hyphens («при-бе-жа-ла»): on for a 6–7 reader, else as the parent set it for
+  // this child. Display only: the word elements and their text stay what the reading engine matches.
+  const readerAgeYears = profile?.age;
+  const wantSyllables = useMemo(() => readerAgeYears !== undefined && syllablesEnabled(deviceStore(), profileId, readerAgeYears),
+    [profileId, readerAgeYears]);
+  const bookLanguage = book?.language;
+  // English patterns load on demand. The text waits for them (a few kilobytes, once), so the word
+  // elements are rendered once with their syllables and never re-rendered under the reading cursor.
+  const [syllableLoad, setSyllableLoad] = useState<{ language: Language; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!wantSyllables || !bookLanguage || syllablesReady(bookLanguage)) return;
+    let live = true;
+    void prepareSyllables(bookLanguage).then(ok => { if (live) setSyllableLoad({ language: bookLanguage, ok }); });
+    return () => { live = false; };
+  }, [wantSyllables, bookLanguage]);
+  const loaded = !!bookLanguage && (syllablesReady(bookLanguage) || syllableLoad?.language === bookLanguage);
+  const syllablesOn = wantSyllables && loaded && (syllablesReady(bookLanguage!) || !!syllableLoad?.ok);
+  const syllablesPending = wantSyllables && !!bookLanguage && !loaded;
   // Words a child may not know: dotted underline, a tap opens the meaning.
   const glossIndex = useMemo(() => glossaryIndex(book ? glossaryFor(book) : []), [book]);
   const glossKeys = useMemo(() => new Set(glossIndex.keys()), [glossIndex]);
@@ -1058,11 +1074,11 @@ function ReadingSessionPage() {
           <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
             : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay()), readerWordValue(profile.age)))}</span>
         </p>}
-        <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
+        {syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
           syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
-          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />
+          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />}
         {gloss && <GlossaryBubble target={gloss} language={book.language} playing={guidePlaying} close={closeGloss}
           listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />}
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}

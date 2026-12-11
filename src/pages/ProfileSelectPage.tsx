@@ -11,6 +11,7 @@ import { LOCAL_DATA } from "@/lib/localData";
 import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES, type Language } from "@/lib/types";
+import { BAND_HINT, BAND_LABEL, bandForAge, READER_AGES } from "@/lib/readingLevel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CompanionPicker } from "@/components/CompanionPicker";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
@@ -32,6 +33,13 @@ const parentEntry = {
 };
 
 const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
+
+/** What the chosen age means for the reader: the book band, and syllables for the youngest. */
+function ageBandNote(age: number): string {
+  const band = bandForAge(age);
+  const syllables = band === "6-7" ? " Длинные слова показаны по слогам." : "";
+  return `Книги для ${BAND_LABEL[band].ru}: ${BAND_HINT[band].ru}.${syllables}`;
+}
 const bookForms = new Intl.PluralRules("ru");
 function bookCount(count: number) {
   const form = bookForms.select(count);
@@ -175,10 +183,14 @@ export default function ProfileSelectPage() {
                     <fieldset><legend>Аватар</legend>
                       <CompanionPicker value={avatar} onSelect={setChoice} taken={taken} />
                     </fieldset>
-                    <div>
-                      <label className="range-label" htmlFor="reader-age">Возраст <output htmlFor="reader-age">{years.format(age)}</output></label>
-                      <input id="reader-age" type="range" min={4} max={17} value={age} onChange={e => setAge(Number(e.target.value))} />
-                    </div>
+                    {/* Ages 6–14 (owner, 2026-12-11); the shelf, the first book and the coin rate follow the band. */}
+                    <fieldset className="age-choice"><legend>Возраст</legend>
+                      <div className="age-choices" role="group" aria-label="Возраст ребёнка">{READER_AGES.map(value => (
+                        <button key={value} type="button" aria-pressed={age === value} aria-label={years.format(value)}
+                          onClick={() => setAge(value)}>{value}</button>
+                      ))}</div>
+                      <p className="age-band-note" aria-live="polite">{ageBandNote(age)}</p>
+                    </fieldset>
                     <fieldset><legend>Основной язык</legend>
                       <div className="language-choices">{LANGUAGES.map(l => (
                         <button key={l.value} type="button" aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>{l.label}</button>

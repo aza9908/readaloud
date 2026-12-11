@@ -170,10 +170,49 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 
 ### Тексты (три локализации: Russian (основная), English, Kazakh)
 
-- **Name** (30): `Bookser` · **Subtitle** (30): RU «Чтение вслух для детей 5–10» · EN «Read-aloud practice for kids» · KK «Балаларға дауыстап оқу».
-- **Promotional Text** (170, меняется без релиза): «Ребёнок читает вслух, а Bookser слушает и подсвечивает каждое прочитанное слово. Книги на русском, казахском и английском».
-- **Description** (4000): что делает приложение (подсветка слов во время чтения, три языка, сказки из общественного достояния и свои книги, пересказ, монеты и награды, отчёт для родителей), для кого (5–10 лет), как устроена подписка (название, цена в месяц, что входит, автопродление, отмена в настройках Apple ID, ссылки на условия и политику). Текст про подписку обязателен по правилу 3.1.2. Не упоминать Android, сайт как способ оплаты и цены в других валютах.
-- **Keywords** (100 символов, через запятую, без пробелов, слова из названия не повторять): RU `чтение,вслух,дети,буквы,слоги,сказки,казахский,книги,школа,логопед,учимся читать`; EN `reading,read aloud,kids,phonics,kazakh,russian,stories,literacy,school,learn to read`; KK `оқу,дауыстап,балалар,ертегі,қазақша,кітап,мектеп,әріп,буын`.
+Позиционирование (владелец, 2026-12-11): Bookser помогает детям и мотивирует их полюбить чтение через игру, это полезное время. Возраст 6–14 лет (группы книг 6–7, 8–9, 10–11, 12–14). Все тексты ниже укладываются в лимиты App Store Connect; длины проверены (`node scripts/app-store-copy.mjs`).
+
+- **Name** (30): `Bookser`.
+- **Subtitle** (30): RU «Полюбить чтение, играя» (22) · EN «Fall in love with reading» (25) · KK «Ойнай отырып оқуды сүю» (22).
+- **Promotional Text** (170, меняется без релиза):
+  - RU: «Bookser помогает детям 6–14 лет полюбить чтение. Ребёнок читает вслух, Шырақ слушает, а монеты, герои и награды превращают чтение в полезную игру.»
+  - EN: «Bookser helps children aged 6 to 14 love reading. Your child reads aloud, Shyraq listens, and coins, heroes and rewards turn reading into a game worth playing.»
+  - KK: «Bookser 6–14 жастағы балаларға оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, Шырақ тыңдайды, ал монета, кейіпкер мен сыйлық оқуды пайдалы ойынға айналдырады.»
+- **Description** (4000). Абзац о подписке обязателен по правилу 3.1.2: перед отправкой подставить точное название тарифа и цену из App Store Connect. Не упоминать Android, сайт как способ оплаты и цены в других валютах.
+
+  RU:
+  > Bookser помогает детям полюбить чтение. Ребёнок читает вслух, а Шырақ, добрый огонёк, слушает и подсвечивает каждое прочитанное слово. Чтение становится игрой: за каждую новую страницу ребёнок получает монеты, собирает героев и копит на награды, о которых вы договорились вместе. Это время, проведённое с пользой.
+  >
+  > Книги по возрасту. Сказки, басни и классика на русском, казахском и английском разделены на группы 6–7, 8–9, 10–11 и 12–14 лет. Для самых младших длинные слова показаны по слогам, а у старших есть повести и рассказы подлиннее. Трудные слова объяснены прямо в тексте.
+  >
+  > Понимать, а не только читать. После книги Шырақ просит пересказать её своими словами и задаёт вопросы по смыслу.
+  >
+  > Для родителей. Отчёт показывает минуты чтения, книги, скорость и слова, на которых ребёнок запнулся. Родительский раздел, награды и покупки закрыты кодом. Можно добавить свою книгу: вставить текст или загрузить файл.
+  >
+  > Подписка Bookser Pro. Ежемесячная подписка открывает все книги и возможности приложения. Цена указана в App Store до оплаты. Подписка продлевается автоматически, если не отменить её в настройках Apple ID не позже чем за 24 часа до конца периода. Условия: https://bookser-app-2026.web.app/terms. Политика конфиденциальности: https://bookser-app-2026.web.app/privacy.
+
+  EN:
+  > Bookser helps children fall in love with reading. Your child reads aloud while Shyraq, a friendly little flame, listens and lights up every word that is read. Reading becomes a game: every new page brings coins, heroes to collect and rewards you agree on together. It is time well spent.
+  >
+  > Books for every age. Fairy tales, fables and classics in Russian, Kazakh and English are sorted into ages 6–7, 8–9, 10–11 and 12–14. For the youngest, long words are split into syllables; older readers get longer stories. Tricky words are explained right in the text.
+  >
+  > Understanding, not just reading. After a book Shyraq asks your child to retell it and asks questions about its meaning.
+  >
+  > For parents. The report shows reading minutes, books, pace and the words your child stumbled on. The parent area, rewards and purchases are protected by a code. You can add your own book by pasting text or uploading a file.
+  >
+  > Bookser Pro subscription. A monthly subscription unlocks all books and features. The price is shown in the App Store before you pay. The subscription renews automatically unless you cancel it in your Apple ID settings at least 24 hours before the end of the period. Terms: https://bookser-app-2026.web.app/terms. Privacy Policy: https://bookser-app-2026.web.app/privacy.
+
+  KK:
+  > Bookser балаға кітап оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, ал мейірімді Шырақ тыңдап, оқылған әр сөзді жарқыратады. Оқу ойынға айналады: әр жаңа бет үшін бала монета алады, кейіпкер жинайды және сіздермен келісілген сыйлыққа жинақтайды. Бұл пайдалы өткен уақыт.
+  >
+  > Жасына сай кітаптар. Орыс, қазақ және ағылшын тіліндегі ертегілер, мысалдар мен классика 6–7, 8–9, 10–11 және 12–14 жасқа бөлінген. Ең кішкентайларға ұзын сөздер буынға бөлініп көрсетіледі, ал үлкендерге ұзағырақ әңгімелер бар. Қиын сөздердің мағынасы мәтіннің ішінде түсіндіріледі.
+  >
+  > Тек оқу емес, түсіну. Кітаптан кейін Шырақ баладан оны өз сөзімен айтып беруді сұрайды және мағынасы бойынша сұрақтар қояды.
+  >
+  > Ата-анаға. Есепте оқу минуттары, кітаптар, жылдамдық және бала мүдірген сөздер көрсетіледі. Ата-ана бөлімі, сыйлықтар мен сатып алу кодпен қорғалған. Өз кітабыңызды қосуға болады: мәтінді қойыңыз немесе файл жүктеңіз.
+  >
+  > Bookser Pro жазылымы. Ай сайынғы жазылым барлық кітаптар мен мүмкіндіктерді ашады. Бағасы төлемес бұрын App Store-да көрсетіледі. Жазылым кезең аяқталғанға дейін кемінде 24 сағат бұрын Apple ID баптауларында тоқтатылмаса, автоматты түрде жаңарады. Шарттар: https://bookser-app-2026.web.app/terms. Құпиялылық саясаты: https://bookser-app-2026.web.app/privacy.
+- **Keywords** (100 символов, через запятую, без пробелов после запятых, слова из названия не повторять): RU `чтение,вслух,дети,сказки,слоги,книги,казахский,школа,учимся читать,игра,награды`; EN `reading,read aloud,kids,stories,phonics,kazakh,russian,literacy,learn to read,game,rewards`; KK `оқу,дауыстап,балалар,ертегі,қазақша,кітап,мектеп,буын,ойын,сыйлық`.
 - **Support URL**: `https://bookser-app-2026.web.app/support` (страница из `website/`). **Marketing URL**: `https://bookser.airl.kz`. **Privacy Policy URL** (в App Information): `https://bookser-app-2026.web.app/privacy`. Условия: в поле EULA можно оставить стандартное соглашение Apple, в описании дать ссылку `https://bookser-app-2026.web.app/terms`.
 - Перед публикацией сайта проверить `website/config.json`: там `operator` и `supportEmail` (сейчас личная почта); на карточке и в политике должен быть адрес, который реально читают, например `support@airl.kz`. Опубликовать: `npm run website:deploy`.
 - **Copyright**: `2026 AI Research Labs Ltd` или имя владельца аккаунта, как в соглашениях.
@@ -253,7 +292,7 @@ Bookser не веб-вью сайта: страница лежит внутри 
 Шаблон Notes (на английском, заменить значения в скобках):
 
 ```
-Bookser is a read-aloud practice app for children aged 5–10 (Russian, Kazakh, English).
+Bookser helps children aged 6–14 love reading: they read aloud in Russian, Kazakh or English.
 The child reads a book aloud; the app listens through the microphone and highlights
 each word as it is read. Parents see progress in a PIN-protected dashboard.
 

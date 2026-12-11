@@ -18,10 +18,10 @@ const prompts = JSON.parse(readFileSync(new URL("seed/illustration-prompts.json"
 
 const LICENSES = new Set(["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-4.0", "public-domain", "LicenseRef-Bookser-Original"]);
 // Pages a child reads at once: sentences per page for the young bands, words for all.
-const MAX_SENTENCES = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
-const MAX_WORDS = { "4-5": 20, "6-7": 40, "8-9": 70, "10-12": 90 };
+const MAX_SENTENCES = { "6-7": 4, "8-9": 6, "10-11": 10, "12-14": 12 };
+const MAX_WORDS = { "6-7": 40, "8-9": 70, "10-11": 90, "12-14": 120 };
 // A page is never a stub next to the others: at least this many words for the band.
-const MIN_WORDS = { "4-5": 1, "6-7": 3, "8-9": 7, "10-12": 12 };
+const MIN_WORDS = { "6-7": 3, "8-9": 7, "10-11": 12, "12-14": 15 };
 
 const UPPER = "[«“\"(]?[A-ZА-ЯЁӘҒҚҢӨҰҮҺІ0-9]";
 // A sentence ends at . ! ? … outside quotation marks, before a capital letter or an opening quote.
@@ -58,13 +58,29 @@ test("every seed book has an id, a band, pages and the same text in text and pag
   }
 });
 
-test("at least fifteen books per language, ten of them on the library shelf, spread over all four bands", () => {
+test("at least fifteen books per language, ten of them on the library shelf, four or more in every band", () => {
+  // Owner, 2026-12-11: bands 6-7, 8-9, 10-11, 12-14, at least four books per language in each.
+  assert.deepEqual(AGE_BANDS, ["6-7", "8-9", "10-11", "12-14"]);
   for (const language of ["ru", "kk", "en"]) {
     const shelf = books.filter(b => b.collection === "library" && b.language === language);
     assert.ok(shelf.length >= 10, `${language}: ${shelf.length} library books`);
     const all = books.filter(b => b.language === language);
     assert.ok(all.length >= 15, `${language}: ${all.length} books`);
-    for (const band of AGE_BANDS) assert.ok(all.some(b => b.band === band), `${language} has ${band}`);
+    for (const band of AGE_BANDS) {
+      const count = all.filter(b => b.band === band).length;
+      assert.ok(count >= 4, `${language} has ${count} books for ${band}, needs 4`);
+    }
+  }
+});
+
+// Kazakh packs suffixes into one word (бермегендіктен), so the same story has about a quarter fewer words.
+const TEEN_AVERAGE = { ru: 1000, en: 1000, kk: 750 };
+test("12-14 books are long, rich texts: about a thousand words on average and none under five hundred", () => {
+  for (const language of ["ru", "kk", "en"]) {
+    const teen = books.filter(b => b.language === language && b.band === "12-14");
+    const counts = teen.map(b => words(b.pages.join(" ")));
+    for (const [i, n] of counts.entries()) assert.ok(n >= 500, `${label(teen[i])}: ${n} words for 12-14`);
+    assert.ok(counts.reduce((a, b) => a + b, 0) / counts.length >= TEEN_AVERAGE[language], `${language} 12-14 average ${counts}`);
   }
 });
 
@@ -77,10 +93,12 @@ test("licence, source and attribution are recorded for every book", () => {
     assert.ok(s.attribution?.length > 20, label(book) + " attribution");
     assert.ok(s.author, label(book) + " author");
     if (s.license === "LicenseRef-Bookser-Original") {
-      // The team's own text: the starter retellings, and on the shelf only retellings of folk tales
-      // (the plot is public domain, the wording is ours), each saying so in its attribution.
+      // The team's own text: the starter retellings, and on the shelf only retellings of folk tales or
+      // of a public-domain author's story whose original we could not fetch (basis "classic", the
+      // plot is public domain, the wording is ours), each saying so in its attribution.
       if (book.collection === "library") {
-        assert.equal(s.basis, "folk-tale", label(book) + ": a library book of our own is a folk-tale retelling");
+        assert.ok(["folk-tale", "classic"].includes(s.basis), label(book) + ": a library book of our own is a retelling of a folk tale or a public-domain story");
+        if (s.basis === "classic") assert.ok(s.basedOn?.length > 10, label(book) + ": names the public-domain story it retells");
         assert.match(s.attribution, /^Bookser original/u, label(book) + " says it is our own text");
         assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
         // No third-party art: either the generated BookJacket cover or our own generated pictures.
@@ -139,9 +157,11 @@ test("every shelf book has its own cover and a picture on every page", () => {
     assert.ok(plan, label(book) + " has illustration prompts");
     // Never the title-pattern fallback on the shelf (owner, 2026-12-10): a drawn cover, a page picture
     // standing in for it while its cover is redrawn, or the painted catalogue cover (cover: false).
+    // A set still waiting for its pictures (new books of 2026-12-11, owner: «pattern cover for now»)
+    // keeps the title-pattern cover until the FLUX pipeline draws it.
+    if (pending.has(plan.set)) continue;
     assert.ok(book.images?.cover || book.images?.pages.some(Boolean) || prompts.sets[plan.set].cover === false,
       label(book) + " shows a real picture on the shelf, not the pattern cover");
-    if (pending.has(plan.set)) continue;
     assert.ok(book.images, label(book) + " is illustrated");
     assert.ok(book.images.pages.every(Boolean), label(book) + ": a picture on every page");
     const cover = book.images.cover;
@@ -203,32 +223,37 @@ test("orthography and typography", () => {
   }
 });
 
-test("a reader sees their own band first, neighbouring bands labelled on their own shelf, and 10-12 never by default at 4-5", () => {
+test("a reader sees their own band first, neighbouring bands labelled on their own shelf, and 12-14 never by default at 6-7", () => {
   const shelf = AGE_BANDS.flatMap(band => [{ band, pinned: false, id: band + "a" }, { band, pinned: false, id: band + "b" }]);
-  const young = arrangeByAge(shelf, 4, false);
-  assert.deepEqual([...new Set(young.own.map(e => e.band))], ["4-5"]);
-  assert.deepEqual(young.others.map(e => e.band), ["6-7", "6-7"]);
+  const young = arrangeByAge(shelf, 6, false);
+  assert.deepEqual([...new Set(young.own.map(e => e.band))], ["6-7"]);
+  assert.deepEqual(young.others.map(e => e.band), ["8-9", "8-9"]);
   assert.equal(young.hidden, 4);
-  assert.ok(!young.others.some(e => e.band === "10-12"));
-  const all = arrangeByAge(shelf, 4, true);
-  assert.deepEqual(all.others.map(e => e.band), ["6-7", "6-7", "8-9", "8-9", "10-12", "10-12"]);
-  // A seven-year-old sees the neighbours 4-5 and 8-9, not the 10-12 classics.
-  const seven = arrangeByAge(shelf, 7, false);
-  assert.deepEqual([...new Set(seven.others.map(e => e.band))], ["4-5", "8-9"]);
+  assert.ok(!young.others.some(e => e.band === "12-14"));
+  const all = arrangeByAge(shelf, 6, true);
+  assert.deepEqual(all.others.map(e => e.band), ["8-9", "8-9", "10-11", "10-11", "12-14", "12-14"]);
+  // An old profile of four years reads as a six-year-old.
+  assert.deepEqual(arrangeByAge(shelf, 4, false).own.map(e => e.band), ["6-7", "6-7"]);
+  // A nine-year-old sees the neighbours 6-7 and 10-11, not the 12-14 classics.
+  const nine = arrangeByAge(shelf, 9, false);
+  assert.deepEqual([...new Set(nine.others.map(e => e.band))], ["6-7", "10-11"]);
   const older = arrangeByAge(shelf, 11, false);
-  assert.deepEqual([...new Set(older.own.map(e => e.band))], ["10-12"]);
-  assert.deepEqual([...new Set(older.others.map(e => e.band))], ["8-9"]);
+  assert.deepEqual([...new Set(older.own.map(e => e.band))], ["10-11"]);
+  assert.deepEqual([...new Set(older.others.map(e => e.band))], ["8-9", "12-14"]);
+  const teen = arrangeByAge(shelf, 13, false);
+  assert.deepEqual([...new Set(teen.own.map(e => e.band))], ["12-14"]);
+  assert.deepEqual([...new Set(teen.others.map(e => e.band))], ["10-11"]);
   // A started book or the family's own upload stays on the reader's shelf whatever its band.
-  const pinned = arrangeByAge([...shelf, { band: "10-12", pinned: true, id: "mine" }], 5, false);
+  const pinned = arrangeByAge([...shelf, { band: "12-14", pinned: true, id: "mine" }], 6, false);
   assert.ok(pinned.own.some(e => e.id === "mine"));
   // No books for this age in the language: the closest band takes the reader's shelf.
-  const gap = arrangeByAge(shelf.filter(e => e.band !== "6-7"), 7, false);
-  assert.deepEqual([...new Set(gap.own.map(e => e.band))].sort(), ["4-5", "8-9"]);
+  const gap = arrangeByAge(shelf.filter(e => e.band !== "8-9"), 9, false);
+  assert.deepEqual([...new Set(gap.own.map(e => e.band))].sort(), ["10-11", "6-7"]);
 });
 
-// Philologist review, 2026-12-09: books of one band are comparable (a 10-12 classic is not four
+// Philologist review, 2026-12-09: books of one band are comparable (a 12-14 classic is not four
 // pages next to an eleven-page picture book), pages hold about the same amount of text or follow
-// the scenes, and 8-9 and 10-12 books explain the words a child may not know.
+// the scenes, and 8-9, 10-11 and 12-14 books explain the words a child may not know.
 test("every book has the minimum number of pages for its band", () => {
   for (const book of books) {
     assert.ok(book.pages.length >= MIN_PAGES_BY_BAND[book.band], `${label(book)}: ${book.pages.length} pages, ${book.band} needs ${MIN_PAGES_BY_BAND[book.band]}`);
@@ -249,10 +274,10 @@ test("pages of a book are roughly even: none is a stub or a wall next to the med
   }
 });
 
-const GLOSSARY_REQUIRED = new Set(["8-9", "10-12"]);
-test("8-9 and 10-12 books, and every folk retelling, have a glossary; every entry is in the text and well formed", () => {
+const GLOSSARY_REQUIRED = new Set(["8-9", "10-11", "12-14"]);
+test("8-9, 10-11 and 12-14 books, and every folk retelling, have a glossary; every entry is in the text and well formed", () => {
   for (const book of books) {
-    if (GLOSSARY_REQUIRED.has(book.band) || book.source.basis === "folk-tale") {
+    if (GLOSSARY_REQUIRED.has(book.band) || ["folk-tale", "classic"].includes(book.source.basis)) {
       assert.ok(book.glossary?.length >= (GLOSSARY_REQUIRED.has(book.band) ? 4 : 2), label(book) + " needs a glossary");
     }
     if (!book.glossary) continue;
@@ -291,7 +316,8 @@ test("narration stress: every Russian homograph and every name in the library ha
       assert.equal(stressKey(stressed), key, `${label(book)}: override «${stressed}» spells «${key}»`);
       assert.ok(book.pages.join(" ").toLowerCase().includes(key), `${label(book)}: override «${key}» is used in the text`);
     }
-    const verse = book.id === "pd-pushkin-rybak-ru";
+    // In verse every line starts with a capital, so capitals mark names only in prose.
+    const verse = book.form === "verse";
     let sentenceStart = true;
     for (const token of book.pages.join(" ").split(/\s+/)) {
       for (const part of token.replace(/^[^\p{L}]+|[^\p{L}-]+$/gu, "").split("-").filter(Boolean)) {

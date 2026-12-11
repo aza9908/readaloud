@@ -3,14 +3,16 @@
  * from useSpeechReader. Memoized: re-renders only on page turn or
  * font-size change; the 1-second progress tick costs ~0 here.
  *
- * Syllables (4-5, 6-7) and glossary marks live INSIDE the one word element: the element, its
- * data-word-index and its text are exactly what the cursor and the recogniser use, so neither
- * changes the reading engine. Both are derived once per page in a memo, never per speech event.
+ * Syllables (a 6–7 reader by default, a parent's switch per child) and glossary marks live INSIDE
+ * the one word element: the element, its data-word-index and its text are exactly what the cursor
+ * and the recogniser use, so neither changes the reading engine. The hyphen between syllables is
+ * drawn by CSS (`.syl-sep::before`), never written into the text. Both are derived once per page
+ * in a memo, never per speech event.
  */
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Volume2 } from "lucide-react";
 import type { Language } from "@/lib/types";
-import { syllablePieces } from "@/lib/syllableDisplay";
+import { separatorBefore, syllablePieces } from "@/lib/syllableDisplay";
 import { glossaryKey } from "@/lib/glossary";
 import { WORD_HELP_COPY } from "@/lib/readerCopy";
 
@@ -25,7 +27,7 @@ interface KaraokeTextProps {
   onWord?: (index: number) => void;
   onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
-  /** Show words of three or more syllables split into syllables (young bands). */
+  /** Show long words split into syllables with hyphens (a 6–7 reader, or the parent's choice). */
   syllables?: boolean;
   /** Comparison keys (glossaryKey) of the words that have a meaning in the book's glossary. */
   glossary?: ReadonlySet<string>;
@@ -37,7 +39,8 @@ interface KaraokeTextProps {
 function wordContent(word: string, pieces: string[] | null, labelled: boolean): ReactNode {
   if (!pieces) return word;
   // A labelled button announces the whole word; the syllable spans are only what the eye sees.
-  return pieces.map((piece, i) => <span key={i} className="syl" aria-hidden={labelled || undefined}>{piece}</span>);
+  return pieces.map((piece, i) => <span key={i} className={separatorBefore(pieces, i) ? "syl syl-sep" : "syl"}
+    aria-hidden={labelled || undefined}>{piece}</span>);
 }
 
 function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, onWord, onHoverWord, spokenIndex, syllables = false, glossary, onGloss }: KaraokeTextProps) {

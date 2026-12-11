@@ -46,7 +46,7 @@ test("today's goal, the week and the live streak", () => {
   assert.equal(today, "2026-12-09");
   assert.deepEqual(readToday([{ days: { [today]: { ms: 4 * 60000 + 59000, words: 40 } } }, { days: { [today]: { ms: 60000, words: 9 } } }, {}], today),
     { minutes: 5, words: 49 });
-  assert.equal(dailyGoalMinutes(4), 5);
+  assert.equal(dailyGoalMinutes(6), 10);
   assert.equal(dailyGoalMinutes(9), 15);
   const week = readingWeek([{ days: { "2026-12-04": { words: 3 } } }], { streak: 2, lastReadDay: "2026-12-08" }, now);
   assert.equal(week.length, 7);

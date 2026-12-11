@@ -123,17 +123,17 @@ try {
   // 2. Pages: cleaned, split by band, band changeable, editable inline.
   const fits = sheet.locator(".tale-fits");
   await fits.waitFor();
-  assert.match(await fits.textContent(), /^Подходит для (4–5|6–7|8–9|10–12) лет$/);
+  assert.match(await fits.textContent(), /^Подходит для (6–7|8–9|10–11|12–14) лет$/);
   const firstPage = sheet.getByLabel("Текст страницы 1");
   const first = await firstPage.inputValue();
   assert.ok(!/ЗАЮШКИНА|- 7 -/.test(first), "running heads and page numbers are gone");
   await shot("3-pages");
   const ages = sheet.getByRole("group", { name: "Для какого возраста" });
-  await button(/^4–5 лет/, ages).click();
+  await button(/^6–7 лет/, ages).click();
   const small = await sheet.locator(".tale-page textarea").count();
-  await button(/^10–12 лет/, ages).click();
+  await button(/^12–14 лет/, ages).click();
   const big = await sheet.locator(".tale-page textarea").count();
-  assert.ok(small > big, `4–5 has more pages (${small}) than 10–12 (${big})`);
+  assert.ok(small > big, `6–7 has more pages (${small}) than 12–14 (${big})`);
   await button(/^6–7 лет/, ages).click();
   await button("Следующая страница").click();
   await sheet.getByText(/^Стр\. 2 из \d+$/).waitFor();

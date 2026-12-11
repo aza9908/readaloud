@@ -183,9 +183,12 @@ export class ServerReading {
       run.audio.release(snapshot);
       // The server may not hold this window: the next look goes whole.
       if (run.sent?.pcm === pcm) run.sent = undefined;
-      const code = (error as { code?: string } | null)?.code;
+      const { code, retryAfterMs } = (error ?? {}) as { code?: string; retryAfterMs?: number };
       if ((code === "busy" || code === "unavailable") && run.retries < 3) {
-        run.retryAt = performance.now() + 350 * 2 ** run.retries++;
+        // Backpressure: wait as long as the server asks (with jitter, so a class does not return at once);
+        // after three refusals the hook reconnects once, then reads on the device.
+        const wait = Math.max(350 * 2 ** run.retries++, retryAfterMs ?? 0);
+        run.retryAt = performance.now() + wait * (retryAfterMs ? 0.8 + Math.random() * 0.4 : 1);
       } else {
         events.failed(code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
           code === "resource-exhausted" ? "Время распознавания на этот месяц закончилось." :

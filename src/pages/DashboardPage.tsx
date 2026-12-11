@@ -130,7 +130,7 @@ export default function DashboardPage() {
             : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
-          <ReaderSettingsCard profileId={profile.id} />
+          <ReaderSettingsCard profileId={profile.id} age={profile.age} name={profile.name} />
           <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 

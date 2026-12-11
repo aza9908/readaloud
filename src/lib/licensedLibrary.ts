@@ -9,6 +9,7 @@
  * cover, which varies by title. Each book carries its source and licence for the credits page.
  * Loaded lazily by getBooks/getBook so the text does not weigh on the first screen.
  */
+import { BAND_RANGE } from "./readingLevel";
 import type { Book } from "./types";
 import entries from "./libraryBooks.json";
 
@@ -23,7 +24,7 @@ type Entry = Omit<(typeof entries)[number], "images"> & { images: { cover: strin
 function toBook(entry: Entry): Book {
   const totalWords = entry.pages.reduce((n, page) => n + (page.match(/\S+/gu)?.length ?? 0), 0);
   const band = entry.band as NonNullable<Book["band"]>;
-  const ages = { "4-5": [4, 5], "6-7": [6, 7], "8-9": [8, 9], "10-12": [10, 12] }[band];
+  const ages = [BAND_RANGE[band].min, BAND_RANGE[band].max];
   return {
     id: LIBRARY_PREFIX + entry.id,
     title: entry.title,
@@ -31,7 +32,7 @@ function toBook(entry: Entry): Book {
     pages: entry.pages,
     totalWords,
     estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
-    difficulty: band === "4-5" || band === "6-7" ? "easy" : band === "8-9" ? "medium" : "hard",
+    difficulty: band === "6-7" ? "easy" : band === "8-9" ? "medium" : "hard",
     band,
     ageMin: ages[0],
     ageMax: ages[1],

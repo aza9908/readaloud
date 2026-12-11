@@ -1,0 +1,93 @@
+# Bookser on several nodes, for a staging box or a load test: nginx in front, N ASR workers
+# (sticky per reader), one voice node with the shared cache, one data node (SQLite, several
+# processes), and Prometheus with the alert rules. Infra-as-code only; nothing here is used by the
+# production VPS deploy.
+#
+#   docker compose -f deploy/scale/docker-compose.yml up -d --build --scale asr=3
+#   docker compose -f deploy/scale/docker-compose.yml --profile monitoring up -d
+#
+# Volumes: ./models holds GigaAM (speech/install-model.js downloads it) unless the image was built
+# with the model inside; ./voices the Piper guide voices; secrets come from .env next to this file
+# (ELEVENLABS_API_KEY, GEMINI_API_KEY, ...), which is never committed.
+name: bookser
+
+x-speech: &speech
+  build: { context: ../.., dockerfile: deploy/docker/speech.Dockerfile }
+  image: bookser-speech:local
+  env_file: [{ path: .env, required: false }]
+  volumes:
+    - ${BOOKSER_MODELS:-./models}:/models:ro
+    - ${BOOKSER_VOICES:-./voices}:/voices:ro
+  restart: unless-stopped
+  stop_grace_period: 20s
+
+services:
+  asr:
+    <<: *speech
+    environment:
+      BOOKSER_DATA_INTERNAL_URL: http://data:8798
+      # One decode per core (measured best on 4 cores); refuse when a look would wait > 1.5 s.
+      BOOKSER_DECODE_CONCURRENCY: ${ASR_SLOTS:-4}
+      BOOKSER_DECODE_THREADS: "1"
+      BOOKSER_DECODE_WAITING: "16"
+      BOOKSER_DECODE_MAX_WAIT_MS: "1500"
+      BOOKSER_RETRY_AFTER_S: "2"
+      BOOKSER_USER_RATE: "6"
+      BOOKSER_USER_BURST: "12"
+      BOOKSER_TRUSTED_PROXIES: "*"
+      BOOKSER_DRAIN_MS: "15000"
+    tmpfs: [/state]
+    deploy:
+      resources:
+        limits: { cpus: "${ASR_CPUS:-4}", memory: 3g }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8797/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      start_period: 120s
+
+  voice:
+    <<: *speech
+    environment:
+      BOOKSER_SPEECH_ROLE: voice
+      BOOKSER_DATA_INTERNAL_URL: http://data:8798
+      BOOKSER_VOICE_PUBLIC: "1"
+    volumes:
+      - ${BOOKSER_MODELS:-./models}:/models:ro
+      - ${BOOKSER_VOICES:-./voices}:/voices:ro
+      - voice-state:/state
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1g }
+
+  data:
+    build: { context: ../.., dockerfile: deploy/docker/data.Dockerfile }
+    image: bookser-data:local
+    env_file: [{ path: .env, required: false }]
+    environment:
+      BOOKSER_DATA_WORKERS: ${DATA_WORKERS:-4}
+      BOOKSER_DATA_ORIGIN: ${BOOKSER_DATA_ORIGIN:-https://bookser.airl.kz}
+      BOOKSER_REQUIRE_SNAPSHOT: ${BOOKSER_REQUIRE_SNAPSHOT:-1}
+    volumes: [data-state:/state]
+    restart: unless-stopped
+    stop_grace_period: 20s
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [asr, voice, data]
+    ports: ["8080:8080"]
+    volumes:
+      - ./nginx/compose.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${BOOKSER_WEB:-../../dist}:/var/www/readaloud:ro
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: [monitoring]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+    ports: ["9090:9090"]
+
+volumes:
+  voice-state:
+  data-state:

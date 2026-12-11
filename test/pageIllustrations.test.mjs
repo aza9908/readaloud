@@ -13,8 +13,11 @@ try {
   const { agePicture, readerIllustrationBand } = await vite.ssrLoadModule("/src/lib/ageIllustrations.ts");
   const { storySequences } = await vite.ssrLoadModule("/src/lib/storySequences.ts");
   const { subjectPicture } = await vite.ssrLoadModule("/src/lib/passageSubjects.ts");
-  const bands = [4, "7", 8, 12].map(readerIllustrationBand);
-  assert.deepEqual(bands, ["4-5", "6-7", "8-9", "10-12"]);
+  // Bands since 2026-12-11; a profile saved at 4 reads as a 6-year-old.
+  assert.deepEqual([4, "7", 8, 11, 13, 17].map(readerIllustrationBand), ["6-7", "6-7", "8-9", "10-11", "12-14", "12-14"]);
+  // 10-11 and 12-14 share the drawn 10-12 edition, so three bands show three distinct editions.
+  const bands = ["7", 8, 11].map(readerIllustrationBand);
+  assert.equal(agePicture({ id: "x", page: "/x.webp" }, "12-14"), agePicture({ id: "x", page: "/x.webp" }, "10-11"));
   assert.equal(readerIllustrationBand(null), "8-9");
   const checked = new Map();
   async function imageDigest(url) {
@@ -29,9 +32,10 @@ try {
     assert.equal(art.kind, "scene");
     assert.ok(art.alt);
     const urls = bands.map(band => agePicture(art, band));
-    assert.equal(new Set(urls).size, 4, "Four distinct images for " + art.id);
+    assert.equal(new Set(urls).size, 3, "Three distinct images for " + art.id);
+    assert.equal(agePicture(art, "12-14"), agePicture(art, "10-11"), "12-14 uses the older edition for " + art.id);
     const hashes = await Promise.all(urls.map(imageDigest));
-    assert.equal(new Set(hashes).size, 4, "Each age has its own artwork for " + art.id);
+    assert.equal(new Set(hashes).size, 3, "Each age has its own artwork for " + art.id);
   }
   let scenes = 0;
   for (const story of await load("/src/lib/starterBooks.json")) {

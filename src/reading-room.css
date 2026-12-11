@@ -137,6 +137,13 @@
 .shop-collection { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .range-label { display: flex; justify-content: space-between; }
 .profile-form input[type="range"] { width: 100%; min-height: 36px; accent-color: var(--accent-ink); }
+/* Age 6–14 as nine chips in two rows (2026-12-11): one tap, the band it opens is said underneath. */
+.age-choices { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; padding: .25rem; border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--edge) 62%, transparent); }
+.age-choices button { min-height: 48px; padding: 0; border: 0; border-radius: calc(var(--radius-m) - .25rem); background: transparent;
+  color: var(--muted); font: 800 1.0625rem/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.age-choices button[aria-pressed="true"] { background: var(--selected); color: var(--on-selected); box-shadow: 0 2px 0 var(--line-deep); }
+.age-band-note { margin: .45rem .15rem 0; color: var(--muted); font-size: .9375rem; line-height: 1.35; }
 .language-choices { display: flex; gap: .25rem; padding: .25rem; border-radius: var(--radius-m); background: color-mix(in srgb, var(--edge) 62%, transparent); }
 .language-choices button { flex: 1; padding: .25rem .4rem; background: transparent; color: var(--muted); font: 700 1rem/1.1 var(--font-display); white-space: nowrap; }
 
@@ -334,12 +341,11 @@
 .original-mount { box-sizing: border-box; width: 100%; height: 100%; padding: .65rem;
   background-color: #efeadf; background-position: center; background-size: 5rem; }
 .original-mount img { background: var(--surface); }
-[data-age-band="4-5"] .original-mount { padding: .65rem; background-size: 6.2rem; }
-[data-age-band="4-5"] .original-mount img { border-radius: .9rem; }
+[data-age-band="6-7"] .original-mount img { border-radius: .9rem; }
 [data-age-band="6-7"] .original-mount { padding: .75rem 1.1rem; background-size: 4.2rem; }
 [data-age-band="8-9"] .original-mount img { box-shadow: 0 .12rem .4rem #18282050; }
-[data-age-band="10-12"] .original-mount { padding: .5rem .9rem; background-size: 3.3rem; }
-[data-age-band="10-12"] .original-mount img { outline: 1px solid #76674c; }
+[data-age-band="10-11"] .original-mount, [data-age-band="12-14"] .original-mount { padding: .5rem .9rem; background-size: 3.3rem; }
+[data-age-band="10-11"] .original-mount img, [data-age-band="12-14"] .original-mount img { outline: 1px solid #76674c; }
 .reader-illustration[data-kind="model"] img { padding: 3%; }
 .reader-illustration[data-square="true"] { --reader-picture-ratio: 1; width: min(100%, 34rem); margin-inline: auto; }
 .reader-illustration[data-kind="initial"] .reader-picture { aspect-ratio: 2.5; min-height: 8rem; max-height: 15rem; }
@@ -361,12 +367,11 @@
 .initial-folio { position: absolute; bottom: 8%; right: 6%; font-variant-numeric: tabular-nums; font-size: .82rem; }
 .reader-illustration[data-kind="scene"] .reader-picture { aspect-ratio: auto; }
 .reader-illustration[data-kind="scene"] img { height: auto; }
-[data-age-band="4-5"] .passage-initial::before { border-radius: 50%; border: none; background: var(--foil); opacity: .2; }
-[data-age-band="4-5"] .initial-letter { font-family: var(--page-type); font-size: clamp(4.2rem, 10vw, 7rem); }
+[data-age-band="6-7"] .initial-letter { font-family: var(--page-type); font-size: clamp(4.2rem, 10vw, 7rem); }
 [data-age-band="6-7"] .passage-initial::before { border-radius: 40% 60% 60% 25%; background: var(--foil); opacity: .18; }
-[data-age-band="10-12"] .passage-initial { gap: 6%; }
-[data-age-band="10-12"] .initial-letter { padding-right: 6%; border-right: 1px solid var(--foil); font-weight: 400; }
-[data-age-band="10-12"] .passage-initial::before { inset: 8%; width: auto; border: 1px solid var(--foil); border-radius: 0; transform: none; }
+[data-age-band="10-11"] .passage-initial, [data-age-band="12-14"] .passage-initial { gap: 6%; }
+[data-age-band="10-11"] .initial-letter, [data-age-band="12-14"] .initial-letter { padding-right: 6%; border-right: 1px solid var(--foil); font-weight: 400; }
+[data-age-band="10-11"] .passage-initial::before, [data-age-band="12-14"] .passage-initial::before { inset: 8%; width: auto; border: 1px solid var(--foil); border-radius: 0; transform: none; }
 @media (min-width: 58rem) {
   .reader-page:has(> figure) {
     flex: 0 1 auto; width: min(100%, 75rem); grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);

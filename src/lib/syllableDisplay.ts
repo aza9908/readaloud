@@ -1,36 +1,76 @@
 /**
- * syllableDisplay.ts — long words shown in syllables for the youngest readers (philologist review,
- * 2026-12-09: «длинные слова разделить на слоги»).
+ * syllableDisplay.ts — long words shown split into syllables for the youngest readers.
  *
- * A word token of the page («Колобок,», «жили-были», «бүркітші») is cut into pieces whose
- * concatenation is EXACTLY the token, so the reading surface can wrap each syllable in its own
- * span inside the one word element. The word element, its index and its text stay what the
- * karaoke cursor and the recogniser use; only its children change.
+ * Philologist review, 2026-12-09: «длинные слова разделить на слоги». Owner, 2026-12-11: for a
+ * child of 6–7 a long word (three syllables or more, or seven letters or more) is shown with a
+ * hyphen between its syllables: «при-бе-жа-ла», «қа-лам-гер», "but-ter-fly".
  *
- * Syllables come from the teaching splitter (pronunciation.ts): the Russian school rule, the
- * Kazakh and English splitters of phonetics.ts. Leading punctuation joins the first syllable,
- * trailing punctuation the last, a hyphen stays at the end of the syllable before it.
+ * DISPLAY ONLY. A word token of the page («Колобок,», «жили-были», «бүркітші») is cut into pieces
+ * whose concatenation is EXACTLY the token. The reading surface wraps each piece in a span inside
+ * the one word element, and the hyphen between pieces is drawn by CSS (`.syl-sep::before`), so the
+ * element's text, its data-word-index and the word the reading engine and the aligner match stay
+ * what they were. The cursor highlight lights the whole word element, hyphens included.
  *
- * Pure, covered by test/syllableDisplay.test.mjs.
+ * Syllables per language:
+ * - Russian: the school rule of pronunciation.ts (open syllables, «я-бло-ко», «ма-лень-кий»).
+ * - Kazakh: the vowel-based splitter of phonetics.ts with Kazakh consonant clusters («қа-лам-гер»).
+ * - English: the TeX en-US hyphenation patterns (Liang's patterns as shipped by the `hyphen`
+ *   package, ISC; the patterns are free to copy and redistribute). They are loaded on demand with
+ *   `prepareSyllables("en")`, so a Russian or Kazakh reader never downloads them.
+ * Leading punctuation joins the first syllable, trailing punctuation the last, a hyphen inside the
+ * word stays at the end of the syllable before it (no second hyphen is drawn there).
+ *
+ * Pure apart from the lazily loaded English patterns; covered by test/readingAids.test.mjs.
  */
 import { teachingSyllables } from "./pronunciation";
-import type { AgeBand } from "./readingLevel";
 import type { Language } from "./types";
 
-/** Bands that see syllables: the reader is still learning to decode long words. */
-export const SYLLABLE_BANDS: readonly AgeBand[] = ["4-5", "6-7"];
-/** A word is long enough to split from this many syllables. */
+/** A word is long enough to split from this many syllables… */
 export const MIN_SYLLABLES = 3;
+/** …or from this many letters. */
+export const MIN_LETTERS = 7;
 
-/** The syllables of one hyphen-free part, or the part whole when the splitter cannot map it back. */
-function partSyllables(part: string, language: Language): string[] {
-  const split = teachingSyllables(part, language);
-  return split.length && split.join("") === part ? split : [part];
+type Breaker = (word: string) => string[];
+let englishBreaker: Breaker | null = null;
+let englishLoading: Promise<void> | null = null;
+const SOFT = "­";
+
+/**
+ * Loads what the language needs before syllables can be shown (only English needs anything).
+ * Resolves true when syllables are ready, false when the English patterns failed to load.
+ */
+export async function prepareSyllables(language: Language): Promise<boolean> {
+  if (language !== "en" || englishBreaker) return true;
+  englishLoading ??= import("hyphen/en-us").then(module => {
+    const hyphenate = (module as { hyphenateSync?: (text: string, options?: object) => string }).hyphenateSync
+      ?? (module as { default: { hyphenateSync: (text: string, options?: object) => string } }).default.hyphenateSync;
+    englishBreaker = word => hyphenate(word, { hyphenChar: SOFT, minWordLength: 4 }).split(SOFT);
+  });
+  try { await englishLoading; return true; } catch { englishLoading = null; return false; }
+}
+
+export function syllablesReady(language: Language): boolean {
+  return language !== "en" || !!englishBreaker;
+}
+
+/** The syllables of one hyphen-free part, or null when they cannot be mapped back onto it. */
+function partSyllables(part: string, language: Language): { pieces: string[]; count: number } | null {
+  const spoken = teachingSyllables(part, language);
+  const count = Math.max(1, spoken.length);
+  let pieces: string[];
+  if (language === "en") {
+    if (!englishBreaker) return null;
+    pieces = englishBreaker(part).filter(Boolean);
+  } else {
+    pieces = spoken;
+  }
+  return pieces.length && pieces.join("") === part ? { pieces, count } : { pieces: [part], count };
 }
 
 /**
- * The token cut into syllable pieces (joined they give the token back), or null when the word has
- * fewer than MIN_SYLLABLES syllables or is not a word.
+ * The token cut into syllable pieces (joined they give the token back), or null when the word is
+ * short (fewer than MIN_SYLLABLES syllables and fewer than MIN_LETTERS letters), not a word, or
+ * cannot be split.
  */
 export function syllablePieces(token: string, language: Language): string[] | null {
   const match = /^([^\p{L}]*)(.*?)([^\p{L}]*)$/u.exec(token);
@@ -39,6 +79,7 @@ export function syllablePieces(token: string, language: Language): string[] | nu
   if (!core || /[^\p{L}\p{M}'’‐‑-]/u.test(core)) return null;
   const pieces: string[] = [];
   let count = 0;
+  let letters = 0;
   for (const part of core.split(/([-‐‑])/u)) {
     if (!part) continue;
     if (/^[-‐‑]$/u.test(part)) {
@@ -46,17 +87,26 @@ export function syllablePieces(token: string, language: Language): string[] | nu
       pieces[pieces.length - 1] += part;
       continue;
     }
-    const syllables = partSyllables(part, language);
-    count += syllables.length;
-    pieces.push(...syllables);
+    const split = partSyllables(part, language);
+    if (!split) return null;
+    count += split.count;
+    letters += [...part.replace(/[^\p{L}]/gu, "")].length;
+    pieces.push(...split.pieces);
   }
-  if (count < MIN_SYLLABLES || pieces.length < 2) return null;
+  if ((count < MIN_SYLLABLES && letters < MIN_LETTERS) || pieces.length < 2) return null;
   pieces[0] = lead + pieces[0];
   pieces[pieces.length - 1] += tail;
   return pieces.join("") === token ? pieces : null;
 }
 
-/** Whether a book of this band is shown with syllables (when the parent has not turned them off). */
-export function showsSyllables(band: AgeBand | undefined): boolean {
-  return !!band && SYLLABLE_BANDS.includes(band);
+/** Whether a hyphen is drawn before this piece: not before the first, not after a real hyphen. */
+export function separatorBefore(pieces: readonly string[], index: number): boolean {
+  return index > 0 && !/[-‐‑]$/u.test(pieces[index - 1]);
+}
+
+/** The word as the eye sees it, with the hyphens the reader draws (for tests and screenshots). */
+export function shownWithHyphens(token: string, language: Language): string {
+  const pieces = syllablePieces(token, language);
+  if (!pieces) return token;
+  return pieces.map((piece, i) => (separatorBefore(pieces, i) ? "-" : "") + piece).join("");
 }

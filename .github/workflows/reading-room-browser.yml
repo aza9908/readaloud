@@ -23,6 +23,7 @@ on:
       - "speech/edition-text.mjs"
       - "test/kazakhPhrase.browser.mjs"
       - "test/guestTransfer.browser.mjs"
+      - "test/ageBands.browser.mjs"
       - "guest/**"
       - "apple/**"
       - ".github/workflows/reading-room-browser.yml"
@@ -145,3 +146,4 @@ jobs:
           npm run build
           node test/vpsReading.browser.mjs ${{ matrix.browser }}
           node test/ownTale.browser.mjs ${{ matrix.browser }}
+          node test/ageBands.browser.mjs ${{ matrix.browser }} test-results/age-bands

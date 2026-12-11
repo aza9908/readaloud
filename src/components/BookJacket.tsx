@@ -1,5 +1,5 @@
 import { IllustrationAge } from "./IllustrationAge";
-import { agePicture } from "@/lib/ageIllustrations";
+import { agePicture, plateEdition } from "@/lib/ageIllustrations";
 import { storySequences } from "@/lib/storySequences";
 import { useContext, useMemo, useState } from "react";
 import { assignedImage } from "@/lib/pageOriginals";
@@ -14,7 +14,7 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
     ? pageIllustrations({ ...book, pages: book.pages })[0]?.art : undefined, [book]);
   const art = opening?.kind === "scene" ? opening : jacketArt(book);
   const first = opening?.kind === "scene" ? opening : !book.pages?.length ? storySequences[titleKey(book.language, book.title)]?.[0] : undefined;
-  const edition = first && band !== "8-9" ? agePicture(first, band) : undefined;
+  const edition = first && plateEdition(band) !== "8-9" ? agePicture(first, band) : undefined;
   const src = edition && !broken.includes(edition) ? edition : art.cover;
   // A title with its own painted cover keeps it; page pictures stand in only for books without one.
   const pagePictures = book.coverUrl || book.isCustom || !hasTitleArt(book) ? book.pageImages ?? [] : [];

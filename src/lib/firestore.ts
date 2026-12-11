@@ -45,7 +45,7 @@ import {
   queueKey, decideJoin, teamForNextPlayer,
   type JoinCandidate, type MatchStatus,
 } from "./tournament";
-import { bandForText, fitFor, type AgeBand } from "./readingLevel";
+import { BAND_RANGE, bandForText, fitFor, readerAge, type AgeBand } from "./readingLevel";
 import { isRecoveryQuestion, type ParentRecovery } from "./parentGate";
 import {
   EMPTY_BY_LANGUAGE,
@@ -70,7 +70,7 @@ export function watchProfiles(
   return onSnapshot(profilesCol(uid), (snap) => {
     cb(
       snap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<ChildProfile, "id">) }))
+        .map((d) => withReaderAge({ id: d.id, ...(d.data() as Omit<ChildProfile, "id">) }))
         .sort((a, b) => a.createdAt - b.createdAt),
     );
   });
@@ -107,8 +107,18 @@ export async function getProfile(
 ): Promise<ChildProfile | null> {
   const snap = await getDoc(doc(db, "users", uid, "profiles", profileId));
   return snap.exists()
-    ? ({ id: snap.id, ...(snap.data() as Omit<ChildProfile, "id">) })
+    ? withReaderAge({ id: snap.id, ...(snap.data() as Omit<ChildProfile, "id">) })
     : null;
+}
+
+/**
+ * Age bands of 2026-12-11 (6–7, 8–9, 10–11, 12–14): a profile saved at 4–5 reads as a 6-year-old,
+ * one saved above 14 as a 14-year-old. Only the age the app works with changes; the stored
+ * document, its coins, streak, pages paid and books are left exactly as they are.
+ */
+function withReaderAge(profile: ChildProfile): ChildProfile {
+  const age = readerAge(profile.age);
+  return age === profile.age ? profile : { ...profile, age };
 }
 
 // ───────────────────────── Books ─────────────────────────
@@ -241,7 +251,7 @@ export async function saveOwnTale(
   }
   const title = data.title.trim().slice(0, 120);
   if (taleProblem(title + "\n" + pages.join("\n"))) throw new Error("unsafe-content");
-  const range = { "4-5": [4, 5], "6-7": [6, 7], "8-9": [8, 9], "10-12": [10, 12] }[data.band];
+  const range = [BAND_RANGE[data.band].min, BAND_RANGE[data.band].max];
   const ref = await addDoc(collection(db, "books"), {
     title,
     language: data.language,

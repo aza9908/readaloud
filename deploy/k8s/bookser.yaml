@@ -1,0 +1,181 @@
+# Bookser on Kubernetes (optional; infra-as-code only, nothing is provisioned by this repo).
+# ASR workers scale horizontally (HPA on CPU); the voice node and the data node stay single until
+# the voice cache is on shared storage and the data server is on Postgres (docs/SCALING.md).
+# Images: deploy/docker/*.Dockerfile. Secrets: kubectl create secret generic bookser-secrets
+#   --from-literal=ELEVENLABS_API_KEY=… --from-literal=GEMINI_API_KEY=… (never committed).
+apiVersion: v1
+kind: Namespace
+metadata: { name: bookser }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: bookser-asr, namespace: bookser }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: bookser-asr } }
+  template:
+    metadata:
+      labels: { app: bookser-asr }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8797" }
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: asr
+          image: registry.example/bookser-speech:REPLACE_WITH_SHA
+          ports: [{ containerPort: 8797, name: http }]
+          env:
+            - { name: BOOKSER_DATA_INTERNAL_URL, value: "http://bookser-data:8798" }
+            - { name: BOOKSER_DECODE_CONCURRENCY, value: "4" }
+            - { name: BOOKSER_DECODE_THREADS, value: "1" }
+            - { name: BOOKSER_DECODE_WAITING, value: "16" }
+            - { name: BOOKSER_DECODE_MAX_WAIT_MS, value: "1500" }
+            - { name: BOOKSER_USER_RATE, value: "6" }
+            - { name: BOOKSER_USER_BURST, value: "12" }
+            - { name: BOOKSER_TRUSTED_PROXIES, value: "*" }
+            - { name: BOOKSER_DRAIN_MS, value: "15000" }
+          envFrom: [{ secretRef: { name: bookser-secrets, optional: true } }]
+          resources:
+            # 4 decodes x 1 thread: 4 cores. The model is ~0.8 GB on disk, ~1.3-1.8 GB resident.
+            requests: { cpu: "4", memory: 2Gi }
+            limits: { cpu: "4", memory: 3Gi }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5, failureThreshold: 2 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 15, failureThreshold: 4, initialDelaySeconds: 120 }
+          startupProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 5, failureThreshold: 60 }
+          # Give the endpoint controller time to take the pod out before SIGTERM starts the drain.
+          lifecycle: { preStop: { exec: { command: ["sleep", "5"] } } }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+            - { name: state, mountPath: /state }
+      volumes:
+        - { name: models, persistentVolumeClaim: { claimName: bookser-models, readOnly: true } }
+        - { name: state, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: bookser-asr, namespace: bookser }
+spec:
+  selector: { app: bookser-asr }
+  ports: [{ port: 8797, targetPort: http, name: http }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: { name: bookser-asr, namespace: bookser }
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: bookser-asr }
+  minReplicas: 2
+  maxReplicas: 60
+  metrics:
+    # CPU is the decode load. With prometheus-adapter, bookser_speech_queue_depth (target 2 per
+    # pod) reacts faster; CPU alone is enough to start.
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } }
+  behavior:
+    scaleUp: { stabilizationWindowSeconds: 30, policies: [{ type: Percent, value: 100, periodSeconds: 60 }] }
+    # Scaling down moves readers to other pods (one 409 "resend" each): slowly.
+    scaleDown: { stabilizationWindowSeconds: 600, policies: [{ type: Pods, value: 1, periodSeconds: 120 }] }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: bookser-asr, namespace: bookser }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app: bookser-asr } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: bookser-voice, namespace: bookser }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: bookser-voice } }
+  template:
+    metadata: { labels: { app: bookser-voice } }
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: voice
+          image: registry.example/bookser-speech:REPLACE_WITH_SHA
+          ports: [{ containerPort: 8797, name: http }]
+          env:
+            - { name: BOOKSER_SPEECH_ROLE, value: voice }
+            - { name: BOOKSER_VOICE_PUBLIC, value: "1" }
+            - { name: BOOKSER_DATA_INTERNAL_URL, value: "http://bookser-data:8798" }
+          envFrom: [{ secretRef: { name: bookser-secrets, optional: true } }]
+          resources: { requests: { cpu: "1", memory: 512Mi }, limits: { cpu: "2", memory: 1Gi } }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 15 }
+          volumeMounts:
+            - { name: voice-state, mountPath: /state }
+            - { name: voices, mountPath: /voices, readOnly: true }
+      volumes:
+        - { name: voice-state, persistentVolumeClaim: { claimName: bookser-voice-state } }
+        - { name: voices, persistentVolumeClaim: { claimName: bookser-voices, readOnly: true } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: bookser-voice, namespace: bookser }
+spec:
+  selector: { app: bookser-voice }
+  ports: [{ port: 8797, targetPort: http, name: http }]
+---
+# One data pod: SQLite on a ReadWriteOnce volume. Scale with BOOKSER_DATA_WORKERS, not replicas,
+# until BOOKSER_STORAGE=postgres exists.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: bookser-data, namespace: bookser }
+spec:
+  serviceName: bookser-data
+  replicas: 1
+  selector: { matchLabels: { app: bookser-data } }
+  template:
+    metadata:
+      labels: { app: bookser-data }
+      annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9798" }
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: data
+          image: registry.example/bookser-data:REPLACE_WITH_SHA
+          ports: [{ containerPort: 8798, name: http }, { containerPort: 9798, name: metrics }]
+          env:
+            - { name: BOOKSER_DATA_WORKERS, value: "4" }
+            - { name: BOOKSER_DATA_ORIGIN, value: "https://bookser.airl.kz" }
+          envFrom: [{ secretRef: { name: bookser-secrets, optional: true } }]
+          resources: { requests: { cpu: "2", memory: 1Gi }, limits: { cpu: "4", memory: 2Gi } }
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 15 }
+          volumeMounts: [{ name: data, mountPath: /state }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 20Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: bookser-data, namespace: bookser }
+spec:
+  selector: { app: bookser-data }
+  ports: [{ port: 8798, targetPort: http, name: http }]
+---
+# ingress-nginx: the same sticky routing as deploy/scale/nginx (hash on the reader's key or cookie).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bookser-speech
+  namespace: bookser
+  annotations:
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$http_authorization$cookie___Host-bookser"
+    nginx.ingress.kubernetes.io/proxy-body-size: 3m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: bookser.airl.kz
+      http:
+        paths:
+          - { path: /api/speech/reading, pathType: Exact, backend: { service: { name: bookser-asr, port: { number: 8797 } } } }
+          - { path: /api/speech/transcribe, pathType: Exact, backend: { service: { name: bookser-asr, port: { number: 8797 } } } }
+          - { path: /api/speech/pronunciation, pathType: Exact, backend: { service: { name: bookser-asr, port: { number: 8797 } } } }
+          - { path: /api/speech/speak, pathType: Exact, backend: { service: { name: bookser-voice, port: { number: 8797 } } } }
+          - { path: /api/speech/voice, pathType: Prefix, backend: { service: { name: bookser-voice, port: { number: 8797 } } } }
+          - { path: /api/bookser, pathType: Prefix, backend: { service: { name: bookser-data, port: { number: 8798 } } } }
