@@ -186,3 +186,11 @@ test("matchQueue: only an openMatchId pointer can be written", async () => {
   await assertFails(setDoc(doc(db, "matchQueue/math-1v1"), { openMatchId: "abc", junk: "x".repeat(1000) }));
   await assertFails(deleteDoc(doc(db, "matchQueue/math-1v1")));
 });
+
+// ── aiUsage (server-only quota counters)
+
+test("aiUsage: clients cannot read or write quota counters", async () => {
+  const db = as("alice");
+  await assertFails(getDoc(doc(db, "aiUsage/alice")));
+  await assertFails(setDoc(doc(db, "aiUsage/alice"), { day: "2026-01-01", count: 0 }));
+});

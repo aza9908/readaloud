@@ -134,6 +134,12 @@ service cloud.firestore {
         && resource.data.status == 'waiting';
     }
 
+    // Счётчики дневного лимита AI-вызовов (functions/aiQuota.js).
+    // Пишет только сервер через Admin SDK, клиентам доступа нет.
+    match /aiUsage/{docId} {
+      allow read, write: if false;
+    }
+
     // Очередь подбора: один документ на режим, в нём только ссылка на
     // открытый матч.
     match /matchQueue/{queueId} {

@@ -27,10 +27,29 @@ export { transcribeFallback } from "./freedomStt.js";
 // Проверка решений по математике моделью Claude (с дневным лимитом).
 export { checkMathSolution } from "./mathCheck.js";
 
+// Дневной лимит на платные вызовы Claude (на пользователя и на проект).
+import { consumeAiCall, refundAiCall } from "./aiQuota.js";
+
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 const MODEL = "claude-sonnet-4-6";
 
-const opts = { secrets: [ANTHROPIC_API_KEY], region: "europe-west1", cors: true };
+// maxInstances ограничивает одновременные копии функции: вместе с дневным
+// лимитом это потолок расходов, даже если кто-то шлёт запросы скриптом.
+const opts = { secrets: [ANTHROPIC_API_KEY], region: "europe-west1", cors: true, maxInstances: 10 };
+
+/**
+ * Вызов Claude от имени пользователя: сначала списывает попытку из дневного
+ * лимита, при сбое модели возвращает её обратно.
+ */
+async function askClaudeFor(uid, system, user, maxTokens) {
+  await consumeAiCall(uid);
+  try {
+    return await askClaude(system, user, maxTokens);
+  } catch (e) {
+    await refundAiCall(uid);
+    throw e;
+  }
+}
 
 async function askClaude(system, user, maxTokens = 1200) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -87,7 +106,7 @@ export const generateQuiz = onCall(opts, async (req) => {
     `Составь 4 вопроса с выбором ответа. Формат:\n` +
     `{"questions":[{"q":"вопрос","options":["A","B","C"],"correct":0,"why":"короткое доброе объяснение"}]}`;
 
-  const raw = await askClaude(system, user, 1500);
+  const raw = await askClaudeFor(req.auth.uid, system, user, 1500);
   const parsed = parseJson(raw, { questions: [] });
   return { questions: Array.isArray(parsed.questions) ? parsed.questions.slice(0, 4) : [] };
 });
@@ -111,7 +130,7 @@ export const evaluateRetell = onCall(opts, async (req) => {
     `{"score":0-100,"praise":"что получилось хорошо (1-2 предложения)",` +
     `"missed":["что забыл упомянуть"],"tip":"один добрый совет"}`;
 
-  const raw = await askClaude(system, user, 800);
+  const raw = await askClaudeFor(req.auth.uid, system, user, 800);
   return parseJson(raw, { score: 70, praise: "Молодец, ты пересказал главное!", missed: [], tip: "" });
 });
 
@@ -139,7 +158,7 @@ export const recommendBook = onCall(opts, async (req) => {
     `Выбери 3 книги по убыванию подходящести. Формат:\n` +
     `{"picks":[{"id":"...","reason":"почему подойдёт (1 предложение, обращайся к ребёнку на ты)"}]}`;
 
-  const raw = await askClaude(system, user, 700);
+  const raw = await askClaudeFor(req.auth.uid, system, user, 700);
   const parsed = parseJson(raw, { picks: [] });
   return { picks: Array.isArray(parsed.picks) ? parsed.picks.slice(0, 3) : [] };
 });
@@ -163,7 +182,7 @@ export const adaptStory = onCall(opts, async (req) => {
     `(каждая страница — 1-2 абзаца). Формат:\n` +
     `{"title":"короткое название","pages":["страница 1","страница 2"]}`;
 
-  const raw = await askClaude(system, user, 2000);
+  const raw = await askClaudeFor(req.auth.uid, system, user, 2000);
   const parsed = parseJson(raw, null);
   if (!parsed?.pages?.length) throw new HttpsError("internal", "bad adaptation");
   return { title: parsed.title || title, pages: parsed.pages.slice(0, 8) };
@@ -188,7 +207,7 @@ export const generateStory = onCall(opts, async (req) => {
     `Напиши оригинальную сказку примерно в ${targetWords} слов, раздели на 4-6 страниц. Формат:\n` +
     `{"title":"название","pages":["страница 1","страница 2"]}`;
 
-  const raw = await askClaude(system, user, 2000);
+  const raw = await askClaudeFor(req.auth.uid, system, user, 2000);
   const parsed = parseJson(raw, null);
   if (!parsed?.pages?.length) throw new HttpsError("internal", "bad generation");
   return { title: parsed.title || "Новая сказка", pages: parsed.pages.slice(0, 8) };
