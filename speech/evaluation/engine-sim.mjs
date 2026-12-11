@@ -32,9 +32,18 @@ const RTT = Number(process.env.SIM_RTT ?? 0.12);
 const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
 const DEBUG = process.env.SIM_DEBUG === "1";
-// SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app.
-if (process.env.SIM_TUNE) Object.assign(ReadingAudio.tuning, JSON.parse(process.env.SIM_TUNE));
-console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4 }));
+// SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app. Keys of
+// VerifiedReadingCursor.rules and ReadingFocus.tuning go there, so the release reading rules can be
+// scored as a same-run control: {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}.
+let ReadingFocus;
+try { ({ ReadingFocus } = await import("../../src/lib/readingFocus.ts")); } catch { ReadingFocus = undefined; }
+for (const [key, value] of Object.entries(JSON.parse(process.env.SIM_TUNE || "{}"))) {
+  if (ReadingFocus && key in ReadingFocus.tuning) ReadingFocus.tuning[key] = value;
+  else if (VerifiedReadingCursor.rules && key in VerifiedReadingCursor.rules) VerifiedReadingCursor.rules[key] = value;
+  else ReadingAudio.tuning[key] = value;
+}
+console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4,
+  rules: VerifiedReadingCursor.rules ?? "release", focus: ReadingFocus?.tuning ?? "release" }));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;
@@ -125,7 +134,13 @@ async function live(audio, reference, truth) {
   let simNow = 0;
   // What the child sees: the purple focus moves past a word as soon as a partial result hears it
   // (same rule as showHeard in useSpeechReader).
-  engine.onTentative = spoken => {
+  const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
+  engine.onTentative = (spoken, settle = false) => {
+    if (focus) {
+      const from = cursor.cursor, to = focus.heard(spoken, settle);
+      for (let w = from; w < to; w++) if (focused[w] === undefined) focused[w] = simNow;
+      return;
+    }
     let index = cursor.cursor;
     for (const token of spoken) {
       const said = normalizeWord(token);
@@ -151,10 +166,12 @@ async function live(audio, reference, truth) {
       flight = undefined;
       engine.accept(snapshot, result, seconds, (text, final) => {
         const before = cursor.cursor;
-        const { accepted, mismatch, matched, skipped } = cursor.confirm(text, final);
-        verified += matched; skippedWords += skipped?.length ?? 0;
-        // Credited = passed and not among the skipped (a skipped word is shown, never credited).
+        const { accepted, mismatch, matched, skipped, recovered = [] } = cursor.confirm(text, final);
+        verified += matched + recovered.length; skippedWords += (skipped?.length ?? 0) - recovered.length;
+        // Credited = passed and not among the skipped (a skipped word is shown, never credited),
+        // or passed over and then heard exactly on the next attempt (lateCredit).
         for (let w = before; w < cursor.cursor; w++) if (!skipped?.includes(w)) verifiedAt[w] = now;
+        for (const w of recovered) verifiedAt[w] = now;
         if (DEBUG) console.log(`  t=${now.toFixed(2)} deliver ${final ? "FINAL" : "part "} «${text}» accepted=${accepted} mismatch=«${mismatch}» cursor ${before}->${cursor.cursor} expect «${cursor.wordAt(cursor.cursor)}»`);
         for (let w = before; w < cursor.cursor; w++) { credited[w] = now; if (focused[w] === undefined) focused[w] = now; }
         return accepted;

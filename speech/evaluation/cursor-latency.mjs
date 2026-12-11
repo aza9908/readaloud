@@ -24,7 +24,9 @@
 //      LAT_RTT seconds (0.08)   LAT_CHUNK samples at 16 kHz per microphone block (old app 1365 = 4096 at 48 kHz)
 //      LAT_DECODE "fixed:A,B" decode = A + B × window seconds (default 0.10,0.11, the VPS with hotwords)
 //                 or "measured:SCALE" (this machine's time × SCALE)
-//      LAT_TUNE JSON overrides of ReadingAudio.tuning   LAT_URL an already running speech server
+//      LAT_TUNE JSON overrides of ReadingAudio.tuning, VerifiedReadingCursor.rules and ReadingFocus.tuning
+//               (each key goes where it is defined; e.g. {"focusPrefix":3} or the release rules
+//               {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0})   LAT_URL an already running speech server
 //      LAT_TRACE file: request trace for reading-load.cjs   LAT_LIMIT recordings per set   LAT_LABEL
 import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
@@ -46,10 +48,19 @@ const decodeFixed = decodeArgs.split(",").map(Number);
 const LIMIT = Number(process.env.LAT_LIMIT ?? 1000);
 const DEBUG = process.env.LAT_DEBUG === "1";
 const SETS = (process.env.LAT_SETS ?? "joined-fast,joined-faster,fluent-fast,fluent-faster,substitute,skip").split(",");
-if (process.env.LAT_TUNE) Object.assign(ReadingAudio.tuning, JSON.parse(process.env.LAT_TUNE));
+// The shared focus rule (src/lib/readingFocus.ts) where this checkout has it; the release rule otherwise
+// (the workflow runs this harness on the release branch's code as "before").
+let ReadingFocus;
+try { ({ ReadingFocus } = await import("../../src/lib/readingFocus.ts")); } catch { ReadingFocus = undefined; }
+for (const [key, value] of Object.entries(JSON.parse(process.env.LAT_TUNE || "{}"))) {
+  if (ReadingFocus && key in ReadingFocus.tuning) ReadingFocus.tuning[key] = value;
+  else if (VerifiedReadingCursor.rules && key in VerifiedReadingCursor.rules) VerifiedReadingCursor.rules[key] = value;
+  else ReadingAudio.tuning[key] = value;
+}
 const parallel = ReadingAudio.tuning.parallel ?? 1;
 const label = process.env.LAT_LABEL ?? "";
-console.log("LATENCY-CONFIG " + JSON.stringify({ label, language, rtt: RTT, chunk: CHUNK, decode: process.env.LAT_DECODE ?? "fixed:0.10,0.11", tuning: { ...ReadingAudio.tuning, parallel } }));
+console.log("LATENCY-CONFIG " + JSON.stringify({ label, language, rtt: RTT, chunk: CHUNK, decode: process.env.LAT_DECODE ?? "fixed:0.10,0.11", tuning: { ...ReadingAudio.tuning, parallel },
+  rules: VerifiedReadingCursor.rules ?? "release", focus: ReadingFocus?.tuning ?? "release" }));
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
 
 // ── the real speech server, in this process unless LAT_URL points to one ──
@@ -149,7 +160,8 @@ async function live(audio, reference, truth, family) {
   trace.push({ seconds: (audio.length + RATE * 2.5) / RATE, requests: traceRequests });
   const passedAt = [], creditAt = [], focusHeard = [], movedBy = [], creditBy = [];
   const firstCover = [], blocked = [], timer = [];
-  let focusAhead = 0, visible = 0, rollbacks = 0, now = 0, retryAt = 0;
+  let focusAhead = 0, visible = 0, rollbacks = 0, focusMoved = 0, now = 0, retryAt = 0;
+  const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
   let sent, mover, looks = 0;
   const flights = [];
   let requests = 0, decodeSeconds = 0, measuredSeconds = 0, verified = 0, skippedWords = 0;
@@ -159,17 +171,25 @@ async function live(audio, reference, truth, family) {
   // useSpeechReader showHeard: the focus moves on over words heard exactly, in order, from the cursor.
   engine.onTentative = (spoken, settle = false) => {
     let index = cursor.cursor;
-    for (const token of spoken) {
-      const said = normalizeWord(token);
-      if (!said || token === UNKNOWN_WORD) continue;
-      while (index < page.length && !normalizeWord(cursor.wordAt(index))) index++;
-      const target = normalizeWord(cursor.wordAt(index));
-      if (!target || said !== target) break;
-      index++;
+    if (focus) {
+      const [rolled, moved] = [focus.rolledBack, focus.moved];
+      index = focus.heard(spoken, settle);
+      rollbacks += focus.rolledBack - rolled;
+      focusMoved += focus.moved - moved;
+    } else {
+      for (const token of spoken) {
+        const said = normalizeWord(token);
+        if (!said || token === UNKNOWN_WORD) continue;
+        while (index < page.length && !normalizeWord(cursor.wordAt(index))) index++;
+        const target = normalizeWord(cursor.wordAt(index));
+        if (!target || said !== target) break;
+        index++;
+      }
+      if (!settle) index = Math.max(index, Math.min(focusAhead, page.length));
+      if (settle && focusAhead > cursor.cursor) rollbacks += focusAhead - cursor.cursor;
+      if (!settle && index > Math.max(focusAhead, cursor.cursor)) focusMoved += index - Math.max(focusAhead, cursor.cursor);
+      focusAhead = settle ? cursor.cursor : index;
     }
-    if (!settle) index = Math.max(index, Math.min(focusAhead, page.length));
-    if (settle && focusAhead > cursor.cursor) rollbacks += focusAhead - cursor.cursor;
-    focusAhead = settle ? cursor.cursor : index;
     // The last word is shown done only when credited (the page then turns).
     const shown = Math.min(index, page.length - 1);
     if (shown > visible) pass(shown, mover, true);
@@ -184,6 +204,8 @@ async function live(audio, reference, truth, family) {
     for (let w = before; w < cursor.cursor; w++) {
       if (!result.skipped?.includes(w)) { creditAt[w] = now; creditBy[w] = mover; }
     }
+    // A word passed over, then heard exactly on the next attempt (VerifiedReadingCursor lateCredit).
+    for (const w of result.recovered ?? []) { creditAt[w] = now; creditBy[w] = mover; verified++; }
     if (cursor.cursor > before) { pass(cursor.cursor, mover, false); visible = cursor.cursor; }
     if (DEBUG) console.log(`  t=${now.toFixed(2)} ${final ? "FINAL" : "part "} «${text}» ${before}->${cursor.cursor}${result.mismatch ? " mismatch «" + result.mismatch + "»" : ""}`);
     return result.accepted;
@@ -250,7 +272,7 @@ async function live(audio, reference, truth, family) {
       else timer[w] = (timer[w] ?? 0) + step;
     }
   }
-  return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks,
+  return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
 
@@ -267,7 +289,7 @@ for (const set of SETS) {
   const rows = manifest.filter(row => row.set === set).slice(0, LIMIT);
   if (!rows.length) continue;
   const lags = [], creditLags = [], parts = [], wpm = [], lastLags = [], innerLags = [];
-  let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
+  let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
   for (const row of rows) {
     const audio = load(row.path);
@@ -275,7 +297,7 @@ for (const set of SETS) {
     if (DEBUG) console.log(`REC ${row.path} «${row.reference}» ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference, truth, "reader" + (++family % 4));
     if (row.wpm) wpm.push(row.wpm);
-    rollbacks += run.rollbacks; requests += run.requests; decodeSeconds += run.decodeSeconds; measuredSeconds += run.measuredSeconds; seconds += run.seconds;
+    rollbacks += run.rollbacks; focusMoved += run.focusMoved; requests += run.requests; decodeSeconds += run.decodeSeconds; measuredSeconds += run.measuredSeconds; seconds += run.seconds;
     skipped += run.skippedWords;
     if (run.finished) pages++;
     if (set === "substitute" || set === "skip") {
@@ -303,7 +325,7 @@ for (const set of SETS) {
   const report = { label, language, set, recordings: rows.length, wpmMedian: quantile(wpm, .5) || undefined };
   if (set === "substitute" || set === "skip") {
     Object.assign(report, { falseCredit: (100 * falseCredit / Math.max(1, mistakes)).toFixed(1) + "%",
-      falseFocus: (100 * falseFocus / Math.max(1, mistakes)).toFixed(1) + "%", pagesFinished: (100 * pages / rows.length).toFixed(1) + "%" });
+      falseFocus: (100 * falseFocus / Math.max(1, mistakes)).toFixed(1) + "%", focusMoved, wrongFocus: (100 * rollbacks / Math.max(1, focusMoved)).toFixed(1) + "%", pagesFinished: (100 * pages / rows.length).toFixed(1) + "%" });
   } else {
     const timed = parts.filter(part => !part.early);
     const worst = timed.filter(part => part.lag >= quantile(lags, .9));
@@ -317,6 +339,8 @@ for (const set of SETS) {
       wordCredit: (100 * credited / Math.max(1, words)).toFixed(1) + "%", skipped: (100 * skipped / Math.max(1, words)).toFixed(1) + "%",
       pagesFinished: (100 * pages / rows.length).toFixed(1) + "%", earlyShare: (100 * (parts.length - timed.length) / Math.max(1, parts.length)).toFixed(1) + "%",
       rollbackWordsPerPage: +(rollbacks / rows.length).toFixed(2),
+      // Wrong optimistic highlights: words the focus passed before verification that it then had to give back.
+      focusMoved, wrongFocus: (100 * rollbacks / Math.max(1, focusMoved)).toFixed(1) + "%",
       meanSplitMs: split(timed), slowestTenthSplitMs: split(worst),
     });
   }

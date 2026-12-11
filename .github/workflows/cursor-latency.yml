@@ -57,16 +57,31 @@ jobs:
       fail-fast: false
       matrix:
         language: [ru, kk, en]
-        variant: [before, after]
+        variant: [before, after, control, prefix3, prefix4]
         include:
+          # The release app already sends 1024-sample microphone blocks (341 at 16 kHz).
           - variant: before
             code: base
-            chunk: 1365
+            chunk: 341
             tune: '{}'
           - variant: after
             code: branch
             chunk: 341
             tune: '{}'
+          # This branch with the release reading rules and focus rule: must match "before".
+          - variant: control
+            code: branch
+            chunk: 341
+            tune: '{"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}'
+          # An unfinished last word of 3 / 4+ letters moves the focus too (ReadingFocus focusPrefix).
+          - variant: prefix3
+            code: branch
+            chunk: 341
+            tune: '{"focusPrefix":3}'
+          - variant: prefix4
+            code: branch
+            chunk: 341
+            tune: '{"focusPrefix":4}'
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
@@ -182,7 +197,7 @@ jobs:
         run: |
           for variant in before after; do
             dir=$([ $variant = before ] && echo base || echo .)
-            chunk=$([ $variant = before ] && echo 1365 || echo 341)
+            chunk=341
             parallel=$([ $variant = before ] && echo 1 || node --import tsx --input-type=module -e 'const m = await import("./src/lib/readingAudio.ts"); console.log(m.ReadingAudio.tuning.parallel)')
             (cd $dir && LOAD_PORT=18790 node speech/evaluation/reading-load.cjs /tmp/results/trace-$variant-kk.json 15 600 $parallel > /tmp/bg-$variant.log 2>&1 &)
             for i in $(seq 1 120); do grep -q LOAD-READY /tmp/bg-$variant.log && break; sleep 1; done
