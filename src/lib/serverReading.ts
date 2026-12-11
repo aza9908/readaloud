@@ -21,8 +21,10 @@ interface ReadingEvents {
 }
 
 interface Capture {
-  /** What the server holds for this capture: the last window it decoded. */
-  sent?: { utterance: object; offset: number; pcm: Int16Array };
+  /** The last window sent to the server (it keeps the last few of a session, by number). */
+  sent?: { utterance: object; offset: number; pcm: Int16Array; id: number };
+  /** Windows sent in this capture. */
+  looks: number;
   session: string;
   context: AudioContext;
   audio: ReadingAudio;
@@ -30,7 +32,8 @@ interface Capture {
   source?: MediaStreamAudioSourceNode;
   node?: AudioWorkletNode | ScriptProcessorNode;
   inputTimer?: number;
-  request?: AbortController;
+  /** Looks on their way to the server (at most ReadingAudio.tuning.parallel). */
+  requests: Set<AbortController>;
   retryAt: number;
   retries: number;
   inputPaused?: boolean;
@@ -56,12 +59,19 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), retryAt: 0, retries: 0,
+    const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), requests: new Set(), looks: 0, retryAt: 0, retries: 0,
       session: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("") };
     run.audio.onTentative = (words, settle) => { if (this.capture === run) events.tentative?.(words, settle); };
     run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
     this.capture = run;
+    // Open the connection (TLS, sign-in check, CORS preflight) while the microphone starts, so the
+    // first look at the child's first word does not pay for it. An empty window is never decoded.
+    const warm = new AbortController();
+    const warmTimer = window.setTimeout(() => warm.abort(), 9000);
+    const expect = expectedWords(events.expected?.() ?? [], this.language);
+    void transcribeReading(this.language, { session: run.session, prevLength: 0, keep: 0, pcm: "", ...(expect.length ? { expect } : {}) },
+      warm.signal).catch(() => {}).finally(() => window.clearTimeout(warmTimer));
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
     try {
@@ -100,7 +110,7 @@ export class ServerReading {
         if (!current()) return;
         this.disconnect(run);
         try {
-          const node = run.node = context.createScriptProcessor(2048, 1, 1);
+          const node = run.node = context.createScriptProcessor(1024, 1, 1);
           node.onaudioprocess = event => receive(event.inputBuffer.getChannelData(0));
           source.connect(node);
           node.connect(context.destination);
@@ -133,23 +143,28 @@ export class ServerReading {
 
   private async send(run: Capture, events: ReadingEvents) {
     const started = performance.now();
-    if (run.request || started < run.retryAt) return;
+    if (run.requests.size >= run.audio.looksAllowed || started < run.retryAt) return;
     const snapshot = run.audio.snapshot();
     if (!snapshot) return;
-    const controller = run.request = new AbortController();
+    const controller = new AbortController();
+    run.requests.add(controller);
     const timer = window.setTimeout(() => controller.abort(), 9000);
+    const pcm = toPcm16(snapshot.samples, run.context.sampleRate);
     try {
-      const pcm = toPcm16(snapshot.samples, run.context.sampleRate);
+      const expect = expectedWords(events.expected?.() ?? [], this.language);
       const ask = (full: boolean) => {
         const sent = run.sent;
-        // Same phrase as last time: the window only lost credited audio at the front and grew at the end.
+        // Same phrase as the last window sent: it only lost credited audio at the front and grew at the end.
         const dropped = sent && sent.utterance === snapshot.utterance
           ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
         const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
         const usable = keep > 0 && dropped >= 0;
-        const expect = expectedWords(events.expected?.() ?? [], this.language);
+        // Recorded before the answer: the next look may leave while this one is decoded, and the
+        // server joins it to this window (it keeps the last few windows of a session).
+        const id = ++run.looks;
+        run.sent = { utterance: snapshot.utterance, offset: snapshot.offset, pcm, id };
         return transcribeReading(this.language, {
-          session: run.session, prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
+          session: run.session, id, ...(usable ? { prevId: sent!.id } : {}), prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
           pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm), ...(expect.length ? { expect } : {}),
         }, controller.signal);
       };
@@ -160,12 +175,14 @@ export class ServerReading {
         if ((error as { code?: string } | null)?.code !== "resend") throw error;
         result = await ask(true);
       }
-      run.sent = { utterance: snapshot.utterance, offset: snapshot.offset, pcm };
       if (this.capture !== run) return;
       run.retries = 0;
       run.audio.accept(snapshot, result, (performance.now() - started) / 1000, events.transcript);
     } catch (error) {
       if (this.capture !== run) return;
+      run.audio.release(snapshot);
+      // The server may not hold this window: the next look goes whole.
+      if (run.sent?.pcm === pcm) run.sent = undefined;
       const code = (error as { code?: string } | null)?.code;
       if ((code === "busy" || code === "unavailable") && run.retries < 3) {
         run.retryAt = performance.now() + 350 * 2 ** run.retries++;
@@ -177,7 +194,7 @@ export class ServerReading {
       }
     } finally {
       window.clearTimeout(timer);
-      run.request = undefined;
+      run.requests.delete(controller);
     }
   }
 
@@ -196,7 +213,7 @@ export class ServerReading {
     const run = this.capture;
     this.capture = undefined;
     if (!run) return;
-    run.request?.abort();
+    for (const request of run.requests) request.abort();
     run.audio.reset();
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
     useForRecording(false, "reading");

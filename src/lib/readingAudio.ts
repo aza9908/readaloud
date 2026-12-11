@@ -17,6 +17,10 @@ interface Utterance {
   nextProbe: number;
   /** One probe is sent as soon as the child pauses, so a word read alone is credited quickly. */
   pauseProbed?: boolean;
+  /** End (seconds) of the newest window whose answer was used. */
+  answered?: number;
+  /** The closing look is on its way; it is taken again only if that request fails (`release`). */
+  finalTaken?: boolean;
   cut?: number;
   reading: CtcReading;
 }
@@ -46,15 +50,39 @@ export class ReadingAudio {
   private pending: Utterance[] = [];
   private current?: Utterance;
 
-  /** Timing of live reading, in seconds. Defaults are the measured production values. */
+  /**
+   * Timing of live reading, in seconds. Measured with speech/evaluation/cursor-latency.mjs (fast
+   * readers, RU/KK/EN; speech/evaluation/README.md "Cursor latency"):
+   *  - firstProbe / minVoiced: the first look at a phrase no longer waits half a second of audio.
+   *  - minProbe / paceShare / decodeShare: a fast reader's words are looked at about every 0.25-0.35 s,
+   *    and the next look leaves as soon as the last answer is back (not 15 % later).
+   *  - quietHold = pauseProbe: looks go on through the short gaps between a fast reader's words; a
+   *    gap shorter than pauseProbe used to hold the word before it back until the pause probe.
+   * Not changed, because each one lowered the credit of correctly read words: a shorter pauseProbe
+   * (it closes the phrase, and the next word is then decoded without the words before it), shorter
+   * windows (minWindow, leftContext) and overlapping looks (parallel > 1).
+   */
   static tuning = {
-    firstProbe: 0.55,  // first look at a new phrase
-    minProbe: 0.35,    // fastest repeat of partial looks
-    pauseProbe: 0.24,  // quiet before the one probe taken at a pause
-    minVoiced: 0.28,   // speech needed before a partial look
+    firstProbe: 0.3,   // first look at a new phrase
+    minProbe: 0.25,    // fastest repeat of partial looks
+    pauseProbe: 0.24,  // quiet before the one probe taken at a pause (it may close the phrase)
+    quietHold: 0.24,   // quiet after which partial looks stop until the pause probe
+    minVoiced: 0.2,    // speech needed before a partial look
     minWindow: 4.8,    // audio kept before credited words may be trimmed from the window
-    paceShare: 0.6,    // share of the reader's word interval between partial looks
+    leftContext: 1.05, // audio kept before the last credited word once the window is trimmed
+    paceShare: 0.45,   // share of the reader's word interval between partial looks
+    decodeShare: 1,    // share of the last answer's round trip between partial looks
+    parallel: 1,       // looks of one reader the server may decode at the same time
+    overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
   };
+
+  /** Round trip of the last answered look, in seconds. */
+  private roundTrip = 0;
+
+  /** How many looks may be on their way now: overlapping looks only while the server answers quickly. */
+  get looksAllowed() {
+    return this.roundTrip <= ReadingAudio.tuning.overlapBelow ? ReadingAudio.tuning.parallel : 1;
+  }
 
   constructor(private rate: number) {
     this.frameSize = Math.round(rate * 0.02);
@@ -128,7 +156,7 @@ export class ReadingAudio {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
         nextProbe: Math.max(ReadingAudio.tuning.firstProbe, this.pace.probeInterval + 0.25) + contextLength / this.rate,
-        reading: new CtcReading(this.pace, { leftContext: 1.05, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
+        reading: new CtcReading(this.pace, { leftContext: ReadingAudio.tuning.leftContext, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
       this.lead = [];
@@ -155,15 +183,23 @@ export class ReadingAudio {
   /** True once any frame has been loud enough to be speech. */
   heardVoice = false;
 
+  /** Seconds of audio between two partial looks at the phrase being read. */
+  private probeGap() {
+    return Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * ReadingAudio.tuning.paceShare);
+  }
+
   snapshot(): Snapshot | undefined {
     const utterance = this.pending[0];
-    if (!utterance) return;
+    if (!utterance || (utterance.closed && utterance.finalTaken)) return;
     const end = (utterance.offset + utterance.length) / this.rate;
     const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
       utterance.voiced >= this.rate * 0.2;
-    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * 0.16 ||
+    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * ReadingAudio.tuning.quietHold ||
         utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
     if (pauseProbe) utterance.pauseProbed = true;
+    if (utterance.closed) utterance.finalTaken = true;
+    // The next partial look is scheduled when this one is taken, so looks can overlap (`parallel`).
+    if (!utterance.closed) utterance.nextProbe = end + this.probeGap();
     const samples = new Float32Array(utterance.length);
     let offset = 0;
     for (const frame of utterance.frames) {
@@ -174,11 +210,21 @@ export class ReadingAudio {
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
+  /** The look was not answered (network, busy server): its audio may be taken again. */
+  release(snapshot: Snapshot) {
+    if (snapshot.final) snapshot.utterance.finalTaken = false;
+  }
+
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
     deliver: (text: string, final: boolean) => boolean | void) {
     const { utterance: item, end, final } = snapshot;
+    this.roundTrip = seconds;
     if (this.pending[0] !== item) return;
-    const update = item.reading.read(result, item.offset / this.rate, end, item.start / this.rate, final && !item.forced);
+    // Looks can overlap: an answer older than one already used would move the phrase backwards.
+    if (!final && end <= (item.answered ?? -1)) return;
+    item.answered = Math.max(item.answered ?? 0, end);
+    // The window's timestamps count from where it started when it was sent, before any later trim.
+    const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate, final && !item.forced);
     if (final) {
       this.pending.shift();
       let text = update.text;
@@ -209,7 +255,8 @@ export class ReadingAudio {
     }
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.
-    item.nextProbe = end + Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * ReadingAudio.tuning.paceShare, seconds * 1.15);
+    // A slow answer spaces the looks out, so one reader never queues more work than the server clears.
+    item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * ReadingAudio.tuning.decodeShare));
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
     this.onTentative?.(update.tail ?? []);

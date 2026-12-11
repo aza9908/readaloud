@@ -69,6 +69,8 @@ export async function speakBookText(language: Language, text: string, slow: bool
  */
 export interface ReadingDelta {
   session: string; prevLength: number; keep: number; pcm: string;
+  /** This window's number in the session, and the number of the window it builds on (looks overlap). */
+  id?: number; prevId?: number;
   /** Page words around the cursor; a text-aware server biases its decoder towards them, older servers ignore the field. */
   expect?: string[];
 }

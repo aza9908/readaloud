@@ -53,7 +53,10 @@ async function readRequest(req, limit = maxBody) {
 /**
  * Live-reading windows by session. The app sends only audio that is new since its last look;
  * the server joins it to the end of the previous window. A window is at most 7.5 s of 16 kHz audio.
+ * The last few windows of a session are kept: the app sends its next look while the previous one
+ * is still being decoded, and two looks may arrive out of order.
  */
+const KEPT_WINDOWS = 3;
 function readingWindows() {
   const windows = new Map();
   const maxSamples = Math.round(7.5 * SAMPLE_RATE);
@@ -62,19 +65,23 @@ function readingWindows() {
     if (windows.size > 400) for (const [key, entry] of windows) if (now - entry.at > 120000) windows.delete(key);
     if (typeof data.session !== "string" || !/^[a-f0-9]{16,64}$/.test(data.session) ||
         !Number.isInteger(data.prevLength) || !Number.isInteger(data.keep) || typeof data.pcm !== "string" ||
-        data.keep < 0 || data.prevLength < 0 || data.keep > data.prevLength || data.pcm.length > 4 * Math.ceil(maxSamples * 2 / 3)) {
+        data.keep < 0 || data.prevLength < 0 || data.keep > data.prevLength || data.pcm.length > 4 * Math.ceil(maxSamples * 2 / 3) ||
+        [data.id, data.prevId].some(id => id !== undefined && !(Number.isInteger(id) && id >= 0 && id < 2 ** 31))) {
       throw problem(400, "invalid-argument");
     }
     const key = uid + ":" + data.session;
-    const previous = windows.get(key);
-    if (data.prevLength > 0 && (!previous || previous.samples.length !== data.prevLength)) throw problem(409, "resend");
+    const recent = windows.get(key)?.recent ?? [];
+    // The window the app built this look on: named by `prevId` (an older app sends only its length).
+    const previous = data.prevLength > 0 ? recent.find(window => window.samples.length === data.prevLength &&
+      (data.prevId === undefined || window.id === data.prevId))?.samples : undefined;
+    if (data.prevLength > 0 && !previous) throw problem(409, "resend");
     const bytes = Buffer.from(data.pcm, "base64");
     if (bytes.length % 2) throw problem(400, "invalid-argument");
-    const kept = data.keep ? previous.samples.subarray(previous.samples.length - data.keep) : new Float32Array(0);
+    const kept = data.keep ? previous.subarray(previous.length - data.keep) : new Float32Array(0);
     const samples = new Float32Array(Math.min(maxSamples, kept.length + bytes.length / 2));
     samples.set(kept.subarray(0, samples.length));
     for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
-    windows.set(key, { samples, at: now });
+    windows.set(key, { recent: [{ samples, id: data.id }, ...recent].slice(0, KEPT_WINDOWS), at: now });
     return samples;
   };
 }
@@ -107,6 +114,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "POST");
       res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+      // The app (capacitor://localhost) sends a reading look several times a second. Without a
+      // max age the browser repeats this preflight every 5 s, an extra round trip on a word.
+      res.setHeader("Access-Control-Max-Age", "600");
       return send(res, 204);
     }
     if (req.method !== "POST") return send(res, 405, { code: "method-not-allowed" });
@@ -170,6 +180,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       }
       // Live reading may send only the new audio of its window (see readingWindows).
       const joined = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
+      // Too short to hold a word (the app's warm-up look opens the connection with an empty one):
+      // answered at once, without waiting for a decoder behind other readers.
+      if (joined && joined.length < SAMPLE_RATE / 4) return send(res, 200, { text: "", tokens: [], timestamps: [] });
       const audio = joined ? undefined : readAudio(data);
       if (running < maxConcurrent) running++;
       else {

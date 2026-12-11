@@ -447,6 +447,11 @@ async function check(engine) {
       for (const word of data.expect) assert.match(word, /^[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*$/u);
       const tail = Buffer.from(data.pcm,"base64");
       assert.ok(tail.length % 2 === 0);
+      // The app's warm-up look opens the connection with an empty window; the server answers it at once.
+      if (!data.prevLength && !tail.length) {
+        readingSessions.set(data.session, 0);
+        return route.fulfill({json:{text:"",tokens:[],timestamps:[]},headers:speechHeaders}).catch(() => {});
+      }
       readingSessions.set(data.session, data.keep + tail.length / 2);
       // The window itself, joined like the server does: the kept end of the last one and the new tail.
       const before = englishWindows.get(data.session) ?? new Float32Array(0);
@@ -606,7 +611,8 @@ async function check(engine) {
     delayReading = new Promise(resolve => { releaseReading = resolve; });
     await startReading.click();
     await button("Пауза").waitFor();
-    const pendingReading = page.waitForRequest(request => request.url().endsWith("/api/speech/reading") && request.method() === "POST");
+    const pendingReading = page.waitForRequest(request => request.url().endsWith("/api/speech/reading") && request.method() === "POST" &&
+      !!request.postDataJSON()?.pcm);
     await play(page,"kazakh-target-normal");
     await pendingReading;
     await button("Пауза").click();

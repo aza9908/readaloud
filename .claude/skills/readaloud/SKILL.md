@@ -92,6 +92,16 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     widens the search only after repeated misses. `node test/accuracy.sim.mjs`
     reports both drift and page-completion; a change that improves one at the
     cost of the other is not an improvement.
+12. **Server reading latency: measure with `speech/evaluation/cursor-latency.mjs`**
+    (`.github/workflows/cursor-latency.yml`, push to `eval/cursor-latency`): per word,
+    word end → cursor past it, split into microphone block, look cadence, extra looks,
+    decode and network, with credit and false credit on the same audio. Three levers
+    looked faster and were rejected because they lowered the credit of correctly read
+    words: `pauseProbe`/`quietHold` below 0.24 s (the pause probe closes the phrase and
+    the next word is decoded without the words before it), shorter windows
+    (`minWindow`/`leftContext`), and overlapping looks (`parallel` > 1, which also costs
+    ~50 % more server CPU). The rest of the lag is the model: GigaAM is an offline
+    transducer, each look re-decodes the window (0.10 s + 0.11 s per second of audio).
 
 ## Rewards economy
 
