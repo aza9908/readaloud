@@ -1,0 +1,333 @@
+import { foldWord, isProfane } from "../../server/profanity.mjs";
+import { contractionCovers, englishWidth, isPluralSlip } from "./englishWords";
+
+// The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
+// ASR vocabularies often drop the dots over ё ("пошёл" comes back as "пошел", and server models
+// usually have no ё at all), so a book word with ё never matched and the cursor froze on it.
+// ё and е are folded on both sides, except where the dots change the word: все/всё, осел/осёл...
+const distinctDots = new Set(["всё", "осёл", "нёбо", "падёж", "совершённый", "совершённо"]);
+const foldDots = (part: string) => distinctDots.has(part) ? part : part.replace(/ё/gu, "е");
+
+// Recognizers write numbers as digits ("3 поросенка") while books spell them out, and the
+// reverse. A digit is credited only against a spelled form of the same number; two different
+// words never become interchangeable through this table.
+const numberForms = new Map<string, Set<string>>();
+const spell = (digits: string, ...forms: string[]) => {
+  const set = numberForms.get(digits) ?? new Set<string>();
+  for (const form of forms) set.add(form);
+  numberForms.set(digits, set);
+};
+const softRu = (word: string) => [word, word.slice(0, -1) + "и"];
+spell("0", "ноль", "нуль", "нөл", "zero");
+spell("1", "один", "одна", "одно", "одну", "одного", "одной", "одному", "одним", "одном", "бір", "one");
+spell("2", "два", "две", "двух", "двум", "двумя", "екі", "two");
+spell("3", "три", "трех", "трем", "тремя", "үш", "three");
+spell("4", "четыре", "четырех", "четырем", "четырьмя", "төрт", "four");
+spell("5", ...softRu("пять"), "five");
+spell("6", ...softRu("шесть"), "алты", "six");
+spell("7", ...softRu("семь"), "жеті", "seven");
+spell("8", "восемь", "восьми", "сегіз", "eight");
+spell("9", ...softRu("девять"), "тоғыз", "nine");
+spell("10", ...softRu("десять"), "ten");
+const teens = ["одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать",
+  "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать", "двадцать", "тридцать"];
+teens.forEach((word, i) => spell(String(i < 10 ? 11 + i : 30), ...softRu(word)));
+["eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
+  .forEach((word, i) => spell(String(11 + i), word));
+spell("20", "жиырма"); spell("30", "отыз", "thirty");
+spell("40", "сорок", "сорока", "қырық", "forty"); spell("50", "пятьдесят", "пятидесяти", "елу", "fifty");
+spell("60", "шестьдесят", "алпыс", "sixty"); spell("70", "семьдесят", "жетпіс", "seventy");
+spell("80", "восемьдесят", "сексен", "eighty"); spell("90", "девяносто", "тоқсан", "ninety");
+spell("100", "сто", "ста", "жүз", "hundred"); spell("1000", "тысяча", "тысячу", "тысячи", "мың", "thousand");
+const sameNumber = (a: string, b: string) => numberForms.get(a)?.has(b) || numberForms.get(b)?.has(a) || false;
+
+// Some Kazakh recognizers join a name or split a compound without changing its sounds.
+const kazakhWordBreaks = new Map([
+  ["ертөстік", ["ер", "төстік"]],
+  ["ержеткенде", ["ер", "жеткенде"]],
+]);
+const lexicalParts = (word: string) => (word.normalize("NFKC").toLowerCase().replace(/[’‘]/gu, "'")
+  .match(/[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu) ?? [])
+  .flatMap(part => kazakhWordBreaks.get(part) ?? [foldDots(part)]);
+
+export const UNKNOWN_WORD = "[unk]";
+/**
+ * A swear word the recogniser wrote is treated as not understood: it is never credited and never
+ * shown back to the child ("Слышу «…»"). A word that is on the page itself is kept.
+ */
+const screenProfanity = (word: string, page: Set<string>) => isProfane(word) && !page.has(foldWord(word)) ? UNKNOWN_WORD : word;
+// Hesitations and one- or two-letter fragments a recognizer inserts between real words.
+const fillers = new Set(["э", "ээ", "эм", "мм", "ну", "а", "ой", "ah", "uh", "um", "erm"]);
+const isStray = (token: string) => token !== UNKNOWN_WORD && (fillers.has(token) || [...token].length <= 2);
+export const MIN_WORD_CONFIDENCE = 0.82;
+
+export class VerifiedReadingCursor {
+  /**
+   * Reading rules that differ from the release before 2026-12-11, as numbers (1 on, 0 off) so an
+   * evaluation can score the old rules as a same-run control (SIM_TUNE / LAT_TUNE):
+   *  - passContext: a word passed over after two misses may still be heard again at the start of the
+   *    next attempt when the next word follows at once («бабушка испекла», said a third time and read
+   *    on): the next word is credited. Before, the cursor stayed on it with «Слышу «бабушка»».
+   *  - lateCredit (off): that third attempt, heard exactly, credits the passed word. Off because the
+   *    scorecard credited a substituted word once this way (word-by-word reading prepends the last
+   *    attempt as audio context and biases the decoder towards the word before the cursor).
+   *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the»), or
+   *    one [unk] right before it, is passed when the whole word follows at once; before, it counted
+   *    as a miss (two of them passed the word although it was read), or held the word ([unk]).
+   */
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1 };
+  private words: string[] = [];
+  private parts: string[][] = [];
+  /** Folded page words, so a book's own word is never mistaken for swearing. */
+  private pageWords = new Set<string>();
+  private index = 0;
+  private verifiedSince = 0;
+  private pending = false;
+  private discardPending = false;
+  private misses = 0;
+  /** The word passed over after two misses, while the cursor still waits right after it. */
+  private passedWord = -1;
+  private phrase?: { start: number; matched: number };
+
+  get cursor() { return this.index; }
+  get length() { return this.words.length; }
+  get isPageComplete() { return this.index >= this.words.length; }
+  wordAt(index: number) { return this.words[index] ?? ""; }
+
+  private nextWord(index: number) {
+    while (index < this.parts.length && !this.parts[index].length) index++;
+    return index;
+  }
+
+  setPage(words: string[], start = 0) {
+    this.words = words;
+    this.parts = words.map(lexicalParts);
+    this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
+    this.seek(start);
+  }
+
+  seek(index: number) {
+    this.dropPendingSpeech();
+    this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
+    this.verifiedSince = this.index;
+    this.misses = 0;
+    this.passedWord = -1;
+  }
+
+  dropPendingSpeech() { if (this.pending) this.discardPending = true; }
+  beginRecognition() { this.pending = false; this.discardPending = false; this.phrase = undefined; }
+
+  private wordWidth(index: number, heard: string[], offset: number) {
+    const parts = this.parts[index];
+    if (!parts?.length) return 0;
+    if (parts.join("") === heard[offset]) return 1;
+    if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
+    if (parts.every((part,i) => part === heard[offset+i])) return parts.length;
+    // English: the same word in the recogniser's spelling (dont, do not, two, color).
+    return englishWidth(parts, heard, offset);
+  }
+
+  // Children often repeat the start of a line after a correction. Consume only a suffix
+  // they have already read. The first unconfirmed word must still be spoken.
+  private repeatedPrefix(heard: string[], at: number) {
+    if (this.wordWidth(at, heard, 0)) return { offset: 0, from: at };
+    for (let from = Math.max(this.verifiedSince, at - 8); from < at; from++) {
+      let i = this.nextWord(from), offset = 0;
+      while (i < at) {
+        const width = this.wordWidth(i, heard, offset);
+        if (!width) break;
+        offset += width;
+        i = this.nextWord(i+1);
+      }
+      if (i === at && offset) return { offset, from: this.nextWord(from) };
+    }
+    return { offset: 0, from: at };
+  }
+
+  /**
+   * A false start of the page word: the heard token is shorter than the word and begins like it
+   * (its first two letters, or all of a one-letter token). «баб» or «ба» before «бабушка».
+   */
+  private falseStart(index: number, token: string | undefined) {
+    const parts = this.parts[index];
+    if (!token || token === UNKNOWN_WORD || parts?.length !== 1) return false;
+    const word = parts[0], said = [...token], letters = [...word];
+    return said.length < letters.length && said.slice(0, 2).join("") === letters.slice(0, Math.min(2, said.length)).join("");
+  }
+
+  /**
+   * Read Along behaviour: when the word the cursor waits on has already failed once (misheard
+   * or mumbled) and the child has clearly read on, find where the child is (up to 6 words ahead)
+   * and follow, instead of freezing the page. Skipped words are never credited.
+   * Evidence must be strong: a page word heard exactly that is followed by the next page word
+   * also heard exactly, or a long word (5+ letters) that does not occur in the skipped stretch.
+   * One- and two-letter words («и», «в», «по», «на») may be passed even on the first attempt,
+   * because said on their own the recogniser often hears nothing at all.
+   */
+  private resync(heard: string[], offset: number, next: number) {
+    if (next !== this.index) return undefined;
+    // Russian and Kazakh only: there the recogniser drops short words said alone.
+    const tiny = (index: number) => { const word = this.parts[index]?.join("") ?? ""; return word.length <= 2 && /\p{Script=Cyrillic}/u.test(word); };
+    const failed = this.misses >= 1;
+    if (!failed && !tiny(next)) return undefined;
+    let target = next;
+    for (let step = 0; step < 6; step++) {
+      // Without a failed attempt only tiny words may be passed over.
+      if (!failed && !tiny(target)) return undefined;
+      target = this.nextWord(target + 1);
+      if (target >= this.parts.length) return undefined;
+      for (const substitute of failed ? [0, 1] : [0]) {
+        const at = offset + substitute;
+        const width = this.wordWidth(target, heard, at);
+        if (!width) continue;
+        const following = this.nextWord(target + 1);
+        const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
+        const word = this.parts[target].join("");
+        let unique = word.length >= 5;
+        for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
+        if (confirmed || unique) {
+          const skipped: number[] = [];
+          for (let i = next; i < target; i = this.nextWord(i + 1)) skipped.push(i);
+          return { offset: at, word: target, skipped };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  private heardTokens(text: string | string[]) {
+    return (Array.isArray(text) ? text : text.trim().split(/\s+/u))
+      .flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word))
+      .map(word => word === UNKNOWN_WORD ? word : screenProfanity(word, this.pageWords));
+  }
+
+  private compare(text: string | string[], at = this.index, follow = true) {
+    const heard = this.heardTokens(text);
+    const skipped: number[] = [];
+    let repeat = this.repeatedPrefix(heard, at);
+    // The word passed over a moment ago is taken as a repeat only when the next page word follows it
+    // at once («бабушка испекла»). Said alone or before a wrong word it stays an attempt on the new
+    // word: word-by-word reading prepends the last attempt as audio context, and taking that echo
+    // as a repeat withheld the miss that lets the reader follow a child who reads on.
+    if (repeat.offset && repeat.from <= this.passedWord && !this.wordWidth(at, heard, repeat.offset)) repeat = { offset: 0, from: at };
+    let next = at, matched = 0, offset = repeat.offset;
+    while (offset < heard.length && next < this.parts.length) {
+      let width = this.wordWidth(next, heard, offset);
+      // A false start right before the whole word («баб бабушка»): the word was read, so it is
+      // credited from the whole word heard exactly. The false start alone is never credited.
+      // The same for a sound the recogniser could not write ([unk]) right before the whole word.
+      if (!width && VerifiedReadingCursor.rules.falseStart && offset + 1 < heard.length &&
+          (heard[offset] === UNKNOWN_WORD || this.falseStart(next, heard[offset])) && this.wordWidth(next, heard, offset + 1)) {
+        offset++;
+        width = this.wordWidth(next, heard, offset);
+      }
+      // A stray short sound between words ("с", "в", "э", "ну") is not a reading error the child
+      // made on the page: skip that one token when the very next heard word IS the page word.
+      // Nothing is credited that was not heard exactly.
+      if (!width && isStray(heard[offset]) && offset + 1 < heard.length) {
+        const after = this.wordWidth(next, heard, offset + 1);
+        if (after && !this.wordWidth(next, [heard[offset]], 0)) { offset++; width = after; }
+      }
+      // English: one heard contraction for two page words ("don't" read for "do not").
+      if (!width) {
+        const following = this.nextWord(next + 1);
+        if (contractionCovers(heard[offset], [this.parts[next], this.parts[following] ?? []])) {
+          offset++;
+          matched += 2;
+          next = this.nextWord(following + 1);
+          continue;
+        }
+      }
+      // The second attempt at a long English word: a plural ending added or dropped ("rocket" for
+      // "rockets") is how the recogniser hears it, not a new mistake, so it is credited this time.
+      if (!width && next === this.index && this.misses >= 1 && this.parts[next].length === 1 &&
+          isPluralSlip(this.parts[next][0], heard[offset])) width = 1;
+      if (!width) {
+        // The focus (follow = false) never moves over a word that was not heard.
+        const jump = follow ? this.resync(heard, offset, next) : undefined;
+        if (!jump) break;
+        skipped.push(...jump.skipped);
+        next = jump.word;
+        offset = jump.offset;
+        continue;
+      }
+      offset += width;
+      matched++;
+      next = this.nextWord(next+1);
+    }
+    const mismatch = offset < heard.length && next < this.parts.length ? heard[offset] : "";
+    return { next, matched, mismatch, skipped, repeatedFrom: repeat.offset ? repeat.from : -1, heard, offset };
+  }
+
+  preview(text: string) {
+    this.pending ||= !!text.trim();
+    return this.discardPending ? this.index : this.compare(text).next;
+  }
+
+  /**
+   * Where the purple focus may stand after these words were just heard (a partial result): the
+   * same exact matching as credit, from the cursor, but never over a word that was not heard (no
+   * follow, no pass-over). Nothing is credited. `prefix` > 0: an unfinished last token of at least
+   * that many letters and half the word, that begins the page word, also moves the focus on.
+   */
+  ahead(spoken: string | string[], prefix = 0) {
+    if (this.discardPending) return this.index;
+    const result = this.compare(spoken, this.index, false);
+    let next = result.next;
+    if (prefix > 0 && result.offset === result.heard.length - 1 && next < this.parts.length &&
+        this.parts[next].length === 1) {
+      const said = [...result.heard[result.offset]], word = [...this.parts[next][0]];
+      if (said.length >= prefix && said.length < word.length && 2 * said.length >= word.length &&
+          word.slice(0, said.length).join("") === said.join("")) next = this.nextWord(next + 1);
+    }
+    return next;
+  }
+
+  /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
+  confirm(text: string, final = true) {
+    const before = this.index;
+    const phrase = this.phrase ?? {start: before, matched: 0};
+    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], repeatedFrom: -1} : this.compare(text, phrase.start);
+    const accepted = !this.discardPending && !result.mismatch && result.next >= before;
+    const advanced = Math.max(0, result.next - before);
+    const matched = advanced ? result.matched - phrase.matched : 0;
+    // The word passed over a moment ago, heard exactly at the start of this attempt: it was read
+    // (on the third try), so it is credited now. Once, and only while the cursor waits right after it.
+    const recovered: number[] = [];
+    const passedWord = this.passedWord;
+    if (passedWord >= 0 && VerifiedReadingCursor.rules.lateCredit && result.repeatedFrom >= 0 &&
+        result.repeatedFrom <= passedWord && phrase.start === this.nextWord(passedWord + 1)) {
+      recovered.push(passedWord);
+      this.passedWord = -1;
+    }
+    this.index += advanced;
+    if (advanced) this.passedWord = -1;
+    if (matched) this.misses = 0;
+    let mismatch = final && result.next >= this.index ? result.mismatch : "";
+    const struggled: number[] = [];
+    const passed: number[] = [];
+    if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= 2) {
+      // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
+      // It is remembered as a struggle and shown as skipped, never credited (unless the next
+      // attempt starts with it, heard exactly: lateCredit).
+      const passedIndex = this.index;
+      struggled.push(passedIndex);
+      passed.push(passedIndex);
+      this.passedWord = passedIndex;
+      this.index = this.nextWord(passedIndex + 1);
+      // passContext: the passed word (and nothing before it) stays sayable as a repeat at the start
+      // of the next attempt. Without it, nothing before the new cursor could be repeated.
+      this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
+      this.misses = 0;
+      mismatch = "";
+    }
+    if (final) this.beginRecognition();
+    else {
+      this.pending ||= !!text.trim();
+      this.phrase = {start: phrase.start, matched: phrase.matched + matched};
+    }
+    const total = this.index - before;
+    const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
+    return {advanced: total, matched, mismatch, struggled, accepted, skipped, recovered};
+  }
+}

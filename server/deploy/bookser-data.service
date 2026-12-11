@@ -1,0 +1,32 @@
+[Unit]
+Description=Bookser accounts and library
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bookser-data/current
+ExecStart=/opt/bookser-speech/runtime/node-v22.23.5-linux-x64/bin/node /opt/bookser-data/current/main.mjs
+Environment=NODE_ENV=production
+Environment=BOOKSER_DATA_FILE=/var/lib/bookser-data/library.sqlite
+# Optional RevenueCat secrets. The leading dash lets the service start without this file.
+EnvironmentFile=-/etc/bookser-data.env
+DynamicUser=yes
+StateDirectory=bookser-data
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077
+MemoryMax=512M
+CPUQuota=150%
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,23 +1,33 @@
+import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { ArrowLeft } from "lucide-react";
+import { ChevronDown, History, Languages, Medal } from "lucide-react";
+import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
+import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
+import { SectionHeader } from "@/components/RoomControls";
 import { useAuth } from "@/hooks/useAuth";
-import { getAchievements, getSessions, watchProfiles } from "@/lib/firestore";
+import { getAchievements, watchReadingSessions } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES,
   type Achievement,
-  type ChildProfile,
   type Language,
   type ReadingSession,
 } from "@/lib/types";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
+import { FamilyReadingReport, SessionDetail } from "@/components/FamilyReadingReport";
 import { WeeklyReport } from "@/components/WeeklyReport";
+import { PhoneticReport } from "@/components/PhoneticReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
+import { TiynExplainer } from "@/components/TiynExplainer";
+import { ReaderSettingsCard } from "@/components/ReaderSettingsCard";
 import { ParentGate } from "@/components/ParentGate";
-import { isUnlockFresh } from "@/lib/parentGate";
+import { SubscriptionCard } from "@/components/SubscriptionCard";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
+import { useParentAccess } from "@/components/ParentAccess";
+import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
+import { CREDITS_PATH } from "@/lib/bookCredits";
 
 function fmtDuration(ms: number): string {
   if (ms < 1000) return "—";
@@ -31,32 +41,32 @@ function fmtDuration(ms: number): string {
 export default function DashboardPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
-  const [profiles, setProfiles] = useState<ChildProfile[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [sessions, setSessions] = useState<ReadingSession[]>([]);
-  const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const { profiles: family } = useFamilyReaders();
+  const profiles = family ?? [];
+  const [choice, setSelected] = useState<string | null>(() => new URLSearchParams(location.search).get("profile"));
+  const selected = profiles.find(p => p.id === choice)?.id ?? profiles[0]?.id;
+  const [history, setHistory] = useState<{owner: string; rows: ReadingSession[]; error?: boolean} | null>(null);
+  const [badges, setBadges] = useState<{owner: string; rows: Achievement[]} | null>(null);
+  const [retry, setRetry] = useState(0);
+  const owner = user?.uid + "/" + selected;
+  const sessions = history?.owner === owner ? history.rows : [];
+  const achievements = badges?.owner === owner ? badges.rows : [];
   const [langFilter, setLangFilter] = useState<Language | "all">("all");
   /**
-   * Когда родитель ввёл код. Разрешение живёт ограниченное время, иначе
-   * ребёнок откроет дашборд следом за родителем на том же телефоне.
-   * Держим в памяти, а не в localStorage: закрыл вкладку — код нужен снова.
+   * Разрешение родителя общее на приложение (ParentAccess): 10 минут после
+   * кода, снимается после минуты в фоне и при открытии профиля ребёнка.
+   * Держим в памяти, а не в localStorage: закрыл вкладку, и код нужен снова.
    */
-  const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
-  const unlocked = isUnlockFresh(unlockedAt, Date.now());
+  const { unlocked } = useParentAccess();
 
   useEffect(() => {
-    if (!user) return;
-    return watchProfiles(user.uid, (ps) => {
-      setProfiles(ps);
-      setSelected((cur) => cur ?? ps[0]?.id ?? null);
-    });
-  }, [user]);
-
-  useEffect(() => {
-    if (!user || !selected) return;
-    void getSessions(user.uid, selected).then(setSessions);
-    void getAchievements(user.uid, selected).then(setAchievements);
-  }, [user, selected]);
+    if (!unlocked || !user || !selected) return;
+    let active = true;
+    const stop = watchReadingSessions(user.uid, selected, rows => { if(active) setHistory({owner,rows}); },
+      () => { if(active) setHistory({owner,rows:[],error:true}); });
+    void getAchievements(user.uid,selected).then(rows => { if(active) setBadges({owner,rows}); }).catch(() => { if(active) setBadges(null); });
+    return () => { active=false; stop(); };
+  }, [user, selected, owner, unlocked, retry]);
 
   const profile = profiles.find((p) => p.id === selected);
   const avgWpm =
@@ -69,50 +79,27 @@ export default function DashboardPage() {
 
   if (!user) return null;
 
-  // Дашборд закрыт кодом: здесь управление наградами и списание монет,
-  // и без замка ребёнок мог бы сам себе всё выдать.
+  // Дашборд закрыт кодом целиком: отчёты, одобрение наград, менеджер наград,
+  // подписка и удаление аккаунта. Без замка ребёнок выдал бы себе всё сам.
+  // Семья без кода (гости, старые аккаунты) придумывает его здесь.
   if (!unlocked) {
-    return (
-      <ParentGate
-        uid={user.uid}
-        onUnlocked={() => setUnlockedAt(Date.now())}
-        onCancel={() => navigate("/profiles")}
-      />
-    );
+    return <ParentGate purpose="dashboard" onCancel={() => navigate("/profiles")} />;
   }
 
   return (
-    <div className="min-h-dvh px-4 py-4 max-w-3xl mx-auto pb-16">
-      {/* Та же сетка, что и на экране профилей: заголовок точно по центру
-          независимо от того, что стоит по бокам. */}
-      <header className="grid grid-cols-[1fr_auto_1fr] items-center mb-5 gap-2">
-        <div className="justify-self-start">
-          <button
-            className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/10 shadow-soft grid place-items-center"
-            onClick={() => navigate("/profiles")}
-            aria-label="Назад"
-          >
-            <ArrowLeft className="w-5 h-5 text-ink dark:text-white" strokeWidth={2.4} />
-          </button>
-        </div>
-        <h1 className="justify-self-center font-display font-extrabold text-lg text-ink dark:text-white text-center">
-          Родительский дашборд
-        </h1>
-        <div className="justify-self-end">
-          <ThemeToggle />
-        </div>
-      </header>
+    <main className="section-shell report-shell">
+      <SectionHeader title="Родительский дашборд" onBack={() => navigate("/profiles")} />
 
       {profiles.length > 1 && (
-        <div className="flex gap-2 mb-5 flex-wrap">
+        <div className="reader-tabs" role="group" aria-label="Читатели">
           {profiles.map((p) => (
             <button
               key={p.id}
-              onClick={() => setSelected(p.id)}
+              aria-pressed={selected === p.id} onClick={() => setSelected(p.id)}
               className={`px-4 py-2 rounded-full font-bold text-sm transition-colors ${
                 selected === p.id
                   ? "bg-brand-500 text-white"
-                  : "bg-white dark:bg-[#211d2e] text-ink-soft dark:text-ink-faint shadow-sm"
+                  : "bg-white dark:bg-[var(--surface)] text-ink-soft dark:text-ink-faint shadow-sm"
               }`}
             >
               {p.name}
@@ -122,49 +109,50 @@ export default function DashboardPage() {
       )}
 
       {profile && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <ProfileAvatar value={profile.avatar} size={52} />
-            <div>
-              <p className="text-2xl font-display font-extrabold text-ink dark:text-white leading-tight">
-                {profile.name}
-              </p>
-              <p className="text-sm text-ink-faint">
-                {profile.age} лет · {LANGUAGES.find((l) => l.value === profile.defaultLanguage)?.label}
-              </p>
+        <div className="report-content">
+          <section className="report-overview">
+            <div className="report-owner">
+              <ProfileAvatar profileId={profile.id} value={profile.avatar} size={60} />
+              <div>
+                <p className="text-2xl font-display font-extrabold text-ink dark:text-white leading-tight">
+                  {profile.name}
+                </p>
+                <p className="text-sm text-ink-faint">
+                  {profile.age} лет · {LANGUAGES.find((l) => l.value === profile.defaultLanguage)?.label}
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <StatCard tint="purple" emoji="📖" value={`${profile.booksCompleted}`} label="Книг прочитано" />
-            <StatCard tint="blue" emoji="🕐" value={fmtDuration(profile.totalMs)} label="Время чтения" small />
-            <StatCard tint="green" emoji="📈" value={`${avgWpm}`} label="Слов в минуту" />
-            <StatCard tint="amber" emoji="🪙" value={`${profile.coins ?? 0}`} label="Монет" />
-          </div>
+            <ReadingMetrics books={profile.booksCompleted} time={fmtDuration(profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
+          </section>
 
-          <WeeklyReport profile={profile} sessions={sessions} />
-
+          {history?.owner !== owner ? <p role="status">Загружаем отчёт о чтении…</p>
+            : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
+            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
+              <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
+          <ReaderSettingsCard profileId={profile.id} age={profile.age} name={profile.name} />
+          <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 
           <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />
 
-          <div className="card p-4">
-            <p className="font-display font-bold text-ink dark:text-white mb-3">🌍 По языкам</p>
+          {history?.owner === owner && !history.error && <div className="card p-4">
+            <p className="font-display font-bold text-ink dark:text-white mb-3"><Languages className="section-symbol" /> По языкам</p>
             <div className="grid grid-cols-3 gap-2 text-center">
               {LANGUAGES.map((l) => (
                 <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
-                  <p className="text-lg">{l.flag}</p>
+                  <p className="language-caption"><LanguageMark language={l.value} />{l.label}</p>
                   <p className="text-lg font-display font-extrabold text-ink dark:text-white">
-                    {profile.byLanguage?.[l.value]?.books ?? 0}
+                    {profile.byLanguage?.[l.value]?.books ?? 0} <span className="text-xs font-normal">дочитано</span>
                   </p>
-                  <p className="text-xs text-ink-faint">{fmtDuration(profile.byLanguage?.[l.value]?.ms ?? 0)}</p>
+                  <p className="text-xs text-ink-faint">{fmtDuration(sessions.filter(s => s.language === l.value).reduce((ms, s) => ms + (s.durationMs || 0), 0))}</p>
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
 
           <div>
-            <p className="font-display font-bold text-ink dark:text-white mb-2">🏆 Достижения</p>
+            <p className="font-display font-bold text-ink dark:text-white mb-2"><Medal className="section-symbol" /> Достижения</p>
             {achievements.length === 0 ? (
               <div className="card p-4 text-center text-ink-faint text-sm">
                 Пока нет достижений. Начни читать!
@@ -176,100 +164,66 @@ export default function DashboardPage() {
                   .map((a) => {
                     const def = badgeById(a.id);
                     if (!def) return null;
-                    return (
-                      <div
-                        key={a.id}
-                        className="card p-3 flex items-center gap-3 border border-amber-200 dark:border-amber-500/30"
-                      >
-                        <span className="text-2xl">{def.icon}</span>
-                        <div className="min-w-0">
-                          <p className="font-bold text-sm text-ink dark:text-white">{def.title}</p>
-                          <p className="text-xs text-ink-faint">{def.description}</p>
-                        </div>
-                      </div>
-                    );
+                    return <AchievementBadge key={a.id} badge={def} />;
                   })}
               </div>
             )}
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-2 gap-2">
-              <p className="font-display font-bold text-ink dark:text-white">⚡ История чтения</p>
-              <div className="flex gap-1 shrink-0">
-                <button
-                  onClick={() => setLangFilter("all")}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                    langFilter === "all"
-                      ? "bg-brand-500 text-white"
-                      : "bg-white dark:bg-[#211d2e] text-ink-faint shadow-sm"
-                  }`}
-                >
-                  Все
-                </button>
-                {LANGUAGES.map((l) => (
+          <details className="card report-history">
+            <summary>
+              <History size={19} aria-hidden="true" />
+              <span>История чтения</span>
+              <ChevronDown className="history-chevron" size={18} aria-hidden="true" />
+            </summary>
+            <div className="report-history-body">
+              <div className="history-heading" role="group" aria-label="Язык занятий">
+                {[{value:"all",label:"Все"} as const, ...LANGUAGES].map(({value,label}) => (
                   <button
-                    key={l.value}
-                    onClick={() => setLangFilter(l.value)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
-                      langFilter === l.value
-                        ? "bg-brand-500 text-white"
-                        : "bg-white dark:bg-[#211d2e] text-ink-faint shadow-sm"
-                    }`}
+                    key={value}
+                    aria-label={label}
+                    aria-pressed={langFilter === value}
+                    onClick={() => setLangFilter(value)}
                   >
-                    {l.flag}
+                    {value === "all" ? label : <LanguageMark language={value} />}
                   </button>
                 ))}
               </div>
-            </div>
-            {shownSessions.length === 0 ? (
-              <div className="card p-6 text-center text-ink-faint text-sm">📖 Пока нет прочитанных книг</div>
-            ) : (
-              <div className="space-y-2">
-                {shownSessions.map((s) => (
-                  <div key={s.id} className="card p-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-bold text-sm text-ink dark:text-white truncate">
-                        {LANGUAGES.find((l) => l.value === s.language)?.flag} {s.bookTitle}
-                      </p>
-                      <p className="text-xs text-ink-faint">
-                        {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
-                      </p>
+              {shownSessions.length === 0 ? (
+                <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет занятий чтением</div>
+              ) : (
+                <div className="space-y-2">
+                  {shownSessions.map((s) => (
+                    <div key={s.id} className="card report-session">
+                      <div className="min-w-0">
+                        <p className="report-book-title">
+                          <LanguageMark language={s.language} announce /> {s.bookTitle}
+                        </p>
+                        <p className="report-session-meta">
+                          {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
+                        </p>
+                        <SessionDetail session={s} />
+                      </div>
+                      <span role="img" aria-label={s.completed ? "Прочитано" : "В процессе"}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
                     </div>
-                    <span className="text-lg shrink-0">{s.completed ? "⭐" : "⏳"}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </details>
         </div>
       )}
-    </div>
-  );
-}
 
-function StatCard({
-  tint, emoji, value, label, small,
-}: {
-  tint: "purple" | "blue" | "green" | "amber";
-  emoji: string;
-  value: string;
-  label: string;
-  small?: boolean;
-}) {
-  const tints = {
-    purple: "from-purple-50 to-pink-50 dark:from-purple-500/10 dark:to-pink-500/10",
-    blue: "from-blue-50 to-cyan-50 dark:from-blue-500/10 dark:to-cyan-500/10",
-    green: "from-green-50 to-emerald-50 dark:from-green-500/10 dark:to-emerald-500/10",
-    amber: "from-amber-50 to-orange-50 dark:from-amber-500/10 dark:to-orange-500/10",
-  };
-  return (
-    <div className={`card bg-gradient-to-br ${tints[tint]} p-4`}>
-      <p className="text-2xl mb-1">{emoji}</p>
-      <p className={`font-display font-extrabold text-ink dark:text-white ${small ? "text-lg leading-tight" : "text-2xl"}`}>
-        {value}
-      </p>
-      <p className="text-xs text-ink-faint mt-0.5">{label}</p>
-    </div>
+      <SubscriptionCard uid={user.uid} />
+      <DeleteAccountCard user={user} />
+      {/* Ссылки видны и на сайте, и в приложении; кабинет уже за родительским кодом,
+          так что внешние страницы открывает взрослый (правила App Store для детских приложений). */}
+      <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
+        <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
+        <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
+        <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">Поддержка</a>
+        <button type="button" className="underline credits-link" onClick={() => navigate(CREDITS_PATH)}>Источники и лицензии</button>
+      </nav>
+    </main>
   );
 }

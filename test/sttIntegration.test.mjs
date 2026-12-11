@@ -20,9 +20,21 @@ console.log("\n── feedExternal двигает курсор как обычн
   const a = new ReadingAligner();
   a.setPage(page);
   // Симулируем feedExternal: тот же feed, что и для речи.
-  const { advanced } = a.feed("ертеде бір кемпір мен шал болыпты", "");
+  const { advanced } = a.feedSegment("ертеде бір кемпір мен шал болыпты");
   eq("платный текст дочитывает страницу", a.cursor, page.length);
   eq("продвижение засчитано", advanced > 0, true);
+}
+
+{
+  const a = new ReadingAligner();
+  a.setPage("Бүгін біз кітап оқып жаңа ертегі үйрендік".split(" "));
+  a.feed("Бүгін", "");
+  a.feedSegment("біз кітап");
+  a.feedSegment("оқып жаңа");
+  a.feed("Бүгін ертегі", "");
+  eq("independent phrases and browser finals each count once", a.cursor, 6);
+  a.feedSegment("");
+  eq("silence awards no words", a.cursor, 6);
 }
 
 console.log("\n── контракт прокси совпадает с подтверждённым API ──");
@@ -39,8 +51,12 @@ console.log("\n── контракт прокси совпадает с под
 console.log("\n── функция выключена по умолчанию ──");
 {
   const page = readFileSync("src/pages/ReadingPage.tsx", "utf8");
-  eq("флаг off-by-default", page.includes('VITE_STT_FALLBACK === "1"'), true);
-  eq("подстраховка только для казахского", page.includes('book?.language === "kk"'), true);
+  const cloud = readFileSync("src/lib/speechService.ts", "utf8");
+  const reader = readFileSync("src/hooks/useSpeechReader.ts", "utf8");
+  eq("серверная речь требует флаг", cloud.includes('VITE_KAZAKH_ASR === "1"'), true);
+  eq("запись фразы доступна без настройки семьи", !/OptIn|KazakhSpeechSetup/.test(page), true);
+  eq("запись отправляется в Bookser по HTTPS", cloud.includes('bookserOrigin + "/api/speech/"') && cloud.includes("getIdToken()"), true);
+  eq("автоматическое восстановление микрофона использует локальную модель", reader.includes("device.start(") && !/transcribeKazakh|freedomStt|transcribeFallback/.test(reader), true);
 }
 
 console.log("\n── клиент не содержит ключа и адреса провайдера ──");

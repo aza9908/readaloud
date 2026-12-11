@@ -1,0 +1,51 @@
+name: Reading accuracy (production ASR + cursor)
+
+# Measures what a reader experiences with the production models: how many correctly read words
+# the cursor credits, how many pages finish without a manual skip, and how often a wrong text is
+# credited. Public FLEURS read speech (adult voices, CC BY 4.0), 64 recordings per language.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/reading-accuracy]
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk]
+        model: [default]
+        include:
+          - language: ru
+            model: giga
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads the Kazakh GigaAM model)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Download the Russian Zipformer
+        if: matrix.language == 'ru'
+        run: node speech/evaluation/reading-models.mjs
+      - name: Prepare FLEURS sample
+        run: python3 speech/evaluation/reading-prepare.py ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} 32
+      - name: Decode with the production reading path
+        env:
+          READING_MODEL: ${{ matrix.model }}
+        run: node speech/evaluation/reading-decode.cjs ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} /tmp/decoded.json
+      - name: Score reading credit
+        run: |
+          cat /tmp/fleurs-${{ matrix.language }}/manifest.json | sed 's/^/MANIFEST /'
+          node --import tsx speech/evaluation/reading-score.mjs ${{ matrix.language }} /tmp/fleurs-${{ matrix.language }} /tmp/decoded.json

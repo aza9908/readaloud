@@ -1,13 +1,13 @@
 {
-  "name": "Bookser — читаем вслух",
+  "name": "Bookser: читаем вслух",
   "short_name": "Bookser",
-  "description": "Ребёнок читает вслух, слова подсвечиваются сами. Книги, математика и матчи.",
+  "description": "Bookser помогает детям 6–14 лет полюбить чтение. Ребёнок читает вслух, Шырақ слушает, а монеты, герои и награды превращают чтение в полезную игру.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#FBF9F4",
-  "theme_color": "#6d4aff",
+  "orientation": "any",
+  "background_color": "#FFF5E3",
+  "theme_color": "#FFF5E3",
   "lang": "ru",
   "categories": ["education", "kids"],
   "icons": [

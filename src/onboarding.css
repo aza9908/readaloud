@@ -1,0 +1,102 @@
+/* First run, Mission 1, the wallet bubble, idle Shyraq and the warm-up explanation.
+   Tokens come from kids-theme.css; rules from DESIGN.md (flame only for the main action and rewards). */
+
+/* Shyraq's spoken line: the whole line reads until he speaks, then one phrase at a time, lit by word. */
+.spoken-caption:not([data-live]) .guide-phrase { display: inline; }
+.spoken-caption:not([data-live]) [data-k] { color: var(--text); }
+.spoken-caption [data-k].word-narrated { color: #2c1d52; }
+.shyraq-says .shyraq-idle { margin: 0; font: 650 1.0625rem/1.45 var(--font-display); color: var(--text-soft); }
+.shyraq-says[data-speaking="true"] .shyraq-says-bubble,
+.shyraq-says[data-speaking="true"] .shyraq-says-bubble::before { border-color: var(--flame); }
+
+/* First run: a whole screen like the welcome, Shyraq above his bubble, one big button. */
+.first-run {
+  position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; gap: .5rem; overflow-y: auto; overscroll-behavior: contain;
+  padding: max(.75rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  background: var(--paper); color: var(--text);
+}
+.first-run:focus { outline: none; }
+.first-run-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: min(100%, 30rem); margin-inline: auto; }
+.first-run-steps { display: flex; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.first-run-steps li { width: 2rem; height: .5rem; border-radius: var(--radius-pill); background: var(--line); transition: background-color .3s ease; }
+.first-run-steps li[data-on] { background: var(--flame); }
+.first-run .first-run-skip {
+  min-height: 48px; padding: .5rem 1.1rem; border: 2px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--paper-raised); color: var(--text); font: 750 1.0625rem/1 var(--font-display); box-shadow: var(--lift);
+}
+.first-run-body { flex: 1; align-content: center; padding-bottom: 3dvh; }
+.first-run .first-run-bubble { min-height: 9.5rem; }
+.first-run .first-run-name { font: 800 1rem/1.2 var(--font-display); color: var(--flame-text); }
+.first-run .first-run-bubble .guide-karaoke { font-size: 1.3rem; }
+.first-run .first-run-next { min-height: 4.5rem; gap: .6rem; font-size: 1.3rem; border-radius: var(--radius-l); }
+.first-run .first-run-next:disabled { opacity: .75; }
+
+/* Mission 1 on the reading screen: a flame chip that turns into a medal when the page pays. */
+.mission-chip {
+  display: flex; align-items: center; gap: .5rem; width: fit-content; max-width: 100%; min-height: 44px;
+  margin: .1rem auto .8rem; padding: .45rem 1rem; border: 2px solid var(--flame); border-radius: var(--radius-pill);
+  background: var(--glow); color: var(--flame-text); font: 750 1rem/1.25 var(--font-display); text-wrap: balance;
+}
+.mission-chip svg { flex: none; color: var(--ember); }
+.dark .mission-chip svg { color: var(--flame); }
+.mission-chip[data-done="true"] {
+  border-color: var(--ember); background: var(--flame-fill); color: var(--on-flame); box-shadow: 0 4px 0 var(--ember);
+  animation: mission-done .5s var(--spring) both;
+}
+.mission-chip[data-done="true"] svg { color: var(--on-flame); }
+@keyframes mission-done { from { transform: scale(.85); } to { transform: none; } }
+
+/* The one-time wallet bubble, pointing up at the coins in the reading header. */
+.wallet-bubble {
+  position: fixed; z-index: 30; top: calc(env(safe-area-inset-top) + 7.4rem); left: 0; right: 0;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .7rem;
+  width: min(26rem, calc(100% - 1.5rem)); margin-inline: auto; padding: .85rem .95rem .95rem;
+  border: 2.5px solid var(--outline); border-radius: var(--radius-l); background: var(--paper-raised); color: var(--text);
+  box-shadow: 0 5px 0 var(--outline), var(--float); animation: wallet-in .32s var(--spring) both;
+}
+.dark .wallet-bubble { box-shadow: 0 5px 0 #0d0818, var(--float); }
+.wallet-bubble::before {
+  content: ""; position: absolute; top: -.7rem; right: 2.4rem; width: 1.1rem; height: 1.1rem;
+  background: var(--paper-raised); border: solid var(--outline); border-width: 2.5px 0 0 2.5px; border-top-left-radius: .3rem;
+  transform: rotate(45deg);
+}
+.wallet-bubble-art { display: grid; place-items: center; width: 3.6rem; aspect-ratio: 1; border-radius: 50%; background: var(--sun); box-shadow: 0 0 0 .3rem var(--glow); }
+.dark .wallet-bubble-art { background: #3a2866; box-shadow: 0 0 0 .3rem #251a45; }
+.wallet-bubble-art .shyraq-avatar { width: 4.6rem; margin: -.9rem -.5rem -.3rem; }
+.wallet-bubble-copy p { font: 650 1.0625rem/1.42 var(--font-display); text-wrap: pretty; }
+.wallet-bubble-copy p svg { display: inline; margin: -.2rem .35rem 0 0; color: var(--flame-text); vertical-align: middle; }
+.wallet-bubble-actions { display: flex; gap: .5rem; margin-top: .7rem; }
+.wallet-bubble-actions button { flex: 1; min-height: 48px; }
+@keyframes wallet-in { from { opacity: 0; transform: translateY(-.6rem) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* Parent dashboard: what tiyn are. */
+.tiyn-explainer > summary {
+  display: flex; align-items: center; gap: .65rem; min-height: 54px; padding: .65rem clamp(.9rem, 2vw, 1.3rem);
+  border-radius: inherit; color: var(--ink); font-size: 1.08rem; font-weight: 670; list-style: none; cursor: pointer;
+}
+.tiyn-explainer > summary::-webkit-details-marker { display: none; }
+.tiyn-explainer > summary:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
+.tiyn-explainer > summary svg { flex: none; color: var(--accent-ink); }
+.tiyn-explainer .tiyn-chevron { margin-left: auto; transition: transform .2s ease; }
+.tiyn-explainer[open] .tiyn-chevron { transform: rotate(180deg); }
+.tiyn-explainer-body { display: grid; gap: .6rem; padding: 0 clamp(.9rem, 2vw, 1.3rem) 1.1rem; color: var(--ink); font-size: 1rem; line-height: 1.5; }
+.tiyn-explainer-body ul { display: grid; gap: .4rem; margin: 0; padding-left: 1.2rem; list-style: disc; }
+
+/* Warm-up: why it is there, how far along, and a skip that never scrolls away. */
+.tricky-sheet .tricky-skip {
+  min-height: 48px; padding: .45rem 1rem; border: 2px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--paper-raised); color: var(--text); font: 750 1rem/1 var(--font-display); box-shadow: var(--lift);
+}
+.tricky-explain { display: grid; gap: .55rem; }
+.tricky-why { padding: .55rem .85rem; border-radius: var(--radius-m); background: var(--lilac); color: var(--text); font: 600 1rem/1.4 var(--font-display); }
+.tricky-why strong { color: var(--accent-ink); font-weight: 800; }
+.tricky-progress { display: flex; align-items: center; justify-content: space-between; gap: .6rem; color: var(--text-soft); font: 750 .95rem/1.2 var(--font-display); }
+.tricky-pips { display: flex; gap: .35rem; }
+.tricky-pips i { width: 2.2rem; height: .55rem; border-radius: var(--radius-pill); background: var(--line); transition: background-color .25s ease; }
+.tricky-pips i[data-current] { background: var(--sun); }
+.tricky-pips i[data-done] { background: var(--good); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mission-chip[data-done="true"], .wallet-bubble { animation: none; }
+  .first-run-steps li, .tricky-pips i, .tiyn-explainer .tiyn-chevron { transition: none; }
+}

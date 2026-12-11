@@ -22,13 +22,39 @@ export const SPEECH_LANG_TAGS: Record<Language, string> = {
   kk: "kk-KZ",
 };
 
+/**
+ * Where a built-in book comes from and how it may be used (CC BY requires this to be shown).
+ * Stored per book in seed/books.full.json and listed on the «Источники и лицензии» page.
+ */
+export interface BookSource {
+  title: string;
+  originalTitle?: string | null;
+  url: string | null;
+  textUrl?: string | null;
+  author: string;
+  adaptation?: string | null;
+  translator?: string | null;
+  illustrator?: string | null;
+  /** SPDX id, "public-domain" or "LicenseRef-Bookser-Original" for the team's own retellings. */
+  license: string;
+  licenseUrl: string | null;
+  attribution: string;
+  retrieved: string | null;
+  adapted: boolean;
+}
+
 export interface Book {
   id: string;
   title: string;
   language: Language;
   /** Paragraphs inside a page separated by \n\n */
   pages: string[];
-  /** Optional illustration per page (same length as `pages`); null = none. */
+  sourcePages?: string[];
+  sourceTitle?: string;
+  readingRevision?: string;
+  readingCategory?: "reference";
+  origin?: "generated" | "wikisource";
+  /** Originals supplied for specific pages. Older discovery editions stored unverified search results here. */
   pageImages?: (string | null)[];
   totalWords: number;
   estimatedMinutes: number;
@@ -38,7 +64,7 @@ export interface Book {
    * Поля ageMin/ageMax ниже остались от ранней версии и ненадёжны
    * (почти везде захардкожено 6) — для фильтров используйте band.
    */
-  band?: "4-5" | "6-7" | "8-9" | "10-12";
+  band?: "6-7" | "8-9" | "10-11" | "12-14";
   ageMin: number;
   ageMax: number;
   coverEmoji: string;
@@ -46,6 +72,13 @@ export interface Book {
   ownerId: string | null;
   isCustom: boolean;
   createdAt: number;
+  /** Built-in books only: source and licence, see BookSource. */
+  source?: BookSource;
+  /**
+   * Runtime only, never stored: other copies of the same tale that getBooks folded into this one
+   * (libraryDedupe.ts). The shelf shows one copy; `startedCopies` swaps in the copy a child began.
+   */
+  copies?: Book[];
 }
 
 export interface ChildProfile {
@@ -80,6 +113,7 @@ export interface ChildProfile {
    * монет до конца, либо её можно было накручивать перечитыванием.
    */
   pagesAwarded?: Record<string, number>;
+  paidReadingWords?: Record<string, Record<string, number[]>>;
   /** Оплаченные задачи по математике: taskId → когда. Блокирует повтор. */
   solvedTasks?: Record<string, number>;
   /** Собранные карточки. */
@@ -111,8 +145,21 @@ export interface ReadingSession {
   currentPage: number;
   currentWordIndex: number;
   wordsRead: number;
+  verifiedPages?: Record<string, number[]>;
   durationMs: number;
   wpm: number;
+  days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;
+  legacyDay?: string;
+  nextWord?: string;
+  readingRevision?: string;
+  pageCount?: number;
+  positionPct?: number;
+  skippedWords?: number;
+  struggledWords?: string[];
+  quiz?: { correct: number; total: number };
+  /** The last graded retelling of the book (0–100) and the story points it left out. */
+  retell?: { score: number; missed: string[] };
+  pronunciation?: { matched: number; practice: number; unclear: number; practiceWords?: string[] };
   completed: boolean;
 }
 

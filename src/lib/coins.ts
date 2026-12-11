@@ -31,10 +31,10 @@ export const PAGE_MILESTONE = 5;
 
 /** Бонус за дочитанную книгу — тем больше, чем сложнее. */
 export const COMPLETION_BONUS: Record<AgeBand, number> = {
-  "4-5": 12,
   "6-7": 25,
   "8-9": 40,
-  "10-12": 60,
+  "10-11": 60,
+  "12-14": 60,
 };
 
 /**
@@ -92,6 +92,46 @@ function applySoftCap(coins: number, earnedToday: number): { coins: number; capp
   const beforeCap = Math.max(0, DAILY_SOFT_CAP - earnedToday);
   if (coins <= beforeCap) return { coins: settle(coins), capped: false };
   return { coins: settle(beforeCap + (coins - beforeCap) * OVER_CAP_RATE), capped: true };
+}
+
+// ───────────────────── Цена слова по возрасту читателя ─────────────────────
+
+/**
+ * Сколько монет стоит одно подтверждённое слово для читателя этого возраста.
+ *
+ * ПОЧЕМУ. Монеты платятся за прочитанные вслух слова (awardPage), а не за страницы:
+ * число страниц ничего не значит, страница малыша — это пять слов, страница
+ * старшего — сто. Семилетний читает вслух около 35 слов в минуту, восьми-девятилетний
+ * около 75, а с 10 лет больше 100. При одной цене слова младший за ту же минуту чтения
+ * получал бы вдвое меньше. Поэтому слово стоит дороже для того, кому оно даётся труднее:
+ *   6–7 лет: 2 монеты (≈70 монет за минуту чтения),
+ *   8–9, 10–11 и 12–14 лет: 1 монета (≈75 и выше).
+ * Возрастные группы 2026-12-11 (6–7, 8–9, 10–11, 12–14): ставки 2 и 1 остались прежними,
+ * группы 4–5 больше нет (такие профили читают как шестилетние, readerAge). Самый быстрый
+ * заработок в приложении не изменился, поэтому цены героев и пресеты наград родителей не
+ * пересчитывались. Бонус 12–14 за книгу равен бонусу 10–11: длинная книга и так платит за каждое слово.
+ * Цена зависит от возраста РЕБЁНКА, а не от книги: десятилетний, взявший книжку для
+ * малышей, получает 1 монету за слово, так что накрутка на лёгких книгах не выгоднее.
+ */
+export const WORD_VALUE_BY_AGE: { maxAge: number; value: number }[] = [
+  { maxAge: 7, value: 2 },
+  { maxAge: Infinity, value: 1 },
+];
+
+export function readerWordValue(childAge: number | undefined): number {
+  if (typeof childAge !== "number" || !Number.isFinite(childAge)) return 1;
+  return WORD_VALUE_BY_AGE.find(step => childAge <= step.maxAge)!.value;
+}
+
+/** Минимум страниц книги по возрастной группе (seed/books.full.json, test/libraryContent.test.mjs). */
+export const MIN_PAGES_BY_BAND: Record<AgeBand, number> = { "6-7": 6, "8-9": 6, "10-11": 6, "12-14": 10 };
+
+export function awardForVerifiedWords(indices: number[], paid: number[], earnedToday: number, wordValue = 1) {
+  const previous = new Set(paid);
+  const fresh = [...new Set(indices)].filter(index => !previous.has(index));
+  const value = Math.max(1, Math.floor(wordValue));
+  const { coins } = applySoftCap(fresh.length * value, earnedToday);
+  return { coins, credited: fresh.slice(0, Math.ceil(coins / value)), paid: [...paid, ...fresh] };
 }
 
 // ───────────────────── Награда за страницу ─────────────────────
@@ -178,6 +218,7 @@ export const REREAD_FACTORS = [1, 0.3, 0];
  */
 export function awardForCompletion(input: AwardInput): AwardResult {
   const { band, fit, previousCompletions, earnedToday, streakDays = 0 } = input;
+  if (input.wordsRead <= 0) return { coins: 0, baseCoins: 0, reason: "none" };
 
   const bonus = COMPLETION_BONUS[band];
   const baseCoins = settle(bonus);

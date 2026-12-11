@@ -32,61 +32,7 @@ interface TranscribeResponse {
   budget?: { usedSec: number; limitSec: number };
 }
 
-/**
- * Записывает не дольше maxSeconds секунд с уже открытого медиапотока.
- * Поток НЕ создаём здесь: движок чтения уже держит микрофон, второй захват
- * забрал бы его и разорвал распознавание.
- */
-export async function recordSegment(
-  stream: MediaStream,
-  maxSeconds: number,
-): Promise<{ base64: string; mimeType: string; durationSec: number } | null> {
-  if (typeof MediaRecorder === "undefined") return null;
-
-  // Выбираем формат, который поддерживает браузер.
-  const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
-    .find((t) => MediaRecorder.isTypeSupported(t)) || "";
-  if (!mimeType) return null;
-
-  return new Promise((resolve) => {
-    const chunks: Blob[] = [];
-    let recorder: MediaRecorder;
-    const startedAt = Date.now();
-    try {
-      recorder = new MediaRecorder(stream, { mimeType });
-    } catch {
-      resolve(null);
-      return;
-    }
-
-    const stop = () => {
-      if (recorder.state !== "inactive") recorder.stop();
-    };
-    const timer = setTimeout(stop, maxSeconds * 1000);
-
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onstop = async () => {
-      clearTimeout(timer);
-      const blob = new Blob(chunks, { type: mimeType });
-      const durationSec = (Date.now() - startedAt) / 1000;
-      const buf = await blob.arrayBuffer();
-      // В base64 — так удобно передать через callable; прокси декодирует
-      // обратно в байты и отправляет как multipart.
-      let binary = "";
-      const bytes = new Uint8Array(buf);
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      resolve({ base64: btoa(binary), mimeType, durationSec });
-    };
-    recorder.onerror = () => {
-      clearTimeout(timer);
-      resolve(null);
-    };
-
-    recorder.start();
-  });
-}
+export { recordSegment } from "./recordSegment";
 
 /**
  * Отправляет фрагмент серверному прокси и возвращает распознанный текст.

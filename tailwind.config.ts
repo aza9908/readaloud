@@ -6,51 +6,58 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Brand — disciplined violet with a warm amber reward accent
+        // Night: the friendly dark of the design language (see DESIGN.md).
         brand: {
-          50: "#f2efff",
-          100: "#e7e0ff",
-          200: "#d0c2ff",
-          300: "#b09bff",
-          400: "#8f6dff",
-          500: "#6d4aff", // primary
-          600: "#5a35e6",
-          700: "#4a29bf",
-          800: "#3d2499",
-          900: "#2f1d70",
+          50: "#f5f0fd",
+          100: "#ebe2fb",
+          200: "#d8c8f5",
+          300: "#bda4ec",
+          400: "#9a7bdc",
+          500: "#5a3fa8", // text and fills that carry white text
+          600: "#47318a",
+          700: "#38276e",
+          800: "#2c1d52",
+          900: "#1f1440",
+        },
+        // Flame: Shyraq's colours, for the main action and for rewards.
+        flame: {
+          100: "#ffe9b0",
+          300: "#ffc933",
+          500: "#ff8a1f",
+          700: "#d4520a",
+          800: "#b0400a",
         },
         amber: {
           400: "#ffc24b",
           500: "#f5a623",
-          600: "#e08a0b",
+          600: "#b86a00",
         },
-        // Warm paper canvas — the "book" feeling
         paper: {
-          DEFAULT: "#fbf9f4",
-          card: "#ffffff",
-          ink: "#2a2540",
-          muted: "#6b6580",
+          DEFAULT: "#fff5e3",
+          card: "#fffdf8",
+          ink: "#24193f",
+          muted: "#5f5478",
         },
         ink: {
-          DEFAULT: "#2a2540",
-          soft: "#57516e",
-          faint: "#8a84a0",
+          DEFAULT: "var(--ink)",
+          soft: "var(--muted)",
+          faint: "var(--muted)",
         },
       },
       fontFamily: {
-        display: ["'Baloo 2'", "system-ui", "sans-serif"],
-        sans: ["Nunito", "system-ui", "sans-serif"],
+        display: ["var(--font-display)"],
+        sans: ["var(--font-system)"],
       },
       borderRadius: {
-        xl: "1rem",
-        "2xl": "1.25rem",
+        xl: "0.75rem",
+        "2xl": "1.125rem",
         "3xl": "1.75rem",
       },
       boxShadow: {
-        soft: "0 2px 8px -2px rgba(42,37,64,0.08), 0 4px 16px -4px rgba(42,37,64,0.06)",
-        card: "0 4px 20px -6px rgba(42,37,64,0.12)",
-        lift: "0 12px 32px -10px rgba(109,74,255,0.28)",
-        page: "0 1px 0 rgba(0,0,0,0.03), 0 8px 28px -12px rgba(42,37,64,0.18)",
+        soft: "0 3px 0 var(--line-deep)",
+        card: "0 4px 0 var(--line-deep)",
+        lift: "0 6px 0 var(--line-deep)",
+        page: "0 18px 40px -18px rgba(44,29,82,0.38)",
       },
       keyframes: {
         "toast-in": {

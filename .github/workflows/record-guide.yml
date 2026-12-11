@@ -1,0 +1,35 @@
+name: Record guide lines
+# Re-records Shyraq's guide lines (all languages) with ElevenLabs, with per-letter timings for
+# karaoke, and commits them to the branch it runs on. Needs the ELEVENLABS_API_KEY secret.
+on:
+  # Push a branch named record/guide-lines to record from it (manual runs need the default branch).
+  push:
+    branches: [record/guide-lines]
+  workflow_dispatch:
+    inputs:
+      languages:
+        description: "Languages, space separated"
+        default: "ru kk en"
+permissions:
+  contents: write
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg (pads every clip's tail)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Record
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          LANGS: ${{ inputs.languages || 'ru' }}
+        run: node scripts/record-guide-intro.mjs --all $LANGS
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add src/assets/guide
+          git commit -m "Record Shyraq's guide lines" && git push origin HEAD:${{ github.ref_name }}

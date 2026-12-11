@@ -1,0 +1,77 @@
+/* Bookser design tokens. One flame, one night, warm paper. See DESIGN.md.
+   The reading focus (--guide-focus) and --accent belong to the reading engine and are not set here. */
+:root {
+  /* Flame: Shyraq's own colours. Only for the main action of a screen and for rewards. */
+  --sun: #ffc933;
+  --flame: #ff8a1f;
+  --ember: #d4520a;
+  --glow: #ffe9b0;
+  --flame-fill: linear-gradient(180deg, #ffd34d 0%, #ffa02e 100%);
+  --on-flame: #2c1d52;
+  --flame-text: #b0400a;
+
+  /* Night: the friendly dark. Text, outlines and "selected". */
+  --night: #2c1d52;
+  --text: #24193f;
+  --text-soft: #5f5478;
+  --outline: #2c1d52;
+  --selected: #2c1d52;
+  --on-selected: #fffaf0;
+  --lilac: #eee6fb;
+
+  /* Paper. */
+  --paper: #fff5e3;
+  --paper-raised: #fffdf8;
+  --line: #ecdcbf;
+  --line-deep: #dcc59d;
+
+  /* Meaning. */
+  --good: #1d7a4f;
+  --good-panel: #dcf3e4;
+  --bad: #b3261e;
+  --bad-panel: #ffe3dc;
+
+  /* Shape, size, movement. */
+  --radius-s: .75rem;
+  --radius-m: 1.125rem;
+  --radius-l: 1.75rem;
+  --radius-pill: 999px;
+  --tap: 3.5rem;
+  --tap-small: 3rem;
+  --lift: 0 4px 0 var(--line-deep);
+  --float: 0 18px 40px -18px rgb(44 29 82 / .38);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  /* Spacing on an 8 px grid, the soft card shadow, the translucent bars and the tab bar height. */
+  --s1: .5rem;
+  --s2: 1rem;
+  --s3: 1.5rem;
+  --s4: 2rem;
+  --card-soft: 0 1px 0 var(--line), 0 12px 24px -20px rgb(44 29 82 / .45);
+  --bar-glass: rgb(255 245 227 / .86);
+  --tabbar-h: 4.75rem;
+  /* The landing hero: day sky into Shyraq's flame. Text on it is night ink. */
+  --hero-sky: linear-gradient(160deg, #fff1c7 0%, #ffd66b 38%, #ffb547 70%, #ff9a3d 100%);
+  --font-display: ui-rounded, "SF Pro Rounded", "Source Sans 3 Variable", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+}
+.dark {
+  --glow: #5b3a1c;
+  --flame-text: #ffb65c;
+  --text: #f7f0ff;
+  --text-soft: #c3b8dc;
+  --outline: #cbb9f6;
+  --selected: #e7dcff;
+  --on-selected: #24173f;
+  --lilac: #33265a;
+  --paper: #171029;
+  --paper-raised: #241a40;
+  --line: #3b2e63;
+  --line-deep: #110b20;
+  --good: #7fdcab;
+  --good-panel: #1d3f38;
+  --bad: #ffb4a8;
+  --bad-panel: #5a2a2c;
+  --float: 0 18px 40px -16px rgb(0 0 0 / .7);
+  --card-soft: 0 1px 0 #110b20, 0 12px 24px -20px rgb(0 0 0 / .8);
+  --bar-glass: rgb(23 16 41 / .86);
+  --hero-sky: linear-gradient(160deg, #3a2866 0%, #2a1d4d 50%, #1d1436 100%);
+}

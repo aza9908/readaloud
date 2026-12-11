@@ -1,0 +1,32 @@
+[Unit]
+Description=Bookser speech recognition
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/bookser-speech/current
+ExecStart=/opt/bookser-speech/runtime/node-v22.23.5-linux-x64/bin/node /opt/bookser-speech/current/kazakhstan.js
+Environment=NODE_ENV=production
+Environment=BOOKSER_ASR_MODEL_DIR=/opt/bookser-speech/speech-models
+Environment=BOOKSER_PHONE_MODEL_DIR=/opt/bookser-speech/speech-models/phones
+Environment=BOOKSER_SPEECH_USAGE_FILE=/var/lib/bookser-speech/usage.sqlite
+DynamicUser=yes
+StateDirectory=bookser-speech
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+UMask=0077
+CPUQuota=250%
+MemoryMax=3G
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

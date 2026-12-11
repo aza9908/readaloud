@@ -1,0 +1,12 @@
+Bookser on-device speech recognition
+
+Vosk speech recognition and the small English (en-us-0.15), Russian (ru-0.22)
+and Kazakh (kz-0.42) models are provided by the Vosk project, Alpha Cephei.
+https://alphacephei.com/vosk/models
+Bookser repackages the original model files as gzip-compressed tar archives.
+
+vosk-browser is published by Ciaran O'Reilly and the vosk-browser contributors.
+https://github.com/ccoreilly/vosk-browser
+
+The models and runtime are distributed under the Apache License, Version 2.0.
+A copy accompanies this notice as reading-speech-LICENSE.txt.

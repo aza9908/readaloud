@@ -1,0 +1,336 @@
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const { mkdtempSync, rmSync, readdirSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+
+// The cache directory is read when guide-voice.js loads.
+const cache = mkdtempSync(path.join(tmpdir(), "bookser-voice-cache-"));
+process.env.BOOKSER_VOICE_CACHE = cache;
+process.env.BOOKSER_GUIDE_PIPER = path.join(cache, "no-piper");
+const voice = require("../guide-voice");
+test.after(() => rmSync(cache, { recursive: true, force: true }));
+
+const hasFfmpeg = spawnSync(process.env.BOOKSER_FFMPEG || "ffmpeg", ["-version"]).status === 0;
+
+/** An mp3 of `seconds` of tone with `lead` seconds of silence before and after. */
+function toneMp3(seconds, lead = 0.2, frequency = 300) {
+  const silence = ["-f", "lavfi", "-i", `aevalsrc=0:d=${lead}`];
+  const run = spawnSync("ffmpeg", ["-v", "error", ...silence, "-f", "lavfi", "-i", `sine=f=${frequency}:d=${seconds}`, ...silence,
+    "-filter_complex", "[0][1][2]concat=n=3:v=0:a=1,aformat=channel_layouts=mono",
+    "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"], { maxBuffer: 1e7 });
+  assert.equal(run.status, 0);
+  return run.stdout;
+}
+
+/** Duration in seconds and voiced seconds (samples louder than -40 dB) of an mp3. */
+function measure(mp3) {
+  const run = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"], { input: mp3, maxBuffer: 1e8 });
+  const samples = run.stdout.length / 2;
+  let voiced = 0;
+  for (let i = 0; i < samples; i++) if (Math.abs(run.stdout.readInt16LE(i * 2)) > 328) voiced++;
+  return { seconds: samples / 8000, voiced: voiced / 8000 };
+}
+
+test("teaching speed: Multilingual v2 is asked for 0.75, eleven_v3 gets no speed setting", () => {
+  assert.equal(voice.SLOW_SPEED, 0.75);
+  assert.deepEqual(voice.elevenRequest("ru", "сло́во", true).voice_settings, { speed: 0.75 });
+  assert.equal(voice.elevenRequest("kk", "сөз", true).voice_settings, undefined);
+  assert.equal(voice.elevenRequest("en", "word", true).voice_settings, undefined);
+  assert.equal(voice.elevenRequest("ru", "слово", false).voice_settings, undefined);
+});
+
+test("slow, normal and syllable audio are cached under different keys", () => {
+  const keys = new Set([voice.cacheKey("kk", "сөз", false), voice.cacheKey("kk", "сөз", true), voice.cacheKey("kk", "сөз", "syllables")]);
+  assert.equal(keys.size, 3);
+  assert.equal(voice.cacheKey("ru", "Привет", false), voice.cacheKey("ru", "Привет", "normal"));
+});
+
+test("the stress mark reaches ElevenLabs but never Piper", () => {
+  assert.equal(voice.speakable("ru", "корзи́нка"), "корзинка");
+});
+
+test("eleven_v3 slow audio is the normal line slowed by ffmpeg, then served from the cache", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const normal = toneMp3(0.8, 0.05);
+  const bodies = [];
+  globalThis.fetch = async (_url, init) => { bodies.push(JSON.parse(init.body)); return new Response(normal, { status: 200 }); };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    const slow = await voice.synthesizeVoice("kk", "бүркіт", true);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0].voice_settings, undefined, "v3 is asked at normal speed");
+    const ratio = measure(slow).voiced / measure(normal).voiced;
+    assert.ok(ratio > 1.15 && ratio < 1.35, "atempo 0.8 makes the word 1.25x longer, got " + ratio.toFixed(2));
+    await voice.synthesizeVoice("kk", "бүркіт", true);
+    await voice.synthesizeVoice("kk", "бүркіт", false);
+    assert.equal(bodies.length, 1, "slow and normal both come from the cache now");
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+/** Silent runs of at least `min` seconds strictly inside the voiced part of an mp3 (-40 dB). */
+function innerGaps(mp3, min = 0.15) {
+  const run = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"], { input: mp3, maxBuffer: 1e8 });
+  const loud = [];
+  for (let i = 0; i < run.stdout.length / 2; i++) loud.push(Math.abs(run.stdout.readInt16LE(i * 2)) > 328);
+  const first = loud.indexOf(true), last = loud.lastIndexOf(true);
+  const gaps = [];
+  let quiet = 0;
+  for (let i = first; i <= last; i++) {
+    if (!loud[i]) quiet++;
+    else { if (quiet / 8000 >= min) gaps.push(quiet / 8000); quiet = 0; }
+  }
+  return gaps;
+}
+
+/** One word as three back-to-back tones (one per syllable) after `lead` seconds of quiet. */
+function wordMp3(syllableSeconds = 0.3, lead = 0.1) {
+  const run = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", `aevalsrc=0:d=${lead}`,
+    ...[300, 500, 700].flatMap(f => ["-f", "lavfi", "-i", `sine=f=${f}:d=${syllableSeconds}`]), "-f", "lavfi", "-i", "aevalsrc=0:d=0.2",
+    "-filter_complex", "[0][1][2][3][4]concat=n=5:v=0:a=1,aformat=channel_layouts=mono",
+    "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"], { maxBuffer: 1e7 });
+  assert.equal(run.status, 0);
+  return run.stdout;
+}
+
+/** ElevenLabs with-timestamps JSON for `text`: letters spread evenly over the three tones, marks take no time. */
+function timedResponse(text, syllables, mp3, lead = 0.1, syllableSeconds = 0.3) {
+  const characters = [...text];
+  const starts = [], ends = [];
+  let syllable = 0, inSyllable = 0, t = lead;
+  const sizes = syllables.map(part => [...part].filter(ch => /\p{L}/u.test(ch)).length);
+  for (const char of characters) {
+    if (!/\p{L}/u.test(char)) { starts.push(t); ends.push(t); continue; }
+    const step = syllableSeconds / sizes[syllable];
+    starts.push(+t.toFixed(4));
+    t += step;
+    ends.push(+t.toFixed(4));
+    if (++inSyllable === sizes[syllable]) { syllable++; inSyllable = 0; }
+  }
+  return new Response(JSON.stringify({ audio_base64: mp3.toString("base64"),
+    alignment: { characters, character_start_times_seconds: starts, character_end_times_seconds: ends } }), { status: 200 });
+}
+
+test("a word by syllables: ONE slow request for the whole stressed word, cut at the timings, 300 ms gaps, cached", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const sent = [];
+  const word = wordMp3();
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push({ url, body });
+    return timedResponse(body.text, ["кор", "зи́н", "ка"], word);
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  const charged = [];
+  try {
+    const audio = await voice.synthesizeSyllables("ru", ["кор", "зи́н", "ка"], undefined, chars => { charged.push(chars); return true; });
+    assert.equal(sent.length, 1, "one request, not one per syllable");
+    assert.match(sent[0].url, /\/with-timestamps\?/u);
+    assert.equal(sent[0].body.text, "корзи́нка", "the whole word with its stress mark");
+    assert.deepEqual(sent[0].body.voice_settings, { speed: voice.SLOW_SPEED }, "said slowly");
+    assert.deepEqual(charged, ["корзи́нка".length]);
+    const gaps = innerGaps(audio);
+    assert.equal(gaps.length, 2, "two gaps between three syllables: " + gaps.map(g => g.toFixed(2)).join(", "));
+    for (const gap of gaps) assert.ok(Math.abs(gap - voice.SYLLABLE_GAP) < 0.06, "gap " + gap.toFixed(3));
+    const { voiced } = measure(audio);
+    assert.ok(Math.abs(voiced - 0.95) < 0.12, "every syllable kept whole, voiced " + voiced.toFixed(2));
+    await voice.synthesizeSyllables("ru", ["кор", "зи́н", "ка"]);
+    await voice.synthesizeVoice("ru", "корзи́нка", true);
+    assert.equal(sent.length, 1, "the cut word and the slow word are both served from the cache now");
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("Kazakh by syllables: native letters sent as written, pieces slowed by atempo, gaps stay 300 ms", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const sent = [];
+  const word = wordMp3(0.24);
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    return timedResponse(body.text, ["қар", "лы", "ғаш"], word, 0.1, 0.24);
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    const audio = await voice.synthesizeSyllables("kk", ["қар", "лы", "ғаш"]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "қарлығаш", "Kazakh letters are not respelled");
+    assert.equal(sent[0].language_code, "kk");
+    const gaps = innerGaps(audio);
+    assert.equal(gaps.length, 2, gaps.join(", "));
+    for (const gap of gaps) assert.ok(Math.abs(gap - voice.SYLLABLE_GAP) < 0.06, "gap " + gap.toFixed(3));
+    const { voiced } = measure(audio);
+    assert.ok(voiced > 0.72 / voice.SLOW_TEMPO * 0.9, "pieces are slowed, voiced " + voiced.toFixed(2));
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("two seconds of quiet that eleven_v3 stretches over the last letter are trimmed off the last syllable", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  // The word, then 2 s of silence; the timings claim the last letter lasts until the very end.
+  const word = Buffer.concat([wordMp3(0.24)]);
+  const padded = spawnSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-af", "apad=pad_dur=2", "-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"],
+    { input: word, maxBuffer: 1e7 }).stdout;
+  globalThis.fetch = async (url, init) => {
+    const response = await timedResponse(JSON.parse(init.body).text, ["ба", "ла", "пан"], padded, 0.1, 0.24).json();
+    const ends = response.alignment.character_end_times_seconds;
+    ends[ends.length - 1] = 2.9;
+    return new Response(JSON.stringify(response), { status: 200 });
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    const audio = await voice.synthesizeSyllables("kk", ["ба", "ла", "пан"]);
+    const { seconds, voiced } = measure(audio);
+    // Two inner gaps, 50 ms kept at each edge, and the 250 ms end pad (never the 2 s of silence).
+    assert.ok(seconds - voiced < 0.6 + 0.35 + 0.25, `no long tail: ${seconds.toFixed(2)} s with ${voiced.toFixed(2)} s voiced`);
+    assert.equal(innerGaps(audio).length, 2);
+    const slow = await voice.synthesizeVoice("kk", "балапан", true);
+    assert.ok(measure(slow).seconds < 1.4 + 0.25, "the slow word is trimmed too: " + measure(slow).seconds.toFixed(2));
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("timings that do not match, or no timings at all, give the whole slow word: never per-syllable requests", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const sent = [];
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    globalThis.fetch = async (url, init) => {
+      sent.push(JSON.parse(init.body).text);
+      return timedResponse("собака", ["со", "ба", "ка"], wordMp3());
+    };
+    const mismatch = await voice.synthesizeSyllables("ru", ["ма", "ши́", "на"]);
+    assert.deepEqual(sent, ["маши́на"]);
+    assert.equal(innerGaps(mismatch).length, 0, "not split");
+    sent.length = 0;
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, text: JSON.parse(init.body).text });
+      return /with-timestamps/u.test(url) ? new Response("{}", { status: 500 }) : new Response(toneMp3(0.6, 0.05), { status: 200 });
+    };
+    const whole = await voice.synthesizeSyllables("ru", ["ра", "ке́", "та"]);
+    assert.deepEqual(sent.map(request => request.text), ["раке́та", "раке́та"], "the timed request, then the plain slow word");
+    assert.ok(measure(whole).voiced > 0.5);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("mood: v2 gets voice settings within the documented ranges, v3 one audio tag and the Natural preset", () => {
+  for (const mood of voice.MOODS) {
+    const ru = voice.elevenRequest("ru", "Привет!", false, mood);
+    const { stability, similarity_boost, style, use_speaker_boost, speed } = ru.voice_settings;
+    assert.ok(stability >= 0.35 && stability <= 0.55, mood);
+    assert.equal(similarity_boost, 0.8);
+    assert.ok(style >= 0.2 && style <= 0.45, mood);
+    assert.equal(use_speaker_boost, true);
+    assert.ok(speed >= 0.95 && speed <= 1.0, mood);
+    assert.equal(ru.text, "Привет!", "no tags for Multilingual v2: it would read them aloud");
+    assert.equal(ru.language_code, undefined, "Multilingual v2 does not take language_code");
+    const kk = voice.elevenRequest("kk", "Сәлем!", false, mood);
+    assert.match(kk.text, /^\[(cheerfully|curious|warmly|excited|softly)\] Сәлем!$/u);
+    assert.deepEqual(kk.voice_settings, { stability: 0.5 });
+    assert.equal(kk.language_code, "kk");
+    assert.equal(voice.elevenRequest("en", "Hi!", false, mood).language_code, "en");
+  }
+  assert.deepEqual(voice.elevenRequest("ru", "Привет!", false), { text: "Привет!", model_id: "eleven_multilingual_v2" }, "no mood: as before");
+  assert.equal(voice.elevenRequest("kk", "Сәлем!", false, "angry").text, "Сәлем!", "an unknown mood is ignored");
+  assert.deepEqual(voice.elevenRequest("ru", "сло́во", true, "excited").voice_settings, { speed: voice.SLOW_SPEED }, "a taught word stays plain and slow");
+  assert.equal(voice.elevenRequest("kk", "сөз", true, "excited").text, "сөз");
+});
+
+const createHashOf = parts => require("node:crypto").createHash("sha256").update(parts.join("\u0000")).digest("hex");
+
+test("a line of several words is closed with a full stop before synthesis; taught words are sent as written", () => {
+  assert.equal(voice.elevenRequest("kk", "Сәлем, қалың қалай", false).text, "Сәлем, қалың қалай.");
+  assert.equal(voice.elevenRequest("en", "Your turn!", false).text, "Your turn!");
+  assert.equal(voice.elevenRequest("ru", "корзи́нка", true).text, "корзи́нка");
+  assert.equal(voice.elevenRequest("en", "Read with me", false, "cheerful").text, "[cheerfully] Read with me.");
+});
+
+test("the mood is part of the cache key; no mood keeps the old key; syllable audio has a new key version", () => {
+  const keys = new Set(voice.MOODS.map(mood => voice.cacheKey("ru", "Привет!", false, mood)));
+  assert.equal(keys.size, voice.MOODS.length);
+  assert.ok(!keys.has(voice.cacheKey("ru", "Привет!", false)));
+  assert.equal(voice.cacheKey("ru", "Привет!", false, "nonsense"), voice.cacheKey("ru", "Привет!", false));
+  assert.equal(voice.SYLLABLE_VERSION, "aligned-v4");
+  assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `syllables-aligned-v3-${voice.SYLLABLE_GAP}-${voice.SLOW_SPEED}`, "кор·зи́н·ка"]),
+    "v3 cuts with a 40 ms «при» are never served again");
+  assert.equal(voice.cacheKey("ru", "корзи́нка", true),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `slow-${voice.SLOW_SPEED}`, "корзи́нка"]),
+    "the whole slow word keeps its key");
+  assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"),
+    createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `syllables-aligned-v2-${voice.SYLLABLE_GAP}-${voice.SLOW_SPEED}`, "кор·зи́н·ка"]),
+    "v2 audio with the last letter clipped at 0.45 s is never served again");
+  const { createHash } = require("node:crypto");
+  const { voice: id, model } = voice.SHYRAQ_VOICES.ru;
+  const old = createHash("sha256").update([id, model, "ru", "syllables-0.25", "кор·зи́н·ка"].join("\u0000")).digest("hex");
+  assert.notEqual(voice.cacheKey("ru", "кор·зи́н·ка", "syllables"), old, "old per-syllable audio is never served");
+});
+
+test("Russian and Kazakh lines never reach the English voice; numbers are said in the line's language", async () => {
+  const { voiceLanguage, spellNumbers } = require("../spoken-text");
+  assert.equal(voiceLanguage("en", "Привет, как дела?"), "ru");
+  assert.equal(voiceLanguage("en", "Сәлем, қалың қалай?"), "kk");
+  assert.equal(voiceLanguage("en", "Hello, Шырақ!"), "en");
+  assert.equal(voiceLanguage("ru", "Hello"), "ru");
+  assert.equal(spellNumbers("ru", "Мне 7 лет, а брату 12."), "Мне семь лет, а брату двенадцать.");
+  assert.equal(spellNumbers("ru", "В 2025 году"), "В две тысячи двадцать пять году");
+  assert.equal(spellNumbers("kk", "Маған 7 жас, ал 135 бет оқыдым."), "Маған жеті жас, ал жүз отыз бес бет оқыдым.");
+  assert.equal(spellNumbers("kk", "1999 жыл"), "мың тоғыз жүз тоқсан тоғыз жыл");
+  assert.equal(spellNumbers("en", "I have 3 cats and 21 fish, 105 in all."), "I have three cats and twenty-one fish, one hundred and five in all.");
+  assert.equal(spellNumbers("ru", "5-й класс, 3,5 яблока, 10:30, 123456"), "5-й класс, 3,5 яблока, 10:30, 123456", "grammar-bound forms stay");
+  assert.equal(voice.sayAs("kk", "Шырақ 5 жаста"), "Шырақ бес жаста", "Kazakh letters kept for the Kazakh voice");
+  assert.equal(voice.speakable("kk", "Қоян 2"), "Қоян екі");
+
+  const original = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response(toneMp3(0.3, 0.05), { status: 200 }); };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    await voice.synthesizeVoice("en", "Привет, мне 8 лет", false, undefined, undefined, "cheerful");
+    assert.ok(sent[0].url.includes(voice.SHYRAQ_VOICES.ru.voice), "the Russian voice, not the English one");
+    // A line without closing punctuation is closed, so the voice does not stop as if mid-sentence.
+    assert.equal(sent[0].body.text, "Привет, мне восемь лет.");
+    assert.equal(sent[0].body.voice_settings.stability, 0.4);
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("the speak route takes a syllable list and refuses a malformed one", async () => {
+  const { createSpeechServer } = require("../kazakhstan");
+  const usage = mkdtempSync(path.join(tmpdir(), "bookser-usage-"));
+  const calls = [];
+  const server = createSpeechServer({ verifyToken: async () => "family", usageFile: path.join(usage, "usage.sqlite"),
+    synthesize: async (...args) => { calls.push(["line", args[1], args[2], args[5]]); return Buffer.alloc(500); },
+    synthesizeParts: async (...args) => { calls.push(["syllables", args[1]]); return Buffer.alloc(500); } });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const post = body => fetch(`http://127.0.0.1:${server.address().port}/api/speech/speak`, {
+    method: "POST", headers: { Authorization: "Bearer test", "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await post({ language: "ru", text: "корзинка", syllables: ["кор", "зи́н", "ка"] })).status, 200);
+    assert.equal((await post({ language: "ru", text: "корзи́нка", slow: true })).status, 200);
+    assert.equal((await post({ language: "ru", text: "корзинка", syllables: ["кор", "<b>"] })).status, 400);
+    assert.equal((await post({ language: "ru", text: "корзинка", syllables: Array(13).fill("ка") })).status, 400);
+    assert.equal((await post({ language: "ru", text: "корзинка", syllables: [] })).status, 400);
+    assert.equal((await post({ language: "ru", text: "Привет!", mood: "curious" })).status, 200);
+    assert.equal((await post({ language: "ru", text: "Привет!", mood: "furious" })).status, 400);
+    assert.deepEqual(calls, [["syllables", ["кор", "зи́н", "ка"]], ["line", "корзи́нка", true, undefined], ["line", "Привет!", false, "curious"]]);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(usage, { recursive: true, force: true });
+  }
+});

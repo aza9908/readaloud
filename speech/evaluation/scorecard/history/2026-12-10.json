@@ -1,0 +1,330 @@
+{
+ "schema": 1,
+ "date": "2026-12-10",
+ "label": "production baseline",
+ "commit": "011fdb0",
+ "env": {},
+ "data": {
+  "audio": {
+   "en.book": "a68aa7c5df2c0d7a",
+   "en.words": "13604172ef084a73",
+   "kk.book": "db4debd75d9a7b64",
+   "kk.words": "690650ec82c9b70b",
+   "ru.book": "20e8acfa18795dda",
+   "ru.words": "b89d7689b396a293"
+  }
+ },
+ "languages": {
+  "ru": {
+   "metrics": {
+    "wer.fleurs": 4.84,
+    "cer.fleurs": 3.24,
+    "latency.p50": 561,
+    "latency.p95": 565,
+    "accept.readingWord": 52.5,
+    "accept.readingFluent": 82.7,
+    "pages.word": 58.3,
+    "pages.fluent": 79.2,
+    "pages.cleanWord": 8.3,
+    "pages.afterSkip": 37.5,
+    "stalls.word": 2.17,
+    "stalls.fluent": 0.21,
+    "drift.word": 1.72,
+    "drift.fluent": 1.53,
+    "drift.ahead": 5,
+    "lag.word": 1.5,
+    "highlight.creditWord": 1.5,
+    "highlight.creditWordP90": 3.77,
+    "highlight.creditFluent": 0.99,
+    "highlight.creditFluentP90": 2.22,
+    "highlight.focusWord": 1.19,
+    "highlight.focusFluent": 0.38,
+    "fa.skip": 0,
+    "fa.substitute": 0,
+    "fa.silence": 0,
+    "accept.alone": 58.3,
+    "accept.afterWord": 79.2,
+    "fa.all": 4.9,
+    "fa.near": 6.3,
+    "fa.nearAfterWord": 8.1,
+    "fa.random": 0,
+    "fa.trunc": 2.3,
+    "fa.noise": 0,
+    "slice.adult": 58.6,
+    "slice.child": 58.7,
+    "slice.hard": 58.8,
+    "sliceFa.hard": 8.3,
+    "abstain.alone": 0,
+    "slice.fast": 58.6,
+    "sliceFa.fast": 4.2,
+    "slice.slow": 55.8,
+    "sliceFa.slow": 3.6,
+    "slice.snr20": 55.8,
+    "sliceFa.snr20": 3.8,
+    "slice.snr10": 48.6,
+    "sliceFa.snr10": 4
+   },
+   "counts": {
+    "wer.fleurs": 1199,
+    "latency.p95": 72,
+    "accept.readingWord": 179,
+    "accept.readingFluent": 179,
+    "pages.word": 24,
+    "pages.fluent": 24,
+    "pages.cleanWord": 24,
+    "pages.afterSkip": 24,
+    "fa.skip": 24,
+    "fa.substitute": 24,
+    "fa.silence": 24,
+    "accept.alone": 360,
+    "accept.afterWord": 120,
+    "fa.all": 1039,
+    "fa.near": 781,
+    "fa.nearAfterWord": 629,
+    "fa.random": 119,
+    "fa.trunc": 87,
+    "fa.noise": 52,
+    "slice.adult": 116,
+    "slice.child": 155,
+    "slice.hard": 34,
+    "sliceFa.hard": 72,
+    "abstain.alone": 360,
+    "slice.fast": 181,
+    "sliceFa.fast": 526,
+    "slice.slow": 181,
+    "sliceFa.slow": 526,
+    "slice.snr20": 181,
+    "sliceFa.snr20": 526,
+    "slice.snr10": 181,
+    "sliceFa.snr10": 526
+   }
+  },
+  "kk": {
+   "metrics": {
+    "wer.fleurs": 4.57,
+    "cer.fleurs": 1.54,
+    "wer.ksc": 5.04,
+    "cer.ksc": 0.95,
+    "latency.p50": 557,
+    "latency.p95": 560,
+    "accept.readingWord": 76.1,
+    "accept.readingFluent": 92.2,
+    "pages.word": 75,
+    "pages.fluent": 87.5,
+    "pages.cleanWord": 50,
+    "pages.afterSkip": 54.2,
+    "stalls.word": 1.63,
+    "stalls.fluent": 0.21,
+    "drift.word": 1.27,
+    "drift.fluent": 1.36,
+    "drift.ahead": 4,
+    "lag.word": 1.37,
+    "highlight.creditWord": 1.37,
+    "highlight.creditWordP90": 2.56,
+    "highlight.creditFluent": 1.07,
+    "highlight.creditFluentP90": 1.67,
+    "highlight.focusWord": 0.65,
+    "highlight.focusFluent": 0.43,
+    "fa.skip": 0,
+    "fa.substitute": 0,
+    "fa.silence": 0,
+    "accept.alone": 61.8,
+    "accept.afterWord": 77.5,
+    "fa.all": 4.8,
+    "fa.near": 6.5,
+    "fa.nearAfterWord": 2.7,
+    "fa.random": 0,
+    "fa.trunc": 0,
+    "fa.noise": 0,
+    "slice.adult": 64.1,
+    "slice.child": 62,
+    "slice.hard": 66.7,
+    "sliceFa.hard": 4.9,
+    "abstain.alone": 0,
+    "slice.fast": 62.8,
+    "sliceFa.fast": 2.7,
+    "slice.slow": 58.9,
+    "sliceFa.slow": 4.6,
+    "slice.snr20": 60.6,
+    "sliceFa.snr20": 4.4,
+    "slice.snr10": 50.6,
+    "sliceFa.snr10": 3.6
+   },
+   "counts": {
+    "wer.fleurs": 787,
+    "wer.ksc": 675,
+    "latency.p95": 72,
+    "accept.readingWord": 180,
+    "accept.readingFluent": 180,
+    "pages.word": 24,
+    "pages.fluent": 24,
+    "pages.cleanWord": 24,
+    "pages.afterSkip": 24,
+    "fa.skip": 24,
+    "fa.substitute": 24,
+    "fa.silence": 24,
+    "accept.alone": 356,
+    "accept.afterWord": 120,
+    "fa.all": 943,
+    "fa.near": 691,
+    "fa.nearAfterWord": 550,
+    "fa.random": 120,
+    "fa.trunc": 80,
+    "fa.noise": 52,
+    "slice.adult": 117,
+    "slice.child": 150,
+    "slice.hard": 90,
+    "sliceFa.hard": 182,
+    "abstain.alone": 356,
+    "slice.fast": 180,
+    "sliceFa.fast": 474,
+    "slice.slow": 180,
+    "sliceFa.slow": 474,
+    "slice.snr20": 180,
+    "sliceFa.snr20": 474,
+    "slice.snr10": 180,
+    "sliceFa.snr10": 474
+   }
+  },
+  "en": {
+   "metrics": {
+    "wer.fleurs": 4.43,
+    "cer.fleurs": 2.95,
+    "latency.p50": 699,
+    "latency.p95": 706,
+    "accept.readingWord": 61,
+    "accept.readingFluent": 91.4,
+    "pages.word": 54.2,
+    "pages.fluent": 87.5,
+    "pages.cleanWord": 29.2,
+    "pages.afterSkip": 37.5,
+    "stalls.word": 2,
+    "stalls.fluent": 0.04,
+    "drift.word": 1.54,
+    "drift.fluent": 1.43,
+    "drift.ahead": 3,
+    "lag.word": 1.25,
+    "highlight.creditWord": 1.25,
+    "highlight.creditWordP90": 3.41,
+    "highlight.creditFluent": 0.87,
+    "highlight.creditFluentP90": 1.21,
+    "highlight.focusWord": 0.81,
+    "highlight.focusFluent": 0.3,
+    "fa.skip": 0,
+    "fa.substitute": 0,
+    "fa.silence": 0,
+    "accept.alone": 70.2,
+    "accept.afterWord": 86.9,
+    "fa.all": 4,
+    "fa.near": 4.6,
+    "fa.nearAfterWord": 3.4,
+    "fa.random": 0,
+    "fa.trunc": 7.1,
+    "fa.noise": 0,
+    "slice.adult": 78.9,
+    "slice.child": 79.5,
+    "slice.hard": 100,
+    "sliceFa.hard": 16.7,
+    "abstain.alone": 0,
+    "slice.fast": 75.7,
+    "sliceFa.fast": 3.6,
+    "slice.slow": 66.1,
+    "sliceFa.slow": 3.4,
+    "slice.snr20": 71.3,
+    "sliceFa.snr20": 3.8,
+    "slice.snr10": 50.4,
+    "sliceFa.snr10": 3.6
+   },
+   "counts": {
+    "wer.fleurs": 1377,
+    "latency.p95": 72,
+    "accept.readingWord": 187,
+    "accept.readingFluent": 187,
+    "pages.word": 24,
+    "pages.fluent": 24,
+    "pages.cleanWord": 24,
+    "pages.afterSkip": 24,
+    "fa.skip": 24,
+    "fa.substitute": 23,
+    "fa.silence": 24,
+    "accept.alone": 228,
+    "accept.afterWord": 61,
+    "fa.all": 1077,
+    "fa.near": 835,
+    "fa.nearAfterWord": 677,
+    "fa.random": 120,
+    "fa.trunc": 70,
+    "fa.noise": 52,
+    "slice.adult": 57,
+    "slice.child": 78,
+    "slice.hard": 28,
+    "sliceFa.hard": 84,
+    "abstain.alone": 228,
+    "slice.fast": 115,
+    "sliceFa.fast": 531,
+    "slice.slow": 115,
+    "sliceFa.slow": 531,
+    "slice.snr20": 115,
+    "sliceFa.snr20": 531,
+    "slice.snr10": 115,
+    "sliceFa.snr10": 531
+   }
+  }
+ },
+ "shared": {
+  "metrics": {
+   "load.p95": 2.4,
+   "load.p50": 2.31
+  },
+  "counts": {
+   "load.p95": 186
+  }
+ },
+ "notes": [
+  "Baseline: workflow run 48617849705 (GitHub Actions, ubuntu-24.04, 2026-12-10), production configuration: GigaAM Multilingual v2 RNN-T int8, modified_beam_search 2 paths, page-word hotwords 3, text-aware kk,ru,en."
+ ],
+ "parts": {
+  "en-fleurs": {
+   "seconds": 134
+  },
+  "en-latency": {
+   "seconds": 55
+  },
+  "en-reading": {
+   "seconds": 910
+  },
+  "en-words": {
+   "seconds": 1133
+  },
+  "kk-fleurs": {
+   "seconds": 182
+  },
+  "kk-ksc": {
+   "seconds": 109
+  },
+  "kk-latency": {
+   "seconds": 44
+  },
+  "kk-load": {
+   "seconds": 31
+  },
+  "kk-reading": {
+   "seconds": 1079
+  },
+  "kk-words": {
+   "seconds": 1875
+  },
+  "ru-fleurs": {
+   "seconds": 169
+  },
+  "ru-latency": {
+   "seconds": 45
+  },
+  "ru-reading": {
+   "seconds": 804
+  },
+  "ru-words": {
+   "seconds": 1626
+  }
+ }
+}

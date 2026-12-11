@@ -1,0 +1,15 @@
+# Scrapes the Bookser services (compose names; on VPS nodes use their private addresses).
+# /metrics is never proxied to the internet; set BOOKSER_METRICS_TOKEN and a bearer here when the
+# network is shared.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 30s
+rule_files: [/etc/prometheus/alerts.yml]
+scrape_configs:
+  - job_name: bookser-asr
+    dns_sd_configs: [{ names: [asr], type: A, port: 8797 }]
+  - job_name: bookser-voice
+    static_configs: [{ targets: ["voice:8797"] }]
+  - job_name: bookser-data
+    # The cluster primary sums every data worker on BOOKSER_DATA_METRICS_PORT.
+    static_configs: [{ targets: ["data:9798"] }]

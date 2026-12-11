@@ -7,11 +7,12 @@
  * shared books (ownerId = null) instead; both can coexist.
  */
 
-import { collection, getDocs, query, where, writeBatch, doc } from "firebase/firestore";
-import { db } from "./firebase";
-import { bandForText } from "./readingLevel";
+import { collection, getDocs, query, where, writeBatch, doc } from "./bookserStore";
+import { db } from "./bookserStore";
+import { BAND_RANGE, bandForText, type AgeBand } from "./readingLevel";
 import { paginateText, countWords } from "./firestore";
 import type { Book, Language } from "./types";
+import { normaliseTitle } from "./libraryDedupe";
 import starter from "./starterBooks.json";
 
 interface StarterBook {
@@ -19,6 +20,9 @@ interface StarterBook {
   language: string;
   coverEmoji?: string;
   text: string;
+  /** Reading pages sized for the band (seed/books.full.json); older seeds had only text. */
+  pages?: string[];
+  band?: AgeBand;
   difficulty?: string;
   ageMin?: number;
   ageMax?: number;
@@ -27,6 +31,17 @@ interface StarterBook {
 const STARTER = starter as StarterBook[];
 
 export const STARTER_COUNT = STARTER.length;
+
+function starterKey(language: string, title: string) {
+  return language + ":" + normaliseTitle(title);
+}
+
+/** True when every starter tale of this language is already on the shelf (in any copy). */
+export function starterTalesShown(books: Pick<Book, "title" | "language">[], language: Language) {
+  const shown = new Set(books.map(book => starterKey(book.language, book.title)));
+  const wanted = STARTER.filter(book => book.language === language);
+  return wanted.length > 0 && wanted.every(book => shown.has(starterKey(book.language, book.title)));
+}
 
 /** Marks books created by this installer so we don't add them twice. */
 const STARTER_TAG = "starter-v1";
@@ -45,11 +60,21 @@ export async function hasStarterLibrary(uid: string): Promise<boolean> {
 export async function installStarterLibrary(uid: string): Promise<number> {
   const batch = writeBatch(db);
   let created = 0;
+  // A tale the family already has (an earlier install, a second tap, a shared seeded copy) is not
+  // added again: a second copy split the child's progress and showed the tale twice.
+  const [own, shared] = await Promise.all([
+    getDocs(query(collection(db, "books"), where("ownerId", "==", uid))),
+    getDocs(query(collection(db, "books"), where("ownerId", "==", null))),
+  ]);
+  const present = new Set([...own.docs, ...shared.docs].map(d => d.data() as Pick<Book, "title" | "language">)
+    .filter(book => book.title && book.language).map(book => starterKey(book.language, book.title)));
 
   for (const b of STARTER) {
-    const pages = paginateText(b.text);
+    if (present.has(starterKey(b.language, b.title))) continue;
+    const pages = b.pages?.length ? b.pages : paginateText(b.text);
     if (!pages.length) continue;
-    const totalWords = countWords(b.text);
+    const totalWords = countWords(pages.join(" "));
+    const band = b.band ?? bandForText(pages.join(" "), b.language as Book["language"]);
     const ref = doc(collection(db, "books"));
     batch.set(ref, {
       title: b.title,
@@ -58,9 +83,9 @@ export async function installStarterLibrary(uid: string): Promise<number> {
       totalWords,
       estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
       difficulty: (b.difficulty ?? "easy") as Book["difficulty"],
-      band: bandForText(pages.join(" "), b.language as Book["language"]),
-      ageMin: b.ageMin ?? 6,
-      ageMax: b.ageMax ?? 10,
+      band,
+      ageMin: b.ageMin ?? BAND_RANGE[band].min,
+      ageMax: b.ageMax ?? BAND_RANGE[band].max,
       coverEmoji: b.coverEmoji ?? "📖",
       coverUrl: null,
       ownerId: uid,
@@ -83,7 +108,6 @@ export async function saveDiscoveredBook(
     pages: string[];
     language: Language;
     coverEmoji?: string;
-    pageImages?: (string | null)[];
     sourceUrl?: string;
     origin: "wikisource" | "generated";
     age: number;
@@ -99,7 +123,6 @@ export async function saveDiscoveredBook(
     title: book.title.slice(0, 120),
     language: book.language,
     pages: book.pages,
-    pageImages: book.pageImages ?? null,
     totalWords,
     estimatedMinutes: Math.max(1, Math.round(totalWords / 60)),
     difficulty: "custom",

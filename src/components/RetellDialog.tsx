@@ -1,172 +1,337 @@
+import { RoomSheet } from "./RoomControls";
+import { BookserIcon } from "@/components/BookserIcon";
 /**
  * RetellDialog — «Перескажи своими словами».
- * Appears after the child finishes a chunk of pages. The child speaks a
- * retelling; it's transcribed with the Web Speech API and evaluated.
+ * Appears after the child finishes a chunk of pages, and at the end of a book before Shyraq's
+ * questions. The child speaks a retelling; it is transcribed, then checked by meaning
+ * (src/lib/retell.ts: Gemini on the Bookser server, the offline grader anywhere else).
+ * The result card shows stars, the story points the child told, one point to remember,
+ * and Shyraq says the feedback aloud.
  */
 
-import { useState } from "react";
-import { evaluateRetell, type RetellResult } from "@/lib/ai";
-import { useSpeechCapture } from "@/hooks/useSpeechCapture";
+import { useEffect, useRef, useState } from "react";
+import { Check, Lightbulb, Star } from "lucide-react";
+import { evaluateRetelling, retellStars, type RetellGrade } from "@/lib/retell";
+import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
+import { ShyraqAvatar } from "./ShyraqAvatar";
+import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
+import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
+import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
+import { PHRASE_SECONDS, SPEECH_SERVICE_ENABLED, transcribePhrase } from "@/lib/speechService";
 
 const COPY = {
   ru: {
+    model: "Загрузка языка",
+    microphoneStage: "Включаю микрофон…",
+    activation: "Микрофону нужно ещё одно нажатие. Нажми кнопку записи, чтобы начать.",
+    finishing: "Завершаю распознавание…",
+    cancel: "Отмена",
+    submit: "Проверить пересказ",
+    accept: "Завершить пересказ",
+    more: "Дополнить голосом",
+    type: "Написать ответ",
+    browser: "Распознать через браузер",
+    device: "Распознать на устройстве",
+    hearing: "Слышу голос…",
+    waiting: "Пока нет слов. Проверь выбранный микрофон или попробуй другой способ.",
+    accepted: "Пересказ принят",
+    yourWords: "Твои слова",
+    tail: "Последние слова могли потеряться. Проверь текст или дополни его голосом.",
+    unclear: "Голос слышен. Слова пока не разобраны.",
+    quiet: "Пока не слышно слов. Нажми «Рассказать» и попробуй ещё раз.",
+    permission: "Разреши доступ к микрофону в настройках этого сайта.",
+    modelError: "Не удалось загрузить язык. Проверь соединение и повтори попытку.",
+    microphone: "Проверь, подключён ли микрофон, и попробуй снова.",
+    service: "Служба распознавания браузера недоступна.",
     title: "Перескажи своими словами",
     sub: "Что произошло в этой части? Расскажи вслух.",
-    start: "🎤 Рассказать",
-    stop: "⏹ Готово",
+    start: "Рассказать",
+    stop: "Готово",
     listening: "Слушаю…",
     skip: "Пропустить",
     continue: "Читать дальше",
     again: "Рассказать ещё раз",
-    empty: "Нажми «Рассказать» и говори — я запишу.",
-    missed: "Ещё можно было упомянуть:",
-    checking: "Слушаю внимательно…",
-    unsupported: "Микрофон недоступен в этом браузере — можно пропустить.",
+    empty: "Нажми «Рассказать». Здесь появятся твои слова.",
+    subBook: "Что случилось в книге? Расскажи вслух.",
+    checking: "Шырақ слушает твой рассказ…",
+    great: "Отличный пересказ!",
+    good: "Хороший пересказ!",
+    begun: "Хорошее начало!",
+    told: "Есть в рассказе",
+    remember: "Вспомни ещё",
+    questions: "Вопросы от Шырақа",
+    stars: "{n} из 3 звёзд",
+    unsupported: "Распознавание недоступно. Можно написать пересказ.",
   },
   kk: {
+    model: "Тіл үлгісі жүктеліп жатыр",
+    microphoneStage: "Микрофон қосылып жатыр…",
+    activation: "Микрофонды қосу үшін жазу түймесін тағы бір рет бас.",
+    finishing: "Соңғы сөздер танылып жатыр…",
+    cancel: "Болдырмау",
+    submit: "Жауапты тексеру",
+    accept: "Жауапты аяқтау",
+    more: "Тағы айтып беру",
+    type: "Жауапты жазу",
+    browser: "Браузер арқылы тану",
+    device: "Құрылғыда тану",
+    hearing: "Даусың естіліп тұр…",
+    waiting: "Әзірге сөз танылмады. Микрофонды тексер немесе басқа тәсілді таңда.",
+    accepted: "Жауабың қабылданды",
+    yourWords: "Сенің сөздерің",
+    tail: "Соңғы сөздер толық танылмауы мүмкін. Мәтінді тексер немесе дауыспен толықтыр.",
+    unclear: "Даусың естіліп тұр. Сөздер әзірге танылмады.",
+    quiet: "Әзірге сөз естілмеді. «Айту» түймесін басып, қайта айтып көр.",
+    permission: "Сайт баптауларында микрофонға рұқсат бер.",
+    modelError: "Тіл үлгісі жүктелмеді. Байланысты тексеріп, қайта байқап көр.",
+    microphone: "Микрофонның қосылғанын тексеріп, қайта байқап көр.",
+    service: "Браузердің сөз тану қызметі қолжетімсіз.",
     title: "Өз сөзіңмен айтып бер",
     sub: "Бұл бөлімде не болды? Дауыстап айт.",
-    start: "🎤 Айту",
-    stop: "⏹ Дайын",
+    start: "Айту",
+    stop: "Дайын",
     listening: "Тыңдап тұрмын…",
     skip: "Өткізу",
     continue: "Әрі қарай оқу",
     again: "Қайта айту",
-    empty: "«Айту» түймесін бас та сөйле — мен жазып аламын.",
-    missed: "Мынаны да айтуға болар еді:",
-    checking: "Мұқият тыңдап тұрмын…",
-    unsupported: "Бұл браузерде микрофон жоқ — өткізуге болады.",
+    empty: "«Айту» түймесін бас. Жауабыңды бірнеше қысқа бөлікпен айта аласың.",
+    subBook: "Кітапта не болды? Дауыстап айт.",
+    checking: "Шырақ әңгімеңді тыңдап жатыр…",
+    great: "Керемет әңгіме!",
+    good: "Жақсы әңгіме!",
+    begun: "Жақсы бастама!",
+    told: "Әңгімеңде бар",
+    remember: "Тағы есіңе түсір",
+    questions: "Шырақтың сұрақтары",
+    stars: "3 жұлдыздың {n}",
+    unsupported: "Бұл браузерде сөзді тану мүмкін емес. Жауабыңды жазуға болады.",
   },
   en: {
+    model: "Downloading language",
+    microphoneStage: "Opening the microphone…",
+    activation: "Tap the recording button once more to turn on the microphone.",
+    finishing: "Finishing the last words…",
+    cancel: "Cancel",
+    submit: "Check my retelling",
+    accept: "Finish retelling",
+    more: "Add more by voice",
+    type: "Type my answer",
+    browser: "Use browser recognition",
+    device: "Recognize on this device",
+    hearing: "I can hear your voice…",
+    waiting: "No words yet. Check the selected microphone or try the other method.",
+    accepted: "Retelling received",
+    yourWords: "Your words",
+    tail: "The last words may be missing. Check the text or add to it by voice.",
+    unclear: "I can hear your voice. No words have been recognized yet.",
+    quiet: "No words were heard yet. Press “Start telling” and try again.",
+    permission: "Allow microphone access in the settings for this site.",
+    modelError: "The language could not be downloaded. Check your connection and retry.",
+    microphone: "Check that your microphone is connected and try again.",
+    service: "The browser speech service is unavailable.",
     title: "Retell it in your own words",
     sub: "What happened in this part? Say it out loud.",
-    start: "🎤 Start telling",
-    stop: "⏹ Done",
+    start: "Start telling",
+    stop: "Done",
     listening: "Listening…",
     skip: "Skip",
     continue: "Keep reading",
     again: "Tell it again",
-    empty: "Press “Start telling” and speak — I'll write it down.",
-    missed: "You could also mention:",
-    checking: "Listening carefully…",
-    unsupported: "Microphone isn't available in this browser — you can skip.",
+    empty: "Press “Start telling”. Your words will appear here.",
+    subBook: "What happened in the book? Say it out loud.",
+    checking: "Shyraq is listening to your story…",
+    great: "Great retelling!",
+    good: "Good retelling!",
+    begun: "Good start!",
+    told: "In your story",
+    remember: "Try to remember",
+    questions: "Questions from Shyraq",
+    stars: "{n} of 3 stars",
+    unsupported: "Speech recognition is unavailable. You can type your answer.",
   },
 } as const;
 
 interface Props {
+  device: DeviceSpeech | null;
+  engine: SpeechEngine | "server";
   open: boolean;
   chunkText: string;
   language: Language;
-  age: number;
+  playing: boolean;
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
+  play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
+  stopAudio: () => void;
+  voiceProfile?: string;
+  /** Shyraq can speak here (the speech service is on), even where the device cannot record clips. */
+  speak?: boolean;
+  /** "chunk": a few pages in the middle of a book; "book": the whole book, Shyraq's questions follow. */
+  mode?: "chunk" | "book";
+  title?: string;
+  age?: number;
+  /** Every graded retelling, so the reading session can keep the last score for the parent. */
+  onGraded?: (grade: RetellGrade) => void;
+  /** Leave the retelling: back to reading ("chunk") or on to the questions ("book"). */
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, chunkText, language, age, onContinue }: Props) {
+export function RetellDialog({ open, device, engine, chunkText, language, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile,
+  speak = false, mode = "chunk", title = "", age = 7, onGraded, onContinue }: Props) {
   const c = COPY[language] ?? COPY.ru;
-  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language]);
-  const [result, setResult] = useState<RetellResult | null>(null);
+  const kazakh = language === "kk";
+  const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
+  const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
+  const [feedback, setFeedback] = useState("");
+  const [grade, setGrade] = useState<RetellGrade | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [submitted, setSubmitted] = useState("");
+  const [written, setWritten] = useState<string | null>(null);
+  const [heard, setHeard] = useState("");
+  const [voiceError, setVoiceError] = useState("");
+  const clip = useRecordedPhrase(open && serverVoice && !!voiceProfile && written === null && !feedback && !checking,
+    voiceProfile ?? "", chunkText, PHRASE_SECONDS,
+    (segment, signal) => transcribePhrase(language, segment, signal),
+    text => {
+      if (text) setHeard(current => [current, text].filter(Boolean).join(" ").slice(0, 3000));
+      else setVoiceError(c.quiet);
+    }, setVoiceError);
+  const active = useRef(true);
+  const submitting = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   if (!open) return null;
 
   const finish = async () => {
-    speech.stop();
-    const said = speech.transcript.trim();
-    if (!said) return;
-    setChecking(true);
+    if (submitting.current) return;
+    submitting.current = true;
     try {
-      const r = await evaluateRetell({ chunkText, retelling: said, language, age });
-      setResult(r);
-    } finally {
+      const said = written === null ? serverVoice ? draft : await speech.finish() : written.trim();
+      if (!said || !active.current || document.hidden) return;
+      setSubmitted(said);
+      // Checked by meaning: which story points the child told, which one to remember.
+      setChecking(true);
+      const result = await evaluateRetelling({ language, age, title, text: chunkText, retelling: said });
+      if (!active.current) return;
       setChecking(false);
+      setGrade(result);
+      setFeedback(result.feedback);
+      onGraded?.(result);
+      if (voiceProfile || speak) void play([{ language, text: result.feedback }], { automatic: true });
+    } finally {
+      submitting.current = false;
     }
   };
-
-  const retry = () => {
-    setResult(null);
-    speech.reset();
-  };
-
-  const scoreColor =
-    !result ? "" : result.score >= 75 ? "text-emerald-500" : result.score >= 45 ? "text-brand-500" : "text-amber-500";
+  const leave = () => { active.current = false; speech.cancel(); clip.cancel(); stopAudio(); onContinue(); };
+  const retry = () => { stopAudio(); setFeedback(""); setGrade(null); setWritten(null); setHeard(""); setVoiceError(""); speech.reset(); };
+  const addVoice = () => { setVoiceError(""); void clip.toggle(); };
+  const loading = speech.stage === "model" || speech.stage === "microphone";
+  const busy = speech.stage === "finishing";
+  const draft = serverVoice ? [speech.text, heard].filter(Boolean).join(" ") : speech.text;
+  const supported = serverVoice ? !!voiceProfile : speech.supported;
+  const status = serverVoice ? (clip.stage === "requesting" ? c.microphoneStage
+    : clip.stage === "recording" ? c.listening : clip.stage === "transcribing" ? c.finishing : "")
+    : speech.stage === "model" ? c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
+    : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
+    : speech.stage === "finishing" ? c.finishing : "";
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4">
-      <div className="sheet max-w-md space-y-4 max-h-[92vh] overflow-y-auto">
-        {!result ? (
+    <RoomSheet title={c.title} className="guide-sheet shyraq-dialog space-y-4">
+        {checking ? (
+          <div className="text-center py-6" role="status">
+            <ShyraqAvatar mood="think" playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
+            <p className="font-display font-extrabold text-xl mt-2">{c.checking}</p>
+          </div>
+        ) : !feedback ? (
           <>
             <div className="text-center">
-              <div className="text-5xl mb-2">🗣️</div>
+              <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
+                mood={clip.stage === "recording" || speech.stage === "listening" ? "listen" : busy || clip.stage === "transcribing" ? "think" : "hello"} />
               <h2 className="font-display font-extrabold text-2xl text-ink dark:text-white">{c.title}</h2>
-              <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{c.sub}</p>
+              <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{mode === "book" ? c.subBook : c.sub}</p>
             </div>
 
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-4 min-h-[6.5rem] text-ink dark:text-white leading-relaxed">
-              {speech.transcript || speech.interim ? (
-                <p>
-                  {speech.transcript}{" "}
-                  <span className="text-ink-faint">{speech.interim}</span>
-                </p>
-              ) : (
-                <p className="text-ink-faint text-sm">
-                  {speech.isSupported ? c.empty : c.unsupported}
-                </p>
-              )}
+              {written !== null ? (
+                <textarea aria-label={c.type} className="w-full min-h-24 bg-transparent" value={written}
+                  onChange={event => setWritten(event.target.value)} maxLength={3000} />
+              ) : <p data-retell-transcript className={draft ? "" : "text-ink-faint text-sm"}>
+                {draft || (supported ? c.empty : kazakh ? "Жауабыңды жазып бере аласың." : c.unsupported)}
+              </p>}
             </div>
-
-            {speech.listening && (
-              <div className="flex items-center justify-center gap-2 text-brand-500 font-bold text-sm">
-                <span className="w-2.5 h-2.5 rounded-full bg-brand-500 animate-pulse" />
-                {c.listening}
-              </div>
-            )}
-
+            {status && <p role="status" className="text-center text-sm font-bold">{status}</p>}
+            {voiceError && written === null && <p role="alert" className="text-center text-sm">{voiceError}</p>}
+            {speech.problem && written === null && <p role="alert" className="text-center text-sm">
+              {speech.problem === "model" ? c.modelError : c[speech.problem]}
+            </p>}
             <div className="space-y-2">
-              {speech.listening ? (
-                <button className="btn-primary w-full" onClick={() => void finish()} disabled={checking}>
-                  {checking ? c.checking : c.stop}
-                </button>
-              ) : (
-                <button
-                  className="btn-primary w-full"
-                  onClick={speech.transcript ? () => void finish() : speech.start}
-                  disabled={!speech.isSupported || checking}
-                >
-                  {checking ? c.checking : speech.transcript ? c.stop : c.start}
-                </button>
-              )}
-              <button className="w-full text-sm font-bold text-ink-faint py-2" onClick={onContinue}>
+              {serverVoice ? <>
+                {written === null && supported && clip.stage !== "transcribing" && <button className="btn-primary w-full" disabled={clip.stage === "requesting"} onClick={addVoice}>
+                  {clip.stage === "recording" ? c.stop : clip.stage === "requesting" ? c.microphoneStage : draft ? c.more : c.start}
+                </button>}
+                {clip.stage !== "idle" && <button className="btn-ghost w-full" onClick={clip.cancel}>{c.cancel}</button>}
+                {clip.stage === "idle" && (written !== null || draft) && <button className={written === null ? "btn-ghost w-full" : "btn-primary w-full"}
+                  disabled={written !== null && !written.trim()} onClick={() => void finish()}>{SPEECH_SERVICE_ENABLED ? c.accept : c.submit}</button>}
+                {clip.stage === "idle" && written === null && <button className="btn-ghost w-full" onClick={() => setWritten(draft)}>{c.type}</button>}
+              </> : <>
+              {loading ? <button className="btn-ghost w-full" onClick={speech.pause}>{c.cancel}</button>
+                : speech.stage === "listening" || busy || written !== null || speech.text
+                ? <button className="btn-primary w-full" disabled={busy || (written !== null && !written.trim())} onClick={() => void finish()}>
+                    {busy ? status : speech.stage === "listening" ? c.stop : SPEECH_SERVICE_ENABLED ? c.accept : c.submit}
+                  </button>
+                : speech.supported && <button className="btn-primary w-full" onClick={() => speech.start()}>
+                    <BookserIcon value="🎤" size={17} line /> {c.start}
+                  </button>}
+              {written === null && !busy && (speech.stage === "listening" || speech.problem || loading) &&
+                (speech.engine === "browser" ? device : speech.hasNative) &&
+                <button className="btn-ghost w-full" onClick={() => speech.start(speech.engine === "browser" ? "device" : "browser")}>
+                  {speech.engine === "browser" ? c.device : c.browser}
+                </button>}
+              {speech.stage === "idle" && written === null && <>
+                {speech.text && <button className="btn-ghost w-full" onClick={() => speech.start()}>{c.more}</button>}
+              </>}
+              {written === null && !busy && <button className="btn-ghost w-full" onClick={() => {
+                speech.pause(); setWritten(speech.text);
+              }}>{c.type}</button>}
+              </>}
+              <button className="w-full text-sm font-bold text-ink-faint py-2" onClick={leave}>
                 {c.skip}
               </button>
             </div>
           </>
         ) : (
           <>
-            <div className="text-center">
-              <div className="text-5xl mb-2">{result.score >= 75 ? "🌟" : result.score >= 45 ? "👏" : "💪"}</div>
-              <p className={`font-display font-extrabold text-4xl ${scoreColor}`}>{result.score}</p>
-              <p className="text-ink-soft dark:text-ink-faint mt-2 leading-relaxed">{result.praise}</p>
+            <div className="text-center retell-result">
+              <ShyraqAvatar mood={grade && grade.score < 40 ? "encourage" : "celebrate"} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
+              <p className="font-display font-extrabold text-2xl">
+                {!grade ? c.accepted : grade.score >= 75 ? c.great : grade.score >= 40 ? c.good : grade.score >= 15 ? c.begun : c.accepted}
+              </p>
+              {grade && <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(retellStars(grade.score)))}>
+                {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= retellStars(grade.score) || undefined} />)}
+              </div>}
+              <p className="shyraq-reply mt-2" lang={language}>{feedback}</p>
             </div>
 
-            {result.missed?.length > 0 && (
-              <div className="rounded-2xl bg-amber-400/10 border border-amber-400/30 p-3">
-                <p className="text-xs font-extrabold uppercase tracking-wide text-amber-600 mb-1">{c.missed}</p>
-                <p className="text-sm text-ink dark:text-white">{result.missed.join(", ")}</p>
-              </div>
-            )}
+            {grade && grade.covered.length > 0 && <section className="retell-points" data-tone="good" lang={language}>
+              <h3>{c.told}</h3>
+              <ul>{grade.covered.slice(0, 4).map(point => <li key={point}><Check size={18} strokeWidth={3} aria-hidden="true" />{point}</li>)}</ul>
+            </section>}
+            {grade && grade.missed.length > 0 && <section className="retell-points" data-tone="hint" lang={language}>
+              <h3>{c.remember}</h3>
+              <ul><li><Lightbulb size={18} strokeWidth={2.4} aria-hidden="true" />{grade.missed[0]}</li></ul>
+            </section>}
 
-            {result.tip && (
-              <p className="text-sm text-ink-soft dark:text-ink-faint text-center">💡 {result.tip}</p>
-            )}
+            <div className="retell-words">
+              <h3>{c.yourWords}</h3>
+              <p lang={language}>{submitted}</p>
+            </div>
 
             <div className="space-y-2">
-              <button className="btn-primary w-full" onClick={onContinue}>{c.continue}</button>
+              <button className="btn-primary w-full" onClick={leave}>{mode === "book" ? c.questions : c.continue}</button>
               <button className="btn-ghost w-full" onClick={retry}>{c.again}</button>
             </div>
           </>
         )}
-      </div>
-    </div>
+    </RoomSheet>
   );
 }

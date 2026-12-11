@@ -1,72 +1,131 @@
 /**
- * ParentGate — экран ввода родительского кода перед дашбордом.
+ * ParentGate — родительский замок: код, контрольный вопрос и Face ID.
  *
- * Закрывает управление наградами и списание монет от самого ребёнка.
- * При первом заходе предлагает придумать код, дальше — спрашивает его.
+ * Закрывает награды, оплату и настройки от самого ребёнка. Без кода в семье
+ * предлагает придумать его (дважды), затем выбрать контрольный вопрос для
+ * пути «Забыли код?» и, где есть датчик, включить Face ID. Код остаётся
+ * источником правды: Face ID только удобство на этом устройстве.
+ *
+ * Состояние разрешения и счётчик попыток живут в ParentAccess.
  */
 
-import { useEffect, useState } from "react";
-import { Lock, Delete, ShieldCheck } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Delete, Lock, ScanFace, ShieldCheck } from "lucide-react";
+import { RoomSheet } from "./RoomControls";
+import { useParentAccess } from "./ParentAccess";
+import { useGuidePreferences } from "./GuidePreferences";
 import {
-  isValidPin, hashPin, initialGateState, registerFailure, registerSuccess,
-  isLockedOut, lockoutSecondsLeft, attemptsLeft, type GateState,
+  attemptsLeft, hashAnswer, hashPin, isLockedOut, isValidAnswer, isValidPin, lockoutSecondsLeft,
+  registerFailure, registerSuccess, RECOVERY_QUESTIONS, type RecoveryQuestion,
 } from "@/lib/parentGate";
-import { getParentPinHash, setParentPinHash, clearParentPinHash } from "@/lib/firestore";
-import { reauthenticateParent } from "@/lib/auth";
+import { biometricAvailable, enrollBiometric, forgetBiometric, hasBiometric, verifyBiometric } from "@/lib/parentBiometric";
+import { saveParentAccess, setParentRecovery } from "@/lib/firestore";
+import { gateCopy, type GatePurpose } from "@/lib/parentCopy";
+import { hasParentSignIn, reauthenticateParent } from "@/lib/auth";
 
 interface Props {
-  uid: string;
-  onUnlocked: () => void;
-  onCancel: () => void;
+  onUnlocked?: () => void;
+  /** Без onCancel окно не закрыть: так выглядит обязательный шаг после входа. */
+  onCancel?: () => void;
+  purpose?: GatePurpose;
 }
 
-export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
-  const [stored, setStored] = useState<string | null | undefined>(undefined);
+type Stage = "enter" | "create" | "confirm" | "question" | "face" | "forgot";
+
+const faceDeclinedKey = (uid: string) => "bookser.parentFaceIdDeclined." + uid;
+/** Отложенный вопрос не спрашиваем снова до перезагрузки. */
+const questionLater = new Set<string>();
+
+export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Props) {
+  const parent = useParentAccess();
+  const { uid, access, gate, setGate } = parent;
+  const { language } = useGuidePreferences();
+  const c = gateCopy[language];
+
+  const [stage, setStage] = useState<Stage | null>(null);
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
-  const [stage, setStage] = useState<"enter" | "create" | "confirm">("enter");
-  const [gate, setGate] = useState<GateState>(initialGateState());
-  const [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now());
+  /** Новый код после «Забыли код?»: другой заголовок, вопрос уже есть. */
   const [resetting, setResetting] = useState(false);
-  const [resetError, setResetError] = useState("");
+  /** Хеш нового кода ждёт контрольного вопроса, чтобы сохранить их одной записью. */
+  const [pendingHash, setPendingHash] = useState<string | null>(null);
+  /** Вопрос предложен после ввода старого кода: его можно отложить. */
+  const [optionalQuestion, setOptionalQuestion] = useState(false);
+  const [question, setQuestion] = useState<RecoveryQuestion>(RECOVERY_QUESTIONS[0]);
+  const [answer, setAnswer] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  const [faceReady, setFaceReady] = useState(false);
+  const autoFace = useRef(false);
 
-  /**
-   * Сброс кода через повторный вход в аккаунт. Ребёнок не знает пароля от
-   * почты родителя, поэтому это работает как доказательство права.
-   */
-  const doReset = async () => {
-    setResetError("");
-    try {
-      await reauthenticateParent();
-      await clearParentPinHash(uid);
-      setStored(null);
-      setStage("create");
-      setPin(""); setConfirmPin("");
-      setResetting(false);
-    } catch {
-      setResetError("Не удалось подтвердить вход. Попробуйте ещё раз.");
-    }
-  };
+  const locked = isLockedOut(gate, now);
 
-  // Тикаем, пока действует блокировка, чтобы обратный отсчёт был живым.
+  // Первый экран зависит от того, есть ли у семьи код.
+  useEffect(() => {
+    if (access && stage === null) setStage(access.pinHash ? "enter" : "create");
+  }, [access, stage]);
+
+  useEffect(() => { void biometricAvailable().then(setFaceReady); }, []);
+
+  // Живой обратный отсчёт паузы.
   useEffect(() => {
     if (!isLockedOut(gate, Date.now())) return;
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [gate]);
 
+  // Face ID включён на этом устройстве: пробуем его сразу, при неудаче остаётся код.
   useEffect(() => {
-    void getParentPinHash(uid).then((h) => {
-      setStored(h);
-      setStage(h ? "enter" : "create");
-    });
-  }, [uid]);
+    if (stage !== "enter" || autoFace.current || !hasBiometric(uid) || isLockedOut(gate, Date.now())) return;
+    autoFace.current = true;
+    void tryFace();
+  }, [stage, uid]);
 
-  const locked = isLockedOut(gate, now);
+  const finish = () => {
+    parent.unlock();
+    onUnlocked?.();
+  };
+
+  const offerFaceOrFinish = (fresh: boolean) => {
+    let declined = false;
+    try { declined = localStorage.getItem(faceDeclinedKey(uid)) === "1"; } catch { /* Спросим снова. */ }
+    if (faceReady && !hasBiometric(uid) && (fresh || !declined)) setStage("face");
+    else finish();
+  };
+
+  /** Код подтверждён или создан: дальше вопрос (если его нет), Face ID, вход. */
+  const afterCode = (fresh: boolean) => {
+    setPin(""); setConfirmPin(""); setError("");
+    if (!access?.recovery && !questionLater.has(uid)) {
+      setOptionalQuestion(!fresh);
+      setStage("question");
+      return;
+    }
+    offerFaceOrFinish(fresh);
+  };
+
+  async function tryFace() {
+    if (busy) return;
+    setBusy(true);
+    const ok = await verifyBiometric(uid);
+    setBusy(false);
+    if (ok) {
+      setGate(registerSuccess());
+      afterCode(false);
+    }
+  }
+
+  const fail = (message: (left: number) => string) => {
+    const at = Date.now();
+    const next = registerFailure(gate, at);
+    setGate(next);
+    setNow(at);
+    setError(isLockedOut(next, at) ? c.tooMany : message(attemptsLeft(next)));
+  };
 
   const press = (digit: string) => {
-    if (locked) return;
+    if (locked || busy) return;
     setError("");
     const target = stage === "confirm" ? confirmPin : pin;
     if (target.length >= 4) return;
@@ -76,7 +135,7 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
     if (next.length === 4) void submit(next);
   };
 
-  const back = () => {
+  const erase = () => {
     setError("");
     if (stage === "confirm") setConfirmPin((v) => v.slice(0, -1));
     else setPin((v) => v.slice(0, -1));
@@ -84,157 +143,256 @@ export function ParentGate({ uid, onUnlocked, onCancel }: Props) {
 
   const submit = async (value: string) => {
     if (stage === "create") {
-      if (!isValidPin(value)) { setError("Нужны 4 цифры"); setPin(""); return; }
+      if (!isValidPin(value)) { setError(c.mismatch); setPin(""); return; }
       setStage("confirm");
       return;
     }
-
     if (stage === "confirm") {
       if (value !== pin) {
-        setError("Коды не совпали — попробуйте ещё раз");
+        setError(c.mismatch);
         setPin(""); setConfirmPin(""); setStage("create");
         return;
       }
-      const h = await hashPin(value, uid);
-      await setParentPinHash(uid, h);
-      onUnlocked();
+      const hash = await hashPin(value, uid);
+      if (!access?.recovery) {
+        // Код без вопроса не сохраняем: сначала вопрос, потом всё вместе.
+        setPendingHash(hash);
+        afterCode(true);
+        return;
+      }
+      setBusy(true);
+      try {
+        await saveParentAccess(uid, hash);
+        parent.setAccess({ pinHash: hash, recovery: access.recovery });
+        afterCode(true);
+      } catch {
+        setError(c.saveFailed);
+        setConfirmPin("");
+      } finally {
+        setBusy(false);
+      }
       return;
     }
-
     // stage === "enter"
-    const h = await hashPin(value, uid);
-    if (h === stored) {
+    const hash = await hashPin(value, uid);
+    if (hash === access?.pinHash) {
       setGate(registerSuccess());
-      onUnlocked();
+      afterCode(false);
     } else {
-      const next = registerFailure(gate, Date.now());
-      setGate(next);
       setPin("");
-      setNow(Date.now());
-      setError(
-        isLockedOut(next, Date.now())
-          ? "Слишком много попыток"
-          : `Неверный код. Осталось попыток: ${attemptsLeft(next)}`,
-      );
+      fail(c.wrongCode);
     }
   };
 
-  const shown = stage === "confirm" ? confirmPin : pin;
-  const title =
-    stage === "create" ? "Придумайте код"
-    : stage === "confirm" ? "Повторите код"
-    : "Родительский код";
-  const subtitle =
-    stage === "create" ? "Четыре цифры, которые знаете только вы"
-    : stage === "confirm" ? "Введите те же цифры ещё раз"
-    : "Введите код, чтобы открыть дашборд";
+  const saveQuestion = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    if (!isValidAnswer(answer)) { setError(c.answerShort); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const recovery = { question, answerHash: await hashAnswer(answer, uid) };
+      if (pendingHash) await saveParentAccess(uid, pendingHash, recovery);
+      else await setParentRecovery(uid, recovery);
+      parent.setAccess({ pinHash: pendingHash ?? access?.pinHash ?? null, recovery });
+      setPendingHash(null);
+      setAnswer("");
+      offerFaceOrFinish(!optionalQuestion);
+    } catch {
+      setError(c.saveFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  if (stored === undefined) {
+  const skipQuestion = () => {
+    questionLater.add(uid);
+    setError("");
+    offerFaceOrFinish(false);
+  };
+
+  const checkAnswer = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (busy || locked || !access?.recovery) return;
+    if (!isValidAnswer(answer)) { setError(c.answerShort); return; }
+    setBusy(true);
+    const hash = await hashAnswer(answer, uid);
+    setBusy(false);
+    if (hash !== access.recovery.answerHash) { fail(c.wrongAnswer); return; }
+    setGate(registerSuccess());
+    startReset();
+  };
+
+  /** Право на новый код подтверждено: Face ID старого кода забываем. */
+  const startReset = () => {
+    forgetBiometric(uid);
+    setAnswer(""); setPin(""); setConfirmPin(""); setError("");
+    setResetting(true);
+    setStage("create");
+  };
+
+  const reauth = async () => {
+    setError("");
+    try {
+      await reauthenticateParent();
+      startReset();
+    } catch {
+      setError(c.reauthFailed);
+    }
+  };
+
+  const enableFace = async () => {
+    setBusy(true);
+    await enrollBiometric(uid, c.enterTitle);
+    setBusy(false);
+    finish();
+  };
+
+  const declineFace = () => {
+    try { localStorage.setItem(faceDeclinedKey(uid), "1"); } catch { /* Спросим в следующий раз. */ }
+    finish();
+  };
+
+  if (access === null) {
     return (
-      <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 backdrop-blur-sm">
-        <p className="text-white/80 text-sm">Загружаю…</p>
+      <RoomSheet title={c.enterTitle} onClose={onCancel} className="pin-sheet text-center">
+        <p role="alert" className="text-sm text-ink-faint my-4">{c.loadFailed}</p>
+        <button className="btn-primary w-full" onClick={parent.reload}>{c.retry}</button>
+        {onCancel && <button className="btn-ghost w-full mt-2" onClick={onCancel}>{c.cancel}</button>}
+      </RoomSheet>
+    );
+  }
+
+  if (!access || stage === null) {
+    return (
+      <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 backdrop-blur-sm" role="status">
+        <p className="text-white/80 text-sm">{c.loading}</p>
       </div>
     );
   }
 
-  return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="sheet max-w-xs w-full text-center">
-        <div className="w-14 h-14 rounded-2xl bg-brand-500/10 grid place-items-center mx-auto mb-3">
-          {stage === "enter"
-            ? <Lock className="w-7 h-7 text-brand-500" strokeWidth={2.2} />
-            : <ShieldCheck className="w-7 h-7 text-brand-500" strokeWidth={2.2} />}
-        </div>
-        <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">{title}</h2>
-        <p className="text-sm text-ink-faint mt-1 mb-5">{subtitle}</p>
-
-        {/* Точки-индикаторы вместо цифр — чтобы код нельзя было подсмотреть */}
-        <div className="flex justify-center gap-3 mb-5">
-          {[0, 1, 2, 3].map((i) => (
-            <span
-              key={i}
-              className={`w-3.5 h-3.5 rounded-full transition-all ${
-                i < shown.length ? "bg-brand-500 scale-110" : "bg-black/10 dark:bg-white/15"
-              }`}
-            />
-          ))}
-        </div>
-
-        {error && <p className="text-sm font-bold text-red-500 mb-3">{error}</p>}
-        {locked && (
-          <p className="text-sm text-ink-faint mb-3">
-            Подождите {lockoutSecondsLeft(gate, now)} сек.
-          </p>
-        )}
-
-        <div className="grid grid-cols-3 gap-2">
-          {["1","2","3","4","5","6","7","8","9"].map((d) => (
-            <button
-              key={d}
-              onClick={() => press(d)}
-              disabled={locked}
-              className="h-14 rounded-2xl bg-black/[0.04] dark:bg-white/5 font-display font-bold text-xl text-ink dark:text-white active:scale-95 transition-transform disabled:opacity-40"
-            >
-              {d}
-            </button>
-          ))}
-          <button onClick={onCancel}
-            className="h-14 rounded-2xl text-sm font-bold text-ink-faint">
-            Отмена
-          </button>
-          <button
-            onClick={() => press("0")}
-            disabled={locked}
-            className="h-14 rounded-2xl bg-black/[0.04] dark:bg-white/5 font-display font-bold text-xl text-ink dark:text-white active:scale-95 transition-transform disabled:opacity-40"
-          >
-            0
-          </button>
-          <button onClick={back} disabled={locked}
-            className="h-14 rounded-2xl grid place-items-center text-ink-faint disabled:opacity-40">
-            <Delete className="w-5 h-5" strokeWidth={2.2} />
-          </button>
-        </div>
-
-        {stage === "enter" && (
-          <>
-            <button
-              className="text-xs text-brand-500 font-bold mt-4"
-              onClick={() => setResetting(true)}
-            >
-              Забыли код?
-            </button>
-            <p className="text-[11px] text-ink-faint mt-2 leading-relaxed">
-              Код защищает награды и статистику от самого ребёнка.
-            </p>
-          </>
-        )}
-
-        {/* Сброс кода. Право на сброс подтверждается повторным входом в
-            аккаунт Google: владелец аккаунта — родитель, а ребёнок пароля
-            от почты не знает. Это надёжнее «секретного вопроса», который
-            ребёнок наверняка угадает. */}
-        {resetting && (
-          <div className="mt-4 rounded-2xl border-2 border-brand-500/20 p-4 text-left">
-            <p className="text-sm font-bold text-ink dark:text-white mb-1">Сброс кода</p>
-            <p className="text-xs text-ink-faint leading-relaxed mb-3">
-              Чтобы задать новый код, подтвердите, что вы владелец аккаунта —
-              войдите в него ещё раз.
-            </p>
-            {resetError && <p className="text-xs text-red-500 mb-2">{resetError}</p>}
-            <div className="flex gap-2">
-              <button
-                className="btn-primary flex-1 !py-2 text-sm"
-                onClick={() => void doReset()}
-              >
-                Подтвердить вход
-              </button>
-              <button className="btn-ghost !py-2 text-sm" onClick={() => setResetting(false)}>
-                Отмена
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+  const icon = (Icon: typeof Lock) => (
+    <div className="pin-icon w-14 h-14 rounded-2xl bg-brand-500/10 grid place-items-center mx-auto mb-3">
+      <Icon className="w-7 h-7 text-brand-500" strokeWidth={2.2} aria-hidden="true" />
     </div>
+  );
+  const messages = (
+    <>
+      {error && <p role="alert" className="text-sm font-bold text-red-500 mb-3">{error}</p>}
+      {locked && <p className="text-sm text-ink-faint mb-3">{c.wait(lockoutSecondsLeft(gate, now))}</p>}
+    </>
+  );
+
+  if (stage === "question") {
+    return (
+      <RoomSheet title={c.questionTitle} onClose={onCancel} className="pin-sheet">
+        {icon(ShieldCheck)}
+        <h2 className="font-display font-extrabold text-xl text-ink dark:text-white text-center">{c.questionTitle}</h2>
+        <p className="text-sm text-ink-faint mt-1 mb-4 text-center">{c.questionHint}</p>
+        <form onSubmit={saveQuestion} className="grid gap-2">
+          <div className="grid gap-2" role="group" aria-label={c.questionTitle}>
+            {RECOVERY_QUESTIONS.map((q) => (
+              <button key={q} type="button" aria-pressed={question === q} onClick={() => setQuestion(q)}
+                className={`min-h-14 rounded-2xl px-4 text-left font-bold border-2 ${question === q ? "border-brand-500 bg-brand-500/10" : "border-black/10 dark:border-white/15"}`}>
+                {c.questions[q]}
+              </button>
+            ))}
+          </div>
+          <label htmlFor="parent-answer" className="text-sm font-bold mt-2">{c.answer}</label>
+          <input id="parent-answer" className="input" value={answer} maxLength={80} autoComplete="off"
+            onChange={(e) => { setAnswer(e.target.value); setError(""); }} />
+          {messages}
+          <button className="btn-primary w-full" disabled={busy}>{c.save}</button>
+          {optionalQuestion && <button type="button" className="btn-ghost w-full" onClick={skipQuestion}>{c.later}</button>}
+        </form>
+      </RoomSheet>
+    );
+  }
+
+  if (stage === "face") {
+    return (
+      <RoomSheet title={c.faceTitle} onClose={finish} className="pin-sheet text-center">
+        {icon(ScanFace)}
+        <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">{c.faceTitle}</h2>
+        <p className="text-sm text-ink-faint mt-1 mb-5">{c.faceHint}</p>
+        <button className="btn-primary w-full" disabled={busy} onClick={() => void enableFace()}>{c.faceOn}</button>
+        <button className="btn-ghost w-full mt-2" disabled={busy} onClick={declineFace}>{c.later}</button>
+      </RoomSheet>
+    );
+  }
+
+  if (stage === "forgot") {
+    const recovery = access.recovery;
+    return (
+      <RoomSheet title={c.forgot} onClose={onCancel} className="pin-sheet">
+        {icon(ShieldCheck)}
+        <h2 className="font-display font-extrabold text-xl text-ink dark:text-white text-center">{c.forgot}</h2>
+        {recovery ? (
+          <form onSubmit={checkAnswer} className="grid gap-2 mt-3">
+            <p className="text-sm text-ink-faint text-center mb-2">{c.forgotHint}</p>
+            <label htmlFor="parent-recovery" className="text-sm font-bold">{c.questions[recovery.question]}</label>
+            <input id="parent-recovery" className="input" value={answer} maxLength={80} autoComplete="off" disabled={locked}
+              onChange={(e) => { setAnswer(e.target.value); setError(""); }} />
+            {messages}
+            <button className="btn-primary w-full" disabled={busy || locked}>{c.check}</button>
+          </form>
+        ) : (
+          <p className="text-sm text-ink-faint text-center my-3">{c.noQuestion}</p>
+        )}
+        {!recovery && messages}
+        {hasParentSignIn() && <button className="btn-ghost w-full mt-2" onClick={() => void reauth()}>{c.reauth}</button>}
+        <button className="btn-ghost w-full mt-2" onClick={() => { setStage("enter"); setAnswer(""); setError(""); }}>{c.back}</button>
+      </RoomSheet>
+    );
+  }
+
+  const shown = stage === "confirm" ? confirmPin : pin;
+  const title = stage === "create" ? (resetting ? c.resetTitle : c.createTitle) : stage === "confirm" ? c.confirmTitle : c.enterTitle;
+  const subtitle = stage === "create" ? c.createWhy : stage === "confirm" ? c.confirmHint : c.purpose[purpose];
+  const digitClass = "h-14 rounded-2xl bg-black/[0.04] dark:bg-white/5 font-display font-bold text-xl text-ink dark:text-white active:scale-95 transition-transform disabled:opacity-40";
+
+  return (
+    <RoomSheet title={title} onClose={onCancel} className="pin-sheet text-center">
+      {icon(stage === "enter" ? Lock : ShieldCheck)}
+      <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">{title}</h2>
+      <p className="text-sm text-ink-faint mt-1 mb-5">{subtitle}</p>
+
+      {/* Точки вместо цифр, чтобы код нельзя было подсмотреть */}
+      {/* Four dots pulse once when the code is complete; a wrong code shakes them (CSS only). */}
+      <div className="pin-dots flex justify-center gap-3 mb-5" aria-hidden="true"
+        data-full={shown.length === 4 || undefined} data-error={!!error || undefined}>
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={`w-3.5 h-3.5 rounded-full transition-all ${i < shown.length ? "bg-brand-500 scale-110" : "bg-black/10 dark:bg-white/15"}`} />
+        ))}
+      </div>
+
+      {messages}
+
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label={c.digits}>
+        {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+          <button key={d} onClick={() => press(d)} disabled={locked || busy} className={digitClass}>{d}</button>
+        ))}
+        {onCancel
+          ? <button onClick={onCancel} className="h-14 rounded-2xl text-sm font-bold text-ink-faint">{c.cancel}</button>
+          : <span />}
+        <button onClick={() => press("0")} disabled={locked || busy} className={digitClass}>0</button>
+        <button onClick={erase} aria-label={c.erase} disabled={locked || busy}
+          className="h-14 rounded-2xl grid place-items-center text-ink-faint disabled:opacity-40">
+          <Delete className="w-5 h-5" strokeWidth={2.2} />
+        </button>
+      </div>
+
+      {stage === "enter" && (
+        <>
+          {hasBiometric(uid) && (
+            <button className="btn-ghost w-full mt-4 flex items-center justify-center gap-2" disabled={busy || locked} onClick={() => void tryFace()}>
+              <ScanFace className="w-5 h-5" aria-hidden="true" />{c.faceUse}
+            </button>
+          )}
+          <button className="bar-link mx-auto mt-3" onClick={() => { setStage("forgot"); setError(""); }}>{c.forgot}</button>
+          <p className="text-xs text-ink-faint mt-2 leading-relaxed">{c.why}</p>
+        </>
+      )}
+    </RoomSheet>
   );
 }

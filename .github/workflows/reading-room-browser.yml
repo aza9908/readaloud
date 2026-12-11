@@ -1,0 +1,149 @@
+name: Reading room browser checks
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package*.json"
+      - "test/reading-room.browser.mjs"
+      - "test/vpsReading.browser.mjs"
+      - "test/ownTale.browser.mjs"
+      - "test/parentCode.browser.mjs"
+      - "test/childShell.browser.mjs"
+      - "firestore.rules"
+      - "server/**"
+      - "test/ageIllustrations.browser.mjs"
+      - "test/fixtures/berry-story.mjs"
+      - "test/deviceReading.browser.mjs"
+      - "test/fixtures/device-speech/**"
+      - "scripts/prepare-device-speech.mjs"
+      - "scripts/prepare-kazakh-dictation.mjs"
+      - "speech/edition-text.mjs"
+      - "test/kazakhPhrase.browser.mjs"
+      - "test/guestTransfer.browser.mjs"
+      - "test/ageBands.browser.mjs"
+      - "guest/**"
+      - "apple/**"
+      - ".github/workflows/reading-room-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-build:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run whatsapp:export -- apple/Resources/reading-room.html
+      - name: Compile the SwiftUI targets for iPhone, iPad, and Mac
+        run: |
+          xcodebuild -version
+          SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          test "${SDK_VERSION%%.*}" -ge 26
+          for platform in iOS macOS; do
+            xcodebuild -project apple/Bookser.xcodeproj -scheme Bookser -configuration Release \
+              -destination "generic/platform=$platform" -derivedDataPath "$RUNNER_TEMP/bookser-$platform" \
+              CODE_SIGNING_ALLOWED=NO -quiet build
+          done
+
+  reading-room:
+    runs-on: macos-15-intel
+    timeout-minutes: 22
+    env:
+      VITE_KAZAKH_ASR: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: public/assets/speech
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs', 'scripts/prepare-kazakh-dictation.mjs', 'src/lib/kazakhDictationModel.json', 'src/lib/russianReadingModel.json') }}
+      - run: npm ci
+      - run: npm ci --prefix guest
+      - name: Build for the local emulator project
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+      - run: npx playwright-core install webkit chromium
+      - name: Check the reading flow in browsers
+        run: |
+          jq '{firestore, functions: [{source:"guest",codebase:"guest",runtime:"nodejs22"}], emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, functions: {host:"127.0.0.1",port:5001}, ui: {enabled: false}}}' firebase.json > firebase.browser.json
+          npx --yes firebase-tools@15.37.0 emulators:exec --config firebase.browser.json --project demo-bookser --only auth,firestore,functions 'node test/reading-room.browser.mjs'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reading-room-screens
+          path: test-results/reading-room/
+          retention-days: 5
+          if-no-files-found: ignore
+
+  device-speech:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/cache@v4
+        with:
+          path: public/assets/speech
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs', 'scripts/prepare-kazakh-dictation.mjs', 'src/lib/kazakhDictationModel.json', 'src/lib/russianReadingModel.json') }}
+      - run: npm ci
+      - name: Build the app and its verified speech models
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+          VITE_KAZAKH_ASR: "1"
+      - run: npx playwright-core install --with-deps ${{ matrix.browser }}
+      - name: Recover from an unavailable native speech service with real audio
+        run: |
+          jq '{firestore, emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, ui: {enabled: false}}}' firebase.json > firebase.browser.json
+          npx --yes firebase-tools@15.37.0 emulators:exec --config firebase.browser.json --project demo-bookser --only auth,firestore 'node test/deviceReading.browser.mjs ${{ matrix.browser }}'
+      - name: Read from a migrated VPS bookmark and verify the parental report
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+          VITE_KAZAKH_ASR: "1"
+          VITE_BOOKSER_LOCAL_DATA: "1"
+        run: |
+          node --test server/test/*.test.mjs
+          npm run build
+          node test/vpsReading.browser.mjs ${{ matrix.browser }}
+          node test/ownTale.browser.mjs ${{ matrix.browser }}
+          node test/ageBands.browser.mjs ${{ matrix.browser }} test-results/age-bands

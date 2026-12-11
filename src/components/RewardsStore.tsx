@@ -1,3 +1,5 @@
+import { BookserIcon } from "@/components/BookserIcon";
+import { RoomSheet, CloseButton } from "@/components/RoomControls";
 /**
  * RewardsStore — витрина «хотелок», которые добавил родитель.
  *
@@ -13,6 +15,7 @@ import { Coins, Gift, Check, Hourglass } from "lucide-react";
 import { getRewards, requestReward, getPendingRequests } from "@/lib/firestore";
 import { useToast } from "@/components/Toast";
 import type { ChildProfile, ParentReward } from "@/lib/types";
+import { pulse } from "@/lib/motion";
 
 export function RewardsStore({
   open, uid, profile, onClose,
@@ -45,13 +48,14 @@ export function RewardsStore({
 
   if (!open) return null;
 
-  const request = async (r: ParentReward) => {
+  const request = async (r: ParentReward, card?: Element | null) => {
     if (busy) return;
     setBusy(r.id);
     try {
       const res = await requestReward(uid, profile, r);
       if (res.ok) {
         setPendingIds((s) => new Set(s).add(r.id));
+        pulse(card);
         toast({ icon: "✨", title: "Запрос отправлен родителям", description: r.title });
       } else if (res.reason === "not_enough") {
         toast({ icon: "🪙", title: "Пока не хватает монет", description: "Почитай ещё немного" });
@@ -62,12 +66,8 @@ export function RewardsStore({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[66] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm p-0 sm:p-4"
-      onClick={onClose}
-    >
-      <div className="sheet max-w-lg max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between mb-4">
+    <RoomSheet title="Мои хотелки" onClose={onClose}>
+        <div className="sheet-toolbar">
           <div>
             <p className="eyebrow mb-1">Мои хотелки</p>
             <p className="text-sm text-ink-soft dark:text-ink-faint">Копи монеты и выбирай награду</p>
@@ -77,7 +77,7 @@ export function RewardsStore({
               <Coins className="w-4 h-4 text-amber-500" strokeWidth={2.4} />
               <span className="font-display font-bold text-amber-600 dark:text-amber-400 tabular-nums">{coins}</span>
             </span>
-            <button className="text-2xl text-ink-faint w-8 h-8" onClick={onClose} aria-label="Закрыть">×</button>
+            <CloseButton onClick={onClose} />
           </div>
         </div>
 
@@ -100,11 +100,11 @@ export function RewardsStore({
               const pending = pendingIds.has(r.id);
               const progress = Math.min(100, (coins / r.price) * 100);
               return (
-                <div key={r.id} className="card p-4 flex items-center gap-4">
+                <div key={r.id} className="card reward-card p-4 flex items-center gap-4">
                   {r.photo ? (
                     <img src={r.photo} alt="" className="w-14 h-14 rounded-2xl object-cover shrink-0" />
                   ) : (
-                    <span className="text-4xl shrink-0 w-14 text-center">{r.emoji}</span>
+                    <span className="text-4xl shrink-0 w-14 text-center"><BookserIcon value={r.emoji} size={46} fallback="gift" /></span>
                   )}
                   <div className="flex-1 min-w-0">
                     <p className="font-display font-bold text-ink dark:text-white truncate">{r.title}</p>
@@ -118,18 +118,18 @@ export function RewardsStore({
                     )}
                   </div>
                   {pending ? (
-                    <span className="shrink-0 flex items-center gap-1 text-xs font-bold text-brand-500 rounded-full bg-brand-500/10 px-3 py-2">
+                    <span className="reward-pending shrink-0 flex items-center gap-1 text-xs font-bold text-brand-500 rounded-full bg-brand-500/10 px-3 py-2">
                       <Hourglass className="w-3.5 h-3.5" strokeWidth={2.4} /> Ждёт
                     </span>
                   ) : (
                     <button
-                      className={`shrink-0 rounded-2xl py-2 px-4 text-sm font-bold transition-all ${
+                      className={`shrink-0 min-h-12 rounded-2xl py-2 px-4 text-sm font-bold transition-all ${
                         affordable
                           ? "bg-brand-500 text-white hover:bg-brand-600"
                           : "bg-black/[0.05] dark:bg-white/10 text-ink-faint"
                       }`}
                       disabled={busy === r.id || !affordable}
-                      onClick={() => void request(r)}
+                      onClick={event => void request(r, event.currentTarget.closest(".reward-card"))}
                     >
                       {affordable ? "Хочу!" : `−${r.price - coins}`}
                     </button>
@@ -144,7 +144,6 @@ export function RewardsStore({
           Когда монет хватит, нажми «Хочу!» — родители получат запрос и выдадут награду.
           Монеты спишутся после подтверждения.
         </p>
-      </div>
-    </div>
+    </RoomSheet>
   );
 }

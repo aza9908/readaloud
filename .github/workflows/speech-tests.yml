@@ -1,0 +1,45 @@
+name: Speech tests
+# Runs the speech service tests (speech/test) and the app tests that cover Shyraq's voice for every
+# pull request that touches the speech service, the voice scripts or the stress dictionaries.
+# No model download and no keys: the speech tests mock ElevenLabs and skip what needs the models.
+on:
+  pull_request:
+    paths:
+      - "speech/**"
+      - "scripts/voice-samples.mts"
+      - "scripts/record-guide-intro.mjs"
+      - "src/lib/pronunciation.ts"
+      - "src/lib/narrationStress.ts"
+      - "src/lib/wordPractice.ts"
+      - "test/guideVoice.test.mjs"
+      - "test/pronunciation.test.mjs"
+      - ".github/workflows/speech-tests.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            speech/package-lock.json
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Install dependencies (no model download)
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix speech --ignore-scripts --no-audit --no-fund
+      - name: Speech service tests
+        run: npm --prefix speech test
+      - name: Voice and stress tests
+        run: |
+          node test/guideVoice.test.mjs
+          node --import tsx --test test/pronunciation.test.mjs test/wordPractice.test.mjs
+      - name: Type check
+        run: npx tsc --noEmit

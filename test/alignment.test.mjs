@@ -254,5 +254,45 @@ console.log("\n── growing interim must not replay stale tokens (repeated wor
   eq("cursor stops at what was actually said, despite repeated «мама» ahead", a.cursor, 4);
 }
 
+console.log("\n── real-time corrections and rejoining a spoken sentence ──");
+{
+  const a = new ReadingAligner();
+  a.setPage("Тихо открылась дверь. Перед нами был сад.".split(/\s+/));
+  a.feed("", "это тихо открылась");
+  const corrected = a.feed("тихо открылась дверь", "");
+  eq("deleting a leading filler keeps the newly pronounced last word", [corrected.index, corrected.matched], [3, 1]);
+  eq("repeated final does not credit the phrase twice", a.feed("тихо открылась дверь", "").matched, 0);
+  const english = new ReadingAligner();
+  english.setPage("birds that still look like a dinosaur".split(" "));
+  english.feed("", "birds that", true);
+  eq("a corrected word does not swallow newly appended words", english.feed("", "birds a still look like", true).index, 5);
+  const b = new ReadingAligner();
+  b.setPage("У высокой ели встал мальчик. Весной проснулся старый барсук.".split(/\s+/));
+  b.feed("", "другие слова весной");
+  eq("one distant word cannot move the cursor", b.cursor, 0);
+  const joined = b.feed("", "другие слова весной проснулся старый барсук");
+  eq("two adjacent words restore position and credit only what was heard", [joined.index, joined.matched, joined.advanced - joined.matched], [9, 4, 5]);
+  const c = new ReadingAligner();
+  c.setPage(["Алысқа", "ата-анасы", "кетті."]);
+  eq("a run-together spelling of a hyphenated word is accepted", c.feed("алысқа атаанасы кетті", "").index, 3);
+  const d = new ReadingAligner();
+  d.setPage("наш кот спит тут пока наш кот спит".split(" "));
+  d.feed("", "наш кот спит");
+  d.feed("", "наш");
+  eq("a withdrawn and restored hypothesis cannot replay credited words", d.feed("", "наш кот спит").index, 3);
+  const e = new ReadingAligner();
+  e.setPage("у реки растут большие сосны рядом новый дом потом новый дом".split(" "));
+  e.feed("", "совсем другой длинный ответ новый дом");
+  eq("a phrase repeated ahead cannot guess which occurrence the child meant", e.cursor, 0);
+  const kazakh = new ReadingAligner();
+  kazakh.setPage("Осылайша қарындаш шыққан кезде көп адамдарға жақсы дос болды.".split(" "));
+  eq("scattered book words in unrelated speech do not credit a reading", kazakh.feed("қарындаш жақсы көп болды", "", true).matched, 0);
+  kazakh.beginRecognition();
+  eq("unknown speech breaks the evidence of an adjacent pair", kazakh.feed("қарындаш [unk] шыққан", "", true).index, 0);
+  kazakh.beginRecognition();
+  const result = kazakh.feed("қарындаш шыққан кезде", "", true);
+  eq("two neighboring book words restore the place after a missed opening word", [result.index, result.matched], [4, 3]);
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

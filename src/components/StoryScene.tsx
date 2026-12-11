@@ -1,152 +1,97 @@
-/**
- * StoryScene — the illustration shown for a book that has no photograph.
- *
- * Design intent: a composed "book plate" rather than a clip-art landscape.
- * The subject sits inside a medallion on a calm, layered background, which
- * reads as deliberate at any size and — critically — never crops. The
- * previous version used `preserveAspectRatio="slice"`, which cut the sun off
- * the top and the subject off the bottom.
- *
- * The palette and ornament placement derive deterministically from the
- * title, so a book always looks like itself, and two books look different.
- */
+import { memo, useContext, useState, type CSSProperties } from "react";
+import { ArrowUpRight, Compass, Sparkles } from "lucide-react";
+import { IllustrationAge } from "./IllustrationAge";
+import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
+import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
+import { agePicture, plateEdition } from "@/lib/ageIllustrations";
+import { sceneClues } from "@/lib/sceneActivities";
+import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
+import type { AgeBand } from "@/lib/readingLevel";
 
-import { memo } from "react";
+const ornaments = import.meta.glob<string>(["../assets/page-ornaments/*.webp", "!../assets/page-ornaments/4-5--*.webp"], { eager: true, query: "?no-inline", import: "default" });
+const labels = { ru: "Буквица", kk: "Бас әріп", en: "Illustrated initial" };
+const originalLabel = { ru: "Иллюстрация к странице", kk: "Бет суреті", en: "Illustration for page" };
+const detailLabel = { ru: "Деталь из текста", kk: "Мәтіндегі бейне", en: "From this passage" };
+const excerptLength: Record<AgeBand, number> = { "6-7": 4, "8-9": 6, "10-11": 10, "12-14": 12 };
 
-interface Palette {
-  from: string;
-  to: string;
-  ring: string;
-  ornament: string;
-  medallion: string;
+function ornamentFor(art: PageInitial, band: AgeBand) {
+  return ornaments["../assets/page-ornaments/" + plateEdition(band) + "--" + art.seed % 6 + ".webp"];
 }
 
-const PALETTES: Palette[] = [
-  { from: "#EEF2FF", to: "#E0E7FF", ring: "#C7D2FE", ornament: "#A5B4FC", medallion: "#FFFFFF" },
-  { from: "#FFF1F2", to: "#FFE4E6", ring: "#FECDD3", ornament: "#FDA4AF", medallion: "#FFFFFF" },
-  { from: "#ECFDF5", to: "#D1FAE5", ring: "#A7F3D0", ornament: "#6EE7B7", medallion: "#FFFFFF" },
-  { from: "#FFFBEB", to: "#FEF3C7", ring: "#FDE68A", ornament: "#FCD34D", medallion: "#FFFFFF" },
-  { from: "#F5F3FF", to: "#EDE9FE", ring: "#DDD6FE", ornament: "#C4B5FD", medallion: "#FFFFFF" },
-  { from: "#ECFEFF", to: "#CFFAFE", ring: "#A5F3FC", ornament: "#67E8F9", medallion: "#FFFFFF" },
-];
-
-const DARK_PALETTES: Palette[] = PALETTES.map((p) => ({
-  from: "#232032",
-  to: "#1B1826",
-  ring: p.ornament,
-  ornament: p.ring,
-  medallion: "#2A2539",
-}));
-
-function hashString(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h);
+function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
+  const words = art.excerpt.split(" ");
+  const count = excerptLength[band];
+  const quote = words.length > count ? words.slice(0, count).join(" ").replace(/[….,;:!?]+$/, "") + "…" : art.excerpt;
+  return <div className="passage-initial" lang={art.language} role="img" aria-label={labels[art.language] + " " + art.letter + ". " + quote}
+    data-palette={art.seed % 5} style={{ "--seal-x": (55 + art.seed % 31) + "%", "--tilt": (art.seed % 57 - 28) + "deg" } as CSSProperties}>
+    <img className="initial-ornament" alt="" aria-hidden="true" width={230} height={230}
+      src={ornamentFor(art, band)} />
+    <span className="initial-letter" aria-hidden="true">{art.letter}</span>
+    <span className="initial-quote" aria-hidden="true">{quote}</span>
+    <span className="initial-folio" aria-hidden="true">{art.pageNumber}</span>
+  </div>;
 }
 
-export const StoryScene = memo(function StoryScene({
-  title,
-  emoji,
-  className = "",
-  dark = false,
-}: {
-  title: string;
-  emoji: string;
-  className?: string;
-  dark?: boolean;
+export const StoryScene = memo(function StoryScene({ picture, onExplore, playing, subscribeVoiceLevel, stop, narrate }: {
+  picture: PageIllustration;
+  onExplore: (open: boolean) => void;
+  playing: boolean;
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  stop: () => void;
+  narrate?: SceneVoice;
 }) {
-  const h = hashString(title || emoji);
-  const p = (dark ? DARK_PALETTES : PALETTES)[h % PALETTES.length];
-  const id = `s${h % 100000}`;
-
-  // Deterministic ornament placement — same book, same composition.
-  const dots = Array.from({ length: 7 }).map((_, i) => {
-    const seed = (h >> (i * 3)) % 1000;
-    return {
-      cx: 30 + ((seed * 7) % 340),
-      cy: 22 + ((seed * 13) % 176),
-      r: 2 + (seed % 4),
-      o: 0.18 + ((seed % 5) * 0.06),
-    };
-  });
-
+  const band = useContext(IllustrationAge);
+  const [failed, setFailed] = useState<string[]>([]);
+  const [exploring, setExploring] = useState(false);
+  const [solved, setSolved] = useState(false);
+  const language = picture.initial.language;
+  const explore = (open: boolean) => { setExploring(open); onExplore(open); };
+  const original = picture.originals.find(url => !failed.includes(url));
+  const art = picture.art;
+  const preferred = art.kind === "initial" ? undefined : agePicture(art, band);
+  const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
+  const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
+  const isScene = !original && src && art.kind !== "initial";
+  const clue = isScene && art.language === language ? sceneClues[`${language}:${art.id}`] : undefined;
+  const hasDetail = isScene && art.id.startsWith("motif-");
+  const view = original ? (
+    <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
+      <img width={840} height={560} lang={language} decoding="async" referrerPolicy="no-referrer"
+        alt={originalLabel[language] + " " + picture.initial.pageNumber}
+        src={original} onError={() => onError(original)} />
+    </div>
+  ) : isScene ? (
+    <img width={840} height={560} lang={language}
+      alt={art.language === language ? art.alt : originalLabel[language] + " " + picture.initial.pageNumber} decoding="async" src={src}
+      onError={() => onError(src)}
+      srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
+      sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
+  ) : <Initial art={picture.initial} band={band} />;
   return (
-    <svg
-      viewBox="0 0 400 220"
-      className={className}
-      role="img"
-      aria-label={title}
-      /* `meet` guarantees the whole composition is always visible. */
-      preserveAspectRatio="xMidYMid meet"
-    >
-      <defs>
-        <linearGradient id={`bg-${id}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={p.from} />
-          <stop offset="100%" stopColor={p.to} />
-        </linearGradient>
-        <radialGradient id={`glow-${id}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity={dark ? "0.10" : "0.85"} />
-          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-        </radialGradient>
-        <filter id={`soft-${id}`} x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow
-            dx="0" dy="4" stdDeviation="6"
-            floodColor="#2a2540" floodOpacity={dark ? "0.35" : "0.12"}
-          />
-        </filter>
-      </defs>
-
-      <rect width="400" height="220" fill={`url(#bg-${id})`} />
-
-      {/* Two calm arcs give depth without clutter */}
-      <path
-        d="M -40 190 Q 120 140 200 168 T 440 150 L440 240 L-40 240 Z"
-        fill={p.ornament}
-        opacity={dark ? "0.18" : "0.30"}
-      />
-      <path
-        d="M -40 208 Q 140 168 240 196 T 440 184 L440 240 L-40 240 Z"
-        fill={p.ring}
-        opacity={dark ? "0.22" : "0.45"}
-      />
-
-      {/* Scattered dots — quiet texture, deterministic */}
-      <g fill={p.ornament}>
-        {dots.map((d, i) => (
-          <circle key={i} cx={d.cx} cy={d.cy} r={d.r} opacity={d.o} />
-        ))}
-      </g>
-
-      {/* Soft light behind the subject */}
-      <circle cx="200" cy="100" r="86" fill={`url(#glow-${id})`} />
-
-      {/* Medallion holding the subject — generous padding, never clipped */}
-      <g filter={`url(#soft-${id})`}>
-        <circle cx="200" cy="100" r="54" fill={p.medallion} />
-        <circle
-          cx="200" cy="100" r="54"
-          fill="none" stroke={p.ring} strokeWidth="2.5" opacity="0.9"
-        />
-        <circle
-          cx="200" cy="100" r="62"
-          fill="none" stroke={p.ring} strokeWidth="1.5"
-          strokeDasharray="3 7" opacity="0.55"
-        />
-      </g>
-
-      {/* The subject, optically centred inside the medallion */}
-      <text
-        x="200"
-        y="100"
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize="52"
-      >
-        {emoji}
-      </text>
-    </svg>
+    <figure className="story-bookplate reader-illustration" data-age-band={band}
+      data-kind={original ? "photo" : isScene ? art.kind : "initial"}
+      data-art={original ? "original" : isScene ? art.id : picture.initial.id}
+      data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
+      <div className="reader-picture">{view}</div>
+      {(hasDetail || clue) && <figcaption className="reader-picture-footer" lang={language}>
+        {hasDetail && art.language === language && (
+          <span lang={language}>{detailLabel[language]} · {art.alt}</span>
+        )}
+        {clue && <button type="button" className="scene-explore-trigger" aria-label={exploreLabels[language].open}
+          data-solved={solved} onClick={event => {
+          event.currentTarget.focus({ preventScroll: true });
+          explore(true);
+        }}>
+          {solved ? <Sparkles size={21} aria-hidden="true" /> : <Compass size={21} aria-hidden="true" />}
+          <span>{exploreLabels[language].open}<small>{solved ? exploreLabels[language].solved : exploreLabels[language].task}</small></span>
+          <ArrowUpRight className="scene-enter-arrow" size={16} aria-hidden="true" />
+        </button>}
+      </figcaption>}
+      {exploring && clue && art.kind !== "initial" && <SceneExplorer id={art.id} clue={clue} solved={solved} onFound={() => setSolved(true)} language={language}
+        description={art.alt}
+        close={() => explore(false)} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} narrate={narrate} stop={stop}>
+        {view}
+      </SceneExplorer>}
+    </figure>
   );
 });
