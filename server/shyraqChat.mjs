@@ -192,8 +192,9 @@ export function finishedReply(data) {
 }
 
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
-export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now() }) {
-  const used = new Map();
+export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now(), counters }) {
+  // `counters`: shared by every data server process (counters.mjs); one process keeps a Map.
+  const used = counters ?? new Map();
   return async (uid, body) => {
     if (!apiKey) throw new RequestError(503, "chat-unavailable");
     const language = Object.hasOwn(languages, body.language) ? body.language : null;

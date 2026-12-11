@@ -107,8 +107,9 @@ const shared = language => [
 const COVERAGE = { full: 1, partial: 0.5, none: 0 };
 
 export function retellService({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now(),
-  dailyLimit = RETELL_DAILY_LIMIT, globalLimit = Number(process.env.RETELL_DAILY_LIMIT) || 3000 } = {}) {
-  const used = new Map();
+  dailyLimit = RETELL_DAILY_LIMIT, globalLimit = Number(process.env.RETELL_DAILY_LIMIT) || 3000, counters } = {}) {
+  // `counters`: shared by every data server process (counters.mjs); one process keeps a Map.
+  const used = counters ?? new Map();
   /** Questions for the same text are asked again when a child re-reads: generated once, kept for the day. */
   const questionCache = new Map();
 

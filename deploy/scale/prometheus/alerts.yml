@@ -1,0 +1,105 @@
+# Bookser alert rules. Thresholds follow the SLOs in docs/SCALING.md:
+#   reading answer p95 <= 1.5 s (cursor credit p95 <= 2.5 s), data API p95 <= 300 ms,
+#   availability 99.5 % a month, overload refusals < 2 % of looks.
+groups:
+  - name: bookser-speech
+    rules:
+      - alert: ReadingAnswerSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(bookser_speech_answer_seconds_bucket{route="reading"}[5m]))) > 1.5
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Reading looks answer in {{ $value | humanizeDuration }} at p95 (SLO 1.5 s): the cursor lags."
+          runbook: "docs/SCALING.md#runbook-reading-is-slow"
+      - alert: ReadingAnswerVerySlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(bookser_speech_answer_seconds_bucket{route="reading"}[5m]))) > 2.5
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Reading answers p95 above 2.5 s: add ASR nodes or lower the share on the server."
+          runbook: "docs/SCALING.md#runbook-reading-is-slow"
+      - alert: SpeechShedding
+        expr: |
+          sum(rate(bookser_speech_rejected_total{reason=~"overloaded|draining"}[5m]))
+            / clamp_min(sum(rate(bookser_speech_requests_total{route="reading"}[5m])), 1) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 2 % of reading looks are refused as overloaded: children fall back to the device."
+          runbook: "docs/SCALING.md#runbook-overload"
+      - alert: SpeechQueueDeep
+        expr: max by (instance) (bookser_speech_queue_depth / bookser_speech_queue_limit) > 0.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} queue over half full for 5 minutes."
+          runbook: "docs/SCALING.md#runbook-overload"
+      - alert: SpeechCpuSaturated
+        expr: |
+          sum by (instance) (rate(process_cpu_seconds_total{job="bookser-asr"}[5m]))
+            / max by (instance) (bookser_speech_decode_slots) > 0.85
+        for: 15m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} uses over 85 % of its decode cores: buy the next node (docs/SCALING.md rollout)."
+      - alert: SpeechErrors
+        expr: |
+          sum(rate(bookser_speech_requests_total{status=~"5..", status!="503"}[5m]))
+            / clamp_min(sum(rate(bookser_speech_requests_total[5m])), 1) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Speech 5xx (other than overload) above 1 %."
+          runbook: "docs/SCALING.md#runbook-errors"
+      - alert: SpeechNodeDown
+        expr: up{job=~"bookser-asr|bookser-voice"} == 0 or bookser_speech_ready == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.instance }} is down or not ready."
+          runbook: "docs/SCALING.md#runbook-node-down"
+      - alert: SpeechMemoryHigh
+        expr: process_resident_memory_bytes{job="bookser-asr"} > 2.7e9
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.instance }} RSS near its 3 GB limit."
+      - alert: EventLoopLag
+        expr: nodejs_eventloop_lag_seconds > 0.2
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.job }} event loop delayed {{ $value }} s: a synchronous step blocks answers."
+      - alert: VoiceCacheMissesHigh
+        expr: |
+          sum(rate(bookser_voice_cache_total{result="miss"}[1h]))
+            / clamp_min(sum(rate(bookser_voice_cache_total{result=~"hit|miss"}[1h])), 0.001) > 0.5
+        for: 2h
+        labels: { severity: info }
+        annotations:
+          summary: "Over half of Shyraq's lines are new to the cache: ElevenLabs spend is up (chat replies are never cached twice)."
+  - name: bookser-data
+    rules:
+      - alert: DataApiSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(bookser_data_request_seconds_bucket{route=~"session|store|checkpoint|internal/speech-session|auth/.*"}[5m]))) > 0.3
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Data API p95 {{ $value }} s (SLO 300 ms) on the fast routes."
+          runbook: "docs/SCALING.md#runbook-data-is-slow"
+      - alert: DataApiErrors
+        expr: |
+          sum(rate(bookser_data_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(bookser_data_requests_total[5m])), 1) > 0.01
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Data API 5xx above 1 %."
+          runbook: "docs/SCALING.md#runbook-errors"
+      - alert: DataDown
+        expr: up{job="bookser-data"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "The data server does not answer: sign-in, library and progress are down."
+          runbook: "docs/SCALING.md#runbook-node-down"

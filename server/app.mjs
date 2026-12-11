@@ -9,6 +9,13 @@ import { shyraqChat } from "./shyraqChat.mjs";
 import { talkTelemetry } from "./talkTelemetry.mjs";
 import { retellService } from "./retell.mjs";
 import { booksService } from "./books.mjs";
+import ops from "./ops.cjs";
+
+const { createMetrics, processMetrics, createLogger } = ops;
+/** Route names for metrics; anything else is counted as "other" so a scan cannot grow the label set. */
+const ROUTES = new Set(["session", "auth/guest", "auth/exchange", "auth/telegram", "auth/select", "auth/confirm", "auth/logout",
+  "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover",
+  "talk/telemetry", "subscription", "subscription/sync", "transfer/issue", "transfer/redeem", "checkpoint", "store", "revenuecat"]);
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -43,8 +50,18 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}), books = booksService({}) }) {
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}), books = booksService({}),
+  metrics = createMetrics(), log = createLogger("data"), keepAliveMs = 5000, metricsToken = "" }) {
   const db = openDatabase(file);
+  const state = { draining: false };
+  let inflight = 0;
+  const requests = metrics.counter("bookser_data_requests_total", "Data API requests answered, by route and HTTP status.");
+  const latency = metrics.histogram("bookser_data_request_seconds", "Data API request received to answer sent, by route.",
+    [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30]);
+  metrics.gauge("bookser_data_inflight", "Data API requests being answered.", () => [[{}, inflight]]);
+  metrics.gauge("bookser_data_ready", "1 while this process takes traffic.", () => [[{}, state.draining ? 0 : 1]]);
+  const stopProcessMetrics = processMetrics(metrics);
+  const alive = db.prepare("SELECT 1 AS ok");
   const ready = db.prepare("SELECT value FROM migration WHERE key='snapshot'");
   if (requireSnapshot && !ready.get()) throw new Error("The migration snapshot is missing.");
   // A fresh proof that the parent controls the account: a recent sign-in, never an old session.
@@ -53,9 +70,31 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
   const store = createStore(db);
   const subscriptions = createSubscriptions(db, billing);
 
-  const server = createServer({ requestTimeout: 18000, headersTimeout: 8000 }, async (req, res) => {
+  const server = createServer({ requestTimeout: 18000, headersTimeout: 8000, keepAliveTimeout: keepAliveMs }, async (req, res) => {
     const path = req.url;
     if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
+    // Readiness: the database answers and the process is not shutting down.
+    if (req.method === "GET" && path === "/readyz") {
+      let ok = !state.draining;
+      try { ok &&= alive.get().ok === 1; } catch { ok = false; }
+      return send(res, ok ? 200 : 503, { ok, draining: state.draining });
+    }
+    // Never proxied by nginx (only /api/bookser/ is); with a token it asks for it.
+    if (req.method === "GET" && path === "/metrics") {
+      if (metricsToken && req.headers.authorization !== "Bearer " + metricsToken) return send(res, 401, { code: "unauthenticated" });
+      res.setHeader("Content-Type", "text/plain; version=0.0.4; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      return res.end(metrics.text());
+    }
+    if (state.draining) res.setHeader("Connection", "close");
+    const started = performance.now();
+    const label = path?.startsWith(base) && ROUTES.has(path.slice(base.length)) ? path.slice(base.length) : path === "/internal/speech-session" ? "internal/speech-session" : "other";
+    inflight++;
+    res.once("close", () => {
+      inflight--;
+      requests.inc({ route: label, status: res.statusCode });
+      latency.observe((performance.now() - started) / 1000, { route: label });
+    });
     if (req.method === "GET" && path === "/internal/speech-session") {
       const current = sessions.session(req.headers) ?? sessions.appSession(req.headers);
       return current ? send(res, 200, { uid: current.user.uid }) : send(res, 401, { code: "unauthenticated" });
@@ -168,11 +207,15 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
     } catch (error) {
       if (res.destroyed) return;
       if (error instanceof RequestError) return send(res, error.status, { code: error.code });
-      console.error("Bookser data request failed:", error.code ?? error.name ?? "Error");
+      log("data.error", { route: label, code: typeof error.code === "string" ? error.code : error.name ?? "Error" });
       return send(res, 503, { code: "unavailable" });
     }
   });
-  server.on("close", () => db.close());
+  server.on("close", () => { stopProcessMetrics(); db.close(); });
+  /** Requests being answered (graceful shutdown waits for them). */
+  server.inflight = () => inflight;
+  server.dataState = state;
+  server.metrics = metrics;
   return server;
 }
 
