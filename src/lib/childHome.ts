@@ -3,7 +3,7 @@
  * done, the one in progress, what comes next by age band), today's goal, the week, badge progress
  * and which reward moment to celebrate on return. Pure and tested (test/childHome.test.mjs).
  */
-import { bandForBook, fitFor, pickBlockReason, type AgeBand, type PickBlock } from "./readingLevel";
+import { bandForBook, fitFor, pickBlockReason, readerAge, type AgeBand, type PickBlock } from "./readingLevel";
 import { BADGES } from "./badgeList";
 import type { Achievement, Book, ChildProfile, Language, ReadingSession } from "./types";
 
@@ -32,7 +32,7 @@ export function readingPath({ books, sessions, profile, missionBookId, ahead = 3
   books: PathBook[]; sessions: PathSession[]; profile: PathProfile; missionBookId?: string | null; ahead?: number; behind?: number;
 }): PathNode[] {
   const byId = new Map(books.map(book => [book.id, book]));
-  const age = Math.min(Math.max(profile.age, 4), 12);
+  const age = readerAge(profile.age);
   const node = (bookId: string, title: string, state: PathState, reason: PathNode["reason"], percent: number): PathNode => {
     const book = byId.get(bookId);
     const band = book ? bandForBook(book) : undefined;
@@ -81,7 +81,7 @@ export function dayKey(date: Date): string {
 
 /** Minutes a reader of this age is asked for each day: short for the youngest. */
 export function dailyGoalMinutes(age: number): number {
-  return age <= 5 ? 5 : age <= 7 ? 10 : 15;
+  return age <= 7 ? 10 : 15;
 }
 
 /** Minutes and words read today, from the per-day totals the sessions keep. */

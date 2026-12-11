@@ -1,11 +1,11 @@
 ---
 name: readaloud
-description: Work on the Bookser children's read-aloud app (React + Vite + Firebase, RU/KK/EN karaoke reading for ages 6-10). Use when the task touches this repo — reading engine, speech recognition, karaoke highlighting, book library, custom uploads, Wikisource import, story generation, coins, quizzes, retelling, Firestore rules, or the GitHub Actions deploy to Firebase Hosting.
+description: Work on the Bookser children's read-aloud app (React + Vite + Firebase, RU/KK/EN karaoke reading for ages 6-14). Use when the task touches this repo — reading engine, speech recognition, karaoke highlighting, book library, custom uploads, Wikisource import, story generation, coins, quizzes, retelling, Firestore rules, or the GitHub Actions deploy to Firebase Hosting.
 ---
 
 # Bookser (ранее ReadAloud)
 
-Gamified web app teaching children 6–10 to read aloud. Words highlight in real
+Bookser helps children 6–14 love reading: they read aloud and coins, heroes and rewards make it a game worth the time (owner's positioning, 2026-12-11). Words highlight in real
 time as the child speaks (Web Speech API). Russian, Kazakh, English.
 
 Live: `https://readai-4f87b.web.app` · Repo: `aza9908/readaloud` · Project: `readai-4f87b`
@@ -326,17 +326,25 @@ If the earning rate changes, rebalance hero prices AND parent-reward presets in
 the same commit, or progression silently breaks.
 
 **A word is worth more to a younger reader** (`readerWordValue`, by the CHILD's age, not the
-book's band): 4 coins up to 5, 2 at 6-7, 1 from 8. A five-year-old reads ~15 words a minute aloud,
-a ten-year-old over 100, so one price per word paid the youngest five to seven times less for the
-same minute. The top rate (8+) is unchanged, so hero prices and parent presets were not touched;
+book's band): 2 coins at 6-7, 1 from 8. A seven-year-old reads ~35 words a minute aloud,
+a ten-year-old over 100, so one price per word paid the youngest about half for the same minute.
+The top rate (8+) is unchanged, so hero prices and parent presets were not touched;
 a ten-year-old on a picture book still earns 1 per word. `awardPage` and `missionReward` pass it.
-Coins never depend on page count; `MIN_PAGES_BY_BAND` (5/6/6/6) only keeps books of a band comparable.
+Coins never depend on page count; `MIN_PAGES_BY_BAND` (6/6/6/10) only keeps books of a band comparable.
+
+**Age bands since 2026-12-11** (owner): `6-7` / `8-9` / `10-11` / `12-14`; 4-5 is gone. Profiles hold
+ages 6–14 (chips in `ProfileSelectPage`); an older profile is read through `readerAge()` (4–5 → 6,
+15+ → 14) in `watchProfiles`/`getProfile`, the stored document, coins and progress are untouched.
+A book or a saved size with an old band goes through `migrateBand()` (4-5 → 6-7, 10-12 → 10-11 or 12-14
+by its text). Drawn age editions (`age-plates`, `page-ornaments`) exist for 6-7, 8-9 and 10-12:
+`plateEdition()` maps 10-11 and 12-14 to the 10-12 set; the 4-5 files stay out of the bundle.
+12-14 books are long (about a thousand words on average, 750 in Kazakh) and at least ten pages.
 
 ## Reading level & coin economy
 
 Two pure, tested modules own these rules. Do not scatter the logic elsewhere.
 
-**`src/lib/readingLevel.ts`** — a book's age band (`4-5` / `6-7` / `8-9` / `10-12`)
+**`src/lib/readingLevel.ts`** — a book's age band (`6-7` / `8-9` / `10-11` / `12-14`, `BAND_SCORE_FROM`)
 is computed **from its text**, never from `ageMin`/`ageMax` (those are legacy and
 hardcoded to 6 nearly everywhere). Syllables-per-word differs systematically by
 language (en ~1.6, ru ~2.0, kk ~2.25), so word complexity is measured *relative to
@@ -389,7 +397,7 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   immutable). A scanned PDF comes back `noTextLayer` and the sheet says so; there is no OCR.
 - `src/lib/talePrep.ts` is pure and tested (`test/talePrep.test.mjs`): language by letters, cleaning
   (page numbers, running heads, hyphenation, quotes and dashes per language), pages by band
-  (`PAGE_RULES`: 4-5 one or two sentences … 10-12 up to ~90 words). The band comes from
+  (`PAGE_RULES`: 6-7 up to four sentences … 10-11 up to ~90 words, 12-14 up to ~110). The band comes from
   `bandForText`; never change its thresholds here.
 - `server/books.mjs`: `books/proofread` (JSON schema; every change must quote the text exactly and be a
   small edit, so a rewrite is dropped) and `books/cover` (`GEMINI_IMAGE_MODEL`, default
@@ -404,13 +412,17 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
 
 ## Reading aids from the philologist review (2026-12-09)
 
-- **Type size by band** (`readerSettings.ts`): 4-5 opens at 30 px, 6-7 at 24, older at 20; the
-  child's A−/A+ choice is stored per band (`bookser.type.<pid>.<band>`), the old key still counts for 8+.
-- **Syllables** (`syllableDisplay.ts`): in 4-5 and 6-7 books a word of 3+ syllables is rendered as
-  `.syl` spans INSIDE its one word element; the pieces join back to exactly the token, so the
-  cursor, `data-word-index` and recognition are untouched. Parent switch in the dashboard
-  (`ReaderSettingsCard`, `bookser.syllables.<pid>`).
-- **Glossary** (`glossary` in seed → `src/lib/bookAids.json` → `glossary.ts`): every 8-9 and 10-12
+- **Type size by band** (`readerSettings.ts`): 6-7 opens at 26 px, older at 20; the
+  child's A−/A+ choice is stored per band (`bookser.type.<pid>.<band>`; a size saved for 4-5 or 10-12
+  still counts for 6-7 and 10-11/12-14), the old single key still counts for 8+.
+- **Syllables with hyphens** (`syllableDisplay.ts`, owner 2026-12-11): for a 6–7 child a word of 3+
+  syllables or 7+ letters is shown «при-бе-жа-ла», «қа-лам-гер», "but-ter-fly". DISPLAY ONLY: `.syl`
+  spans INSIDE the one word element, the hyphen is CSS (`.syl-sep::before`, `content: "-" / ""`),
+  the word never wraps, so textContent, `data-word-index`, the cursor and recognition are untouched.
+  RU uses the school rule, KK the vowel splitter (pronunciation.ts), EN the TeX en-US patterns of the
+  `hyphen` package, loaded on demand (`prepareSyllables`). On by default for 6–7, off for 8+; the parent
+  switch per child is in the dashboard (`ReaderSettingsCard`, `bookser.syllables.<pid>` = on/off).
+- **Glossary** (`glossary` in seed → `src/lib/bookAids.json` → `glossary.ts`): every 8-9, 10-11 and 12-14
   book and every folk retelling has one, in the book's language, validated by
   `test/libraryContent.test.mjs`. Words get `.word-gloss`; a tap opens `GlossaryBubble`, Shyraq reads
   `glossarySpeech`. Installed starters find theirs through `creditId` (title + language).
@@ -419,16 +431,20 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
   word on `RU_HOMOGRAPHS` and every name in the library must have a decided stress (test). Kazakh
   and English narration go as written.
 - **Our own folk retellings** may live on the library shelf: `LicenseRef-Bookser-Original`,
-  `source.basis: "folk-tale"`, attribution starting «Bookser original», no third-party art.
+  `source.basis: "folk-tale"`, attribution starting «Bookser original», no third-party art. A retelling
+  of a public-domain author whose text we could not fetch has `basis: "classic"` and `basedOn`
+  (Алтынсарин, «Бай баласы мен жарлы баласы»). Verse books carry `form: "verse"`.
 - **Nothing frightening** (owner, 2026-12-10): every book and every shelf picture has an entry in
   `seed/content-audit.json` (`calm: true`, review date, decision); the test fails for a book or a
-  `src/assets/library` file without one, and removed books may not return. Ages 4–9: no violence,
+  `src/assets/library` file without one, and removed books may not return. Ages 6–9: no violence,
   being eaten, kidnapping, death, beating, menacing animals, monsters or dark silhouettes; when in
-  doubt, remove. 10–12: mild classic tension only. Installed starter copies are never rewritten;
+  doubt, remove. 10–11: mild classic tension only. 12–14: classic literature without cruelty or blood;
+  cut and say so in the attribution. A band change needs a new review entry. Installed starter copies are never rewritten;
   when a starter text changes, add the previous edition to `starterArtEditions.json`.
 - **A local shelf** (owner, 2026-12-10): no African Storybook / Global-ASP books or art; all 30 are in
   the audit's `removed`. The shelf is our own folk retellings (Kazakh, Russian, Ukrainian, English
-  tales) and public-domain classics, at least 15 books per language over all four bands, every cover
+  tales) and public-domain classics, at least 15 books per language and four or more in each of the
+  four bands; new books wait in `illustration-prompts.json` `pending.sets` with the pattern cover, every cover
   the generated BookJacket. A public-domain text goes in only typed from a source we fetched (GitHub
   mirrors work here, Wikisource does not); otherwise write a retelling and say so in the attribution.
 

@@ -854,14 +854,19 @@
   background: var(--surface); color: var(--text); font-weight: 800; }
 .question-summary li[data-verdict="right"] .question-mark { color: var(--good); }
 
-/* Syllables for the youngest readers (4-5, 6-7): the syllables of a long word take turns between
-   the ink and a soft blue, inside the one word element the cursor lights. Once the word is the
-   current one or already read, it takes the state's colour like any other word. */
+/* Syllables for the youngest readers (a 6–7 child by default, a parent's switch per child): a long
+   word is shown «при-бе-жа-ла». The hyphen is CSS content, not text, so the word element keeps
+   exactly the word the reading engine matches; `/ ""` keeps screen readers from reading it. The
+   syllables also take turns between the ink and a soft blue. The word never breaks across lines,
+   so the cursor lights it whole. Once the word is the current one or already read, it takes the
+   state's colour like any other word. */
+.reading-canvas .syl-split { white-space: nowrap; }
+.reading-canvas .syl-split .syl-sep::before { content: "-"; content: "-" / ""; margin: 0 .04em; color: color-mix(in srgb, currentColor 55%, transparent); font-weight: 500; }
 .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 45%, #2f6fd6); }
 .dark .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 40%, #8fb8ff); }
 .reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl:nth-child(n) { color: inherit; }
-.reading-canvas[data-band="4-5"] p, .reading-canvas[data-band="6-7"] p { letter-spacing: .01em; word-spacing: .12em; }
-.reading-canvas[data-band="4-5"] p { line-height: 1.85; }
+.reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl-sep::before { color: inherit; }
+.reading-canvas[data-band="6-7"] p { letter-spacing: .01em; word-spacing: .12em; line-height: 1.85; }
 
 /* Words with a meaning in the book's glossary: a dotted teal underline; a tap opens the bubble. */
 .reading-canvas .word-gloss { text-decoration: underline dotted color-mix(in srgb, #0f8a7e, transparent 15%); text-decoration-thickness: .11em; text-underline-offset: .26em; }

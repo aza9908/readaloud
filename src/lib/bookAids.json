@@ -2271,5 +2271,792 @@
     "synonyms": []
    }
   ]
+ },
+ "pd-turgenev-stikhotvoreniya-ru": {
+  "glossary": [
+   {
+    "word": "ракиты",
+    "meaning": "Ракита: кустарниковая ива, растёт у воды.",
+    "synonyms": [
+     "ива"
+    ]
+   },
+   {
+    "word": "попоне",
+    "meaning": "Попона: покрывало для лошади.",
+    "synonyms": []
+   },
+   {
+    "word": "панёве",
+    "meaning": "Панёва: старинная шерстяная юбка крестьянки.",
+    "synonyms": []
+   },
+   {
+    "word": "котах",
+    "meaning": "Коты: старинная кожаная обувь вроде полусапожек.",
+    "synonyms": []
+   },
+   {
+    "word": "штиль",
+    "meaning": "Полное безветрие на море.",
+    "synonyms": [
+     "затишье"
+    ]
+   },
+   {
+    "word": "уистити",
+    "meaning": "Маленькая обезьянка из Южной Америки.",
+    "synonyms": [
+     "игрунка"
+    ]
+   },
+   {
+    "word": "межах",
+    "meaning": "Межа: узкая полоса земли между полями.",
+    "synonyms": []
+   },
+   {
+    "word": "призрение",
+    "meaning": "Забота о тех, кто не может сам себя содержать.",
+    "synonyms": [
+     "попечение"
+    ]
+   },
+   {
+    "word": "зубоскалят",
+    "meaning": "Шутят и смеются над чем-нибудь.",
+    "synonyms": [
+     "балагурят"
+    ]
+   }
+  ],
+  "stress": {
+   "кругом": "круго́м",
+   "россия": "Росси́я",
+   "реки": "реки́",
+   "окна": "окна́",
+   "гамбурга": "Га́мбурга",
+   "лондон": "Ло́ндон",
+   "ротшильда": "Ро́тшильда",
+   "ротшильду": "Ро́тшильду",
+   "катьку": "Ка́тьку"
+  }
+ },
+ "pd-pushkin-saltan-ru": {
+  "glossary": [
+   {
+    "word": "светлица",
+    "forms": [
+     "светлицы",
+     "светлицу",
+     "светлице"
+    ],
+    "meaning": "Светлая чистая комната в доме.",
+    "synonyms": [
+     "горница"
+    ]
+   },
+   {
+    "word": "Окиян",
+    "meaning": "Старинное слово: океан.",
+    "synonyms": [
+     "океан"
+    ]
+   },
+   {
+    "word": "сватьей",
+    "meaning": "Сватья: мать одного из супругов для родных другого.",
+    "synonyms": []
+   },
+   {
+    "word": "дьяк",
+    "meaning": "Писарь, служивший в старину при царе.",
+    "synonyms": [
+     "писарь"
+    ]
+   },
+   {
+    "word": "гонец",
+    "forms": [
+     "гонца",
+     "гонцу"
+    ],
+    "meaning": "Человек, который везёт срочное письмо.",
+    "synonyms": [
+     "посланец"
+    ]
+   },
+   {
+    "word": "корабельщики",
+    "meaning": "Купцы, которые плавают на кораблях.",
+    "synonyms": [
+     "мореходы"
+    ]
+   }
+  ],
+  "stress": {
+   "слова": "сло́ва",
+   "кругом": "круго́м",
+   "горе": "го́ре",
+   "стены": "сте́ны",
+   "берега": "бе́рега",
+   "головы": "головы́",
+   "пора": "пора́"
+  }
+ },
+ "pd-krylov-basni-ru": {
+  "glossary": [
+   {
+    "word": "прима",
+    "meaning": "Первая скрипка, главный голос в квартете.",
+    "synonyms": []
+   },
+   {
+    "word": "вторы",
+    "meaning": "Втора: второй голос, вторая скрипка.",
+    "synonyms": []
+   },
+   {
+    "word": "Кунсткамере",
+    "meaning": "Кунсткамера: первый музей в Петербурге с редкостями.",
+    "synonyms": [
+     "музей"
+    ]
+   },
+   {
+    "word": "таровата",
+    "meaning": "Щедра, богата на что-нибудь.",
+    "synonyms": [
+     "щедра"
+    ]
+   },
+   {
+    "word": "камзолы",
+    "meaning": "Камзол: старинная длинная мужская одежда под кафтан.",
+    "synonyms": []
+   },
+   {
+    "word": "фалды",
+    "meaning": "Длинные задние полы старинного кафтана.",
+    "synonyms": []
+   },
+   {
+    "word": "стерляди",
+    "meaning": "Стерлядь: ценная речная рыба.",
+    "synonyms": []
+   },
+   {
+    "word": "кушак",
+    "meaning": "Широкий пояс, которым подпоясывали одежду.",
+    "synonyms": [
+     "пояс"
+    ]
+   }
+  ],
+  "stress": {
+   "горы": "го́ры",
+   "мука": "му́ка",
+   "пропасть": "про́пасть",
+   "дорогой": "дорого́й"
+  }
+ },
+ "pd-tolstoy-sudya-ru": {
+  "glossary": [
+   {
+    "word": "калека",
+    "forms": [
+     "калеку",
+     "калеки"
+    ],
+    "meaning": "Человек, который из-за болезни не может свободно ходить.",
+    "synonyms": []
+   },
+   {
+    "word": "милостыню",
+    "meaning": "Милостыня: деньги или еда, которые дают бедному.",
+    "synonyms": [
+     "подаяние"
+    ]
+   },
+   {
+    "word": "масленик",
+    "forms": [
+     "масленика",
+     "масленику",
+     "маслениковы"
+    ],
+    "meaning": "Торговец маслом.",
+    "synonyms": []
+   },
+   {
+    "word": "конюшню",
+    "forms": [
+     "конюшне"
+    ],
+    "meaning": "Конюшня: помещение, где стоят лошади.",
+    "synonyms": []
+   },
+   {
+    "word": "платье",
+    "meaning": "В старину так называли всякую одежду.",
+    "synonyms": [
+     "одежда"
+    ]
+   },
+   {
+    "word": "плут",
+    "meaning": "Хитрый обманщик.",
+    "synonyms": [
+     "мошенник"
+    ]
+   }
+  ],
+  "stress": {
+   "бауакас": "Бауака́с",
+   "бауакасу": "Бауака́су",
+   "бауакаса": "Бауака́са",
+   "узнаю": "узнаю́"
+  }
+ },
+ "pd-chekhov-loshadinaya-ru": {
+  "glossary": [
+   {
+    "word": "акцизный",
+    "forms": [
+     "акцизного",
+     "акцизных",
+     "акцизному"
+    ],
+    "meaning": "Чиновник, который собирал налог на товары.",
+    "synonyms": []
+   },
+   {
+    "word": "приказчик",
+    "forms": [
+     "приказчика",
+     "приказчику"
+    ],
+    "meaning": "Управляющий хозяйством помещика.",
+    "synonyms": [
+     "управляющий"
+    ]
+   },
+   {
+    "word": "депешу",
+    "forms": [
+     "депеша"
+    ],
+    "meaning": "Депеша: срочное письмо, телеграмма.",
+    "synonyms": [
+     "телеграмма"
+    ]
+   },
+   {
+    "word": "заговором",
+    "meaning": "Заговор: слова, которые шептали в надежде вылечить болезнь.",
+    "synonyms": []
+   },
+   {
+    "word": "хину",
+    "meaning": "Хина: горькое лекарство из коры дерева.",
+    "synonyms": []
+   },
+   {
+    "word": "бричку",
+    "meaning": "Бричка: лёгкая повозка.",
+    "synonyms": [
+     "коляска"
+    ]
+   },
+   {
+    "word": "кукиша",
+    "meaning": "Кукиш: сложенные пальцы, знак отказа.",
+    "synonyms": [
+     "фига"
+    ]
+   },
+   {
+    "word": "превосходительство",
+    "meaning": "Так в старину вежливо обращались к генералу.",
+    "synonyms": []
+   }
+  ],
+  "stress": {
+   "булдеева": "Булде́ева",
+   "булдеев": "Булде́ев",
+   "петька": "Пе́тька",
+   "иван": "Ива́н",
+   "евсеич": "Евсе́ич",
+   "яков": "Я́ков",
+   "васильич": "Васи́льич",
+   "саратове": "Сара́тове",
+   "алексия": "Алекси́я",
+   "писать": "писа́ть",
+   "саратов": "Сара́тов",
+   "якову": "Я́кову",
+   "васильичу": "Васи́льичу",
+   "кобылин": "Кобы́лин",
+   "жеребцов": "Жеребцо́в",
+   "головы": "головы́",
+   "жеребчиков": "Жере́бчиков",
+   "конявский": "Коня́вский",
+   "иваном": "Ива́ном",
+   "евсеичем": "Евсе́ичем",
+   "меринов": "Мери́нов",
+   "ивана": "Ива́на",
+   "евсеича": "Евсе́ича",
+   "слова": "сло́ва",
+   "овсову": "Овсо́ву"
+  }
+ },
+ "pd-abai-qara-sozder-kk": {
+  "glossary": [
+   {
+    "word": "хайуан",
+    "forms": [
+     "хайуанның",
+     "хайуаннан"
+    ],
+    "meaning": "Жануар, мал.",
+    "synonyms": [
+     "жануар"
+    ]
+   },
+   {
+    "word": "надандығымызды",
+    "meaning": "Надандық: білімсіздік, қараңғылық.",
+    "synonyms": [
+     "білімсіздік"
+    ]
+   },
+   {
+    "word": "бахас",
+    "forms": [
+     "бахасқа",
+     "бахасшыл"
+    ],
+    "meaning": "Айтыс, пікірталас.",
+    "synonyms": [
+     "айтыс"
+    ]
+   },
+   {
+    "word": "мұлахаза",
+    "meaning": "Ойлану, салыстырып пайымдау.",
+    "synonyms": [
+     "ой елегі"
+    ]
+   },
+   {
+    "word": "мұхафаза",
+    "meaning": "Сақтау, қорғау.",
+    "synonyms": [
+     "сақтау"
+    ]
+   },
+   {
+    "word": "ижтиһатыңмен",
+    "meaning": "Ижтиһат: ынта салып тырысу, ізденіс.",
+    "synonyms": [
+     "ізденіс"
+    ]
+   },
+   {
+    "word": "хакім",
+    "meaning": "Ғұлама, данышпан адам.",
+    "synonyms": [
+     "данышпан"
+    ]
+   }
+  ]
+ },
+ "folk-kk-ayaz-bi": {
+  "glossary": [
+   {
+    "word": "уәзір",
+    "forms": [
+     "уәзірі",
+     "уәзіріңіз"
+    ],
+    "meaning": "Ханның бас кеңесшісі.",
+    "synonyms": [
+     "кеңесші"
+    ]
+   },
+   {
+    "word": "би",
+    "meaning": "Дауларды шешетін ақылды, әділ адам.",
+    "synonyms": [
+     "төреші"
+    ]
+   },
+   {
+    "word": "елші",
+    "forms": [
+     "елшіге"
+    ],
+    "meaning": "Бір елден екінші елге жіберілген өкіл.",
+    "synonyms": [
+     "өкіл"
+    ]
+   },
+   {
+    "word": "мастанып",
+    "meaning": "Мастану: өзін жоғары санап, көңілі көтеріліп кету.",
+    "synonyms": [
+     "паңдану"
+    ]
+   },
+   {
+    "word": "кішіпейіл",
+    "meaning": "Өзін жоғары санамайтын, қарапайым.",
+    "synonyms": [
+     "қарапайым"
+    ]
+   },
+   {
+    "word": "тақсыр",
+    "meaning": "Ханға құрметпен айтылатын сөз.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-qozhanasyr": {
+  "glossary": [
+   {
+    "word": "мінберге",
+    "forms": [
+     "мінберден"
+    ],
+    "meaning": "Мінбер: мешітте сөз сөйлейтін биік орын.",
+    "synonyms": []
+   },
+   {
+    "word": "бұлғын",
+    "meaning": "Терісі қымбат, жұмсақ жүнді аң.",
+    "synonyms": []
+   },
+   {
+    "word": "ішік",
+    "forms": [
+     "ішігім",
+     "ішігінің"
+    ],
+    "meaning": "Терімен астарланған жылы сырт киім.",
+    "synonyms": [
+     "тон"
+    ]
+   },
+   {
+    "word": "шәкірттері",
+    "meaning": "Шәкірт: ұстаздан білім алатын оқушы.",
+    "synonyms": [
+     "оқушы"
+    ]
+   },
+   {
+    "word": "құмыра",
+    "forms": [
+     "құмыраны"
+    ],
+    "meaning": "Саздан жасалған кішкентай ыдыс.",
+    "synonyms": []
+   }
+  ]
+ },
+ "folk-kk-sabalaq": {
+  "glossary": [
+   {
+    "word": "ұйпа-тұйпа",
+    "meaning": "Тараусыз, ретсіз, ұйпаланған.",
+    "synonyms": []
+   },
+   {
+    "word": "шекпенін",
+    "forms": [
+     "шекпенді"
+    ],
+    "meaning": "Шекпен: түйе жүнінен тоқылған қалың сырт киім.",
+    "synonyms": []
+   },
+   {
+    "word": "сайға",
+    "forms": [
+     "сайдың",
+     "сай"
+    ],
+    "meaning": "Сай: екі қырдың арасындағы ойпаң жер.",
+    "synonyms": [
+     "ойпаң"
+    ]
+   },
+   {
+    "word": "таңбасын",
+    "forms": [
+     "таңбасы"
+    ],
+    "meaning": "Таңба: рудың малға және мүлікке салатын белгісі.",
+    "synonyms": [
+     "белгі"
+    ]
+   },
+   {
+    "word": "жайылымға",
+    "meaning": "Жайылым: мал жайылатын шөбі мол жер.",
+    "synonyms": [
+     "өріс"
+    ]
+   }
+  ]
+ },
+ "folk-kk-qyryq-otirik": {
+  "glossary": [
+   {
+    "word": "тұлпарымды",
+    "forms": [
+     "тұлпарын"
+    ],
+    "meaning": "Тұлпар: ең жүйрік, сәйгүлік ат.",
+    "synonyms": [
+     "сәйгүлік"
+    ]
+   },
+   {
+    "word": "жырау",
+    "meaning": "Халық жырларын айтатын ақын.",
+    "synonyms": [
+     "ақын"
+    ]
+   },
+   {
+    "word": "саба",
+    "meaning": "Қымыз сақтайтын теріден жасалған ыдыс.",
+    "synonyms": []
+   },
+   {
+    "word": "құлаш",
+    "meaning": "Екі қолды кере жайғандағы ұзындық өлшемі.",
+    "synonyms": []
+   },
+   {
+    "word": "қолхаты",
+    "meaning": "Қолхат: қарыз алғанын растайтын қағаз.",
+    "synonyms": []
+   }
+  ]
+ },
+ "classic-kk-bai-balasy": {
+  "glossary": [
+   {
+    "word": "қыстауға",
+    "meaning": "Қыстау: қыста тұратын қоныс.",
+    "synonyms": []
+   },
+   {
+    "word": "жұрт",
+    "forms": [
+     "жұртта",
+     "жұрттың"
+    ],
+    "meaning": "Көшкен ауылдың орны.",
+    "synonyms": []
+   },
+   {
+    "word": "шақпақ",
+    "meaning": "От шығаратын тас пен болат.",
+    "synonyms": []
+   },
+   {
+    "word": "ықтасын",
+    "meaning": "Желден қорғайтын пана.",
+    "synonyms": [
+     "пана"
+    ]
+   },
+   {
+    "word": "құрт",
+    "meaning": "Кептірілген ашытылған ірімшік.",
+    "synonyms": []
+   }
+  ]
+ },
+ "pd-aesop-little-fables-en": {
+  "glossary": [
+   {
+    "word": "flatterers",
+    "meaning": "People who praise you too much to get something from you.",
+    "synonyms": []
+   },
+   {
+    "word": "dimity",
+    "meaning": "A light, thin cotton cloth.",
+    "synonyms": []
+   },
+   {
+    "word": "earthenware",
+    "meaning": "Pottery made of baked clay.",
+    "synonyms": [
+     "clay"
+    ]
+   },
+   {
+    "word": "Manger",
+    "meaning": "A long open box that farm animals eat from.",
+    "synonyms": [
+     "trough"
+    ]
+   },
+   {
+    "word": "grudge",
+    "meaning": "To be unwilling to let someone else have something.",
+    "synonyms": [
+     "begrudge"
+    ]
+   },
+   {
+    "word": "aloof",
+    "meaning": "Keeping a distance from others.",
+    "synonyms": [
+     "apart"
+    ]
+   }
+  ]
+ },
+ "pd-kipling-camel-en": {
+  "glossary": [
+   {
+    "word": "palaver",
+    "meaning": "A long talk or meeting.",
+    "synonyms": [
+     "discussion"
+    ]
+   },
+   {
+    "word": "idle",
+    "forms": [
+     "idleness"
+    ],
+    "meaning": "Doing no work at all.",
+    "synonyms": [
+     "lazy"
+    ]
+   },
+   {
+    "word": "Djinn",
+    "forms": [
+     "Djinns"
+    ],
+    "meaning": "A magical spirit in Arabian stories.",
+    "synonyms": [
+     "genie"
+    ]
+   },
+   {
+    "word": "plough",
+    "meaning": "To turn over the soil of a field so seeds can be planted.",
+    "synonyms": []
+   },
+   {
+    "word": "yoke",
+    "meaning": "A wooden bar that joins oxen so they can pull together.",
+    "synonyms": []
+   },
+   {
+    "word": "tamarisks",
+    "meaning": "Desert shrubs with tiny leaves.",
+    "synonyms": []
+   }
+  ]
+ },
+ "pd-kipling-rhinoceros-en": {
+  "glossary": [
+   {
+    "word": "Parsee",
+    "meaning": "A member of a Persian community that settled in India long ago.",
+    "synonyms": []
+   },
+   {
+    "word": "Comestible",
+    "meaning": "Something good to eat.",
+    "synonyms": [
+     "food"
+    ]
+   },
+   {
+    "word": "currants",
+    "meaning": "Small dried grapes.",
+    "synonyms": [
+     "raisins"
+    ]
+   },
+   {
+    "word": "splendour",
+    "meaning": "Great brightness and beauty.",
+    "synonyms": [
+     "glory"
+    ]
+   },
+   {
+    "word": "waterproof",
+    "meaning": "An old word for a raincoat.",
+    "synonyms": [
+     "raincoat"
+    ]
+   },
+   {
+    "word": "manners",
+    "meaning": "Polite ways of behaving.",
+    "synonyms": [
+     "politeness"
+    ]
+   }
+  ]
+ },
+ "pd-wilde-rocket-en": {
+  "glossary": [
+   {
+    "word": "Pyrotechnist",
+    "meaning": "A person who makes and sets off fireworks.",
+    "synonyms": []
+   },
+   {
+    "word": "supercilious",
+    "forms": [
+     "supercilious-looking"
+    ],
+    "meaning": "Proud and looking down on others.",
+    "synonyms": [
+     "haughty",
+     "snooty"
+    ]
+   },
+   {
+    "word": "Squib",
+    "forms": [
+     "Squibs"
+    ],
+    "meaning": "A small firework that fizzes and bangs.",
+    "synonyms": []
+   },
+   {
+    "word": "humbug",
+    "meaning": "Nonsense, or a show put on to fool people.",
+    "synonyms": [
+     "nonsense"
+    ]
+   },
+   {
+    "word": "deputation",
+    "meaning": "A group of people sent to speak for others.",
+    "synonyms": [
+     "delegation"
+    ]
+   },
+   {
+    "word": "Catherine",
+    "meaning": "A Catherine Wheel is a firework that spins round and round.",
+    "synonyms": []
+   }
+  ]
  }
 }

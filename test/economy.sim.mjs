@@ -106,18 +106,18 @@ console.log("  СЦЕНАРИЙ 4. Попытка обмануть: 10-летн�
 console.log("═".repeat(70));
 {
   const completions = {};
-  const books = Array.from({ length: 6 }, (_, i) => BOOK(`Малышам ${i + 1}`, 45, "4-5"));
+  const books = Array.from({ length: 6 }, (_, i) => BOOK(`Малышам ${i + 1}`, 45, "6-7"));
   const { earnedToday, log } = simulateDay({ childAge: 10, books, completionsSoFar: completions });
   log.forEach((l, i) => console.log(`  книга ${i + 1}: +${String(l.coins).padStart(3)}  (${l.note})`));
   console.log(`\n  Итого: ${earnedToday} монет за 6 лёгких книг`);
-  console.log(`  Честное чтение 6 книг по возрасту (10-12) дало бы ~${6 * 145}.`);
+  console.log(`  Честное чтение 6 книг по возрасту (10-11) дало бы ~${6 * 145}.`);
 }
 
 console.log("\n" + "═".repeat(70));
 console.log("  СЦЕНАРИЙ 5. Растущий читатель — прогресс по возрастам");
 console.log("═".repeat(70));
 {
-  for (const [age, band, words] of [[5, "4-5", 50], [7, "6-7", 130], [9, "8-9", 220], [11, "10-12", 400]]) {
+  for (const [age, band, words] of [[6, "6-7", 80], [7, "6-7", 130], [9, "8-9", 220], [11, "10-11", 400], [13, "12-14", 1200]]) {
     const r = awardForCompletion({
       wordsRead: words, band, fit: fitFor(age, band),
       previousCompletions: 0, earnedToday: 0,

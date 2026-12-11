@@ -17,7 +17,7 @@
  * Pure and covered by test/firstRun.test.mjs.
  */
 import { awardForVerifiedWords } from "./coins";
-import { AGE_BANDS, bandForAge, bandForBook } from "./readingLevel";
+import { AGE_BANDS, bandForAge, bandForBook, readerAge } from "./readingLevel";
 import type { Book, ChildProfile, Language } from "./types";
 
 export type FirstRunStage = "mission" | "done";
@@ -85,7 +85,7 @@ export function completeMission(state: FirstRunState | null): FirstRunState {
 export function pickFirstBook<T extends Pick<Book, "id" | "pages" | "language" | "readingCategory"> & { band?: Book["band"]; totalWords?: number }>(
   books: T[], age: number, language: Language,
 ): T | null {
-  const target = AGE_BANDS.indexOf(bandForAge(Math.min(Math.max(age, 4), 12)));
+  const target = AGE_BANDS.indexOf(bandForAge(readerAge(age)));
   const words = (text = "") => text.split(/\s+/u).filter(Boolean).length;
   const ranked = books
     .filter(book => book.language === language && book.readingCategory !== "reference" && book.pages.some(page => page.trim()))

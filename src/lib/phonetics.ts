@@ -267,11 +267,24 @@ function hyphenParts(word: string): { text: string; start: number }[] {
 export function syllables(raw: string, language: Language): string[] {
   const word = phoneticForm(raw);
   const parts = hyphenParts(word);
-  return parts.flatMap(({ text }, i) => {
-    const split = SPLITTERS[language](text);
-    if (i + 1 < parts.length) split[split.length - 1] += "-";
-    return split;
+  const split = parts.flatMap(({ text }, i) => {
+    const pieces = SPLITTERS[language](text);
+    if (i + 1 < parts.length) pieces[pieces.length - 1] += "-";
+    return pieces;
   });
+  return joinVowelless(split);
+}
+
+/**
+ * A vowel-less part after a hyphen (the old Russian particle «-с» in «позвольте-с») is no syllable
+ * of its own: it joins the syllable before it.
+ */
+function joinVowelless(split: string[]): string[] {
+  return split.reduce<string[]>((out, piece) => {
+    if (out.length && out[out.length - 1].endsWith("-") && !/[аеёиоуыэюяәөұүіaeiouy]/iu.test(piece)) out[out.length - 1] += piece;
+    else out.push(piece);
+    return out;
+  }, []);
 }
 
 // ───────────────────────── Difficulty tags ─────────────────────────
@@ -368,5 +381,5 @@ export function analyzeWord(raw: string, language: Language): WordPhonetics {
   });
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
   const order: PatternTag[] = PATTERN_TAGS[language];
-  return { word, language, syllables: split, spans, tags: order.filter(tag => tags.has(tag)) };
+  return { word, language, syllables: joinVowelless(split), spans, tags: order.filter(tag => tags.has(tag)) };
 }

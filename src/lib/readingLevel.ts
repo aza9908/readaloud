@@ -16,31 +16,54 @@
 
 import type { Book, Language } from "./types";
 
-/** Возрастные категории — по образцу детских читательских сайтов. */
-export type AgeBand = "4-5" | "6-7" | "8-9" | "10-12";
+/**
+ * Возрастные категории (владелец, 2026-12-11): 6–7, 8–9, 10–11, 12–14.
+ * Категории 4–5 больше нет: самые младшие читатели начинают с 6–7. Старшие
+ * разделены на 10–11 и 12–14, чтобы подростку доставались длинные классические тексты.
+ */
+export type AgeBand = "6-7" | "8-9" | "10-11" | "12-14";
 
-export const AGE_BANDS: AgeBand[] = ["4-5", "6-7", "8-9", "10-12"];
+export const AGE_BANDS: AgeBand[] = ["6-7", "8-9", "10-11", "12-14"];
+
+/** Категории до 2026-12-11; встречаются в сохранённых книгах семей и в настройках на устройстве. */
+export type LegacyAgeBand = "4-5" | "10-12";
+
+/** Возраст читателя в профиле: от 6 до 14 лет. */
+export const READER_AGE_MIN = 6;
+export const READER_AGE_MAX = 14;
+export const READER_AGES: number[] = Array.from({ length: READER_AGE_MAX - READER_AGE_MIN + 1 }, (_, i) => READER_AGE_MIN + i);
+
+/**
+ * Возраст профиля в новых границах. Старые профили 4–5 лет читают как 6-летние (категория 6–7),
+ * 15–17 лет как 14-летние (12–14). Монеты, серия и прогресс в профиле не трогаются: меняется только
+ * то, как возраст подбирает книги.
+ */
+export function readerAge(age: unknown): number {
+  const value = Math.round(Number(age));
+  if (!Number.isFinite(value) || value <= 0) return 8;
+  return Math.min(READER_AGE_MAX, Math.max(READER_AGE_MIN, value));
+}
 
 export const BAND_LABEL: Record<AgeBand, { ru: string; kk: string; en: string }> = {
-  "4-5": { ru: "4–5 лет", kk: "4–5 жас", en: "Ages 4–5" },
   "6-7": { ru: "6–7 лет", kk: "6–7 жас", en: "Ages 6–7" },
   "8-9": { ru: "8–9 лет", kk: "8–9 жас", en: "Ages 8–9" },
-  "10-12": { ru: "10–12 лет", kk: "10–12 жас", en: "Ages 10–12" },
+  "10-11": { ru: "10–11 лет", kk: "10–11 жас", en: "Ages 10–11" },
+  "12-14": { ru: "12–14 лет", kk: "12–14 жас", en: "Ages 12–14" },
 };
 
 /** Короткая подпись сложности для карточки книги. */
 export const BAND_HINT: Record<AgeBand, { ru: string; kk: string; en: string }> = {
-  "4-5": { ru: "совсем короткая", kk: "өте қысқа", en: "very short" },
   "6-7": { ru: "для начинающих", kk: "бастаушыларға", en: "for beginners" },
   "8-9": { ru: "уверенное чтение", kk: "сенімді оқу", en: "confident reading" },
-  "10-12": { ru: "длинная история", kk: "ұзақ әңгіме", en: "long story" },
+  "10-11": { ru: "длинная история", kk: "ұзақ әңгіме", en: "long story" },
+  "12-14": { ru: "большая классика", kk: "үлкен классика", en: "classic long read" },
 };
 
 export const BAND_RANGE: Record<AgeBand, { min: number; max: number }> = {
-  "4-5": { min: 4, max: 5 },
   "6-7": { min: 6, max: 7 },
   "8-9": { min: 8, max: 9 },
-  "10-12": { min: 10, max: 12 },
+  "10-11": { min: 10, max: 11 },
+  "12-14": { min: 12, max: 14 },
 };
 
 /** Гласные трёх наших языков (казахские ә, і, ү, ұ, ө включены). */
@@ -111,9 +134,9 @@ export function difficultyScore(text: string, language: Language): number {
   const s = analyseText(text);
   const baseline = SYLLABLE_BASELINE[language] ?? 2.0;
 
-  // Объём: 0–40 баллов.
+  // Объём: 0–48 баллов. Длинный текст (1000 слов и больше) отличает подростковую книгу 12–14.
   const lengthScore = scale(s.words, [
-    [0, 0], [40, 5], [80, 12], [150, 21], [300, 31], [600, 40],
+    [0, 0], [40, 5], [80, 12], [150, 21], [300, 31], [600, 40], [1000, 45], [2000, 48],
   ]);
 
   // Длина предложения: 0–35 баллов.
@@ -141,12 +164,15 @@ export function difficultyScore(text: string, language: Language): number {
   return Math.max(0, Math.min(100, total));
 }
 
+/** С какой оценки начинается категория (6–7 с нуля). */
+export const BAND_SCORE_FROM: Record<Exclude<AgeBand, "6-7">, number> = { "8-9": 47, "10-11": 59, "12-14": 76 };
+
 /** Переводит оценку сложности в возрастную категорию. */
 export function bandFromScore(score: number): AgeBand {
-  if (score < 26) return "4-5";
-  if (score < 45) return "6-7";
-  if (score < 63) return "8-9";
-  return "10-12";
+  if (score < BAND_SCORE_FROM["8-9"]) return "6-7";
+  if (score < BAND_SCORE_FROM["10-11"]) return "8-9";
+  if (score < BAND_SCORE_FROM["12-14"]) return "10-11";
+  return "12-14";
 }
 
 /** Главная функция: возрастная категория книги по её тексту. */
@@ -171,10 +197,22 @@ export function fitFor(childAge: number, band: AgeBand): LevelFit {
 
 /** Рекомендуемая категория для возраста ребёнка. */
 export function bandForAge(age: number): AgeBand {
-  if (age <= 5) return "4-5";
   if (age <= 7) return "6-7";
   if (age <= 9) return "8-9";
-  return "10-12";
+  if (age <= 11) return "10-11";
+  return "12-14";
+}
+
+/**
+ * Категория, сохранённая до 2026-12-11, в новых границах: 4–5 становится 6–7,
+ * 10–12 становится 10–11 или 12–14 по тексту книги. Неизвестное значение: null.
+ */
+export function migrateBand(band: unknown, text?: () => string, language?: Language): AgeBand | null {
+  if (typeof band !== "string") return null;
+  if ((AGE_BANDS as string[]).includes(band)) return band as AgeBand;
+  if (band === "4-5") return "6-7";
+  if (band === "10-12") return text && language && bandForText(text(), language) === "12-14" ? "12-14" : "10-11";
+  return null;
 }
 
 /**
@@ -184,16 +222,16 @@ export function bandForAge(age: number): AgeBand {
  * захардкожены (почти везде 6), поэтому доверять им нельзя. Если у книги
  * уже сохранена вычисленная категория — берём её, иначе считаем на лету.
  */
-export function bandForBook(book: Pick<Book, "pages" | "language"> & { band?: AgeBand }): AgeBand {
-  if (book.band && AGE_BANDS.includes(book.band)) return book.band;
-  return bandForText(book.pages.join(" "), book.language);
+export function bandForBook(book: Pick<Book, "pages" | "language"> & { band?: AgeBand | LegacyAgeBand | string }): AgeBand {
+  const text = () => book.pages.join(" ");
+  return migrateBand(book.band, text, book.language) ?? bandForText(text(), book.language);
 }
 
 /**
  * Можно ли ребёнку взять эту книгу прямо сейчас.
  *
  * Правило одно и намеренно мягкое: нельзя читать две «слишком лёгкие» книги
- * подряд. Иначе десятилетний ребёнок берёт сказку для четырёхлетних, дочитывает
+ * подряд. Иначе десятилетний ребёнок берёт сказку для шестилетних, дочитывает
  * её за минуту и повторяет — это не чтение, а обход системы. После одной лёгкой
  * книги следующая должна быть по возрасту; потом снова можно взять лёгкую.
  *
