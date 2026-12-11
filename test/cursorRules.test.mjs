@@ -96,6 +96,10 @@ test("a false start right before the whole word is not a miss", () => {
   assert.equal(read.mismatch, "");
   const en = page("The squirrel gathered acorns.");
   assert.equal(en.confirm("the squ squirrel gathered").matched, 3);
+  // An unwritable sound right before the word (the on-device recogniser's «[unk] на заводе»).
+  const unk = page("На заводе были обнаружены следы.");
+  assert.equal(unk.confirm(UNKNOWN_WORD + " на заводе были").matched, 3);
+  assert.equal(page("под елью").confirm(UNKNOWN_WORD + " елью").matched, 0, "only before the word itself");
   // A different word before it is still a miss, and a false start alone is never credited.
   const other = page("Бабушка испекла пирожки.");
   assert.equal(other.confirm("дедушка бабушка").matched, 0);

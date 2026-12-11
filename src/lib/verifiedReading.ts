@@ -71,9 +71,9 @@ export class VerifiedReadingCursor {
    *  - lateCredit (off): that third attempt, heard exactly, credits the passed word. Off because the
    *    scorecard credited a substituted word once this way (word-by-word reading prepends the last
    *    attempt as audio context and biases the decoder towards the word before the cursor).
-   *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the») is
-   *    passed when the whole word follows at once; before, it counted as a miss and two of them
-   *    passed the word although it was read.
+   *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the»), or
+   *    one [unk] right before it, is passed when the whole word follows at once; before, it counted
+   *    as a miss (two of them passed the word although it was read), or held the word ([unk]).
    */
   static rules = { passContext: 1, lateCredit: 0, falseStart: 1 };
   private words: string[] = [];
@@ -210,8 +210,9 @@ export class VerifiedReadingCursor {
       let width = this.wordWidth(next, heard, offset);
       // A false start right before the whole word («баб бабушка»): the word was read, so it is
       // credited from the whole word heard exactly. The false start alone is never credited.
+      // The same for a sound the recogniser could not write ([unk]) right before the whole word.
       if (!width && VerifiedReadingCursor.rules.falseStart && offset + 1 < heard.length &&
-          this.falseStart(next, heard[offset]) && this.wordWidth(next, heard, offset + 1)) {
+          (heard[offset] === UNKNOWN_WORD || this.falseStart(next, heard[offset])) && this.wordWidth(next, heard, offset + 1)) {
         offset++;
         width = this.wordWidth(next, heard, offset);
       }
