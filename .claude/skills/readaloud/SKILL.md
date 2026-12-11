@@ -104,13 +104,14 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     transducer, each look re-decodes the window (0.10 s + 0.11 s per second of audio).
 
 13. **The cursor never waits on a word that was read** (owner, 2026-12-11; `test/cursorRules.test.mjs`).
-    Two real misses pass a word, one word at a time (`[unk]` is not a miss). The passed word said
-    again at the start of the next attempt is not a miss on the next word and, heard exactly, is
-    credited late (`lateCredit`); one false start right before the whole word («баб бабушка») is not
-    a miss. The purple focus (`ReadingFocus`, shared with the harnesses) moves on the partial results
-    of every engine by the same exact matching as credit (`VerifiedReadingCursor.ahead`: never a skip,
-    no Kazakh-letter fold) and settles on the verified cursor at a final result, seek, skip and guide
-    pause. Rules are numbers (`VerifiedReadingCursor.rules`, `ReadingFocus.tuning`) so `SIM_TUNE` /
+    Two real misses pass a word, one word at a time (`[unk]` is not a miss). The passed word (only
+    it) said again at the start of the next attempt is not a miss on the next word (`passContext`);
+    crediting it late (`lateCredit`) stays off, it credited a substituted word in the scorecard. One
+    false start right before the whole word («баб бабушка») is not a miss. The purple focus
+    (`ReadingFocus`, shared with the harnesses) moves on the partial results of every engine by the
+    same exact matching as credit (`VerifiedReadingCursor.ahead`: never a skip, no Kazakh-letter
+    fold), also on an unfinished last word of 4+ letters (`focusPrefix`), and settles on the
+    verified cursor at a final result, seek, skip and guide pause. Rules are numbers (`VerifiedReadingCursor.rules`, `ReadingFocus.tuning`) so `SIM_TUNE` /
     `LAT_TUNE` can score the old rules as a same-run control.
 
 ## Rewards economy
