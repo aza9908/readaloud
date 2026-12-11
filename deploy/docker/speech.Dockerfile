@@ -18,7 +18,9 @@ ENV NODE_ENV=production \
     BOOKSER_SPEECH_HOST=0.0.0.0 \
     BOOKSER_SPEECH_PORT=8797
 COPY speech/package.json speech/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm rebuild onnxruntime-node
+# No install scripts: onnxruntime-node ships its CPU binaries in the package (its script only fetches
+# the CUDA build), and the model is installed in its own layer below.
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 # The model layer depends only on the files that name and verify the model, so a code change does
 # not download it again.
 COPY speech/install-model.js speech/model.js speech/phones.js speech/hotwords.js ./
