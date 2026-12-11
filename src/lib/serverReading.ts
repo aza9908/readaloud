@@ -4,14 +4,18 @@ import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
 import { useForRecording } from "./audioSession";
+import type { HeardTiming } from "./readingFocus";
+import type { Nucleus } from "./syllableTracker";
 import type { Language } from "./types";
 
 interface ReadingEvents {
   ready: () => void;
   transcript: (text: string, final: boolean) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
-  /** Words just heard, not yet verified: shown instantly, never credited. */
-  tentative?: (words: string[], settle?: boolean) => void;
+  /** Words just heard, not yet verified: shown instantly, never credited (with their audio times). */
+  tentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
+  /** A syllable nucleus of the reader's voice, heard on the device: moves the predictive focus only. */
+  nucleus?: (nucleus: Nucleus) => void;
   /** The microphone has picked up a voice at least once. */
   voice?: () => void;
   /** Live microphone level (0..1), for the on-screen meter. */
@@ -61,7 +65,8 @@ export class ServerReading {
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
     const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), requests: new Set(), looks: 0, retryAt: 0, retries: 0,
       session: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("") };
-    run.audio.onTentative = (words, settle) => { if (this.capture === run) events.tentative?.(words, settle); };
+    run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
+    run.audio.tracker.onNucleus = nucleus => { if (this.capture === run && !run.inputPaused) events.nucleus?.(nucleus); };
     run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
     this.capture = run;

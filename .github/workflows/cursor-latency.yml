@@ -164,7 +164,7 @@ jobs:
         with:
           name: fast-${{ matrix.language }}
           path: /tmp/fast
-      - name: Release code, this branch with the release rules, this branch, and the unfinished-word focus
+      - name: Release code and this branch with the predictive focus off (live), then predictive variants (replayed answers)
         env:
           LAT_LIMIT: 24
           LAT_CHUNK: 341
@@ -172,24 +172,29 @@ jobs:
         run: |
           nproc
           l=${{ matrix.language }}
+          # The predictive focus is display only: it never changes a request, so the control's server
+          # answers (LAT_RECORD) score every predictive variant exactly (LAT_REPLAY), at no decode cost.
           (cd base && LAT_LABEL=before node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-before.log 2>&1) &
-          LAT_LABEL=control LAT_TUNE='{"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
-          LAT_LABEL=after node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-after.log 2>&1 &
-          LAT_LABEL=prefix3 LAT_TUNE='{"focusPrefix":3}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-prefix3.log 2>&1 &
-          LAT_LABEL=prefix4 LAT_TUNE='{"focusPrefix":4}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-prefix4.log 2>&1 &
+          LAT_LABEL=control LAT_TUNE='{"enabled":0}' LAT_RECORD=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
           wait
+          run() { LAT_LABEL=$1 LAT_TUNE="$2" LAT_REPLAY=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-$1.log 2>&1; }
+          run after '{}'
+          run ahead3 '{"maxAhead":3}'
+          run ahead3lead24 '{"maxAhead":3,"maxLead":2.4}'
+          run guard0 '{"guard":0}'
+          run forward '{"snapOnAnchor":0}'
           cat /tmp/sr-*.log | grep 'LATENCY ' > /tmp/same-runner-$l.jsonl
           tail -n 3 /tmp/sr-*.log
-      - name: Results before
-        run: grep '"label":"before"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner before ${{ matrix.language }}::/'
-      - name: Results control
-        run: grep '"label":"control"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner control ${{ matrix.language }}::/'
-      - name: Results after
-        run: grep '"label":"after"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner after ${{ matrix.language }}::/'
-      - name: Results prefix3
-        run: grep '"label":"prefix3"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner prefix3 ${{ matrix.language }}::/'
-      - name: Results prefix4
-        run: grep '"label":"prefix4"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner prefix4 ${{ matrix.language }}::/'
+      - name: Results
+        run: |
+          for v in before control after ahead3 ahead3lead24 guard0 forward; do
+            grep "\"label\":\"$v\"" /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed "s/%/%25/g; s/^/::notice title=same runner $v ${{ matrix.language }}::/"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay-${{ matrix.language }}
+          path: /tmp/replay-${{ matrix.language }}.json
+          retention-days: 5
       - uses: actions/upload-artifact@v4
         with:
           name: same-runner-${{ matrix.language }}

@@ -1,5 +1,7 @@
 import { CtcReading, ReadingPace } from "./kazakhReadingPace.js";
+import type { HeardTiming } from "./readingFocus";
 import type { TimedTranscript } from "./speechService";
+import { SyllableTracker } from "./syllableTracker";
 import { UNKNOWN_WORD } from "./verifiedReading";
 
 const MAX_WINDOW_SECONDS = 7.2;
@@ -98,7 +100,14 @@ export class ReadingAudio {
     return this.roundTrip <= ReadingAudio.tuning.overlapBelow ? ReadingAudio.tuning.parallel : 1;
   }
 
+  /**
+   * Syllable nuclei and pauses of the voice, for the predictive focus (never for credit). Its clock
+   * is this engine's clock: answer timings (HeardTiming) are on the same time line.
+   */
+  readonly tracker: SyllableTracker;
+
   constructor(private rate: number) {
+    this.tracker = new SyllableTracker(rate);
     this.frameSize = Math.round(rate * 0.02);
     this.frame = new Float32Array(this.frameSize);
   }
@@ -140,6 +149,7 @@ export class ReadingAudio {
   }
 
   private append(frame: Float32Array) {
+    this.tracker.push(frame);
     let energy = 0;
     let mean = 0;
     for (const sample of frame) { energy += sample * sample; mean += sample; }
@@ -190,8 +200,11 @@ export class ReadingAudio {
     }
   }
 
-  /** Words heard but not yet verified, for instant on-screen feedback (no credit). */
-  onTentative?: (words: string[], settle?: boolean) => void;
+  /**
+   * Words heard but not yet verified, for instant on-screen feedback (no credit), with their audio
+   * times on the tracker clock (the predictive focus anchors on them).
+   */
+  onTentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
   /** Microphone level per 20 ms frame, for the on-screen meter. */
   onLevel?: (rms: number, speech: boolean) => void;
   /** True once any frame has been loud enough to be speech. */
@@ -250,7 +263,7 @@ export class ReadingAudio {
       if (!text.trim() && item.voiced >= this.rate * 0.3) text = UNKNOWN_WORD;
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
       deliver(text, true);
-      this.onTentative?.([], true);
+      this.onTentative?.([], true, { base: item.start / this.rate + end });
       return;
     }
 
@@ -264,7 +277,7 @@ export class ReadingAudio {
         this.pending.shift();
         if (this.current === item) this.current = undefined;
         this.keepContext(item);
-        this.onTentative?.([], true);
+        this.onTentative?.([], true, { base: item.start / this.rate + end });
         return;
       }
     }
@@ -274,7 +287,16 @@ export class ReadingAudio {
     item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * this.timing().decodeShare));
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
-    this.onTentative?.(update.tail ?? []);
+    const start = item.start / this.rate;
+    const verifiedWords = accepted ? update.verified! : item.reading.closed;
+    const lastVerified = verifiedWords[verifiedWords.length - 1];
+    // Verified words the cursor refused: the tail does not follow the cursor, no timing.
+    const timed = update.tailTimes && (accepted || !update.verified);
+    this.onTentative?.(update.tail ?? [], false, timed ? {
+      base: lastVerified ? start + lastVerified.end : undefined,
+      starts: update.tailTimes!.map(([from]) => start + from),
+      ends: update.tailTimes!.map(([, to]) => start + to),
+    } : undefined);
     if (!accepted) return;
     item.reading.closed = update.verified!;
     if (item.closed || update.cut === undefined) return;
