@@ -12,7 +12,7 @@ const focusTuning = { ...ReadingFocus.tuning };
 afterEach(() => { Object.assign(VerifiedReadingCursor.rules, rules); Object.assign(ReadingFocus.tuning, focusTuning); });
 const page = text => { const c = new VerifiedReadingCursor(); c.setPage(text.split(" ")); return c; };
 
-test("recognised on the third try: the cursor moves straight on and the word is credited", () => {
+test("recognised on the third try: the cursor moves straight on", () => {
   const c = page("Бабушка испекла вкусные пирожки.");
   assert.equal(c.confirm("бабка").advanced, 0, "first miss: try again");
   const pass = c.confirm("бабочка");
@@ -21,9 +21,18 @@ test("recognised on the third try: the cursor moves straight on and the word is 
   // Third attempt: the child says the word right, then reads on.
   const third = c.confirm("бабушка испекла");
   assert.equal(third.mismatch, "", "no «Слышу «бабушка»» on the next word");
-  assert.deepEqual(third.recovered, [0], "the passed word is credited now");
   assert.equal(third.matched, 1);
+  assert.deepEqual(third.recovered, [], "the passed word stays uncredited (lateCredit is off)");
   assert.equal(c.wordAt(c.cursor), "вкусные", "the cursor moved straight past «испекла»");
+});
+
+test("lateCredit (off by default): the third attempt, heard exactly, credits the passed word", () => {
+  VerifiedReadingCursor.rules.lateCredit = 1;
+  const c = page("Бабушка испекла вкусные пирожки.");
+  c.confirm("бабка"); c.confirm("бабочка");
+  const third = c.confirm("бабушка испекла");
+  assert.deepEqual(third.recovered, [0]);
+  assert.equal(c.wordAt(c.cursor), "вкусные");
 });
 
 test("the release rules kept the cursor on the next word after a third attempt (the reported bug)", () => {
@@ -36,7 +45,8 @@ test("the release rules kept the cursor on the next word after a third attempt (
   assert.equal(c.wordAt(c.cursor), "испекла", "stuck, and a miss charged to a word that was read");
 });
 
-test("a third attempt said alone credits the passed word and charges nothing to the next one", () => {
+test("a third attempt said alone charges nothing to the next word (and credits the passed one with lateCredit)", () => {
+  VerifiedReadingCursor.rules.lateCredit = 1;
   const c = page("Бабушка испекла вкусные пирожки.");
   c.confirm("бабка"); c.confirm("бабочка");
   const alone = c.confirm("бабушка");
@@ -46,14 +56,15 @@ test("a third attempt said alone credits the passed word and charges nothing to 
   // Two more misses are needed before «испекла» is passed: the repeat was not a miss.
   assert.equal(c.confirm("испугала").advanced, 0);
   assert.deepEqual(c.confirm("испила").skipped, [1]);
-  // «испекла» said right after it was passed is credited as well; «бабушка» is not credited twice.
-  const again = c.confirm("бабушка испекла вкусные");
+  // «испекла» said right after it was passed is credited as well.
+  const again = c.confirm("испекла вкусные");
   assert.deepEqual(again.recovered, [1]);
   assert.equal(again.matched, 1);
   assert.equal(c.wordAt(c.cursor), "пирожки.");
 });
 
 test("late credit is never given for a word the child did not say, nor after the cursor moved on", () => {
+  VerifiedReadingCursor.rules.lateCredit = 1;
   const c = page("Бабушка испекла вкусные пирожки.");
   c.confirm("бабка"); c.confirm("бабочка");
   assert.deepEqual(c.confirm("испекла").recovered, [], "the next word read: nothing to recover");
@@ -63,6 +74,19 @@ test("late credit is never given for a word the child did not say, nor after the
   s.seek(0);
   assert.deepEqual(s.confirm("бабушка").recovered, [], "a seek forgets the passed word");
   assert.equal(s.cursor, 1, "…and the word is simply read");
+});
+
+test("after a pass-over only the passed word may be repeated, not the words before it", () => {
+  const c = page("Мама мыла раму утром.");
+  c.confirm("мама");
+  c.confirm("мола"); c.confirm("мило");
+  assert.equal(c.wordAt(c.cursor), "раму");
+  assert.equal(c.confirm("мыла раму").matched, 1, "the passed «мыла» is a repeat");
+  const d = page("Мама мыла раму утром.");
+  d.confirm("мама"); d.confirm("мола"); d.confirm("мило");
+  const r = d.confirm("мама мыла раму");
+  assert.equal(r.matched, 0, "a repeat reaching back over the pass-over is not taken");
+  assert.equal(r.mismatch, "мама");
 });
 
 test("a false start right before the whole word is not a miss", () => {
@@ -188,5 +212,5 @@ test("server engine: a word read right on the third phrase moves the cursor on",
   assert.equal(cursor.wordAt(cursor.cursor), "испекла", "passed over after the second miss");
   phrase(["бабушка", "испекла"]);
   assert.equal(cursor.wordAt(cursor.cursor), "вкусные");
-  assert.deepEqual(credited, [0]);
+  assert.deepEqual(credited, [], "lateCredit is off");
 });

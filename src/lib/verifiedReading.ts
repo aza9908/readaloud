@@ -68,12 +68,14 @@ export class VerifiedReadingCursor {
    *  - passContext: a word passed over after two misses may still be heard again at the start of the
    *    next attempt («бабушка» said a third time, then the next word) without counting as a miss on
    *    the next word. Before, the cursor stayed on the next word with «Слышу «бабушка»».
-   *  - lateCredit: that third attempt, heard exactly, credits the passed word (it was read).
+   *  - lateCredit (off): that third attempt, heard exactly, credits the passed word. Off because the
+   *    scorecard credited a substituted word once this way (word-by-word reading prepends the last
+   *    attempt as audio context and biases the decoder towards the word before the cursor).
    *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the») is
    *    passed when the whole word follows at once; before, it counted as a miss and two of them
    *    passed the word although it was read.
    */
-  static rules = { passContext: 1, lateCredit: 1, falseStart: 1 };
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -302,12 +304,14 @@ export class VerifiedReadingCursor {
       // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
       // It is remembered as a struggle and shown as skipped, never credited (unless the next
       // attempt starts with it, heard exactly: lateCredit).
-      struggled.push(this.index);
-      passed.push(this.index);
-      this.passedWord = this.index;
-      this.index = this.nextWord(this.index + 1);
-      // passContext: the passed word stays sayable as a repeat at the start of the next attempt.
-      if (!VerifiedReadingCursor.rules.passContext) this.verifiedSince = this.index;
+      const passedIndex = this.index;
+      struggled.push(passedIndex);
+      passed.push(passedIndex);
+      this.passedWord = passedIndex;
+      this.index = this.nextWord(passedIndex + 1);
+      // passContext: the passed word (and nothing before it) stays sayable as a repeat at the start
+      // of the next attempt. Without it, nothing before the new cursor could be repeated.
+      this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
       this.misses = 0;
       mismatch = "";
     }
