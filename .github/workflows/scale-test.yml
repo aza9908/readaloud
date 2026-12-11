@@ -1,0 +1,155 @@
+name: Scale test
+# Capacity of the speech and data servers on a local multi-worker setup (docs/SCALING.md): the real
+# GigaAM decoder in one or two worker processes (behind nginx with the same sticky hashing as
+# deploy/scale/nginx), children reading with the app's pacing (speech/evaluation/scale-load.mjs),
+# and the data server alone or in cluster mode. Each job prints SCALE lines per load step and a
+# SCALE-SUMMARY with the knee (highest step with reading answer p95 <= 1.5 s and < 2 % refused).
+# GitHub runners have 4 cores and decode ~2.5x slower than the VPS (speech/evaluation/README.md);
+# docs/SCALING.md converts. Six jobs at most, run by hand or by a push to eval/scale-test.
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/scale-test]
+permissions:
+  contents: read
+concurrency:
+  group: scale-test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          # One worker owning all four cores, one decode per core: the knee per 4-core node.
+          - { name: asr-1x4, workers: 1, slots: 4, steps: "2,4,6,8,10,12,16,20", wait_ms: 0, families: 0 }
+          # Two workers x two decodes behind nginx (hash on the reader): the same cores split across
+          # processes, so the per-worker knee and the cost of stickiness (409 resends) show.
+          - { name: asr-2x2-nginx, workers: 2, slots: 2, steps: "2,4,6,8,10,12,16,20", wait_ms: 0, families: 0 }
+          # Admission control past the knee: answers of accepted looks stay bounded, the rest is refused fast.
+          - { name: asr-1x4-admission, workers: 1, slots: 4, steps: "8,16,24,32,48", wait_ms: 1500, families: 0 }
+          # The single VPS as it is: speech and data on the same cores.
+          - { name: asr-1x4-with-data, workers: 1, slots: 4, steps: "4,8,12,16", wait_ms: 0, families: 400 }
+          # Data API only: one process against cluster mode.
+          - { name: data-1-process, data_workers: 1, families: "500,2000,4000" }
+          - { name: data-4-processes, data_workers: 4, families: "500,2000,4000" }
+    name: ${{ matrix.name }}
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      BOOKSER_LOG_SUMMARY_S: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: nproc && free -m
+      - name: Cache the speech model
+        if: ${{ !startsWith(matrix.name, 'data') }}
+        uses: actions/cache@v4
+        with:
+          path: speech/models
+          key: gigaam-${{ hashFiles('speech/model.js', 'speech/phones.js') }}
+      - name: Install speech dependencies (downloads GigaAM unless cached)
+        if: ${{ !startsWith(matrix.name, 'data') }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg nginx >/dev/null
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Install data server dependencies
+        if: ${{ startsWith(matrix.name, 'data') || matrix.families != 0 }}
+        run: npm ci --no-audit --no-fund --ignore-scripts
+
+      - name: Start speech workers (and nginx)
+        if: ${{ !startsWith(matrix.name, 'data') }}
+        env:
+          BOOKSER_DECODE_CONCURRENCY: ${{ matrix.slots }}
+          BOOKSER_DECODE_THREADS: "1"
+          BOOKSER_DECODE_WAITING: ${{ matrix.wait_ms != 0 && '16' || '40' }}
+          BOOKSER_DECODE_MAX_WAIT_MS: ${{ matrix.wait_ms }}
+        run: |
+          metrics=""
+          servers=""
+          for i in $(seq 1 ${{ matrix.workers }}); do
+            port=$((9000 + i))
+            nohup node speech/evaluation/scale-worker.cjs $port > worker-$i.log 2>&1 &
+            metrics="$metrics,http://127.0.0.1:$port"
+            servers="$servers server 127.0.0.1:$port max_fails=3 fail_timeout=10s;"
+          done
+          for i in $(seq 1 ${{ matrix.workers }}); do
+            for t in $(seq 1 120); do grep -q SCALE-WORKER-READY worker-$i.log && break; sleep 1; done
+            grep SCALE-WORKER-READY worker-$i.log || { cat worker-$i.log; exit 1; }
+          done
+          target=http://127.0.0.1:9001
+          if [ "${{ matrix.workers }}" -gt 1 ]; then
+            # The production map and hash (deploy/scale/nginx/bookser-upstreams.conf) with these workers.
+            sudo tee /etc/nginx/conf.d/bookser-scale.conf >/dev/null <<EOF
+          map \$http_authorization \$bookser_bearer { "~^Bearer\s+(?<token>\S+)\$" \$token; default ""; }
+          map \$http_cookie \$bookser_cookie { "~(?:^|;\s*)__Host-bookser=(?<key>[a-f0-9]{64})" \$key; default ""; }
+          map "\$bookser_bearer\$bookser_cookie" \$bookser_reader { "" \$binary_remote_addr; default "\$bookser_bearer\$bookser_cookie"; }
+          upstream bookser_asr { hash \$bookser_reader consistent; $servers keepalive 128; keepalive_timeout 4s; }
+          server {
+            listen 8080;
+            location ~ ^/api/speech/(transcribe|pronunciation|reading)\$ {
+              client_max_body_size 3m;
+              proxy_http_version 1.1; proxy_set_header Connection ""; proxy_set_header X-Real-IP \$remote_addr;
+              proxy_request_buffering off; proxy_buffering off; proxy_read_timeout 30s;
+              proxy_next_upstream error timeout; proxy_next_upstream_tries 2;
+              access_log off;
+              proxy_pass http://bookser_asr;
+            }
+          }
+          EOF
+            sudo rm -f /etc/nginx/sites-enabled/default
+            sudo nginx -t && sudo systemctl restart nginx
+            target=http://127.0.0.1:8080
+          fi
+          echo "SPEECH_URL=$target" >> "$GITHUB_ENV"
+          echo "METRICS=${metrics#,}" >> "$GITHUB_ENV"
+
+      - name: Start the data server
+        if: ${{ startsWith(matrix.name, 'data') || matrix.families != 0 }}
+        run: |
+          BOOKSER_DATA_WORKERS=${{ matrix.data_workers || 1 }} BOOKSER_DATA_PORT=8798 BOOKSER_DATA_METRICS_PORT=9798 \
+          BOOKSER_DATA_FILE=$RUNNER_TEMP/data.sqlite BOOKSER_REQUIRE_SNAPSHOT=0 BOOKSER_DATA_ORIGIN=http://127.0.0.1:4173 \
+            nohup node server/main.mjs > data.log 2>&1 &
+          for t in $(seq 1 30); do curl -fsS http://127.0.0.1:8798/healthz >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8798/readyz
+
+      - name: Readers
+        if: ${{ !startsWith(matrix.name, 'data') }}
+        run: |
+          data=""
+          [ "${{ matrix.families }}" != "0" ] && data="--data http://127.0.0.1:8798 --families ${{ matrix.families }}"
+          node speech/evaluation/scale-load.mjs --speech "$SPEECH_URL" --metrics "$METRICS" \
+            --steps "${{ matrix.steps }}" --step-seconds 45 --warm-seconds 10 $data | tee scale.log
+          grep -h '"event"' worker-*.log | tail -5 || true
+
+      - name: Data families
+        if: ${{ startsWith(matrix.name, 'data') }}
+        run: |
+          for families in $(echo "${{ matrix.families }}" | tr , ' '); do
+            node speech/evaluation/scale-load.mjs --data http://127.0.0.1:8798 --families $families --reading-share 0.5 \
+              --step-seconds 45 --warm-seconds 8 | tee -a scale.log
+          done
+          curl -fsS http://127.0.0.1:9798/metrics 2>/dev/null | grep -E '^bookser_data_(workers|requests_total)' | head -20 || \
+            curl -fsS http://127.0.0.1:8798/metrics | grep -E '^bookser_data_requests_total' | head -20
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.name }}"
+            echo '```'
+            grep -h '^SCALE' scale.log 2>/dev/null || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-${{ matrix.name }}
+          path: |
+            scale.log
+            data.log
+          if-no-files-found: ignore

@@ -158,6 +158,15 @@ function elevenRequest(language, text, slow, mood) {
   };
 }
 
+/** Voice cache counters for the speech server's /metrics (a hit costs nothing, a miss costs ElevenLabs characters). */
+const voiceStats = { hits: 0, misses: 0, piper: 0 };
+
+/** Where a whole line said by ElevenLabs is cached, the same path elevenVoice reads and writes. */
+function voiceCacheFile(language, text, slow, mood) {
+  const clean = String(text ?? "").replace(/\s+/gu, " ").trim();
+  return path.join(voiceCache, language, cacheKey(language, clean, slow, mood) + ".mp3");
+}
+
 function remember(file, audio) {
   try {
     mkdirSync(path.dirname(file), { recursive: true });
@@ -237,8 +246,8 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   if (!key) return undefined;
   const clean = text.replace(/\s+/gu, " ").trim();
   if (!clean || clean.length > 1200) return undefined;
-  const file = path.join(voiceCache, language, cacheKey(language, clean, slow, mood) + ".mp3");
-  try { return readFileSync(file); } catch { /* Not spoken yet. */ }
+  const file = voiceCacheFile(language, clean, slow, mood);
+  try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
   if (slow && !speedSupported(SHYRAQ_VOICES[language].model)) {
     // eleven_v3: the normal line (itself cached and shared with normal speech), slowed here.
     const normal = await elevenVoice(language, clean, false, signal, reserve, undefined);
@@ -250,6 +259,7 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
   if (reserve && !reserve(clean.length)) return undefined;
+  voiceStats.misses++;
   const said = sayAs(language, clean);
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
@@ -273,6 +283,7 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
 async function elevenTimed(language, word, signal, reserve) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key || (reserve && !reserve(word.length))) return undefined;
+  voiceStats.misses++;
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}/with-timestamps?output_format=mp3_44100_64`, {
     method: "POST",
@@ -299,6 +310,7 @@ async function voiceWithSource(language, text, slow, signal, reserve, mood) {
     if (signal?.aborted) throw error;
     console.warn("Shyraq voice: ElevenLabs unavailable, using Piper:", error.message);
   }
+  voiceStats.piper++;
   return { audio: await piperVoice(voice, text, slow, signal), source: "piper" };
 }
 
@@ -320,7 +332,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
   if (!parts.length || parts.length > 12) throw new Error("Invalid syllables");
   const word = parts.join("");
   const file = path.join(voiceCache, language, cacheKey(language, parts.join("\u00b7"), "syllables") + ".mp3");
-  if (process.env.ELEVENLABS_API_KEY) try { return readFileSync(file); } catch { /* Not spoken yet. */ }
+  if (process.env.ELEVENLABS_API_KEY) try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
   const { model } = SHYRAQ_VOICES[language];
   try {
     const timed = await elevenTimed(language, word, signal, reserve);
@@ -427,5 +439,5 @@ async function piperVoice(language, text, slow, signal) {
   });
 }
 
-module.exports = { synthesizeVoice, synthesizeSyllables, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest, closed,
+module.exports = { voiceStats, voiceCacheFile, voiceCacheDir: voiceCache, synthesizeVoice, synthesizeSyllables, voiceStyle, speakable, cacheKey, SAY_AS, SHYRAQ_VOICES, elevenRequest, closed,
   slowDown, cutSyllables, sayAs, moodVoice, MOODS, V3_TAGS, SLOW_SPEED, SLOW_TEMPO, SYLLABLE_GAP, SYLLABLE_VERSION };

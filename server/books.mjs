@@ -111,8 +111,9 @@ export function coverPrompt({ language, title, firstPage, variant = 0 }) {
 export function booksService({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest",
   imageModel = "gemini-3.1-flash-lite-image", imageFallback = "gemini-2.5-flash-image", fetcher = fetch, now = () => Date.now(),
   proofreadLimit = PROOFREAD_DAILY_LIMIT, coverLimit = COVER_DAILY_LIMIT, perBook = COVERS_PER_BOOK,
-  globalLimit = Number(process.env.BOOKS_DAILY_LIMIT) || 600, coverTimeout = 35000 } = {}) {
-  const used = new Map();
+  globalLimit = Number(process.env.BOOKS_DAILY_LIMIT) || 600, coverTimeout = 35000, counters } = {}) {
+  // `counters`: shared by every data server process (counters.mjs); one process keeps a Map.
+  const used = counters ?? new Map();
   const today = () => new Date(now()).toISOString().slice(0, 10);
 
   /** Takes one unit of each allowance named in `keys`, or none if any is spent. Returns the undo. */

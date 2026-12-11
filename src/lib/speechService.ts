@@ -41,7 +41,9 @@ async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "s
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     const code = error?.code ?? (response.status === 429 ? "busy" : "unavailable");
-    throw Object.assign(new Error("Speech service failed."), { code });
+    // A full server says when to come back (503 + Retry-After, the same in retryAfterMs).
+    const retryAfterMs = Number(error?.retryAfterMs) || Number(response.headers.get("Retry-After")) * 1000 || undefined;
+    throw Object.assign(new Error("Speech service failed."), { code, retryAfterMs });
   }
   return response;
 }
