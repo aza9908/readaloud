@@ -22,7 +22,7 @@ env:
   # Candidates per missing picture (the reviewer keeps the best, see illustrate.mjs).
   ILLUSTRATE_VARIANTS: 3
   # covers | pages | all (covers of every set first)
-  ILLUSTRATE_KIND: all
+  ILLUSTRATE_KIND: covers
   SHARDS: 20
 
 jobs:

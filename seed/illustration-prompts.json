@@ -583,21 +583,31 @@
       }
     },
     "turgenev-prose": {
-      "setting": "Nineteenth-century Russia: a sunny village by a gentle ravine, a small steamer on a calm misty sea, a field of ripe rye under a big sky, a modest peasant cottage.",
+      "setting": "Nineteenth-century Russia: a sunny village by a gentle ravine, a small steamer on a calm misty sea, a field of ripe rye under a big sky, a modest peasant cottage. Russian village look: log cottages, birch trees; no yurts.",
       "characters": "The narrator: a kind middle-aged Russian gentleman with a grey beard, a light summer coat and a wide-brimmed hat. An old peasant woman with a yellow kerchief and bead necklaces. A tiny marmoset monkey with a thin chain. Two white doves. A peasant couple in simple linen clothes.",
       "cover": "The bearded gentleman sits on fresh hay at the edge of a village ravine on a bright summer day, a notebook on his knee, white doves flying over thatched cottages.",
       "scenes": [
         "A Russian village on a hot June day: wooden cottages with carved roof horses, birdhouses on tall poles, a stream in a shallow ravine, haystacks, children's curly heads peeping out of the hay.",
         "The old peasant woman in a yellow kerchief offers the gentleman a jug of cold milk and a big slice of warm bread in front of her cottage.",
         "A small steamer on a calm foggy grey sea; the gentleman sits on a bench on the deck holding the tiny hand of a marmoset monkey.",
-        "A wide field of golden ripe rye under a heavy blue-grey cloud; a single white dove flies across the dark sky.",
+        "A wide field of golden ripe rye under a big soft blue-grey summer sky with gentle clouds; a single white dove flies across the sky.",
         "Two white doves sit side by side under the edge of a roof by a little attic window while rain falls softly beyond them.",
         "A poor peasant couple welcome a little girl in a shawl into their small wooden cottage; a bowl of soup on the table.",
-        "The gentleman at a desk by a window with an open book and a quill, a calm evening light, looking thoughtful and hopeful."
-      ]
+        "The gentleman sits at a wooden desk by a window in soft evening light with an open book with blank pages and a quill, looking thoughtful and hopeful."
+      ],
+      "cast": {
+        "cover": "The gentleman: a kind middle-aged Russian gentleman with a grey beard, a light summer coat and a wide-brimmed hat.",
+        "01": "Village children with curly hair peeping out of the hay. No adults.",
+        "02": "The gentleman: a kind middle-aged Russian gentleman with a grey beard, a light summer coat and a wide-brimmed hat. The old peasant woman: yellow kerchief, bead necklaces, kind wrinkled face.",
+        "03": "The gentleman: a kind middle-aged Russian gentleman with a grey beard, a light summer coat and a wide-brimmed hat. A tiny brown marmoset monkey sitting beside him.",
+        "04": "One white dove. No people.",
+        "05": "Two white doves side by side. No people.",
+        "06": "A peasant man and woman in simple linen clothes; a little girl in a shawl.",
+        "07": "The gentleman: a kind middle-aged Russian gentleman with a grey beard, a light summer coat and a wide-brimmed hat."
+      }
     },
     "saltan": {
-      "setting": "A Russian fairy-tale kingdom by the sea: a wooden palace with onion domes, a green island with a white-stone city and golden domes, a fir tree, a sunny blue sea with sailing ships.",
+      "setting": "A Russian fairy-tale kingdom by the sea: a wooden palace with onion domes, a green island with a white-stone city and golden domes, a fir tree, a sunny blue sea with sailing ships. Russian fairy-tale look; no yurts.",
       "characters": "Tsar Saltan: a kind tsar with a brown beard, a red caftan and a golden crown. The young tsaritsa: a gentle young woman in a blue sarafan and a pearl kokoshnik. Prince Gvidon: a young man with fair hair, a green caftan and a small crown. The Swan Princess: a white swan with a little golden crown, later a beautiful young woman with a crescent moon in her braid and a star on her forehead. A squirrel with golden nuts. Merchants in long coats on a ship.",
       "cover": "A white swan with a little golden crown swims near the shore of a green island with a white-stone city and golden domes; Prince Gvidon stands on the shore and smiles.",
       "scenes": [
@@ -605,17 +615,31 @@
         "A grand wedding feast in a wooden palace hall; Tsar Saltan and the young tsaritsa sit at the head of the table.",
         "A big wooden barrel floats calmly on gentle blue waves under a sunny sky.",
         "The barrel lies open on the sand of a green island; the young tsaritsa and young Prince Gvidon look around in wonder.",
-        "Prince Gvidon with a bow stands on the shore; a white swan with a little crown swims safely near him.",
+        "Prince Gvidon stands on the sunny shore and smiles at a white swan with a little golden crown swimming near him. He holds nothing in his hands.",
         "A white-stone city with golden domes appears on the island at dawn; people come out to greet Prince Gvidon.",
         "A merchant ship with white sails passes the island; Gvidon waves to the merchants from the shore.",
         "Under a tall fir tree a squirrel sits on a little crystal house and cracks a golden nut, while people watch.",
-        "Thirty-three bogatyrs in shining armour walk calmly out of the sea onto the beach, led by an old man with a grey beard.",
+        "Bogatyrs in shining armour, carrying no weapons, walk calmly out of the gentle sea onto the beach in a long row, led by an old man with a grey beard.",
         "The Swan Princess as a young woman with a star on her forehead stands beside Prince Gvidon by the sea.",
         "Tsar Saltan arrives at the island by ship and embraces the young tsaritsa; a joyful feast begins."
-      ]
+      ],
+      "cast": {
+        "cover": "Prince Gvidon: a young man with fair hair, a green caftan and a small crown. The swan: a white swan with a little golden crown.",
+        "01": "Three young women in sarafans spinning thread. Tsar Saltan: a kind tsar with a brown beard, a red caftan and a golden crown.",
+        "02": "Tsar Saltan: a kind tsar with a brown beard, a red caftan and a golden crown. The young tsaritsa: a gentle young woman in a blue sarafan and a pearl kokoshnik. Wedding guests.",
+        "03": "No people visible, only a closed wooden barrel on the sea.",
+        "04": "The young tsaritsa: a gentle young woman in a blue sarafan and a pearl kokoshnik. A small boy with fair hair (young Gvidon).",
+        "05": "Prince Gvidon: a young man with fair hair, a green caftan and a small crown. The swan: a white swan with a little golden crown.",
+        "06": "Prince Gvidon: a young man with fair hair, a green caftan and a small crown. Townspeople in Russian clothes.",
+        "07": "Prince Gvidon: a young man with fair hair, a green caftan and a small crown. Merchants in long coats on a ship.",
+        "08": "A red squirrel. Townspeople in Russian clothes.",
+        "09": "Bogatyrs in shining armour without weapons; an old man with a grey beard leading them.",
+        "10": "Prince Gvidon: a young man with fair hair, a green caftan and a small crown. The Swan Princess: a beautiful young woman in white with a long braid, a crescent moon in her braid and a small star on her forehead.",
+        "11": "Tsar Saltan: a kind tsar with a brown beard, a red caftan and a golden crown. The young tsaritsa: a gentle young woman in a blue sarafan and a pearl kokoshnik. Prince Gvidon: a young man with fair hair, a green caftan and a small crown."
+      }
     },
     "krylov-fables": {
-      "setting": "A classic Russian fable book look: a meadow under linden trees, a village road, a garden by a cottage, a small museum hall.",
+      "setting": "A classic Russian fable book look: a meadow under linden trees, a village road, a garden by a cottage, a small museum hall. Russian look; no yurts.",
       "characters": "A mischievous monkey in a little jacket, a grey donkey, a goat, a clumsy brown bear, a nightingale; a swan, a pike and a crayfish; a monkey with spectacles; Trishka, a young man in a patched caftan; a tall elephant and a small yapping pug dog; two hospitable neighbours, Demyan and Foka, at a table.",
       "cover": "A monkey, a donkey, a goat and a bear sit on a meadow under linden trees with a cello, a viola and two violins, trying to play a quartet; a nightingale watches from a branch.",
       "scenes": [
@@ -627,7 +651,18 @@
         "Two friends talk in a city street; behind them a museum doorway with cases of butterflies and beetles.",
         "A calm elephant walks down a village street with a crowd; a tiny pug dog barks at him bravely from the side.",
         "Demyan offers a huge bowl of fish soup to his full neighbour Foka at a wooden table; Foka holds his hat, ready to leave."
-      ]
+      ],
+      "cast": {
+        "cover": "A monkey in a little jacket, a grey donkey, a goat and a clumsy brown bear (one of each); a nightingale on a branch.",
+        "01": "A monkey in a little jacket, a grey donkey, a goat and a clumsy brown bear: exactly one of each.",
+        "02": "A nightingale on a branch; a monkey, a donkey, a goat and a bear listening (one of each).",
+        "03": "One white swan, one pike fish, one crayfish, harnessed to one small cart.",
+        "04": "One old monkey. Several pairs of spectacles on the grass.",
+        "05": "Trishka: a young man in a patched caftan with long sleeves and short tails. A few smiling village people.",
+        "06": "Two friends in 19th-century Russian coats.",
+        "07": "One tall calm elephant, one tiny pug dog, a small crowd of villagers.",
+        "08": "Demyan: a plump host with a beard. Foka: a guest holding his hat. Only these two."
+      }
     },
     "righteous-judge": {
       "setting": "An old North African town with white houses, a market square with camels, a shaded courtyard where a judge holds court, a stable.",
@@ -637,38 +672,67 @@
         "Bauakas in a merchant's robe rides a bay horse to the gate of a white town; a beggar with a crutch stands by the road.",
         "Bauakas lets the beggar sit behind him on the horse; they ride through a busy market with camels.",
         "On the town square the beggar holds the horse and argues; townspeople gather to listen.",
-        "The butcher and the oil-seller stand before the calm judge, each holding the same purse.",
+        "In the shaded courtyard the butcher and the oil-seller stand before the calm judge; each points at one small leather purse the judge holds. Calm, nobody angry.",
         "The judge looks into a bowl of clear water with coins at the bottom, early in the morning.",
         "In a stable with twenty horses, the bay horse turns its head lovingly towards Bauakas.",
         "Bauakas, now in royal clothes, thanks the wise judge in the courtyard; both smile."
-      ]
+      ],
+      "cast": {
+        "cover": "The judge: a calm old man with a grey beard and a dark robe. Bauakas: a dignified man with a short black beard, a white turban and a plain brown robe. One bay horse.",
+        "01": "Bauakas: a dignified man with a short black beard, a white turban and a plain brown robe. on one bay horse. A beggar with a crutch and a patched robe.",
+        "02": "Bauakas: a dignified man with a short black beard, a white turban and a plain brown robe. and the beggar on one bay horse. Market people and camels.",
+        "03": "The beggar with a crutch holding one bay horse. Townspeople.",
+        "04": "The judge: a calm old man with a grey beard and a dark robe. A butcher in a work apron. An oil-seller with an oil jug.",
+        "05": "The judge: a calm old man with a grey beard and a dark robe.",
+        "06": "Bauakas: a dignified man with a short black beard, a white turban and a plain brown robe. One bay horse among other horses in stalls.",
+        "07": "Bauakas in royal robes with a short black beard. The judge: a calm old man with a grey beard and a dark robe."
+      }
     },
     "horse-surname": {
-      "setting": "A Russian country estate in the 1880s: a manor house with columns, a garden with apple trees, a study with a writing desk, a field road with a horse-drawn gig.",
+      "setting": "A Russian country estate in the 1880s: a manor house with columns, a garden with apple trees, a study with a writing desk, a field road with a horse-drawn gig. Russian estate; no yurts.",
       "characters": "General Buldeev: a portly retired general with grey side-whiskers, a cotton wad on his cheek and a dressing gown. His wife: a kind lady in a lace cap. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap. The doctor: a calm man with spectacles and a bag. Children of the house.",
-      "cover": "General Buldeev holds his cheek at his writing desk with a pen; the thin steward Ivan Yevseich stares at the ceiling, trying to remember a name; little toy horses stand on the desk.",
+      "cover": "General Buldeev holds his cheek at his writing desk with a pen over a blank paper; the thin steward Ivan Yevseich stares at the ceiling trying to remember a name; two little toy horses stand on the desk.",
       "scenes": [
         "General Buldeev in a dressing gown holds his swollen cheek; his family offers him remedies on trays.",
         "The steward Ivan Yevseich bows and gives advice; the general's wife listens hopefully.",
-        "The general sits at the desk with a pen over a telegram form while the steward looks up and moves his lips, thinking.",
+        "The general sits at his desk holding a pen over a blank sheet of paper; the thin steward stands beside him looking up at the ceiling, thinking hard. No writing visible.",
         "The whole household walks around the garden scratching their heads, trying to remember a name; children shout from a window.",
         "At night the general in a nightcap knocks on the steward's window holding a candle.",
         "The doctor drives away in a small horse-drawn gig along a field road and meets the steward at the gate.",
         "The steward runs happily into the general's study shouting; the general, now without toothache, crosses his arms."
-      ]
+      ],
+      "cast": {
+        "cover": "General Buldeev: a portly retired general with grey side-whiskers, a cotton wad on his cheek and a dressing gown. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap.",
+        "01": "General Buldeev: a portly retired general with grey side-whiskers, a cotton wad on his cheek and a dressing gown. His wife: a kind lady in a lace cap. A maid with a tray.",
+        "02": "Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap. His wife: a kind lady in a lace cap.",
+        "03": "General Buldeev: a portly retired general with grey side-whiskers, a cotton wad on his cheek and a dressing gown. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap.",
+        "04": "Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap. His wife: a kind lady in a lace cap. Two children at a window.",
+        "05": "General Buldeev in a nightcap and dressing gown with a candle. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap. at the window.",
+        "06": "The doctor: a calm man with spectacles in a small horse-drawn gig. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap.",
+        "07": "General Buldeev: a portly retired general with grey side-whiskers, a cotton wad on his cheek and a dressing gown. Ivan Yevseich: a thin estate steward with a short beard, a waistcoat and a cap."
+      }
     },
     "abai-words": {
       "setting": "The Kazakh steppe in the nineteenth century: a white yurt near Chingiz hills, a felt-lined room with a low table, books and a dombra.",
       "characters": "Abai Kunanbaiuly: a thoughtful Kazakh poet with a dark beard, a dark chapan and a skullcap, writing at a low table. A curious small Kazakh child. Young students sitting on felt carpets.",
-      "cover": "Abai sits by a low table in a light yurt, writing with a pen by a window over the steppe; a dombra and books lie beside him.",
+      "cover": "Abai sits by a low table in a light yurt, writing with a pen on blank paper by an open door looking over the steppe; a dombra and closed books lie beside him.",
       "scenes": [
         "A curious little Kazakh child reaches for a shining toy and listens to a dombra, eyes wide with wonder.",
         "A child points at a herd, a barking dog and laughing people, asking questions to an older relative.",
         "Abai talks calmly with young people seated around a dastarkhan in a yurt.",
-        "A young student reads a book by an oil lamp in a yurt at night, deep in thought.",
-        "Two young men argue politely over a book while an old man listens patiently.",
+        "A young Kazakh student reads a book (pages without visible writing) by an oil lamp in a cosy yurt at night, deep in thought.",
+        "Two young Kazakh men discuss a closed book politely in a yurt while an old man with a white beard listens patiently.",
         "Abai walks on a hill in the steppe at sunset, thinking."
-      ]
+      ],
+      "cast": {
+        "cover": "Abai: a thoughtful Kazakh poet with a dark beard, a dark chapan and a skullcap.",
+        "01": "One little Kazakh child in a small embroidered vest. An adult's hands playing a dombra.",
+        "02": "One little Kazakh child and an older relative in a chapan; a herd and a dog in the distance.",
+        "03": "Abai: a thoughtful Kazakh poet with a dark beard, a dark chapan and a skullcap. Three young Kazakh people in chapans and skullcaps.",
+        "04": "One young Kazakh student in a chapan.",
+        "05": "Two young Kazakh men in chapans; one old man with a white beard.",
+        "06": "Abai: a thoughtful Kazakh poet with a dark beard, a dark chapan and a skullcap."
+      }
     },
     "ayaz-bi": {
       "setting": "A Kazakh khanate in old times: yurts and a khan's white palace-yurt with felt ornaments, the steppe, a river bank, a small storeroom with a single nail on the wall.",
@@ -682,7 +746,17 @@
         "Inside a small room an old patched chapan and worn boots hang on a nail; Ayaz looks at them calmly; the khan and courtiers stand in the doorway.",
         "A foreign envoy presents three identical wooden dolls to the khan; Ayaz threads a fine hair into a doll's ear.",
         "Old Ayaz bi teaches young people sitting around him in the steppe."
-      ]
+      ],
+      "cast": {
+        "cover": "Ayaz: a young Kazakh craftsman with a kind face. in a patched chapan. The khan: an elderly ruler with a white beard, a fur-trimmed hat and a red robe. on a horse.",
+        "01": "Ayaz: a young Kazakh craftsman with a kind face. in a patched chapan. The khan in plain clothes, white beard.",
+        "02": "Ayaz: a young Kazakh craftsman with a kind face. in a fine blue chapan with a sash. The khan: an elderly ruler with a white beard, a fur-trimmed hat and a red robe. A few petitioners.",
+        "03": "Two Kazakh herdsmen. Mares and one foal.",
+        "04": "The khan: an elderly ruler with a white beard, a fur-trimmed hat and a red robe. Two courtiers in rich robes.",
+        "05": "Ayaz: a young Kazakh craftsman with a kind face. in a fine blue chapan. The khan: an elderly ruler with a white beard, a fur-trimmed hat and a red robe. Two courtiers.",
+        "06": "Ayaz: a young Kazakh craftsman with a kind face. in a fine blue chapan. The khan: an elderly ruler with a white beard, a fur-trimmed hat and a red robe. A foreign envoy. Three small wooden dolls.",
+        "07": "Ayaz as an old man with a grey beard in a blue chapan. Young Kazakh listeners."
+      }
     },
     "qozhanasyr": {
       "setting": "An old Central Asian town and aul: clay houses, a well in a courtyard, a mosque with a small minbar, a feast in a big yurt, a dusty road.",
@@ -696,7 +770,17 @@
         "Qozhanasyr stands at a small minbar speaking to a smiling crowd.",
         "In the evening Qozhanasyr searches the ground under a lamp outside his house while his neighbour watches.",
         "Qozhanasyr sits between two men who have just made peace; his wife laughs in the doorway."
-      ]
+      ],
+      "cast": {
+        "cover": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. One grey donkey. A few boys in skullcaps.",
+        "01": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. His neighbour: a stout man in a green chapan.",
+        "02": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. in a rich fur coat. A few guests.",
+        "03": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. One grey donkey. A few boys in skullcaps.",
+        "04": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan.",
+        "05": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. A smiling crowd.",
+        "06": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. His neighbour: a stout man in a green chapan.",
+        "07": "Qozhanasyr: a merry old man with a white beard, a big white turban and a striped chapan. Two men shaking hands. His wife in a white kimeshek in the doorway."
+      }
     },
     "sabalaq": {
       "setting": "The Kazakh steppe in the eighteenth century: the aul of Tole bi with yurts, camel herds on wide pastures, a sheltered ravine under rocks, a starry night.",
@@ -705,13 +789,24 @@
       "scenes": [
         "Herders laugh at a tousled boy in a worn chapan who asks for work at Tole bi's yurt.",
         "Sabalaq grazes a herd of camels on a wide green pasture by a well.",
-        "Snow swirls over the steppe; Sabalaq calmly leads the camels into a sheltered ravine under rocks.",
+        "Light snow falls over the steppe; Sabalaq calmly leads the camels into a sheltered ravine under rocks. Soft, calm winter light.",
         "Sabalaq shows two herders a mark on a saddle felt; they make peace.",
         "At night Tole bi stands quietly and looks at Sabalaq sleeping peacefully beside the camels under the stars; a soft glow around the boy.",
         "In a yurt Tole bi asks Sabalaq questions; the boy answers thoughtfully.",
         "Tole bi gives Sabalaq a good horse and provisions for the road; they say goodbye.",
         "A young khan in a white felt hat is raised on a white felt by elders, in the open steppe."
-      ]
+      ],
+      "cast": {
+        "cover": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. A line of camels.",
+        "01": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Two Kazakh herders.",
+        "02": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Camels.",
+        "03": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Camels.",
+        "04": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Two Kazakh herders.",
+        "05": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. asleep. Tole bi: a wise old Kazakh judge with a long white beard, a fur hat and a dark green robe. Camels.",
+        "06": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Tole bi: a wise old Kazakh judge with a long white beard, a fur hat and a dark green robe.",
+        "07": "Sabalaq: a lean teenage Kazakh boy with tousled hair, a worn coarse chapan and old boots. Tole bi: a wise old Kazakh judge with a long white beard, a fur hat and a dark green robe. One horse.",
+        "08": "A young man in a white felt hat sitting on a white felt carpet held up by elders in chapans."
+      }
     },
     "forty-lies": {
       "setting": "A Kazakh khan's court in a large white yurt with rich carpets, a garden with young trees, the steppe.",
@@ -723,9 +818,19 @@
         "Storytellers who lost happily water young trees in the khan's garden.",
         "Tazsha tells the khan about a giant millet plant reaching the clouds; the khan laughs.",
         "A cat and a tiny mouse doctor with a little bag sit together, friends (a picture of Tazsha's tale).",
-        "Tazsha holds out an old paper; the khan jumps up from the cushions, then everybody laughs.",
+        "Tazsha holds out an old folded paper (no visible writing); the khan jumps up from his cushions in surprise, then everybody laughs.",
         "Tazsha leads a fine racehorse home and helps his old father put up a new yurt."
-      ]
+      ],
+      "cast": {
+        "cover": "Tazsha: a bright-eyed poor Kazakh boy in a patched chapan and a felt hat. The khan: a cheerful elderly ruler with a round face, a white beard and a fur hat.",
+        "01": "A herald in a chapan. A crowd of Kazakh people.",
+        "02": "The khan: a cheerful elderly ruler with a round face, a white beard and a fur hat. A storyteller with a dombra.",
+        "03": "Three Kazakh men in chapans watering young trees.",
+        "04": "Tazsha: a bright-eyed poor Kazakh boy in a patched chapan and a felt hat. The khan: a cheerful elderly ruler with a round face, a white beard and a fur hat.",
+        "05": "One cat and one tiny mouse with a little doctor's bag. No people.",
+        "06": "Tazsha: a bright-eyed poor Kazakh boy in a patched chapan and a felt hat. The khan: a cheerful elderly ruler with a round face, a white beard and a fur hat. Courtiers.",
+        "07": "Tazsha: a bright-eyed poor Kazakh boy in a patched chapan and a felt hat. An old father with a grey beard. One racehorse."
+      }
     },
     "two-boys": {
       "setting": "The Kazakh steppe in autumn: an empty old camp site with ash and pegs, a long caravan of camels in the distance, a reed-filled ravine, a small campfire at night under stars.",
@@ -738,7 +843,16 @@
         "Usen strikes a flint over dry grass and a small flame appears; Asan watches.",
         "The boys share bread and qurt by a small fire under a reed shelter.",
         "In the morning two fathers on horseback find the boys and are very happy."
-      ]
+      ],
+      "cast": {
+        "cover": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat.",
+        "01": "Camels carrying folded yurts, a few riders far away.",
+        "02": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat.",
+        "03": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat.",
+        "04": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat.",
+        "05": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat.",
+        "06": "Asan: a rich Kazakh boy of twelve in a bright red velvet chapan and fine boots. Usen: a poor Kazakh boy of twelve in a simple patched brown chapan and a felt hat. Two fathers on horseback."
+      }
     },
     "aesop-five": {
       "setting": "A sunny old English countryside: a tree with a crow, a fox's cosy den, a country lane to market, a river bank, a farm barn.",
@@ -752,7 +866,17 @@
         "Patty the milkmaid walks to market with a pail of milk on her head, daydreaming.",
         "Two pots, one brass and one clay, float down a river side by side.",
         "A little dog lies on the straw in a manger; a calm ox stands by and turns away."
-      ]
+      ],
+      "cast": {
+        "cover": "One red fox. One black crow with a piece of cheese.",
+        "01": "One red fox. One black crow with cheese.",
+        "02": "One red fox. One black crow.",
+        "03": "One red fox. One tall white stork.",
+        "04": "One red fox. One tall white stork.",
+        "05": "Patty the milkmaid: a young woman with a pail on her head and a straw hat.",
+        "06": "One brass pot and one clay pot. No people.",
+        "07": "One small dog. One calm ox."
+      }
     },
     "camel-hump": {
       "setting": "A sandy desert at the beginning of the world: dunes, a pool of water with palms, a distant tent of the Man.",
@@ -766,7 +890,17 @@
         "The Djinn sits with his chin in his hand thinking while the Camel looks at himself in a pool.",
         "A big round hump puffs up on the Camel's back; the Camel looks surprised.",
         "The Camel with his new hump walks off to join the Horse, the Dog and the Ox at work."
-      ]
+      ],
+      "cast": {
+        "cover": "The Camel: a lanky proud camel with NO hump, a smooth flat back. The Djinn: a friendly magical spirit made of swirling golden dust with a kind bearded face.",
+        "01": "The Camel: a lanky proud camel with NO hump, a smooth flat back. The Horse with a saddle.",
+        "02": "The Camel: a lanky proud camel with NO hump, a smooth flat back. The Dog with a stick in his mouth. The Ox with a yoke.",
+        "03": "The Man in simple robes. The Horse, the Dog and the Ox. No camel.",
+        "04": "The Djinn made of golden dust. The Horse, the Dog and the Ox.",
+        "05": "The Djinn made of golden dust. The Camel: a lanky proud camel with NO hump, a smooth flat back.",
+        "06": "The Camel with one big round hump on his back.",
+        "07": "The Camel with one hump. The Horse, the Dog and the Ox."
+      }
     },
     "rhino-skin": {
       "setting": "A sunny uninhabited island on the Red Sea: a sandy beach, tall palm trees, a small camp with a little stove.",
@@ -779,7 +913,16 @@
         "The Parsee happily shakes cake crumbs into the empty rhinoceros skin on the beach.",
         "The Rhinoceros, itchy, rubs himself against a palm tree; folds form in his skin.",
         "The Parsee packs up his stove and walks away along the beach in his shining hat."
-      ]
+      ],
+      "cast": {
+        "cover": "The Parsee: a cheerful man with a round face, a beard, a long white robe and a tall shining hat. The Rhinoceros: one big grey rhinoceros with one horn, smooth tight skin.",
+        "01": "The Parsee: a cheerful man with a round face, a beard, a long white robe and a tall shining hat.",
+        "02": "The Parsee: a cheerful man with a round face, a beard, a long white robe and a tall shining hat. The Rhinoceros: one big grey rhinoceros with one horn, smooth tight skin.",
+        "03": "The Rhinoceros: one big grey rhinoceros with one horn, smooth tight skin.",
+        "04": "The Parsee: a cheerful man with a round face, a beard, a long white robe and a tall shining hat. An empty grey rhinoceros skin lying on the sand like a coat.",
+        "05": "The Rhinoceros: one big grey rhinoceros with deep folds in his skin.",
+        "06": "The Parsee: a cheerful man with a round face, a beard, a long white robe and a tall shining hat."
+      }
     },
     "remarkable-rocket": {
       "setting": "A fairy-tale royal palace garden at night with a firework stand, lanterns and lilies; later a muddy ditch by a meadow with a duck pond and a farmhouse.",
@@ -795,7 +938,19 @@
         "A dragon-fly flies away while the Rocket keeps talking to himself.",
         "A white duck listens politely to the Rocket by the ditch.",
         "Two little boys sleep on the grass by a small campfire with a kettle; a small rocket flies up unseen into the blue sky."
-      ]
+      ],
+      "cast": {
+        "cover": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. A few small smiling fireworks.",
+        "01": "The pale Princess in a white fur cloak in a golden swan-shaped sledge. Townspeople on balconies.",
+        "02": "The Prince in a royal coat and the pale Princess dancing. Guests.",
+        "03": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. A Squib, a Roman Candle and a Catherine Wheel with friendly faces.",
+        "04": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. Two other fireworks with friendly faces.",
+        "05": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. Colourful fireworks in the sky.",
+        "06": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. One little green frog.",
+        "07": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. One dragonfly.",
+        "08": "The Rocket: a tall proud firework rocket on a long stick, with a haughty face. One white duck.",
+        "09": "Two little boys in white smocks asleep. A small rocket in the sky."
+      }
     }
   },
   "books": {
