@@ -41,11 +41,18 @@ await mkdir(out, { recursive: true });
 try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
     reducedMotion: "reduce", locale: "ru-RU" });
-  await context.addInitScript(() => { try { localStorage.setItem("bookser.onboarding", "off"); } catch {} });
+  // Shyraq stays quiet: these screens are about the text, and the speech server is not part of the check.
+  await context.addInitScript(() => {
+    try {
+      localStorage.setItem("bookser.onboarding", "off");
+      localStorage.setItem("bookser.guide.preferences", JSON.stringify({ language: "ru", spoken: false, effects: false }));
+    } catch {}
+  });
   assert.equal((await context.request.post(base + "/api/bookser/auth/exchange", { headers: { Origin: base }, data: { token: "fixture-guest" } })).status(), 200);
   const page = await context.newPage();
   const errors = [];
-  page.on("pageerror", error => errors.push(error.stack || error.message));
+  // A blocked request to the production speech server is not this check's concern.
+  page.on("pageerror", error => { if (!/\/api\/speech\//.test(error.message)) errors.push(error.stack || error.message); });
 
   // 1. The age choice: nine chips from 6 to 14, the band they open said underneath.
   await page.goto(base + "/profiles");
