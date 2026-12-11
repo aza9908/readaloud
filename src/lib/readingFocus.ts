@@ -20,9 +20,11 @@ export class ReadingFocus {
    *    (normalizeWord), which folds Kazakh letters: «кол» moved the focus past «қол», credit then
    *    refused it and the focus jumped back.
    *  - focusPrefix N > 0: an unfinished last word of N+ letters that begins the page word (and is at
-   *    least half of it) moves the focus on as well. 0 = off (measured, see speech/evaluation/README.md).
+   *    least half of it) moves the focus on as well; 0 = off. 4 measured (speech/evaluation/README.md,
+   *    same runner): Kazakh focus p50 -44/-63 ms, Russian -24/-13 ms, English unchanged; no more
+   *    rollbacks on substituted or skipped words. 3 was a little faster on Kazakh, with more rollbacks.
    */
-  static tuning = { focusStrict: 1, focusPrefix: 0 };
+  static tuning = { focusStrict: 1, focusPrefix: 4 };
   private aheadOf = 0;
   /** Words the focus had passed that the verified cursor then had not: wrong optimistic highlights. */
   rolledBack = 0;

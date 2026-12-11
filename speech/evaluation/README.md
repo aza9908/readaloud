@@ -281,3 +281,81 @@ The target of p95 under 300 ms is not reachable with this model: GigaAM Multilin
 offline transducer with no streaming variant in sherpa-onnx, so every look re-decodes its whole
 window (0.35-0.45 s on the VPS), and the model often writes a word only once 0.2-0.4 s of the next
 word is in the window. A streaming model (or a cache of encoder states) is the next step.
+
+## Cursor rules and the optimistic focus (11 Dec 2026)
+
+Owner: the cursor must never stay on a word that was read, and must move as fast as possible
+(asked for 50 ms).
+
+**Never stuck.** Audited every path where the cursor could stay although the word was said or the
+attempts were used up (`test/cursorRules.test.mjs` reproduces each):
+
+- *Third try after a pass-over* (the reported case). A word missed twice is passed over; a child
+  who says it a third time and reads on («бабушка испекла») got «Слышу «бабушка»» and a miss on
+  «испекла», because nothing before the new cursor could be repeated. Now the passed word, and only
+  it, may be repeated at the start of the next attempt (`passContext`). Late credit for that third
+  attempt (`lateCredit`) is implemented but off: in the scorecard it credited one substituted word
+  (word-by-word reading prepends the last attempt as audio context and the decoder is biased towards
+  the word before the cursor).
+- *False start* («баб бабушка»): counted as a miss, two of them passed a word that was read. One
+  false start (shorter, same first two letters) right before the whole word is now passed
+  (`falseStart`); the fragment alone is never credited.
+- *Focus by another rule than credit.* The focus folded Kazakh letters (`normalizeWord`), credit does
+  not: «кол» moved the focus past «қол», credit refused it, the focus jumped back. Numbers, ё,
+  joined Kazakh words and English spellings credited the word but did not move the focus. The focus
+  now uses the credit matcher (`VerifiedReadingCursor.ahead`, `src/lib/readingFocus.ts`), never
+  skips a word, and the harnesses use the same class.
+- *Stale focus after seek / skip / practice / Shyraq speaking*: the focus stayed ahead and the next
+  partial result jumped the new position forward. It is now reset on each.
+- *Browser and on-device partials* only moved the cursor on the final result; they now move the focus.
+- Checked and unchanged: two misses pass a word, one word at a time (`[unk]` is not a miss, by
+  design); a page turn drops the previous page's pending speech (invariant 8); late answers of a
+  phrase that was reset are dropped by `ReadingAudio.accept`.
+
+**Faster.** The visible cursor was already the purple focus moving on the partial result (it waits
+for nothing on the client). What was left: the focus now also moves on an unfinished last word of 4+
+letters that is at least half of the page word and begins it (`focusPrefix` 4), and on the browser /
+on-device engines' partial results (not in this harness, which drives the server engine).
+
+Measured with `cursor-latency.mjs`, the `same-runner` job of `cursor-latency.yml` (run 48795549077):
+the release code, this branch with the release rules (`control`, identical to the release in every
+number), this branch, and `focusPrefix` 3 / 4, side by side on one runner (GigaAM's beam search
+differs between runner CPU types, which moved credit by several points between jobs of the same
+code). Visible lag = word end in the audio → the purple word past it; VPS decode model, RTT 80 ms.
+
+| Language, pace | visible lag p50 before → after | p95 before → after | credit | wrong focus (rolled back / moved) |
+| --- | --- | --- | --- | --- |
+| RU fluent 174 wpm | 502 → 478 ms | 1715 → 1715 ms | 79.4 → 79.4 % | 1.1 → 1.1 % |
+| RU fluent 198 wpm | 475 → 462 ms | 1153 → 1132 ms | 76.7 → 76.7 % | 3.0 → 3.0 % |
+| KK fluent 135 wpm | 496 → 452 ms | 1486 → 1486 ms | 80.3 → 80.3 % | 1.0 → 1.5 % |
+| KK fluent 154 wpm | 499 → 436 ms | 1364 → 1269 ms | 76.2 → 76.2 % | 8.5 → 8.8 % |
+| EN fluent 216 wpm | 417 → 416 ms | 1097 → 1090 ms | 87.4 → 87.4 % | 1.4 → 1.4 % |
+| EN fluent 252 wpm | 433 → 429 ms | 1193 → 1193 ms | 89.7 → 89.7 % | 1.2 → 1.4 % |
+
+Substituted / skipped word pages (24 each): false credit unchanged (RU 0/0, KK 1/0, EN 0/0); the
+focus passing the wrong word: RU 0, KK 0, EN substitute 2 → 3 (the credit matcher accepts more
+English spellings). `focusPrefix` 3 was 10-20 ms faster on Kazakh with a few more rollbacks on the
+mistake pages; 4 was kept.
+
+**The floor, honestly.** 50 ms is not reachable with this design, and under 100 ms needs a different
+recogniser. Per word, after the word ends: GigaAM (offline transducer) usually writes it only once
+0.1-0.3 s of the next word is in the window; the look holding that audio waits for the reader's
+previous look (~0.15-0.2 s, one decoder at a time); the decode re-reads the whole window (0.10 s +
+0.11 s per second of audio, 0.35-0.45 s); the network adds 0.04-0.15 s. That is the ~0.4-0.5 s p50
+above; what the client could take off is now taken off. Under 100 ms would take all of:
+
+1. A streaming model: cache-aware chunked encoder (Zipformer / FastConformer transducer or CTC) with
+   80-160 ms chunks and ~40-80 ms lookahead, decoding only the new chunk (10-30 ms of compute), not
+   the whole window. There is none of GigaAM quality for Kazakh: one would have to be trained or
+   fine-tuned (KSC2, ~1,100 h, plus children's speech), and Russian/English streaming models lose
+   accuracy against GigaAM.
+2. On the device: no network round trip, no queue behind other readers. The app already ships a
+   streaming Russian Zipformer for the website (its partial results now move the focus); Kazakh
+   would need the model from (1) small enough for WebAssembly / Core ML.
+3. Verification against the known page instead of free decoding: a CTC check of "is the next page
+   word complete" per 40 ms frame (`ctc-verify-bench.py` explored this) decides a word ~one frame of
+   right context after its end.
+
+Even then a word can only be judged once its last sound is heard, so a realistic best is ~100-200 ms;
+the optimistic focus (moved on a partial word, rolled back if the final disagrees) is what gets the
+visible cursor closer.

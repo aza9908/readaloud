@@ -150,12 +150,14 @@ test("the focus moves forward only within a phrase and settles on the verified c
   assert.equal(focus.moved, 3);
 });
 
-test("an unfinished last word moves the focus only when switched on, and only for a real prefix", () => {
+test("an unfinished last word moves the focus, only for a real prefix of 4+ letters and half the word", () => {
   const c = page("Бабушка испекла пирожки.");
-  const focus = new ReadingFocus(c);
-  assert.equal(focus.heard(["бабу"]), 0, "off by default");
-  ReadingFocus.tuning.focusPrefix = 3;
   assert.equal(new ReadingFocus(c).heard(["бабу"]), 1);
+  assert.equal(new ReadingFocus(c).heard(["баб"]), 0, "too short");
+  ReadingFocus.tuning.focusPrefix = 0;
+  assert.equal(new ReadingFocus(c).heard(["бабу"]), 0, "switched off");
+  ReadingFocus.tuning.focusPrefix = 3;
+  assert.equal(new ReadingFocus(c).heard(["баб"]), 0, "less than half of «бабушка»");
   assert.equal(new ReadingFocus(c).heard(["ба"]), 0, "too short");
   assert.equal(new ReadingFocus(c).heard(["бабка"]), 0, "not a prefix");
   assert.equal(new ReadingFocus(c).heard(["бабу", "испекла"]), 0, "only the last word may be unfinished");
