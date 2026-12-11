@@ -11,7 +11,8 @@
     "export:postgres": "tsx scripts/export-from-postgres.ts",
     "deploy": "npm run build && firebase deploy",
     "test": "node test/alignment.test.mjs && node test/readingLevel.test.mjs && node test/coins.test.mjs && node test/sttEscalation.test.mjs && node test/sttIntegration.test.mjs && node test/parentGate.test.mjs && node test/photoAuthenticity.test.mjs && node test/tournament.test.mjs && node test/cards.test.mjs && node test/architecture.test.mjs && node audit.mjs",
-    "test:critic": "node test/architecture.test.mjs"
+    "test:critic": "node test/architecture.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-bookser-rules \"node --test test/rules/firestore.rules.test.mjs\""
   },
   "dependencies": {
     "@sparticuz/chromium": "^149.0.0",
@@ -25,6 +26,7 @@
     "wouter": "^3.3.5"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
     "@types/pg": "^8.20.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
@@ -32,6 +34,7 @@
     "autoprefixer": "^10.4.20",
     "esbuild": "^0.28.1",
     "firebase-admin": "^13.0.1",
+    "firebase-tools": "^13.35.1",
     "pg": "^8.13.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.15",

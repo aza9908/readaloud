@@ -32,7 +32,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { db } from "./firebase";
+import { auth, db } from "./firebase";
 import { awardForCompletion, awardForPage, type AwardResult, type PageAwardResult } from "./coins";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -880,6 +880,10 @@ export async function findOrCreateMatch(args: {
   // и не находят друг друга — именно так и было.
   const queueRef = doc(db, "matchQueue", queueKey(args.kind, args.mode));
   const now = Date.now();
+  // uid участника нужен правилам Firestore: писать в матч могут только те,
+  // чей uid есть в списке uids.
+  const myUid = auth.currentUser?.uid;
+  if (!myUid) throw new Error("findOrCreateMatch: not signed in");
 
   return runTransaction(db, async (tx) => {
     const qSnap = await tx.get(queueRef);
@@ -888,12 +892,16 @@ export async function findOrCreateMatch(args: {
     // Все чтения выполняем ДО записей — этого требует Firestore.
     let candidate: JoinCandidate | null = null;
     let mRef = null as ReturnType<typeof doc> | null;
+    let openUids: string[] = [];
     if (openId) {
       mRef = doc(db, "matches", openId);
       const mSnap = await tx.get(mRef);
       if (mSnap.exists()) {
-        const d = mSnap.data() as { status: MatchStatus; players: { profileId: string }[]; createdAt: number };
+        const d = mSnap.data() as {
+          status: MatchStatus; players: { profileId: string }[]; createdAt: number; uids?: string[];
+        };
         candidate = { status: d.status, players: d.players ?? [], createdAt: d.createdAt ?? 0 };
+        openUids = d.uids ?? [];
       }
     }
 
@@ -904,7 +912,7 @@ export async function findOrCreateMatch(args: {
       const players = [...(candidate.players as object[]), { ...args.player, team, grade: args.grade }];
       const full = players.length >= total;
 
-      const update: Record<string, unknown> = { players };
+      const update: Record<string, unknown> = { players, uids: [...openUids, myUid] };
       if (full) {
         update.status = "playing";
         update.roundDeadline = now + 20_000;
@@ -924,6 +932,7 @@ export async function findOrCreateMatch(args: {
       kind: args.kind, mode: args.mode, grade: args.grade,
       status: total === 1 ? "playing" : "waiting",
       players: [{ ...args.player, team: "A", grade: args.grade }],
+      uids: [myUid],
       // Раунды пока по своему классу; при заполнении пересчитаются по младшему.
       rounds: args.buildRounds(args.grade),
       currentRound: 0,
@@ -943,15 +952,20 @@ export async function leaveWaitingMatch(matchId: string, profileId: string): Pro
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) return;
-      const d = snap.data() as { status: string; players: { profileId: string }[] };
+      const d = snap.data() as { status: string; players: { profileId: string }[]; uids?: string[] };
       if (d.status !== "waiting") return; // матч уже начался — выходить поздно
       const players = (d.players ?? []).filter((p) => p.profileId !== profileId);
+      const myUid = auth.currentUser?.uid;
+      // Убираем одно своё вхождение: у двоих детей одного родителя uid общий.
+      const uids = [...(d.uids ?? [])];
+      const mine = myUid ? uids.indexOf(myUid) : -1;
+      if (mine >= 0) uids.splice(mine, 1);
       if (players.length === 0) {
         // Последний ушёл — матч больше не нужен, и очередь на него указывать
         // не должна, иначе следующий игрок будет ждать в пустой комнате.
         tx.delete(ref);
       } else {
-        tx.update(ref, { players });
+        tx.update(ref, { players, uids });
       }
     });
   } catch {
