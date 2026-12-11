@@ -37,7 +37,7 @@ import { Leaderboard } from "@/components/Leaderboard";
 import { CardCollection } from "@/components/CardCollection";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
 import {
-  bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE,
+  bandForBook, fitFor, pickBlockReason, PICK_BLOCK_MESSAGE, readerAge,
 } from "@/lib/readingLevel";
 import { installStarterLibrary, STARTER_COUNT, starterTalesShown } from "@/lib/starterLibrary";
 import { startedCopies } from "@/lib/libraryDedupe";
@@ -189,8 +189,8 @@ export default function LibraryPage() {
       return {
         book,
         band,
-        fit: fitFor(Math.min(profile.age, 12), band),
-        block: pickBlockReason(Math.min(profile.age, 12), band, profile.lastBookFit),
+        fit: fitFor(readerAge(profile.age), band),
+        block: pickBlockReason(readerAge(profile.age), band, profile.lastBookFit),
         topic: topicForBook(book),
       };
     });

@@ -61,7 +61,7 @@ import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
-import { showsSyllables } from "@/lib/syllableDisplay";
+import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
@@ -158,8 +158,22 @@ function ReadingSessionPage() {
   function adjustType(delta: number) {
     setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
   }
-  // Long words in syllables for 4-5 and 6-7 books, unless a parent turned it off.
-  const syllablesOn = useMemo(() => showsSyllables(band) && syllablesEnabled(deviceStore(), profileId), [band, profileId]);
+  // Long words split by hyphens («при-бе-жа-ла»): on for a 6–7 reader, else as the parent set it for
+  // this child. Display only: the word elements and their text stay what the reading engine matches.
+  const readerAgeYears = profile?.age;
+  const wantSyllables = useMemo(() => readerAgeYears !== undefined && syllablesEnabled(deviceStore(), profileId, readerAgeYears),
+    [profileId, readerAgeYears]);
+  const bookLanguage = book?.language;
+  const [syllableLanguage, setSyllableLanguage] = useState<Language | null>(null);
+  useEffect(() => {
+    if (!wantSyllables || !bookLanguage) return;
+    if (syllablesReady(bookLanguage)) { setSyllableLanguage(bookLanguage); return; }
+    let live = true;
+    // English patterns load on demand; until then the page shows whole words, then re-renders once.
+    void prepareSyllables(bookLanguage).then(ok => { if (live && ok) setSyllableLanguage(bookLanguage); });
+    return () => { live = false; };
+  }, [wantSyllables, bookLanguage]);
+  const syllablesOn = wantSyllables && !!bookLanguage && syllableLanguage === bookLanguage;
   // Words a child may not know: dotted underline, a tap opens the meaning.
   const glossIndex = useMemo(() => glossaryIndex(book ? glossaryFor(book) : []), [book]);
   const glossKeys = useMemo(() => new Set(glossIndex.keys()), [glossIndex]);

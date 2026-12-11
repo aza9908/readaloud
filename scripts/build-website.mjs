@@ -16,7 +16,7 @@ function page(title, description, path, body) {
 <body><a class="skip" href="#main">Перейти к содержимому</a><header><a class="brand" href="/">Bookser<span aria-hidden="true"> ✦</span></a><nav aria-label="Основная навигация"><a href="/support">Поддержка</a><a href="/privacy">Конфиденциальность</a><a href="/terms">Условия</a></nav></header><main id="main">${body}</main><footer>Bookser · ${c.operator}<br>Поддержка и вопросы о данных: ${c.contact}<br><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Use</a> · <a href="/support">Support</a></footer></body></html>`;
 }
 for (const [file, title, description, path, render] of [
-  ["index.html", "Чтение с интересом", "Bookser — чтение, учебные игры и отчёты для родителей. Официальная поддержка, политика конфиденциальности и условия использования.", "/", home],
+  ["index.html", "Чтение с интересом", "Bookser помогает детям 6–14 лет полюбить чтение: чтение вслух как полезная игра. Поддержка, политика конфиденциальности и условия использования.", "/", home],
   ["privacy.html", "Политика конфиденциальности / Privacy Policy", "Какие данные использует Bookser, зачем они нужны и как запросить их удаление.", "/privacy", privacy],
   ["terms.html", "Условия использования / Terms of Use", "Условия использования Bookser, подписка Bookser Pro, бесплатный пробный период и отмена подписки.", "/terms", terms],
   ["support.html", "Поддержка / Support", "Помощь с Bookser, покупками, восстановлением доступа и запросами на удаление данных.", "/support", support],

@@ -57,7 +57,7 @@ const long = "Жил-был в степи маленький огонёк по �
 
 test("the first book matches the reader's language and age, then the shortest first page", () => {
   const books = [
-    book("hard", "ru", [long, long], { band: "10-12" }),
+    book("hard", "ru", [long, long], { band: "12-14" }),
     book("kk", "kk", [short], { band: "6-7" }),
     book("ref", "ru", [short], { band: "6-7", readingCategory: "reference" }),
     book("age-long", "ru", [long], { band: "6-7" }),
@@ -68,9 +68,11 @@ test("the first book matches the reader's language and age, then the shortest fi
   assert.equal(pickFirstBook(books, 7, "en"), null);
   assert.equal(pickFirstBook([], 7, "ru"), null);
   // No book at the reader's band: one band easier wins over one band harder.
-  const around = [book("harder", "ru", [short], { band: "8-9" }), book("easier", "ru", [long], { band: "4-5" })];
-  assert.equal(pickFirstBook(around, 7, "ru")?.id, "easier");
-  assert.equal(pickFirstBook([book("only", "ru", [short], { band: "10-12" })], 5, "ru")?.id, "only");
+  const around = [book("harder", "ru", [short], { band: "10-11" }), book("easier", "ru", [long], { band: "6-7" })];
+  assert.equal(pickFirstBook(around, 9, "ru")?.id, "easier");
+  assert.equal(pickFirstBook([book("only", "ru", [short], { band: "12-14" })], 5, "ru")?.id, "only");
+  // An old profile of 4 or 5 years starts at 6-7 (bands of 2026-12-11).
+  assert.equal(pickFirstBook([book("young", "ru", [long], { band: "6-7" }), book("mid", "ru", [short], { band: "8-9" })], 4, "ru")?.id, "young");
   assert.equal(pickFirstBook([book("empty", "ru", ["  "], { band: "6-7" })], 7, "ru"), null);
 });
 

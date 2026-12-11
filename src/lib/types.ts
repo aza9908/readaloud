@@ -64,7 +64,7 @@ export interface Book {
    * Поля ageMin/ageMax ниже остались от ранней версии и ненадёжны
    * (почти везде захардкожено 6) — для фильтров используйте band.
    */
-  band?: "4-5" | "6-7" | "8-9" | "10-12";
+  band?: "6-7" | "8-9" | "10-11" | "12-14";
   ageMin: number;
   ageMax: number;
   coverEmoji: string;

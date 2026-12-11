@@ -3,19 +3,19 @@ import { ArrowUpRight, Compass, Sparkles } from "lucide-react";
 import { IllustrationAge } from "./IllustrationAge";
 import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
-import { agePicture } from "@/lib/ageIllustrations";
+import { agePicture, plateEdition } from "@/lib/ageIllustrations";
 import { sceneClues } from "@/lib/sceneActivities";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
 
-const ornaments = import.meta.glob<string>("../assets/page-ornaments/*.webp", { eager: true, query: "?no-inline", import: "default" });
+const ornaments = import.meta.glob<string>(["../assets/page-ornaments/*.webp", "!../assets/page-ornaments/4-5--*.webp"], { eager: true, query: "?no-inline", import: "default" });
 const labels = { ru: "Буквица", kk: "Бас әріп", en: "Illustrated initial" };
 const originalLabel = { ru: "Иллюстрация к странице", kk: "Бет суреті", en: "Illustration for page" };
 const detailLabel = { ru: "Деталь из текста", kk: "Мәтіндегі бейне", en: "From this passage" };
-const excerptLength: Record<AgeBand, number> = { "4-5": 2, "6-7": 4, "8-9": 6, "10-12": 10 };
+const excerptLength: Record<AgeBand, number> = { "6-7": 4, "8-9": 6, "10-11": 10, "12-14": 12 };
 
 function ornamentFor(art: PageInitial, band: AgeBand) {
-  return ornaments["../assets/page-ornaments/" + band + "--" + art.seed % 6 + ".webp"];
+  return ornaments["../assets/page-ornaments/" + plateEdition(band) + "--" + art.seed % 6 + ".webp"];
 }
 
 function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {

@@ -4,12 +4,12 @@
  * - The reader's own band comes first (or the closest band that has books, if the language has
  *   none for this age). A family's own uploads and started books are always there too.
  * - The neighbouring bands are on a separate «other ages» shelf, each card labelled with its band.
- * - Books two or more bands away (10-12 and 8-9 for a 4-5 reader, 10-12 for a 6-7 reader, and
- *   back) wait behind «all ages»: a four-year-old should not meet a 900-word classic by default.
+ * - Books two or more bands away (12-14 and 10-11 for a 6-7 reader, 12-14 for an 8-9 reader, and
+ *   back) wait behind «all ages»: a six-year-old should not meet a 900-word classic by default.
  *
  * Pure and tested (test/libraryContent.test.mjs); LibraryPage only sorts and renders.
  */
-import { AGE_BANDS, bandForAge, type AgeBand } from "./readingLevel";
+import { AGE_BANDS, bandForAge, readerAge, type AgeBand } from "./readingLevel";
 
 export interface AgeEntry {
   band: AgeBand;
@@ -22,7 +22,7 @@ export interface AgeEntry {
 export const HIDDEN_DISTANCE = 2;
 
 export function arrangeByAge<T extends AgeEntry>(entries: T[], age: number, allAges: boolean) {
-  const target = AGE_BANDS.indexOf(bandForAge(age));
+  const target = AGE_BANDS.indexOf(bandForAge(readerAge(age)));
   const distance = (band: AgeBand) => Math.abs(AGE_BANDS.indexOf(band) - target);
   const closest = Math.min(...entries.filter(entry => !entry.pinned).map(entry => distance(entry.band)));
   const own = entries.filter(entry => entry.pinned || distance(entry.band) === closest || (age >= 13 && entry.teen));

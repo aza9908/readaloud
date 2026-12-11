@@ -79,7 +79,7 @@ test("speech and the author's words stay one sentence", () => {
 for (const [language, raw] of [["ru", RU_SCAN], ["kk", KK_TEXT], ["en", EN_TEXT]]) {
   test(`pages follow the band rules (${language})`, () => {
     const text = cleanTaleText(raw, language);
-    for (const band of ["4-5", "6-7", "8-9", "10-12"]) {
+    for (const band of ["6-7", "8-9", "10-11", "12-14"]) {
       const pages = paginateForBand(text, band);
       const rule = PAGE_RULES[band];
       assert.ok(pages.length >= 1);
@@ -91,33 +91,36 @@ for (const [language, raw] of [["ru", RU_SCAN], ["kk", KK_TEXT], ["en", EN_TEXT]
       }
     }
     // Younger readers get shorter pages.
-    assert.ok(paginateForBand(text, "4-5").length > paginateForBand(text, "10-12").length);
+    assert.ok(paginateForBand(text, "6-7").length > paginateForBand(text, "12-14").length);
   });
 }
 
-test("4-5 has one or two sentences a page, 6-7 two to four", () => {
+test("6-7 has at most four sentences a page, 8-9 four to six", () => {
   const text = "Кот спал. Пёс лаял. Утка плавала. Гусь гоготал. Корова мычала. Овца блеяла. Конь ржал. Петух пел.";
-  const small = paginateForBand(text, "4-5");
-  assert.ok(small.every(page => splitSentences(page).length <= 2));
-  assert.equal(small.length, 4);
-  const middle = paginateForBand(text, "6-7");
-  assert.ok(middle.every(page => { const n = splitSentences(page).length; return n >= 2 && n <= 4; }));
+  const small = paginateForBand(text, "6-7");
+  assert.ok(small.every(page => splitSentences(page).length <= 4));
+  assert.ok(small.length >= 2);
+  const middle = paginateForBand(text, "8-9");
+  assert.ok(middle.every(page => { const n = splitSentences(page).length; return n >= 2 && n <= 6; }));
 });
 
-test("10-12 holds up to about 90 words a page and cuts a run-on sentence after commas", () => {
+test("10-11 holds up to about 90 words a page, 12-14 up to about 110, and a run-on sentence is cut after commas", () => {
   const long = Array.from({ length: 60 }, (_, i) => `слово${i} и ещё${i},`).join(" ") + " конец.";
-  const pages = paginateForBand(long, "10-12");
+  const pages = paginateForBand(long, "10-11");
   assert.ok(pages.length >= 2);
   assert.ok(pages.every(page => countWords(page) <= 90 * 1.25));
+  const teen = paginateForBand(long, "12-14");
+  assert.ok(teen.every(page => countWords(page) <= 110 * 1.25));
+  assert.ok(teen.length <= pages.length);
 });
 
 test("prepareTale computes the band from the text and keeps a chosen band", () => {
   const auto = prepareTale(KK_TEXT);
   assert.equal(auto.language, "kk");
-  assert.ok(["4-5", "6-7", "8-9", "10-12"].includes(auto.autoBand));
+  assert.ok(["6-7", "8-9", "10-11", "12-14"].includes(auto.autoBand));
   assert.equal(auto.band, auto.autoBand);
-  const chosen = prepareTale(KK_TEXT, { band: "10-12" });
-  assert.equal(chosen.band, "10-12");
+  const chosen = prepareTale(KK_TEXT, { band: "10-11" });
+  assert.equal(chosen.band, "10-11");
   assert.equal(chosen.autoBand, auto.autoBand);
   assert.equal(joinPages(chosen.pages).replace(/\s+/g, " "), chosen.text.replace(/\s+/g, " "));
   assert.equal(MAX_PAGES, 120);

@@ -12,7 +12,8 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     pages: berryStory, totalWords: wordCount(berryStory), coverEmoji: "✨", pageImages: berryStory.map(() => "/unrelated-fossil.jpg") };
   const batch = db.batch();
   batch.set(db.doc("books/" + bookId), book);
-  const cases = [[4, "4-5"], [7, "6-7"], [9, "8-9"], [12, "10-12"]];
+  // Bands of 2026-12-11; 10-11 and 12-14 share the older drawn edition.
+  const cases = [[7, "6-7"], [9, "8-9"], [11, "10-11"], [13, "12-14"]];
   for (const [age, band] of cases) {
     const child = profiles.doc("reader-" + band);
     batch.set(child, { ...familyReader, name: "Пилот " + age, age, defaultLanguage: "ru", lastBookFit: "match" });
@@ -33,7 +34,7 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     await page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ }).click();
     const topics = page.getByRole("group", { name: "Темы книг" });
     await topics.evaluate(group => group.scrollIntoView({ block: "center", inline: "nearest" }));
-    if (age === 4) await inspect?.("youngest-shelf");
+    if (age === 7) await inspect?.("youngest-shelf");
     await page.locator(`[data-book-id="${bookId}"] .shelf-choice`).click();
     await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
     const figure = page.locator(`.reader-illustration[data-art="plate-berries-4"][data-age-band="${band}"]`);
@@ -44,6 +45,7 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     await inspect?.("badger-" + band);
     await bookmark.click();
   }
-  assert.equal(new Set(sources).size, 4);
+  assert.equal(new Set(sources).size, 3);
+  assert.equal(sources[2], sources[3], "10-11 and 12-14 show the same older edition");
   assert.equal(wrongRequests, 0);
 }

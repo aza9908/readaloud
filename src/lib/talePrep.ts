@@ -151,10 +151,10 @@ export function cleanTaleText(raw: string, language: Language): string {
 
 /** Sentences per page and a word ceiling for each age band. */
 export const PAGE_RULES: Record<AgeBand, { minSentences: number; maxSentences: number; maxWords: number }> = {
-  "4-5": { minSentences: 1, maxSentences: 2, maxWords: 28 },
-  "6-7": { minSentences: 2, maxSentences: 4, maxWords: 50 },
+  "6-7": { minSentences: 1, maxSentences: 4, maxWords: 45 },
   "8-9": { minSentences: 4, maxSentences: 6, maxWords: 75 },
-  "10-12": { minSentences: 1, maxSentences: 99, maxWords: 90 },
+  "10-11": { minSentences: 1, maxSentences: 99, maxWords: 90 },
+  "12-14": { minSentences: 1, maxSentences: 99, maxWords: 110 },
 };
 /** The book store and the Firestore rules accept at most this many pages. */
 export const MAX_PAGES = 120;
