@@ -127,7 +127,7 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
         </div>
       </div>}
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
-        <button type="button" className="tricky-word" disabled={playing} aria-label={sayCopy[guideLanguage].tapWord(current.word)}
+        <button type="button" className="tricky-word" aria-label={sayCopy[guideLanguage].tapWord(current.word)}
           onClick={() => { setNeedsTap(false); void playSlow(); }}>
           {[...current.word].map((letter, i) => stress.letters.includes(i) && plan.length > 1
             ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
@@ -139,9 +139,9 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
       </div>
       <div className="tricky-actions">
-        <button type="button" className="tricky-syllables-play" disabled={playing} onClick={() => { setNeedsTap(false); void playSyllables(); }}>
+        <button type="button" className="tricky-syllables-play" onClick={() => { setNeedsTap(false); void playSyllables(); }}>
           <Rows3 size={20} aria-hidden="true" />{sayCopy[guideLanguage].syllables}</button>
-        <button type="button" disabled={playing} data-attention={needsTap} onClick={() => { setNeedsTap(false); void play([{ language, text: spoken }]); }}>
+        <button type="button" data-attention={needsTap} onClick={() => { setNeedsTap(false); void play([{ language, text: spoken }]); }}>
           <Volume2 size={18} aria-hidden="true" />{c.listen}</button>
         {canRecord
           ? <button type="button" className="tricky-say" data-stage={clip.stage} disabled={playing || clip.stage === "transcribing" || clip.stage === "requesting"}

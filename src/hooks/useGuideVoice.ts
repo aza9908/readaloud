@@ -196,6 +196,10 @@ export function useGuideVoice() {
   }, [loadPart]);
 
   const speak = useCallback(async (parts: GuideAudio[], options: SpeakOptions = {}): Promise<VoiceOutcome> => {
+    // A line the child tapped for runs inside that tap: wake the audio context now, while iOS and
+    // Android still count it as a user gesture. Without this a phone that suspended the context
+    // (silent switch, a call, another app's audio) never plays and the buttons look dead.
+    if (!options.automatic) activate();
     const audio = context.current;
     if (parts.length && parts.every(part => "effect" in part)) return audio ? playEffects(audio, parts) : "unavailable";
     // A line the child asked for interrupts; an automatic one waits for the current line to end.
@@ -228,7 +232,7 @@ export function useGuideVoice() {
         if (signal.aborted) return "stopped";
         const buffer = await nextBuffer;
         if (signal.aborted) return "stopped";
-        if (!buffer) return "unavailable";
+        if (!buffer || audio.state !== "running") return "unavailable";
         const next = parts[index + 1];
         nextBuffer = next ? loadBuffer(next, true) : undefined;
         await new Promise<void>(resolve => {
@@ -299,7 +303,21 @@ export function useGuideVoice() {
             };
             frame = requestAnimationFrame(measure);
           } else source.connect(audio.destination);
-          source.onended = () => {
+          // Watchdog: some phones stop the audio clock (an "interrupted" iOS context, a Bluetooth
+          // switch, a call) and then 'ended' never fires, which left the line "playing" forever and
+          // every warm-up button disabled. Finish the part by wall time and on any clock stop.
+          let settled = false;
+          const finish = () => { if (settled) return; try { source.stop(); } catch { /* already ended */ } done(); };
+          const watchdog = window.setTimeout(finish, Math.ceil(buffer.duration * 1000) + 1500);
+          const onState = () => { if (audio.state !== "running") finish(); };
+          audio.addEventListener("statechange", onState);
+          signal.addEventListener("abort", finish, { once: true });
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(watchdog);
+            audio.removeEventListener("statechange", onState);
+            signal.removeEventListener("abort", finish);
             cancelAnimationFrame(frame);
             cancelAnimationFrame(karaoke);
             source.disconnect();
@@ -307,6 +325,7 @@ export function useGuideVoice() {
             if (active.current === job) publishLevel(0);
             resolve();
           };
+          source.onended = done;
           startsAt = audio.currentTime;
           source.start(startsAt);
         });
@@ -318,7 +337,7 @@ export function useGuideVoice() {
       if (active.current === job) { active.current = undefined; setPlaying(false); }
       queue.current.release(turn);
     }
-  }, [loadPart, playEffects, publishLevel, stop]);
+  }, [activate, loadPart, playEffects, publishLevel, stop]);
 
   useEffect(() => {
     const onVisibility = () => { if (document.hidden) stop(); };
