@@ -196,10 +196,13 @@ export function useGuideVoice() {
   }, [loadPart]);
 
   const speak = useCallback(async (parts: GuideAudio[], options: SpeakOptions = {}): Promise<VoiceOutcome> => {
-    // A line the child tapped for runs inside that tap: wake the audio context now, while iOS and
-    // Android still count it as a user gesture. Without this a phone that suspended the context
-    // (silent switch, a call, another app's audio) never plays and the buttons look dead.
-    if (!options.automatic) activate();
+    // A line the child tapped for runs inside that tap: wake a suspended audio context now, while
+    // iOS and Android still count it as a user gesture, or the buttons look dead on such phones.
+    // Only resume the context here: switching the audio session to playback (activate) would end
+    // a running microphone capture on iOS/WebKit in the middle of reading.
+    if (!options.automatic && context.current && context.current.state !== "running") {
+      activation.current = context.current.resume().catch(() => {});
+    }
     const audio = context.current;
     if (parts.length && parts.every(part => "effect" in part)) return audio ? playEffects(audio, parts) : "unavailable";
     // A line the child asked for interrupts; an automatic one waits for the current line to end.
@@ -337,7 +340,7 @@ export function useGuideVoice() {
       if (active.current === job) { active.current = undefined; setPlaying(false); }
       queue.current.release(turn);
     }
-  }, [activate, loadPart, playEffects, publishLevel, stop]);
+  }, [loadPart, playEffects, publishLevel, stop]);
 
   useEffect(() => {
     const onVisibility = () => { if (document.hidden) stop(); };
