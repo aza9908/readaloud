@@ -31,7 +31,7 @@ const CHUNK = 1024;          // what the audio worklet delivers, roughly
 const RTT = Number(process.env.SIM_RTT ?? 0.12);
 const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
-const DEBUG = process.env.SIM_DEBUG === "1";
+let DEBUG = process.env.SIM_DEBUG === "1";
 // SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app. Keys of
 // VerifiedReadingCursor.rules and ReadingFocus.tuning go there, so the release reading rules can be
 // scored as a same-run control: {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}.
@@ -42,6 +42,8 @@ for (const [key, value] of Object.entries(JSON.parse(process.env.SIM_TUNE || "{}
   else if (VerifiedReadingCursor.rules && key in VerifiedReadingCursor.rules) VerifiedReadingCursor.rules[key] = value;
   else ReadingAudio.tuning[key] = value;
 }
+// SIM_TUNE {"simDebug":1}: the per-recording trace of SIM_DEBUG, for a scorecard run (which passes only SIM_TUNE).
+if (ReadingAudio.tuning.simDebug === 1) DEBUG = true;
 console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4,
   rules: VerifiedReadingCursor.rules ?? "release", focus: ReadingFocus?.tuning ?? "release" }));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
