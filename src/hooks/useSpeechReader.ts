@@ -26,7 +26,8 @@ import { ServerReading } from "@/lib/serverReading";
 import { LOCAL_DATA } from "@/lib/localData";
 import { fallsBackFromServer, prefersServerReading, serverDownKey } from "@/lib/readingEngine";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
-import { normalizeWord, wordsPerMinute } from "@/lib/alignment";
+import { wordsPerMinute } from "@/lib/alignment";
+import { ReadingFocus } from "@/lib/readingFocus";
 
 import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/verifiedReading";
 
@@ -115,6 +116,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
 
   const alignerRef = useRef<VerifiedReadingCursor>(new VerifiedReadingCursor());
+  const focusRef = useRef<ReadingFocus>(new ReadingFocus(alignerRef.current));
   const wordsReadRef = useRef(0);
   const skippedRef = useRef(0);
   /** Words the child struggled on this session (deduped, capped). */
@@ -182,24 +184,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
   // at once from the partial result. Credit and coins still come only from verified words.
   const heardRef = useRef<HTMLElement[]>([]);
-  // Within a phrase the focus only moves forward: partial results of a long Kazakh word can
-  // differ from one look to the next, and the focus jumping back and forth looked broken.
-  // It settles on the verified cursor when the phrase is final (settle = true).
-  const focusAhead = useRef(0);
+  // The focus rule (which heard words move it, forward only within a phrase, settling on the
+  // verified cursor) lives in ReadingFocus, shared with the latency harnesses.
   const showHeard = useCallback((spoken: string[], settle = false) => {
     const aligner = alignerRef.current;
-    let index = aligner.cursor;
-    for (const token of spoken) {
-      const said = normalizeWord(token);
-      if (!said || token === UNKNOWN_WORD) continue;
-      // Punctuation-only page tokens («—») are passed over, they are never spoken.
-      while (index < words.length && !normalizeWord(aligner.wordAt(index))) index++;
-      const target = normalizeWord(aligner.wordAt(index));
-      if (!target || said !== target) break;
-      index++;
-    }
-    if (!settle) index = Math.max(index, Math.min(focusAhead.current, words.length));
-    focusAhead.current = settle ? aligner.cursor : index;
+    const index = focusRef.current.heard(spoken, settle);
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     for (let i = aligner.cursor; i < index; i++) {
@@ -214,7 +203,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     alignerRef.current.setPage(words, 0);
-    focusAhead.current = 0;
+    focusRef.current.reset();
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
@@ -354,6 +343,17 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     [words, paintWord, syncStateNow, notifyCursor, followCursor],
   );
 
+  /** A word passed over after two misses was then heard exactly: shown and credited as read. */
+  function creditLate(indices: number[]) {
+    for (const index of indices) {
+      const element = wordElsRef.current.get(index);
+      element?.classList.remove("word-skipped", "word-error");
+      element?.classList.add("word-verified");
+    }
+    wordsReadRef.current += verifiedRef.current(indices);
+    skippedRef.current = Math.max(0, skippedRef.current - indices.length);
+  }
+
   function rememberStruggles(indices: number[]) {
     for (const index of indices) {
       const word = alignerRef.current.wordAt(index).toLocaleLowerCase().replace(/[^\p{L}\p{N}-]/gu, "");
@@ -369,10 +369,17 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     (text: string, final: boolean, streaming = false) => {
       if (guideSpeakingRef.current) return false;
       const cursor = alignerRef.current;
-      if (!final && !streaming) { cursor.preview(text); return; }
+      if (!final && !streaming) {
+        // Browser and on-device partial results move the focus at once too (they used to wait for
+        // the final result); nothing is credited from a partial.
+        cursor.preview(text);
+        if (text.trim()) showHeard(text.trim().split(/\s+/u));
+        return;
+      }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch, accepted, skipped } = cursor.confirm(text, final);
+      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final);
       rememberStruggles([...struggled, ...skipped]);
+      if (recovered.length) creditLate(recovered);
       if (advanced) {
         issueRef.current = null; setIssue(null);
         applyAdvance(before, advanced, matched, skipped);
@@ -390,9 +397,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         setListeningHint((mismatch === UNKNOWN_WORD ? "Слово не удалось разобрать. " : "Слышу «" + mismatch + "». ") + retry);
         if (++stallCountRef.current >= 2) { stallCountRef.current = 0; stalledNativeRef.current?.(); }
       }
+      // A final result settles the focus on the verified cursor (the server engine does this
+      // itself after the final; the browser and device engines rely on this line).
+      if (final && !streaming) showHeard([], true);
       return accepted;
     },
-    [applyAdvance],
+    [applyAdvance, showHeard],
   );
   const transcriptRef = useRef(handleTranscript);
   transcriptRef.current = handleTranscript;
@@ -438,6 +448,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       window.clearTimeout(watchdog);
       setListeningHint(null);
       alignerRef.current.beginRecognition();
+      showHeard([], true);
       wantListeningRef.current = false;
       listeningRef.current = false;
       stopClock();
@@ -647,6 +658,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       device?.pauseInput(paused);
       server?.pauseInput(paused);
       alignerRef.current.beginRecognition();
+      // The phrase in progress is dropped with the paused input: a focus left ahead of the cursor
+      // would never be confirmed, so it goes back to the verified word.
+      showHeard([], true);
       if (!wantListeningRef.current) return;
       if (paused) {
         window.clearTimeout(watchdog);
@@ -692,18 +706,20 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
     setListeningHint(null);
     issueRef.current = null; setIssue(null);
+    showHeard([], true);
     applyAdvance(from, alignerRef.current.cursor - from, 0, skipped);
     syncStateNow();
-  }, [words, device, server, applyAdvance, syncStateNow]);
+  }, [words, device, server, applyAdvance, syncStateNow, showHeard]);
 
   const acceptPractice = useCallback((elapsedMs: number) => {
     const from = alignerRef.current.cursor;
     if (from >= words.length) return;
     accumulatedMsRef.current += Math.max(0, elapsedMs);
     alignerRef.current.seek(from + 1);
+    showHeard([], true);
     applyAdvance(from, alignerRef.current.cursor - from, 1);
     syncStateNow();
-  }, [words.length, applyAdvance, syncStateNow]);
+  }, [words.length, applyAdvance, syncStateNow, showHeard]);
 
   const seek = useCallback(
     (index: number) => {
@@ -713,6 +729,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
       issueRef.current = null; setIssue(null);
       setListeningHint(null);
+      // A focus left ahead of the old position would jump the new one forward on the next partial.
+      focusRef.current.reset();
+      for (const el of heardRef.current) el.classList.remove("word-heard");
+      heardRef.current = [];
       const clamped = alignerRef.current.cursor;
       wordElsRef.current.forEach((_el, i) => {
         _el.classList.remove("word-error", "word-verified", "word-skipped");

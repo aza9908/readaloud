@@ -62,6 +62,20 @@ const isStray = (token: string) => token !== UNKNOWN_WORD && (fillers.has(token)
 export const MIN_WORD_CONFIDENCE = 0.82;
 
 export class VerifiedReadingCursor {
+  /**
+   * Reading rules that differ from the release before 2026-12-11, as numbers (1 on, 0 off) so an
+   * evaluation can score the old rules as a same-run control (SIM_TUNE / LAT_TUNE):
+   *  - passContext: a word passed over after two misses may still be heard again at the start of the
+   *    next attempt when the next word follows at once («бабушка испекла», said a third time and read
+   *    on): the next word is credited. Before, the cursor stayed on it with «Слышу «бабушка»».
+   *  - lateCredit (off): that third attempt, heard exactly, credits the passed word. Off because the
+   *    scorecard credited a substituted word once this way (word-by-word reading prepends the last
+   *    attempt as audio context and biases the decoder towards the word before the cursor).
+   *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the»), or
+   *    one [unk] right before it, is passed when the whole word follows at once; before, it counted
+   *    as a miss (two of them passed the word although it was read), or held the word ([unk]).
+   */
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -71,9 +85,12 @@ export class VerifiedReadingCursor {
   private pending = false;
   private discardPending = false;
   private misses = 0;
+  /** The word passed over after two misses, while the cursor still waits right after it. */
+  private passedWord = -1;
   private phrase?: { start: number; matched: number };
 
   get cursor() { return this.index; }
+  get length() { return this.words.length; }
   get isPageComplete() { return this.index >= this.words.length; }
   wordAt(index: number) { return this.words[index] ?? ""; }
 
@@ -94,6 +111,7 @@ export class VerifiedReadingCursor {
     this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
     this.verifiedSince = this.index;
     this.misses = 0;
+    this.passedWord = -1;
   }
 
   dropPendingSpeech() { if (this.pending) this.discardPending = true; }
@@ -112,7 +130,7 @@ export class VerifiedReadingCursor {
   // Children often repeat the start of a line after a correction. Consume only a suffix
   // they have already read. The first unconfirmed word must still be spoken.
   private repeatedPrefix(heard: string[], at: number) {
-    if (this.wordWidth(at, heard, 0)) return 0;
+    if (this.wordWidth(at, heard, 0)) return { offset: 0, from: at };
     for (let from = Math.max(this.verifiedSince, at - 8); from < at; from++) {
       let i = this.nextWord(from), offset = 0;
       while (i < at) {
@@ -121,9 +139,20 @@ export class VerifiedReadingCursor {
         offset += width;
         i = this.nextWord(i+1);
       }
-      if (i === at && offset) return offset;
+      if (i === at && offset) return { offset, from: this.nextWord(from) };
     }
-    return 0;
+    return { offset: 0, from: at };
+  }
+
+  /**
+   * A false start of the page word: the heard token is shorter than the word and begins like it
+   * (its first two letters, or all of a one-letter token). «баб» or «ба» before «бабушка».
+   */
+  private falseStart(index: number, token: string | undefined) {
+    const parts = this.parts[index];
+    if (!token || token === UNKNOWN_WORD || parts?.length !== 1) return false;
+    const word = parts[0], said = [...token], letters = [...word];
+    return said.length < letters.length && said.slice(0, 2).join("") === letters.slice(0, Math.min(2, said.length)).join("");
   }
 
   /**
@@ -166,13 +195,32 @@ export class VerifiedReadingCursor {
     return undefined;
   }
 
-  private compare(text: string, at = this.index) {
-    const heard = text.trim().split(/\s+/u).flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word))
+  private heardTokens(text: string | string[]) {
+    return (Array.isArray(text) ? text : text.trim().split(/\s+/u))
+      .flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word))
       .map(word => word === UNKNOWN_WORD ? word : screenProfanity(word, this.pageWords));
+  }
+
+  private compare(text: string | string[], at = this.index, follow = true) {
+    const heard = this.heardTokens(text);
     const skipped: number[] = [];
-    let next = at, matched = 0, offset = this.repeatedPrefix(heard, at);
+    let repeat = this.repeatedPrefix(heard, at);
+    // The word passed over a moment ago is taken as a repeat only when the next page word follows it
+    // at once («бабушка испекла»). Said alone or before a wrong word it stays an attempt on the new
+    // word: word-by-word reading prepends the last attempt as audio context, and taking that echo
+    // as a repeat withheld the miss that lets the reader follow a child who reads on.
+    if (repeat.offset && repeat.from <= this.passedWord && !this.wordWidth(at, heard, repeat.offset)) repeat = { offset: 0, from: at };
+    let next = at, matched = 0, offset = repeat.offset;
     while (offset < heard.length && next < this.parts.length) {
       let width = this.wordWidth(next, heard, offset);
+      // A false start right before the whole word («баб бабушка»): the word was read, so it is
+      // credited from the whole word heard exactly. The false start alone is never credited.
+      // The same for a sound the recogniser could not write ([unk]) right before the whole word.
+      if (!width && VerifiedReadingCursor.rules.falseStart && offset + 1 < heard.length &&
+          (heard[offset] === UNKNOWN_WORD || this.falseStart(next, heard[offset])) && this.wordWidth(next, heard, offset + 1)) {
+        offset++;
+        width = this.wordWidth(next, heard, offset);
+      }
       // A stray short sound between words ("с", "в", "э", "ну") is not a reading error the child
       // made on the page: skip that one token when the very next heard word IS the page word.
       // Nothing is credited that was not heard exactly.
@@ -195,7 +243,8 @@ export class VerifiedReadingCursor {
       if (!width && next === this.index && this.misses >= 1 && this.parts[next].length === 1 &&
           isPluralSlip(this.parts[next][0], heard[offset])) width = 1;
       if (!width) {
-        const jump = this.resync(heard, offset, next);
+        // The focus (follow = false) never moves over a word that was not heard.
+        const jump = follow ? this.resync(heard, offset, next) : undefined;
         if (!jump) break;
         skipped.push(...jump.skipped);
         next = jump.word;
@@ -207,7 +256,7 @@ export class VerifiedReadingCursor {
       next = this.nextWord(next+1);
     }
     const mismatch = offset < heard.length && next < this.parts.length ? heard[offset] : "";
-    return { next, matched, mismatch, skipped };
+    return { next, matched, mismatch, skipped, repeatedFrom: repeat.offset ? repeat.from : -1, heard, offset };
   }
 
   preview(text: string) {
@@ -215,26 +264,60 @@ export class VerifiedReadingCursor {
     return this.discardPending ? this.index : this.compare(text).next;
   }
 
+  /**
+   * Where the purple focus may stand after these words were just heard (a partial result): the
+   * same exact matching as credit, from the cursor, but never over a word that was not heard (no
+   * follow, no pass-over). Nothing is credited. `prefix` > 0: an unfinished last token of at least
+   * that many letters and half the word, that begins the page word, also moves the focus on.
+   */
+  ahead(spoken: string | string[], prefix = 0) {
+    if (this.discardPending) return this.index;
+    const result = this.compare(spoken, this.index, false);
+    let next = result.next;
+    if (prefix > 0 && result.offset === result.heard.length - 1 && next < this.parts.length &&
+        this.parts[next].length === 1) {
+      const said = [...result.heard[result.offset]], word = [...this.parts[next][0]];
+      if (said.length >= prefix && said.length < word.length && 2 * said.length >= word.length &&
+          word.slice(0, said.length).join("") === said.join("")) next = this.nextWord(next + 1);
+    }
+    return next;
+  }
+
   /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
   confirm(text: string, final = true) {
     const before = this.index;
     const phrase = this.phrase ?? {start: before, matched: 0};
-    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[]} : this.compare(text, phrase.start);
+    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], repeatedFrom: -1} : this.compare(text, phrase.start);
     const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
     const matched = advanced ? result.matched - phrase.matched : 0;
+    // The word passed over a moment ago, heard exactly at the start of this attempt: it was read
+    // (on the third try), so it is credited now. Once, and only while the cursor waits right after it.
+    const recovered: number[] = [];
+    const passedWord = this.passedWord;
+    if (passedWord >= 0 && VerifiedReadingCursor.rules.lateCredit && result.repeatedFrom >= 0 &&
+        result.repeatedFrom <= passedWord && phrase.start === this.nextWord(passedWord + 1)) {
+      recovered.push(passedWord);
+      this.passedWord = -1;
+    }
     this.index += advanced;
+    if (advanced) this.passedWord = -1;
     if (matched) this.misses = 0;
     let mismatch = final && result.next >= this.index ? result.mismatch : "";
     const struggled: number[] = [];
     const passed: number[] = [];
     if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= 2) {
       // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
-      // It is remembered as a struggle and shown as skipped, never credited.
-      struggled.push(this.index);
-      passed.push(this.index);
-      this.index = this.nextWord(this.index + 1);
-      this.verifiedSince = this.index;
+      // It is remembered as a struggle and shown as skipped, never credited (unless the next
+      // attempt starts with it, heard exactly: lateCredit).
+      const passedIndex = this.index;
+      struggled.push(passedIndex);
+      passed.push(passedIndex);
+      this.passedWord = passedIndex;
+      this.index = this.nextWord(passedIndex + 1);
+      // passContext: the passed word (and nothing before it) stays sayable as a repeat at the start
+      // of the next attempt. Without it, nothing before the new cursor could be repeated.
+      this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
       this.misses = 0;
       mismatch = "";
     }
@@ -245,6 +328,6 @@ export class VerifiedReadingCursor {
     }
     const total = this.index - before;
     const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
-    return {advanced: total, matched, mismatch, struggled, accepted, skipped};
+    return {advanced: total, matched, mismatch, struggled, accepted, skipped, recovered};
   }
 }

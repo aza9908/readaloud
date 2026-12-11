@@ -59,9 +59,10 @@ jobs:
         language: [ru, kk, en]
         variant: [before, after]
         include:
+          # The release app already sends 1024-sample microphone blocks (341 at 16 kHz).
           - variant: before
             code: base
-            chunk: 1365
+            chunk: 341
             tune: '{}'
           - variant: after
             code: branch
@@ -129,6 +130,72 @@ jobs:
             /tmp/trace-${{ matrix.variant }}-${{ matrix.language }}.json
           retention-days: 7
 
+  # Every variant on ONE runner, at the same time: GigaAM's beam search can differ between runner CPU
+  # types, which moved credit by a few points between jobs of the same code. Decode time is the fixed
+  # VPS model, so running side by side changes no number.
+  same-runner:
+    needs: audio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [ru, kk, en]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_REF }}
+          path: base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+          cp speech/evaluation/cursor-latency.mjs base/speech/evaluation/
+          ln -s "$GITHUB_WORKSPACE/node_modules" base/node_modules
+          ln -s "$GITHUB_WORKSPACE/speech/node_modules" base/speech/node_modules
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-${{ matrix.language }}
+          path: /tmp/fast
+      - name: Release code, this branch with the release rules, this branch, and the unfinished-word focus
+        env:
+          LAT_LIMIT: 24
+          LAT_CHUNK: 341
+          LAT_SETS: fluent-fast,fluent-faster,joined-fast,substitute,skip
+        run: |
+          nproc
+          l=${{ matrix.language }}
+          (cd base && LAT_LABEL=before node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-before.log 2>&1) &
+          LAT_LABEL=control LAT_TUNE='{"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
+          LAT_LABEL=after node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-after.log 2>&1 &
+          LAT_LABEL=prefix3 LAT_TUNE='{"focusPrefix":3}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-prefix3.log 2>&1 &
+          LAT_LABEL=prefix4 LAT_TUNE='{"focusPrefix":4}' node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-prefix4.log 2>&1 &
+          wait
+          cat /tmp/sr-*.log | grep 'LATENCY ' > /tmp/same-runner-$l.jsonl
+          tail -n 3 /tmp/sr-*.log
+      - name: Results before
+        run: grep '"label":"before"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner before ${{ matrix.language }}::/'
+      - name: Results control
+        run: grep '"label":"control"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner control ${{ matrix.language }}::/'
+      - name: Results after
+        run: grep '"label":"after"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner after ${{ matrix.language }}::/'
+      - name: Results prefix3
+        run: grep '"label":"prefix3"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner prefix3 ${{ matrix.language }}::/'
+      - name: Results prefix4
+        run: grep '"label":"prefix4"' /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed 's/%/%25/g; s/^/::notice title=same runner prefix4 ${{ matrix.language }}::/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: same-runner-${{ matrix.language }}
+          path: /tmp/same-runner-${{ matrix.language }}.jsonl
+          retention-days: 7
+
   load:
     needs: measure
     runs-on: ubuntu-24.04
@@ -182,7 +249,7 @@ jobs:
         run: |
           for variant in before after; do
             dir=$([ $variant = before ] && echo base || echo .)
-            chunk=$([ $variant = before ] && echo 1365 || echo 341)
+            chunk=341
             parallel=$([ $variant = before ] && echo 1 || node --import tsx --input-type=module -e 'const m = await import("./src/lib/readingAudio.ts"); console.log(m.ReadingAudio.tuning.parallel)')
             (cd $dir && LOAD_PORT=18790 node speech/evaluation/reading-load.cjs /tmp/results/trace-$variant-kk.json 15 600 $parallel > /tmp/bg-$variant.log 2>&1 &)
             for i in $(seq 1 120); do grep -q LOAD-READY /tmp/bg-$variant.log && break; sleep 1; done
