@@ -93,7 +93,7 @@ async function reader(index, signal) {
         const fresh = Math.min(spoken, (performance.now() - lastLook) / 1000);
         lastLook = performance.now();
         // A whole window (first look of a phrase, or after a refusal) holds at most minWindow seconds, as in the app.
-        const freshSamples = Math.max(1, Math.round((phraseWindow ? fresh : Math.min(spoken, timing.minWindow)) * RATE));
+        const freshSamples = Math.max(1, Math.round(Math.min(phraseWindow ? fresh : spoken, timing.minWindow) * RATE));
         // Credited words are trimmed from the front once the window passes minWindow.
         const keepSeconds = phraseWindow ? Math.min(phraseWindow, phraseWindow + fresh > timing.minWindow ? timing.leftContext : phraseWindow) : 0;
         const keep = Math.round(keepSeconds * RATE);

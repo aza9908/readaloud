@@ -86,20 +86,20 @@ Findings:
 core each with the closed-loop pacing. A modern dedicated core is assumed to be at least a VPS core
 (assumption: measure the first new box with the scale test before buying the second, section 6).
 
-### 2.2 Admission control (measured, same workflow, `asr-1x4-admission`, fast runner)
+### 2.2 Admission control (measured, same workflow, `asr-1x4-admission`, two runs)
 
-`BOOKSER_DECODE_MAX_WAIT_MS=1500`, `BOOKSER_DECODE_WAITING=16`:
+`BOOKSER_DECODE_MAX_WAIT_MS=1500`, `BOOKSER_DECODE_WAITING=16`, one worker x 4 decodes:
 
-| Readers | Accepted answer p95 | Refused (503 + Retry-After) |
+| Readers | Fast runner: accepted p95, refused | Slow runner: accepted p95, refused |
 | --- | --- | --- |
-| 8 | 1.43 s | 0 % |
-| 16 | 2.35 s | 9 % (11 % with harness errors) |
-| 24 | 2.66 s | 35 % |
-| 48 | 3.03 s | 70 % |
+| 8 | 1.43 s, 0 % | 3.34 s, 1 % |
+| 16 | 2.35 s, 9 % | 3.89 s, 38 % |
+| 24 | 2.66 s, 32 % | 4.21 s, 58 % |
+| 48 | 3.03 s, 68 % | 4.46 s, 82 % |
 
-Without admission control, 16 readers on a fast runner gave p95 2.8 s and on a slow runner p95
-grew to 10-13 s at 16-20 readers, for everyone. With it, accepted looks stay at p95 2.4-3.0 s even
-at 6x the knee, and the rest are told when to come back (the app waits Retry-After with jitter,
+Without admission control, 16 readers gave p95 2.8 s on a fast runner and 10.4-10.9 s on a slow
+one (12.8 s at 20), for everyone. With it, accepted looks stay bounded (2.4-3.0 s on fast, about
+4-4.5 s on slow hardware) even at 6x the knee, and the rest are told when to come back (the app waits Retry-After with jitter,
 retries three times, reconnects once, and English goes on with the device recogniser). The 503 is
 answered at once, usually before the request body is read, and never takes a decoder slot. For the 1.5 s SLO on accepted
 looks, lower `BOOKSER_DECODE_MAX_WAIT_MS` to about 800 ms: the limit is on the expected queue wait,
