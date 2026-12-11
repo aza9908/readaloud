@@ -747,10 +747,12 @@ async function check(engine) {
       }, {resultIndex, entries});
     }
     assert.equal(await nativeEvent(0, [["noise the door", false]]), "0");
-    assert.equal(await nativeEvent(0, [["the door", false]]), "0");
-    assert.equal(await page.locator(".word-up-next,.word-heard").count(),0);
+    // A partial result moves the purple focus at once (credit still waits for the final result).
+    assert.equal(await nativeEvent(0, [["the door", false]]), "2");
+    assert.equal(await page.locator(".word-heard").count(),2);
     assert.equal(await page.locator(".reading-canvas [aria-current=true]").count(),1);
     assert.equal(await nativeEvent(0, [["we saw a garden", true]]), "0", "Words from later in the story must not advance the cursor");
+    assert.equal(await page.locator(".word-heard").count(),0, "a final result that does not confirm them takes the focus back");
     assert.equal(await nativeEvent(0, [["the door opened", true]]), "3");
     await page.locator(".reader-controls .eyebrow + p").filter({hasText: /^We$/u}).waitFor();
     await nativeEvent(1, [["the door opened", true], ["we saw a garden", true]]);
