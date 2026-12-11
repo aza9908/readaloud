@@ -23,6 +23,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Unit tests
+        run: npm test
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Firestore rules tests (emulator)
+        # Rules are the only security boundary and deploy below, so test first.
+        run: npm run test:rules
+
       - name: Type-check & build
         # Firebase web config comes from the committed .env.production
         run: npm run build
@@ -66,6 +78,7 @@ jobs:
       # If either is missing this step is skipped, and the app falls back to
       # its offline heuristics — the site still deploys and works.
       - name: Deploy AI functions (optional)
+        id: functions
         continue-on-error: true
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
@@ -74,6 +87,10 @@ jobs:
             --only functions \
             --project readai-4f87b \
             --non-interactive --force
+
+      - name: Warn if AI functions did not deploy
+        if: steps.functions.outcome == 'failure'
+        run: echo "::warning::AI functions failed to deploy; the site is live but AI features use offline fallbacks. Check the 'Deploy AI functions' step log."
 
       - name: Cleanup credentials
         if: always()

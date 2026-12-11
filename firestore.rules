@@ -38,22 +38,118 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
-    // Общий рейтинг: читать может любой вошедший (в этом весь смысл),
-    // а писать — только через приложение, и только свою запись.
-    // Здесь лежит минимум данных: имя, аватар, монеты.
-    // Матчи: участники должны видеть общий документ и писать свои ответы.
-    // Это не персональные данные — только имена, аватары и ответы на задачи.
-    match /matches/{matchId} {
-      allow read, write: if request.auth != null;
+    // ── Общие коллекции (рейтинг, турниры)
+    // Вход может быть анонимным, поэтому "вошёл" ещё не значит "свой".
+    // Каждая запись проверяет, что пишет её владелец, и что данные в
+    // ожидаемой форме: иначе любой мог бы переписать чужую строку рейтинга,
+    // которую видят все дети.
+
+    function signedIn() {
+      return request.auth != null;
     }
-    // Очередь подбора: один документ на режим.
-    match /matchQueue/{queueId} {
-      allow read, write: if request.auth != null;
+
+    // Профиль ребёнка лежит в users/{uid}/profiles/{profileId}. Если такой
+    // документ есть у того, кто пишет, значит профиль его.
+    function ownsProfile(profileId) {
+      return signedIn() && exists(
+        /databases/$(database)/documents/users/$(request.auth.uid)/profiles/$(profileId));
+    }
+
+    // Общий рейтинг: читать может любой вошедший (в этом весь смысл),
+    // писать только владелец профиля и только имя, аватар и монеты.
+    function validLeaderboardRow(d) {
+      return d.keys().hasOnly(['name', 'avatar', 'coins', 'updatedAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 40
+        && d.avatar is string && d.avatar.size() <= 64
+        && d.coins is int && d.coins >= 0 && d.coins <= 10000000
+        && (!('updatedAt' in d) || d.updatedAt is int);
     }
 
     match /leaderboard/{profileId} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read: if signedIn();
+      allow create, update: if ownsProfile(profileId)
+        && validLeaderboardRow(request.resource.data);
+      allow delete: if ownsProfile(profileId);
+    }
+
+    // Матчи. В поле uids лежат uid всех участников. Участник может писать
+    // свои ответы (только добавлять, не переписывать), двигать раунд на один
+    // вперёд и выйти из ожидающего матча. Любой вошедший может
+    // присоединиться к ожидающему матчу, добавив себя (uid может повторяться:
+    // так играют двое детей одного родителя).
+    function matchUids(d) {
+      return d.get('uids', []);
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function answersOnlyAdded() {
+      return !('answers' in changed())
+        || (request.resource.data.answers.diff(resource.data.answers).changedKeys().size() == 0
+            && request.resource.data.answers.diff(resource.data.answers).removedKeys().size() == 0);
+    }
+
+    function roundStepsByOne() {
+      return !('currentRound' in changed())
+        || request.resource.data.currentRound == resource.data.currentRound + 1;
+    }
+
+    function rosterChangeIsLeaving() {
+      return !('uids' in changed() || 'players' in changed())
+        || (resource.data.status == 'waiting'
+            && request.resource.data.uids.size() == matchUids(resource.data).size() - 1
+            && request.resource.data.uids.removeAll([request.auth.uid])
+               == matchUids(resource.data).removeAll([request.auth.uid])
+            && request.resource.data.players.size() == resource.data.players.size() - 1);
+    }
+
+    function isParticipantUpdate() {
+      return request.auth.uid in matchUids(resource.data)
+        && changed().hasOnly(['answers', 'currentRound', 'roundDeadline', 'status', 'players', 'uids'])
+        && answersOnlyAdded()
+        && roundStepsByOne()
+        && rosterChangeIsLeaving();
+    }
+
+    function isJoin() {
+      return resource.data.status == 'waiting'
+        && request.resource.data.uids == matchUids(resource.data).concat([request.auth.uid])
+        && request.resource.data.players.size() == resource.data.players.size() + 1
+        && changed().hasOnly(['players', 'uids', 'status', 'roundDeadline', 'rounds']);
+    }
+
+    match /matches/{matchId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.uids == [request.auth.uid]
+        && request.resource.data.players.size() == 1
+        && request.resource.data.currentRound == 0
+        && request.resource.data.answers.size() == 0
+        && request.resource.data.status in ['waiting', 'playing'];
+      allow update: if signedIn() && (isJoin() || isParticipantUpdate());
+      allow delete: if signedIn()
+        && request.auth.uid in matchUids(resource.data)
+        && resource.data.status == 'waiting';
+    }
+
+    // Счётчики дневного лимита AI-вызовов (functions/aiQuota.js).
+    // Пишет только сервер через Admin SDK, клиентам доступа нет.
+    match /aiUsage/{docId} {
+      allow read, write: if false;
+    }
+
+    // Очередь подбора: один документ на режим, в нём только ссылка на
+    // открытый матч.
+    match /matchQueue/{queueId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['openMatchId'])
+        && (request.resource.data.openMatchId == null
+            || (request.resource.data.openMatchId is string
+                && request.resource.data.openMatchId.size() <= 64));
+      allow delete: if false;
     }
   }
 }
