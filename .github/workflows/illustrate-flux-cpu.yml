@@ -20,9 +20,9 @@ concurrency:
 
 env:
   # Candidates per missing picture (the reviewer keeps the best, see illustrate.mjs).
-  ILLUSTRATE_VARIANTS: 3
+  ILLUSTRATE_VARIANTS: 2
   # covers | pages | all (covers of every set first)
-  ILLUSTRATE_KIND: all
+  ILLUSTRATE_KIND: pages
   SHARDS: 20
 
 jobs:
