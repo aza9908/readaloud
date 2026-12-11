@@ -66,8 +66,8 @@ export class VerifiedReadingCursor {
    * Reading rules that differ from the release before 2026-12-11, as numbers (1 on, 0 off) so an
    * evaluation can score the old rules as a same-run control (SIM_TUNE / LAT_TUNE):
    *  - passContext: a word passed over after two misses may still be heard again at the start of the
-   *    next attempt («бабушка» said a third time, then the next word) without counting as a miss on
-   *    the next word. Before, the cursor stayed on the next word with «Слышу «бабушка»».
+   *    next attempt when the next word follows at once («бабушка испекла», said a third time and read
+   *    on): the next word is credited. Before, the cursor stayed on it with «Слышу «бабушка»».
    *  - lateCredit (off): that third attempt, heard exactly, credits the passed word. Off because the
    *    scorecard credited a substituted word once this way (word-by-word reading prepends the last
    *    attempt as audio context and biases the decoder towards the word before the cursor).
@@ -204,7 +204,12 @@ export class VerifiedReadingCursor {
   private compare(text: string | string[], at = this.index, follow = true) {
     const heard = this.heardTokens(text);
     const skipped: number[] = [];
-    const repeat = this.repeatedPrefix(heard, at);
+    let repeat = this.repeatedPrefix(heard, at);
+    // The word passed over a moment ago is taken as a repeat only when the next page word follows it
+    // at once («бабушка испекла»). Said alone or before a wrong word it stays an attempt on the new
+    // word: word-by-word reading prepends the last attempt as audio context, and taking that echo
+    // as a repeat withheld the miss that lets the reader follow a child who reads on.
+    if (repeat.offset && repeat.from <= this.passedWord && !this.wordWidth(at, heard, repeat.offset)) repeat = { offset: 0, from: at };
     let next = at, matched = 0, offset = repeat.offset;
     while (offset < heard.length && next < this.parts.length) {
       let width = this.wordWidth(next, heard, offset);

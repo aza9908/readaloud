@@ -293,13 +293,18 @@ attempts were used up (`test/cursorRules.test.mjs` reproduces each):
 - *Third try after a pass-over* (the reported case). A word missed twice is passed over; a child
   who says it a third time and reads on («бабушка испекла») got «Слышу «бабушка»» and a miss on
   «испекла», because nothing before the new cursor could be repeated. Now the passed word, and only
-  it, may be repeated at the start of the next attempt (`passContext`). Late credit for that third
+  it, may be repeated at the start of the next attempt when the next word follows at once
+  (`passContext`). Said alone it still counts as an attempt on the next word: word-by-word reading
+  prepends the last attempt as audio context, and taking that echo as a repeat withheld the miss
+  that lets the reader follow a child who reads on (found in a scorecard trace, `SIM_TUNE`
+  `simDebug`; it cost 1-3 words of word-by-word credit before this restriction). Late credit for that third
   attempt (`lateCredit`) is implemented but off: in the scorecard it credited one substituted word
   (word-by-word reading prepends the last attempt as audio context and the decoder is biased towards
   the word before the cursor).
-- *False start* («баб бабушка»): counted as a miss, two of them passed a word that was read. One
-  false start (shorter, same first two letters) right before the whole word is now passed
-  (`falseStart`); the fragment alone is never credited.
+- *False start* («баб бабушка») or an unwritable sound («[unk] на заводе», the on-device Russian
+  recogniser): counted as a miss or held the word, and two misses passed a word that was read. One
+  false start (shorter, same first two letters) or one `[unk]` right before the whole word is now
+  passed (`falseStart`); the fragment alone is never credited.
 - *Focus by another rule than credit.* The focus folded Kazakh letters (`normalizeWord`), credit does
   not: «кол» moved the focus past «қол», credit refused it, the focus jumped back. Numbers, ё,
   joined Kazakh words and English spellings credited the word but did not move the focus. The focus

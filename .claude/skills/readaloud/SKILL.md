@@ -105,9 +105,10 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
 
 13. **The cursor never waits on a word that was read** (owner, 2026-12-11; `test/cursorRules.test.mjs`).
     Two real misses pass a word, one word at a time (`[unk]` is not a miss). The passed word (only
-    it) said again at the start of the next attempt is not a miss on the next word (`passContext`);
+    it) said again at the start of the next attempt, with the next word right after it, is a repeat,
+    not a miss (`passContext`; alone it stays an attempt, it is often the audio-context echo);
     crediting it late (`lateCredit`) stays off, it credited a substituted word in the scorecard. One
-    false start right before the whole word («баб бабушка») is not a miss. The purple focus
+    false start or `[unk]` right before the whole word («баб бабушка») is not a miss. The purple focus
     (`ReadingFocus`, shared with the harnesses) moves on the partial results of every engine by the
     same exact matching as credit (`VerifiedReadingCursor.ahead`: never a skip, no Kazakh-letter
     fold), also on an unfinished last word of 4+ letters (`focusPrefix`), and settles on the

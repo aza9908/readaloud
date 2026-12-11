@@ -45,22 +45,23 @@ test("the release rules kept the cursor on the next word after a third attempt (
   assert.equal(c.wordAt(c.cursor), "испекла", "stuck, and a miss charged to a word that was read");
 });
 
-test("a third attempt said alone charges nothing to the next word (and credits the passed one with lateCredit)", () => {
-  VerifiedReadingCursor.rules.lateCredit = 1;
+test("the passed word said alone, or before a wrong word, is still an attempt on the next word", () => {
+  // Word-by-word reading prepends the last attempt as audio context; taking that echo as a repeat
+  // withheld the miss that lets the reader follow a child who reads on (scorecard, Kazakh trace).
   const c = page("Бабушка испекла вкусные пирожки.");
   c.confirm("бабка"); c.confirm("бабочка");
   const alone = c.confirm("бабушка");
-  assert.deepEqual(alone.recovered, [0]);
-  assert.equal(alone.mismatch, "");
+  assert.equal(alone.mismatch, "бабушка");
   assert.equal(alone.advanced, 0);
-  // Two more misses are needed before «испекла» is passed: the repeat was not a miss.
-  assert.equal(c.confirm("испугала").advanced, 0);
-  assert.deepEqual(c.confirm("испила").skipped, [1]);
-  // «испекла» said right after it was passed is credited as well.
-  const again = c.confirm("испекла вкусные");
-  assert.deepEqual(again.recovered, [1]);
-  assert.equal(again.matched, 1);
-  assert.equal(c.wordAt(c.cursor), "пирожки.");
+  const on = page("Ертеде қиындығын да көріпті.");
+  on.confirm("ертеде"); on.confirm("кыйын"); on.confirm("кылын");
+  assert.equal(on.wordAt(on.cursor), "да");
+  assert.equal(on.confirm("қиындығын көріпті").mismatch, "қиындығын");
+  // With the next word right after it, the repeat is taken and «испекла» is credited.
+  VerifiedReadingCursor.rules.lateCredit = 1;
+  const read = c.confirm("бабушка испекла вкусные");
+  assert.equal(read.matched, 2);
+  assert.deepEqual(read.recovered, [0]);
 });
 
 test("late credit is never given for a word the child did not say, nor after the cursor moved on", () => {
