@@ -311,6 +311,8 @@ async function check(engine) {
       const pcm = await readFile(new URL("./fixtures/device-speech/" + file + ".s16", import.meta.url));
       await page.evaluate(encoded => window.micTest.speak(encoded), pcm.toString("base64"));
       await page.locator('.word-current[data-word-index="' + (before + 1) + '"]').waitFor({ timeout: 18000 });
+      // The focus moves on a partial result; the word is credited when the result is final.
+      await page.locator('.word-verified[data-word-index="' + before + '"]').waitFor({ timeout: 18000 });
       await button("Пауза").click();
       assert.equal(await page.evaluate(() => window.micTest.tracks.every(track => track.readyState === "ended")), true);
       const attempts = await page.evaluate(() => window.micTest.attempts);
@@ -747,10 +749,12 @@ async function check(engine) {
       }, {resultIndex, entries});
     }
     assert.equal(await nativeEvent(0, [["noise the door", false]]), "0");
-    assert.equal(await nativeEvent(0, [["the door", false]]), "0");
-    assert.equal(await page.locator(".word-up-next,.word-heard").count(),0);
+    // A partial result moves the purple focus at once (credit still waits for the final result).
+    assert.equal(await nativeEvent(0, [["the door", false]]), "2");
+    assert.equal(await page.locator(".word-heard").count(),2);
     assert.equal(await page.locator(".reading-canvas [aria-current=true]").count(),1);
     assert.equal(await nativeEvent(0, [["we saw a garden", true]]), "0", "Words from later in the story must not advance the cursor");
+    assert.equal(await page.locator(".word-heard").count(),0, "a final result that does not confirm them takes the focus back");
     assert.equal(await nativeEvent(0, [["the door opened", true]]), "3");
     await page.locator(".reader-controls .eyebrow + p").filter({hasText: /^We$/u}).waitFor();
     await nativeEvent(1, [["the door opened", true], ["we saw a garden", true]]);
