@@ -5,6 +5,11 @@ name: Cursor latency
 # "before" runs the release branch's own engine and server on the same recordings.
 on:
   workflow_dispatch:
+    inputs:
+      same_runner_only:
+        description: Only the audio and the same-runner job (the predictive focus sweep); skip the per-variant and load jobs
+        type: boolean
+        default: false
   push:
     branches: [eval/cursor-latency]
 permissions:
@@ -51,6 +56,7 @@ jobs:
 
   measure:
     needs: audio
+    if: ${{ !inputs.same_runner_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -175,7 +181,7 @@ jobs:
           # The predictive focus is display only: it never changes a request, so the control's server
           # answers (LAT_RECORD) score every predictive variant exactly (LAT_REPLAY), at no decode cost.
           (cd base && LAT_LABEL=before node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-before.log 2>&1) &
-          LAT_LABEL=control LAT_TUNE='{"enabled":0}' LAT_RECORD=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
+          LAT_LABEL=control LAT_TUNE='{"enabled":0}' LAT_RECORD=/tmp/replay-$l.json LAT_DUMP=1 node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
           wait
           run() { LAT_LABEL=$1 LAT_TUNE="$2" LAT_REPLAY=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-$1.log 2>&1; }
           run after '{}'
@@ -184,7 +190,11 @@ jobs:
           run guard0 '{"guard":0}'
           run forward '{"snapOnAnchor":0}'
           cat /tmp/sr-*.log | grep 'LATENCY ' > /tmp/same-runner-$l.jsonl
+          grep '^DUMP ' /tmp/sr-control.log > /tmp/dump-$l.log || true
           tail -n 3 /tmp/sr-*.log
+          node speech/evaluation/predictive-summary.mjs /tmp/same-runner-$l.jsonl
+      - name: Tracker features and server answers per recording (predictive-replay.mjs scores variants from these lines offline)
+        run: cat /tmp/dump-${{ matrix.language }}.log
       - name: Results
         run: |
           for v in before control after ahead3 ahead3lead24 guard0 forward; do
@@ -193,7 +203,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: replay-${{ matrix.language }}
-          path: /tmp/replay-${{ matrix.language }}.json
+          path: |
+            /tmp/replay-${{ matrix.language }}.json
+            /tmp/dump-${{ matrix.language }}.log
           retention-days: 5
       - uses: actions/upload-artifact@v4
         with:

@@ -37,7 +37,7 @@ export class SyllableTracker {
     pauseAfter: 0.16, // seconds under that level = a pause
   };
 
-  private readonly hop: number;
+  private readonly hopSize: number;
   private hp = 0; private hpPrev = 0; private lp1 = 0; private lp2 = 0;
   private readonly aHp: number; private readonly aLp: number;
   private band = 0; private all = 0; private zc = 0; private lastSign = 0; private count = 0;
@@ -58,7 +58,7 @@ export class SyllableTracker {
   onVoice?: (speaking: boolean, time: number) => void;
 
   constructor(private readonly rate: number) {
-    this.hop = Math.max(1, Math.round(rate * 0.01));
+    this.hopSize = Math.max(1, Math.round(rate * 0.01));
     this.aHp = Math.exp(-2 * Math.PI * 250 / rate);
     this.aLp = Math.exp(-2 * Math.PI * 2500 / rate);
   }
@@ -82,9 +82,12 @@ export class SyllableTracker {
       if (sign && this.lastSign && sign !== this.lastSign) this.zc++;
       if (sign) this.lastSign = sign;
       this.samples++;
-      if (++this.count === this.hop) this.step();
+      if (++this.count === this.hopSize) this.step();
     }
   }
+
+  /** Per-hop features (dB of the band energy, zero crossings per sample, band share), for evaluation dumps. */
+  onHop?: (db: number, zcr: number, share: number, time: number) => void;
 
   private step() {
     const n = this.count;
@@ -92,6 +95,13 @@ export class SyllableTracker {
     this.band = this.all = this.zc = this.count = 0;
     const time = this.samples / this.rate; // end of this hop
     const db = 10 * Math.log10(band + 1e-10);
+    const share = all > 0 ? band / all : 0;
+    this.onHop?.(db, zcr, share, time);
+    this.hop(db, zcr, share, time);
+  }
+
+  /** The decision for one 10 ms hop (separate from the filters, so a dump of features can be replayed). */
+  hop(db: number, zcr: number, share: number, time: number) {
     this.history.push(db);
     if (this.history.length > 3) this.history.shift();
     const level = this.history.reduce((a, b) => a + b, 0) / this.history.length;
@@ -100,7 +110,7 @@ export class SyllableTracker {
     if (!Number.isFinite(this.floor) || level < this.floor) this.floor = level;
     else this.floor += 0.03;
     this.loud = Math.max(this.loud - 0.05, level); // the loudest recent level, decays 5 dB a second
-    const voiced = zcr <= t.maxZcr && band >= t.minBandShare * all;
+    const voiced = zcr <= t.maxZcr && share >= t.minBandShare;
 
     // Voice and pauses.
     const speech = level >= this.floor + t.speechAbove;

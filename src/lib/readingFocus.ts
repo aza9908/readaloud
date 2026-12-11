@@ -11,6 +11,8 @@ export interface HeardTiming {
   /** Start and end of each heard word after the verified ones, in order. */
   starts?: number[];
   ends?: number[];
+  /** The phrase's verified words were refused by the cursor (a word heard wrong at the cursor). */
+  refused?: boolean;
 }
 
 /**
@@ -102,7 +104,8 @@ export class ReadingFocus {
     const found = tuning.focusStrict ? cursor.ahead(spoken, tuning.focusPrefix) : legacyAhead(cursor, spoken);
     const index = Math.max(found, Math.min(this.aheadOf, cursor.length));
     this.aheadOf = index;
-    if (timing) this.anchor(spoken, found, timing);
+    if (timing?.refused) this.predict.block(cursor.cursor);
+    else if (timing) this.anchor(spoken, found, timing);
     return this.show();
   }
 

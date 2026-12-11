@@ -57,6 +57,7 @@ const [decodeKind, decodeArgs] = (process.env.LAT_DECODE ?? "fixed:0.10,0.11").s
 const decodeFixed = decodeArgs.split(",").map(Number);
 const LIMIT = Number(process.env.LAT_LIMIT ?? 1000);
 const DEBUG = process.env.LAT_DEBUG === "1";
+const DUMP = process.env.LAT_DUMP === "1";
 const SETS = (process.env.LAT_SETS ?? "joined-fast,joined-faster,fluent-fast,fluent-faster,substitute,skip").split(",");
 // The shared focus rule (src/lib/readingFocus.ts) where this checkout has it; the release rule otherwise
 // (the workflow runs this harness on the release branch's code as "before").
@@ -205,7 +206,10 @@ async function live(audio, reference, truth, family) {
   const session = newSession();
   traceRequests = [];
   trace.push({ seconds: (audio.length + RATE * 2.5) / RATE, requests: traceRequests });
-  const passedAt = [], creditAt = [], focusHeard = [], movedBy = [], creditBy = [];
+  const passedAt = [], creditAt = [], focusHeard = [], movedBy = [], creditBy = [], cursorAt = [];
+  // LAT_DUMP: tracker features and server events of this recording, replayable without audio or model.
+  const dump = DUMP ? { hops: [], events: [] } : undefined;
+  if (dump && engine.tracker) engine.tracker.onHop = (db, zcr, share) => dump.hops.push(db, zcr, share);
   const firstCover = [], blocked = [], timer = [];
   let focusAhead = 0, visible = 0, rollbacks = 0, focusMoved = 0, now = 0, retryAt = 0;
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
@@ -241,6 +245,7 @@ async function live(audio, reference, truth, family) {
   };
   // useSpeechReader showHeard: the focus moves on over words heard exactly, in order, from the cursor.
   engine.onTentative = (spoken, settle = false, timing) => {
+    dump?.events.push(["t", now, spoken, settle, timing ?? null]);
     let index = cursor.cursor;
     if (focus) {
       const [rolled, moved] = [focus.rolledBack, focus.moved];
@@ -274,8 +279,10 @@ async function live(audio, reference, truth, family) {
     verified += result.matched;
     skippedWords += result.skipped?.length ?? 0;
     for (let w = before; w < cursor.cursor; w++) {
+      cursorAt[w] = now;
       if (!result.skipped?.includes(w)) { creditAt[w] = now; creditBy[w] = mover; }
     }
+    dump?.events.push(["d", now, text, final]);
     // A word passed over, then heard exactly on the next attempt (VerifiedReadingCursor lateCredit).
     for (const w of result.recovered ?? []) { creditAt[w] = now; creditBy[w] = mover; verified++; }
     if (cursor.cursor > before) { pass(cursor.cursor, mover, false); visible = Math.max(visible, cursor.cursor); }
@@ -341,8 +348,9 @@ async function live(audio, reference, truth, family) {
     // Wrong focus on screen: the shown word is past a word the reader has not finished (EARLY s of slack).
     {
       const shownIndex = Math.min(focus ? focus.focus : Math.max(focusAhead, cursor.cursor), page.length);
+      // Words the reader has finished (a word without a known end counts once a later one is finished).
       let done = 0;
-      while (done < page.length && truth[done] !== undefined && truth[done] <= now + EARLY) done++;
+      for (let w = 0; w < page.length; w++) if (truth[w] !== undefined && truth[w] <= now + EARLY) done = w + 1;
       const wrong = shownIndex > done && shownIndex > cursor.cursor;
       const step = CHUNK / RATE;
       if (wrong) { wrongTime += step; if (wrongSince < 0) wrongSince = now - step; }
@@ -358,7 +366,7 @@ async function live(audio, reference, truth, family) {
   }
   if (wrongSince >= 0) wrongEpisodes.push(total / RATE - wrongSince);
   return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
-    givenBack, wrongEpisodes, wrongTime, snaps, predicted, shownLog,
+    givenBack, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
 
@@ -384,6 +392,17 @@ for (const set of SETS) {
     const truth = row.ends ?? await fluentEnds(audio, row);
     if (DEBUG) console.log(`REC ${row.path} «${row.reference}» ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference, truth, "reader" + (++family % 4));
+    if (run.dump) {
+      // Features per 10 ms hop: dB × 8 (int16), zero crossings × 250 and band share × 255 (bytes).
+      const hops = run.dump.hops, count = hops.length / 3, bytes = Buffer.alloc(count * 4);
+      for (let i = 0; i < count; i++) {
+        bytes.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(hops[3 * i] * 8))), 4 * i);
+        bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 1] * 250)), 4 * i + 2);
+        bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 2] * 255)), 4 * i + 3);
+      }
+      console.log("DUMP " + JSON.stringify({ language, set, path: row.path, reference: row.reference, truth, target: row.target, chunk: CHUNK, rate: RATE,
+        seconds: run.seconds, hops: bytes.toString("base64"), events: run.dump.events }));
+    }
     if (row.wpm) wpm.push(row.wpm);
     rollbacks += run.rollbacks; focusMoved += run.focusMoved; requests += run.requests; decodeSeconds += run.decodeSeconds; measuredSeconds += run.measuredSeconds; seconds += run.seconds;
     skipped += run.skippedWords;
@@ -398,8 +417,8 @@ for (const set of SETS) {
       const past = log.findIndex(([, index]) => index > row.target);
       if (past >= 0) {
         const back = log.findIndex(([, index], i) => i > past && index <= row.target);
-        const credited = run.creditAt[row.target] ?? (run.passedAt[row.target] !== undefined && !run.focusHeard[row.target] ? run.passedAt[row.target] : undefined);
-        const until = back >= 0 ? log[back][0] : credited ?? run.seconds + 2.5;
+        // Until the focus came back to the word, or the cursor itself passed it (credit, a skip or a pass-over).
+        const until = Math.min(back >= 0 ? log[back][0] : Infinity, run.cursorAt[row.target] ?? Infinity, run.seconds + 2.5);
         snapBacks.push(Math.max(0, until - log[past][0]));
       }
       continue;

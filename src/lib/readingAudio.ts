@@ -121,6 +121,8 @@ export class ReadingAudio {
   }
 
   push(samples: Float32Array) {
+    // The tracker sees each block as it arrives (not per 20 ms frame): a nucleus is never held back.
+    this.tracker.push(samples);
     for (let offset = 0; offset < samples.length;) {
       const count = Math.min(this.frameSize - this.filled, samples.length - offset);
       this.frame.set(samples.subarray(offset, offset + count), this.filled);
@@ -149,7 +151,6 @@ export class ReadingAudio {
   }
 
   private append(frame: Float32Array) {
-    this.tracker.push(frame);
     let energy = 0;
     let mean = 0;
     for (const sample of frame) { energy += sample * sample; mean += sample; }
@@ -292,7 +293,8 @@ export class ReadingAudio {
     const lastVerified = verifiedWords[verifiedWords.length - 1];
     // Verified words the cursor refused: the tail does not follow the cursor, no timing.
     const timed = update.tailTimes && (accepted || !update.verified);
-    this.onTentative?.(update.tail ?? [], false, timed ? {
+    // Verified words refused by the cursor (a word heard wrong): the predictive focus may not pass it.
+    this.onTentative?.(update.tail ?? [], false, update.verified && !accepted ? { refused: true } : timed ? {
       base: lastVerified ? start + lastVerified.end : undefined,
       starts: update.tailTimes!.map(([from]) => start + from),
       ends: update.tailTimes!.map(([, to]) => start + to),
