@@ -3,6 +3,8 @@ import type { TimedTranscript } from "./speechService";
 interface TimedWord { text: string; start: number; end: number }
 
 export class ReadingPace {
+  /** Measured seconds between the starts of two words. */
+  secondsPerWord: number;
   get waitForPause(): number;
   get probeInterval(): number;
   observe(words: TimedWord[], segmentStart: number, final?: boolean): void;

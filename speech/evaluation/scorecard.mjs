@@ -46,13 +46,24 @@ function options(args) {
   return { named, positional };
 }
 
-/** "A=1 B=two" → { A: "1", B: "two" }; only BOOKSER_* switches are accepted. */
+/**
+ * "A=1 B=two" → { A: "1", B: "two" }. Accepted: BOOKSER_* server switches, and SIM_TUNE, the reading
+ * engine's timing (ReadingAudio.tuning) as a JSON object of numbers without spaces, so a client-side
+ * change is scored against a control on the same audio and runner.
+ */
 export function parseEnv(text = "") {
   const env = {};
   for (const pair of String(text).split(/\s+/u).filter(Boolean)) {
     const at = pair.indexOf("=");
     const key = pair.slice(0, at), value = pair.slice(at + 1);
-    if (at < 1 || !/^BOOKSER_[A-Z0-9_]+$/u.test(key)) throw new Error(`not a server switch: ${pair}`);
+    if (key === "SIM_TUNE") {
+      let tune;
+      try { tune = JSON.parse(value); } catch { tune = undefined; }
+      if (!tune || typeof tune !== "object" || Array.isArray(tune) ||
+          !Object.entries(tune).every(([name, number]) => /^[a-zA-Z]{1,32}$/u.test(name) && Number.isFinite(number))) {
+        throw new Error(`SIM_TUNE must be a JSON object of numbers: ${pair}`);
+      }
+    } else if (at < 1 || !/^BOOKSER_[A-Z0-9_]+$/u.test(key)) throw new Error(`not a server switch: ${pair}`);
     env[key] = value;
   }
   return env;

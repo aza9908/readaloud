@@ -33,7 +33,7 @@ const answer = (...words) => ({
 });
 
 test("the next look leaves while the last one is being decoded, one probe gap later", () => {
-  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3 });
+  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3, fastPaceBelow: 10 });
   const audio = new ReadingAudio(RATE);
   const first = nextLook(audio).look;
   assert.ok(first && !first.final);
@@ -45,7 +45,7 @@ test("the next look leaves while the last one is being decoded, one probe gap la
 });
 
 test("an answer older than one already used is dropped", () => {
-  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3 });
+  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3, fastPaceBelow: 10 });
   const audio = new ReadingAudio(RATE);
   const first = nextLook(audio).look;
   feed(audio, 0.2);
@@ -72,7 +72,7 @@ test("the closing look is sent once, and again only if its request failed", () =
 
 test("an overlapping look is read against the window it was sent with, after the phrase was trimmed", () => {
   // Trim early so the first answer cuts the window while the second look is on its way.
-  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3, minWindow: 1, leftContext: 0.3 });
+  Object.assign(ReadingAudio.tuning, { parallel: 2, minProbe: 0.2, paceShare: 0.3, minWindow: 1, leftContext: 0.3, fastPaceBelow: 10 });
   const audio = new ReadingAudio(RATE);
   feed(audio, 1.6);
   const first = audio.snapshot() ?? nextLook(audio).look;
@@ -111,4 +111,19 @@ test("looks overlap only while the server answers quickly; a busy server gets on
   feed(audio, 1.5);
   audio.accept(audio.snapshot() ?? nextLook(audio).look, answer(["кот", 0.1]), 0.35, () => false);
   assert.equal(audio.looksAllowed, 2);
+});
+
+test("a reader going word by word keeps the release cadence; a fast reader gets the quicker looks", () => {
+  const lookInGap = () => {
+    const audio = new ReadingAudio(RATE);
+    assert.ok(nextLook(audio).look);
+    feed(audio, 0.5);
+    feed(audio, 0.2, false);
+    return audio.snapshot();
+  };
+  // Default pace (0.48 s a word) is slower than fastPaceBelow: looks stop at 0.16 s of quiet and the
+  // pause probe (0.24 s) finds the server free.
+  assert.equal(lookInGap(), undefined);
+  Object.assign(ReadingAudio.tuning, { fastPaceBelow: 10 });
+  assert.ok(lookInGap(), "a fast reader is still looked at through a short gap");
 });

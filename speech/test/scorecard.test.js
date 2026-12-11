@@ -86,4 +86,9 @@ test("server switches are the only overrides accepted", async () => {
   assert.deepEqual(parseEnv("BOOKSER_GOP_VETO=ru=5,kk=7"), { BOOKSER_GOP_VETO: "ru=5,kk=7" });
   assert.throws(() => parseEnv("PATH=/tmp"));
   assert.throws(() => parseEnv("NODE_OPTIONS=--require=x"));
+  // The reading engine's timing, so a client change gets a same-run control.
+  assert.deepEqual(parseEnv('SIM_TUNE={"minProbe":0.35,"paceShare":0.6} BOOKSER_X=1'), { SIM_TUNE: '{"minProbe":0.35,"paceShare":0.6}', BOOKSER_X: "1" });
+  assert.throws(() => parseEnv('SIM_TUNE={"minProbe":"x"}'));
+  assert.throws(() => parseEnv("SIM_TUNE=[1]"));
+  assert.throws(() => parseEnv('SIM_TUNE={"__proto__":1}'));
 });

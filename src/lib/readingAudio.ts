@@ -74,7 +74,21 @@ export class ReadingAudio {
     decodeShare: 1,    // share of the last answer's round trip between partial looks
     parallel: 1,       // looks of one reader the server may decode at the same time
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
+    fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
   };
+
+  /**
+   * Look cadence for a reader slower than `fastPaceBelow` seconds a word (the release values): a
+   * child reading word by word gets the word credited by the pause probe, and a partial look sent
+   * in the pause would hold that probe back by a round trip.
+   */
+  static slowTiming = { quietHold: 0.16, minProbe: 0.35, paceShare: 0.6, decodeShare: 1.15 };
+
+  /** The cadence settings for this reader's pace. */
+  private timing() {
+    const tuning = ReadingAudio.tuning;
+    return this.pace.secondsPerWord < tuning.fastPaceBelow ? tuning : { ...tuning, ...ReadingAudio.slowTiming };
+  }
 
   /** Round trip of the last answered look, in seconds. */
   private roundTrip = 0;
@@ -185,7 +199,8 @@ export class ReadingAudio {
 
   /** Seconds of audio between two partial looks at the phrase being read. */
   private probeGap() {
-    return Math.max(ReadingAudio.tuning.minProbe, this.pace.probeInterval * ReadingAudio.tuning.paceShare);
+    const timing = this.timing();
+    return Math.max(timing.minProbe, this.pace.probeInterval * timing.paceShare);
   }
 
   snapshot(): Snapshot | undefined {
@@ -194,7 +209,7 @@ export class ReadingAudio {
     const end = (utterance.offset + utterance.length) / this.rate;
     const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
       utterance.voiced >= this.rate * 0.2;
-    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * ReadingAudio.tuning.quietHold ||
+    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * this.timing().quietHold ||
         utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
     if (pauseProbe) utterance.pauseProbed = true;
     if (utterance.closed) utterance.finalTaken = true;
@@ -256,7 +271,7 @@ export class ReadingAudio {
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.
     // A slow answer spaces the looks out, so one reader never queues more work than the server clears.
-    item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * ReadingAudio.tuning.decodeShare));
+    item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * this.timing().decodeShare));
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
     this.onTentative?.(update.tail ?? []);
