@@ -4444,12 +4444,12 @@
       "url": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/%D0%A1%D1%82%D0%B8%D1%85%D0%BE%D1%82%D0%B2%D0%BE%D1%80%D0%B5%D0%BD%D0%B8%D1%8F%20%D0%B2%20%D0%BF%D1%80%D0%BE%D0%B7%D0%B5.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "И. С. Тургенев, «Стихотворения в прозе» (1877–1882): «Деревня», «Морское плавание», «Голуби», «Два богача», «Русский язык». Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: орфография осовременена (ё), тире заменены запятой или двоеточием, прямая речь оформлена кавычками; в «Деревне» опущена последняя фраза, в «Голубях» несколько грозных сравнений и последняя фраза. Разбито на страницы.",
+      "attribution": "И. С. Тургенев, «Стихотворения в прозе» (1877–1882): «Деревня», «Морское плавание», «Голуби», «Два богача», «Русский язык». Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: орфография осовременена (ё), тире заменены запятой или двоеточием, прямая речь оформлена кавычками; в «Деревне» опущена последняя фраза, в «Голубях» несколько грозных сравнений и последняя фраза. Разбито на страницы. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/d0rj/RusLit/blob/main/prose/Turgenev/%D0%A1%D1%82%D0%B8%D1%85%D0%BE%D1%82%D0%B2%D0%BE%D1%80%D0%B5%D0%BD%D0%B8%D1%8F%20%D0%B2%20%D0%BF%D1%80%D0%BE%D0%B7%D0%B5.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -4519,6 +4519,30 @@
       "ротшильда": "Ро́тшильда",
       "ротшильду": "Ро́тшильду",
       "катьку": "Ка́тьку"
+    },
+    "images": {
+      "cover": "turgenev-prose-cover",
+      "pages": [
+        "turgenev-prose-01",
+        "turgenev-prose-01",
+        "turgenev-prose-01",
+        "turgenev-prose-02",
+        "turgenev-prose-02",
+        "turgenev-prose-02",
+        "turgenev-prose-03",
+        "turgenev-prose-03",
+        "turgenev-prose-03",
+        "turgenev-prose-04",
+        "turgenev-prose-04",
+        "turgenev-prose-05",
+        "turgenev-prose-05",
+        "turgenev-prose-05",
+        "turgenev-prose-06",
+        "turgenev-prose-06",
+        "turgenev-prose-06",
+        "turgenev-prose-07",
+        "turgenev-prose-07"
+      ]
     }
   },
   {
@@ -4597,12 +4621,12 @@
       "url": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/%D0%A1%D0%BA%D0%B0%D0%B7%D0%BA%D0%B0%20%D0%BE%20%D1%86%D0%B0%D1%80%D0%B5%20%D0%A1%D0%B0%D0%BB%D1%82%D0%B0%D0%BD%D0%B5.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "А. С. Пушкин, «Сказка о царе Салтане…» (1831). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё), тире заменены запятой или двоеточием для режима чтения по словам, разбит на страницы. Сокращено для детского чтения: в сцене с коршуном опущены восемь строк о крови и о том, как тонет коршун.",
+      "attribution": "А. С. Пушкин, «Сказка о царе Салтане…» (1831). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние); орфография осовременена (ё), тире заменены запятой или двоеточием для режима чтения по словам, разбит на страницы. Сокращено для детского чтения: в сцене с коршуном опущены восемь строк о крови и о том, как тонет коршун. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/d0rj/RusLit/blob/main/poems/Pushkin/%D0%A1%D0%BA%D0%B0%D0%B7%D0%BA%D0%B0%20%D0%BE%20%D1%86%D0%B0%D1%80%D0%B5%20%D0%A1%D0%B0%D0%BB%D1%82%D0%B0%D0%BD%D0%B5.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -4664,6 +4688,70 @@
       "берега": "бе́рега",
       "головы": "головы́",
       "пора": "пора́"
+    },
+    "images": {
+      "cover": "saltan-cover",
+      "pages": [
+        "saltan-01",
+        "saltan-01",
+        "saltan-01",
+        "saltan-01",
+        "saltan-01",
+        "saltan-01",
+        "saltan-02",
+        "saltan-02",
+        "saltan-02",
+        "saltan-02",
+        "saltan-02",
+        "saltan-03",
+        "saltan-03",
+        "saltan-03",
+        "saltan-03",
+        "saltan-03",
+        "saltan-03",
+        "saltan-04",
+        "saltan-04",
+        "saltan-04",
+        "saltan-04",
+        "saltan-04",
+        "saltan-05",
+        "saltan-05",
+        "saltan-05",
+        "saltan-05",
+        "saltan-05",
+        "saltan-06",
+        "saltan-06",
+        "saltan-06",
+        "saltan-06",
+        "saltan-06",
+        "saltan-06",
+        "saltan-07",
+        "saltan-07",
+        "saltan-07",
+        "saltan-07",
+        "saltan-07",
+        "saltan-08",
+        "saltan-08",
+        "saltan-08",
+        "saltan-08",
+        "saltan-08",
+        "saltan-09",
+        "saltan-09",
+        "saltan-09",
+        "saltan-09",
+        "saltan-09",
+        "saltan-09",
+        "saltan-10",
+        "saltan-10",
+        "saltan-10",
+        "saltan-10",
+        "saltan-10",
+        "saltan-11",
+        "saltan-11",
+        "saltan-11",
+        "saltan-11",
+        "saltan-11"
+      ]
     }
   },
   {
@@ -4698,12 +4786,12 @@
       "url": "https://github.com/FaraamFide/library_tg/tree/main/books/krylov",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "И. А. Крылов, басни (1809–1813). Общественное достояние. Тексты по собранию library_tg (GitHub). Адаптировано для детского чтения: орфография осовременена (ё, «идти»), тире заменены запятой, прямая речь оформлена только кавычками « », знаки ударения сняты. Разбито на страницы.",
+      "attribution": "И. А. Крылов, басни (1809–1813). Общественное достояние. Тексты по собранию library_tg (GitHub). Адаптировано для детского чтения: орфография осовременена (ё, «идти»), тире заменены запятой, прямая речь оформлена только кавычками « », знаки ударения сняты. Разбито на страницы. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/FaraamFide/library_tg/tree/main/books/krylov",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -4759,6 +4847,26 @@
       "мука": "му́ка",
       "пропасть": "про́пасть",
       "дорогой": "дорого́й"
+    },
+    "images": {
+      "cover": "krylov-fables-cover",
+      "pages": [
+        "krylov-fables-01",
+        "krylov-fables-01",
+        "krylov-fables-02",
+        "krylov-fables-02",
+        "krylov-fables-03",
+        "krylov-fables-03",
+        "krylov-fables-04",
+        "krylov-fables-04",
+        "krylov-fables-05",
+        "krylov-fables-05",
+        "krylov-fables-06",
+        "krylov-fables-06",
+        "krylov-fables-07",
+        "krylov-fables-07",
+        "krylov-fables-08"
+      ]
     }
   },
   {
@@ -4788,12 +4896,12 @@
       "url": "https://github.com/d0rj/RusLit/blob/main/prose/Tolstoy/%D0%9F%D1%80%D0%B0%D0%B2%D0%B5%D0%B4%D0%BD%D1%8B%D0%B9%20%D1%81%D1%83%D0%B4%D1%8C%D1%8F.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Л. Н. Толстой, «Праведный судья» (1872). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: опущен спор учёного и мужика о жене, наказания палками заменены словами судьи, мясник «в рабочем фартуке»; орфография осовременена (ё), прямая речь оформлена кавычками. Разбито на страницы.",
+      "attribution": "Л. Н. Толстой, «Праведный судья» (1872). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: опущен спор учёного и мужика о жене, наказания палками заменены словами судьи, мясник «в рабочем фартуке»; орфография осовременена (ё), прямая речь оформлена кавычками. Разбито на страницы. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/d0rj/RusLit/blob/main/prose/Tolstoy/%D0%9F%D1%80%D0%B0%D0%B2%D0%B5%D0%B4%D0%BD%D1%8B%D0%B9%20%D1%81%D1%83%D0%B4%D1%8C%D1%8F.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -4851,6 +4959,22 @@
       "бауакасу": "Бауака́су",
       "бауакаса": "Бауака́са",
       "узнаю": "узнаю́"
+    },
+    "images": {
+      "cover": "righteous-judge-cover",
+      "pages": [
+        "righteous-judge-01",
+        "righteous-judge-01",
+        "righteous-judge-02",
+        "righteous-judge-02",
+        "righteous-judge-03",
+        "righteous-judge-04",
+        "righteous-judge-04",
+        "righteous-judge-05",
+        "righteous-judge-06",
+        "righteous-judge-06",
+        "righteous-judge-07"
+      ]
     }
   },
   {
@@ -4882,12 +5006,12 @@
       "url": "https://github.com/d0rj/RusLit/blob/main/prose/Chekhov/%D0%9B%D0%BE%D1%88%D0%B0%D0%B4%D0%B8%D0%BD%D0%B0%D1%8F%20%D1%84%D0%B0%D0%BC%D0%B8%D0%BB%D0%B8%D1%8F.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "А. П. Чехов, «Лошадиная фамилия» (1885). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: опущены водка, опий и бранные слова, а также фраза о жизни акцизного; прямая речь оформлена кавычками вместо тире, орфография осовременена (ё). Разбито на страницы.",
+      "attribution": "А. П. Чехов, «Лошадиная фамилия» (1885). Общественное достояние. Текст по сборнику RusLit (GitHub, общественное достояние). Адаптировано для детского чтения: опущены водка, опий и бранные слова, а также фраза о жизни акцизного; прямая речь оформлена кавычками вместо тире, орфография осовременена (ё). Разбито на страницы. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/d0rj/RusLit/blob/main/prose/Chekhov/%D0%9B%D0%BE%D1%88%D0%B0%D0%B4%D0%B8%D0%BD%D0%B0%D1%8F%20%D1%84%D0%B0%D0%BC%D0%B8%D0%BB%D0%B8%D1%8F.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -4978,6 +5102,23 @@
       "евсеича": "Евсе́ича",
       "слова": "сло́ва",
       "овсову": "Овсо́ву"
+    },
+    "images": {
+      "cover": "horse-surname-cover",
+      "pages": [
+        "horse-surname-01",
+        "horse-surname-01",
+        "horse-surname-02",
+        "horse-surname-02",
+        "horse-surname-03",
+        "horse-surname-03",
+        "horse-surname-04",
+        "horse-surname-05",
+        "horse-surname-05",
+        "horse-surname-06",
+        "horse-surname-06",
+        "horse-surname-07"
+      ]
     }
   },
   {
@@ -5009,12 +5150,12 @@
       "url": "https://github.com/bilinguator/aligned-texts/blob/master/texts/kara_soz/kara_soz_kk.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Абай Құнанбайұлы, «Қара сөздер» (1890–1898): жетінші, он тоғызыншы, отыз екінші сөз. Общественное достояние. Текст по корпусу aligned-texts (GitHub). Адаптировано для чтения по словам: тире заменены двоеточием или запятой, орфография автора сохранена. Разбито на страницы.",
+      "attribution": "Абай Құнанбайұлы, «Қара сөздер» (1890–1898): жетінші, он тоғызыншы, отыз екінші сөз. Общественное достояние. Текст по корпусу aligned-texts (GitHub). Адаптировано для чтения по словам: тире заменены двоеточием или запятой, орфография автора сохранена. Разбито на страницы. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/bilinguator/aligned-texts/blob/master/texts/kara_soz/kara_soz_kk.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -5075,7 +5216,25 @@
           "данышпан"
         ]
       }
-    ]
+    ],
+    "images": {
+      "cover": "abai-words-cover",
+      "pages": [
+        "abai-words-01",
+        "abai-words-01",
+        "abai-words-01",
+        "abai-words-02",
+        "abai-words-02",
+        "abai-words-03",
+        "abai-words-03",
+        "abai-words-04",
+        "abai-words-04",
+        "abai-words-05",
+        "abai-words-05",
+        "abai-words-06",
+        "abai-words-06"
+      ]
+    }
   },
   {
     "id": "folk-kk-ayaz-bi",
@@ -5106,11 +5265,11 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной легенды об Аяз-би («Аяз, әліңді біл»). Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Эпизоды с жеребёнком и тремя куклами пересказаны по мотивам восточных притч.",
+      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной легенды об Аяз-би («Аяз, әліңді біл»). Сюжет народный (общественное достояние), текст пересказа написан командой Bookser и не повторяет опубликованных обработок. Эпизоды с жеребёнком и тремя куклами пересказаны по мотивам восточных притч. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale",
-      "illustrator": null
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "glossary": [
       {
@@ -5160,7 +5319,25 @@
         "meaning": "Ханға құрметпен айтылатын сөз.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "ayaz-bi-cover",
+      "pages": [
+        "ayaz-bi-01",
+        "ayaz-bi-01",
+        "ayaz-bi-02",
+        "ayaz-bi-02",
+        "ayaz-bi-03",
+        "ayaz-bi-03",
+        "ayaz-bi-04",
+        "ayaz-bi-04",
+        "ayaz-bi-05",
+        "ayaz-bi-05",
+        "ayaz-bi-06",
+        "ayaz-bi-06",
+        "ayaz-bi-07"
+      ]
+    }
   },
   {
     "id": "folk-kk-qozhanasyr",
@@ -5190,11 +5367,11 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: литературный пересказ по мотивам народных анекдотов о Ходже Насреддине (Қожанасыр): «Қазан туды, қазан өлді», «Же, ішігім, же», «Ай құдықта» и других. Сюжеты народные (общественное достояние), текст пересказа написан командой Bookser.",
+      "attribution": "Bookser original: литературный пересказ по мотивам народных анекдотов о Ходже Насреддине (Қожанасыр): «Қазан туды, қазан өлді», «Же, ішігім, же», «Ай құдықта» и других. Сюжеты народные (общественное достояние), текст пересказа написан командой Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale",
-      "illustrator": null
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "glossary": [
       {
@@ -5236,7 +5413,24 @@
         "meaning": "Саздан жасалған кішкентай ыдыс.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "qozhanasyr-cover",
+      "pages": [
+        "qozhanasyr-01",
+        "qozhanasyr-01",
+        "qozhanasyr-02",
+        "qozhanasyr-02",
+        "qozhanasyr-03",
+        "qozhanasyr-03",
+        "qozhanasyr-04",
+        "qozhanasyr-05",
+        "qozhanasyr-05",
+        "qozhanasyr-06",
+        "qozhanasyr-06",
+        "qozhanasyr-07"
+      ]
+    }
   },
   {
     "id": "folk-kk-sabalaq",
@@ -5267,11 +5461,11 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной легенды о юности Абылай-хана, служившего у Толе-би под прозвищем Сабалак. Сюжет народный (общественное достояние), текст пересказа написан командой Bookser; битвы из легенды не пересказываются.",
+      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной легенды о юности Абылай-хана, служившего у Толе-би под прозвищем Сабалак. Сюжет народный (общественное достояние), текст пересказа написан командой Bookser; битвы из легенды не пересказываются. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale",
-      "illustrator": null
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "glossary": [
       {
@@ -5315,7 +5509,25 @@
           "өріс"
         ]
       }
-    ]
+    ],
+    "images": {
+      "cover": "sabalaq-cover",
+      "pages": [
+        "sabalaq-01",
+        "sabalaq-01",
+        "sabalaq-02",
+        "sabalaq-02",
+        "sabalaq-03",
+        "sabalaq-04",
+        "sabalaq-04",
+        "sabalaq-05",
+        "sabalaq-05",
+        "sabalaq-06",
+        "sabalaq-07",
+        "sabalaq-07",
+        "sabalaq-08"
+      ]
+    }
   },
   {
     "id": "folk-kk-qyryq-otirik",
@@ -5348,11 +5560,11 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной сказки «Қырық өтірік» («Сорок небылиц»). Сюжет народный (общественное достояние), текст пересказа и небылицы написаны командой Bookser.",
+      "attribution": "Bookser original: литературный пересказ по мотивам казахской народной сказки «Қырық өтірік» («Сорок небылиц»). Сюжет народный (общественное достояние), текст пересказа и небылицы написаны командой Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "folk-tale",
-      "illustrator": null
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "glossary": [
       {
@@ -5387,7 +5599,27 @@
         "meaning": "Қолхат: қарыз алғанын растайтын қағаз.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "forty-lies-cover",
+      "pages": [
+        "forty-lies-01",
+        "forty-lies-01",
+        "forty-lies-01",
+        "forty-lies-02",
+        "forty-lies-02",
+        "forty-lies-03",
+        "forty-lies-03",
+        "forty-lies-04",
+        "forty-lies-04",
+        "forty-lies-05",
+        "forty-lies-05",
+        "forty-lies-06",
+        "forty-lies-06",
+        "forty-lies-07",
+        "forty-lies-07"
+      ]
+    }
   },
   {
     "id": "classic-kk-bai-balasy",
@@ -5413,12 +5645,12 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: пересказ по мотивам рассказа Ыбырая Алтынсарина «Бай баласы мен жарлы баласы» (1879, общественное достояние). Подлинный текст рассказа нам не удалось получить из открытого источника, поэтому это не перепечатка: сюжет об оставшихся на старом стойбище мальчиках пересказан командой Bookser, имена и подробности наши.",
+      "attribution": "Bookser original: пересказ по мотивам рассказа Ыбырая Алтынсарина «Бай баласы мен жарлы баласы» (1879, общественное достояние). Подлинный текст рассказа нам не удалось получить из открытого источника, поэтому это не перепечатка: сюжет об оставшихся на старом стойбище мальчиках пересказан командой Bookser, имена и подробности наши. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
       "basis": "classic",
       "basedOn": "Ыбырай Алтынсарин, «Бай баласы мен жарлы баласы» (Қазақ хрестоматиясы, 1879)",
-      "illustrator": null
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "glossary": [
       {
@@ -5452,7 +5684,20 @@
         "meaning": "Кептірілген ашытылған ірімшік.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "two-boys-cover",
+      "pages": [
+        "two-boys-01",
+        "two-boys-01",
+        "two-boys-02",
+        "two-boys-03",
+        "two-boys-04",
+        "two-boys-04",
+        "two-boys-05",
+        "two-boys-06"
+      ]
+    }
   },
   {
     "id": "pd-aesop-little-fables-en",
@@ -5484,12 +5729,12 @@
       "url": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Five fables from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Adapted for young readers by Bookser: each moral joined to the last line, the Dog in the Manger barks instead of trying to bite, quotation marks tidied. Paginated by Bookser.",
+      "attribution": "Five fables from The Fables of Aesop retold by Joseph Jacobs (1894), Project Gutenberg eBook #28 via GITenberg. Public domain. Adapted for young readers by Bookser: each moral joined to the last line, the Dog in the Manger barks instead of trying to bite, quotation marks tidied. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/GITenberg/Aesop-s-Fables_28/blob/master/28.txt",
       "translator": "Joseph Jacobs",
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -5531,7 +5776,25 @@
           "apart"
         ]
       }
-    ]
+    ],
+    "images": {
+      "cover": "aesop-five-cover",
+      "pages": [
+        "aesop-five-01",
+        "aesop-five-01",
+        "aesop-five-02",
+        "aesop-five-02",
+        "aesop-five-03",
+        "aesop-five-03",
+        "aesop-five-04",
+        "aesop-five-04",
+        "aesop-five-05",
+        "aesop-five-05",
+        "aesop-five-06",
+        "aesop-five-06",
+        "aesop-five-07"
+      ]
+    }
   },
   {
     "id": "pd-kipling-camel-en",
@@ -5562,12 +5825,12 @@
       "url": "https://github.com/GITenberg/Just-So-Stories_2781/blob/master/2781-0.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Rudyard Kipling, “How the Camel Got His Hump”, from Just So Stories (1902), Project Gutenberg eBook #2781 via GITenberg. Public domain (the author died in 1936). Adapted for young readers by Bookser: single quotation marks changed to “ ”, dashes and one missing quotation mark tidied, the closing verse and Kipling’s own pictures left out. Paginated by Bookser.",
+      "attribution": "Rudyard Kipling, “How the Camel Got His Hump”, from Just So Stories (1902), Project Gutenberg eBook #2781 via GITenberg. Public domain (the author died in 1936). Adapted for young readers by Bookser: single quotation marks changed to “ ”, dashes and one missing quotation mark tidied, the closing verse and Kipling’s own pictures left out. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/GITenberg/Just-So-Stories_2781/blob/master/2781-0.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -5613,7 +5876,25 @@
         "meaning": "Desert shrubs with tiny leaves.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "camel-hump-cover",
+      "pages": [
+        "camel-hump-01",
+        "camel-hump-01",
+        "camel-hump-02",
+        "camel-hump-02",
+        "camel-hump-03",
+        "camel-hump-03",
+        "camel-hump-04",
+        "camel-hump-04",
+        "camel-hump-05",
+        "camel-hump-05",
+        "camel-hump-06",
+        "camel-hump-06",
+        "camel-hump-07"
+      ]
+    }
   },
   {
     "id": "pd-kipling-rhinoceros-en",
@@ -5641,12 +5922,12 @@
       "url": "https://github.com/GITenberg/Just-So-Stories_2781/blob/master/2781-0.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Rudyard Kipling, “How the Rhinoceros Got His Skin”, from Just So Stories (1902), Project Gutenberg eBook #2781 via GITenberg. Public domain (the author died in 1936). Adapted for young readers by Bookser: single quotation marks changed to “ ”, dashes and one missing quotation mark tidied, the closing verse and Kipling’s own pictures left out. Paginated by Bookser.",
+      "attribution": "Rudyard Kipling, “How the Rhinoceros Got His Skin”, from Just So Stories (1902), Project Gutenberg eBook #2781 via GITenberg. Public domain (the author died in 1936). Adapted for young readers by Bookser: single quotation marks changed to “ ”, dashes and one missing quotation mark tidied, the closing verse and Kipling’s own pictures left out. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/GITenberg/Just-So-Stories_2781/blob/master/2781-0.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -5690,7 +5971,22 @@
           "politeness"
         ]
       }
-    ]
+    ],
+    "images": {
+      "cover": "rhino-skin-cover",
+      "pages": [
+        "rhino-skin-01",
+        "rhino-skin-01",
+        "rhino-skin-02",
+        "rhino-skin-02",
+        "rhino-skin-03",
+        "rhino-skin-04",
+        "rhino-skin-04",
+        "rhino-skin-05",
+        "rhino-skin-05",
+        "rhino-skin-06"
+      ]
+    }
   },
   {
     "id": "pd-wilde-rocket-en",
@@ -5764,12 +6060,12 @@
       "url": "https://github.com/GITenberg/The-Happy-Prince-and-Other-Tales_902/blob/master/902-0.txt",
       "license": "public-domain",
       "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
-      "attribution": "Oscar Wilde, “The Remarkable Rocket”, from The Happy Prince and Other Tales (1888), Project Gutenberg eBook #902 via GITenberg. Public domain. Adapted for young readers by Bookser: the Rocket’s gloomy fancy about a drowned child and the replies built on it are left out, “faggots” (bundles of firewood) became “sticks”, dashes and two missing quotation marks were tidied. Paginated by Bookser.",
+      "attribution": "Oscar Wilde, “The Remarkable Rocket”, from The Happy Prince and Other Tales (1888), Project Gutenberg eBook #902 via GITenberg. Public domain. Adapted for young readers by Bookser: the Rocket’s gloomy fancy about a drowned child and the replies built on it are left out, “faggots” (bundles of firewood) became “sticks”, dashes and two missing quotation marks were tidied. Paginated by Bookser. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "adapted": true,
       "originalTitle": null,
       "textUrl": "https://github.com/GITenberg/The-Happy-Prince-and-Other-Tales_902/blob/master/902-0.txt",
       "translator": null,
-      "illustrator": null,
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
       "retrieved": "2026-12-11"
     },
     "glossary": [
@@ -5816,6 +6112,67 @@
         "meaning": "A Catherine Wheel is a firework that spins round and round.",
         "synonyms": []
       }
-    ]
+    ],
+    "images": {
+      "cover": "remarkable-rocket-cover",
+      "pages": [
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-01",
+        "remarkable-rocket-02",
+        "remarkable-rocket-02",
+        "remarkable-rocket-02",
+        "remarkable-rocket-02",
+        "remarkable-rocket-02",
+        "remarkable-rocket-02",
+        "remarkable-rocket-03",
+        "remarkable-rocket-03",
+        "remarkable-rocket-03",
+        "remarkable-rocket-03",
+        "remarkable-rocket-03",
+        "remarkable-rocket-03",
+        "remarkable-rocket-04",
+        "remarkable-rocket-04",
+        "remarkable-rocket-04",
+        "remarkable-rocket-04",
+        "remarkable-rocket-04",
+        "remarkable-rocket-04",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-05",
+        "remarkable-rocket-06",
+        "remarkable-rocket-06",
+        "remarkable-rocket-06",
+        "remarkable-rocket-06",
+        "remarkable-rocket-06",
+        "remarkable-rocket-06",
+        "remarkable-rocket-07",
+        "remarkable-rocket-07",
+        "remarkable-rocket-07",
+        "remarkable-rocket-07",
+        "remarkable-rocket-07",
+        "remarkable-rocket-07",
+        "remarkable-rocket-08",
+        "remarkable-rocket-08",
+        "remarkable-rocket-08",
+        "remarkable-rocket-08",
+        "remarkable-rocket-08",
+        "remarkable-rocket-08",
+        "remarkable-rocket-09",
+        "remarkable-rocket-09",
+        "remarkable-rocket-09",
+        "remarkable-rocket-09",
+        "remarkable-rocket-09",
+        "remarkable-rocket-09"
+      ]
+    }
   }
 ]
