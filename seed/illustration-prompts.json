@@ -910,7 +910,7 @@
         "The Parsee bakes an enormous cake on a little stove on the beach.",
         "The Rhinoceros carries off the cake on the tip of his horn; the Parsee watches from the top of a palm tree, holding his hat.",
         "On a hot day the Rhinoceros takes off his smooth skin like a coat and wades into the sea, blowing bubbles.",
-        "The Parsee happily shakes cake crumbs into the empty rhinoceros skin on the beach.",
+        "On the sunny beach the cheerful Parsee in a shining hat sprinkles cake crumbs from a plate onto a folded grey rhinoceros skin lying empty on the sand like a coat; no rhinoceros in this picture.",
         "The Rhinoceros, itchy, rubs himself against a palm tree; folds form in his skin.",
         "The Parsee packs up his stove and walks away along the beach in his shining hat."
       ],
@@ -936,7 +936,7 @@
         "Colourful fireworks burst over the palace garden; the damp Rocket stays on the stand.",
         "The Rocket lies in a muddy ditch and talks to a little green frog.",
         "A dragon-fly flies away while the Rocket keeps talking to himself.",
-        "A white duck listens politely to the Rocket by the ditch.",
+        "By a muddy ditch in a green meadow, one white duck stands and listens politely to a tall firework rocket on a stick lying in the ditch.",
         "Two little boys sleep on the grass by a small campfire with a kettle; a small rocket flies up unseen into the blue sky."
       ],
       "cast": {
@@ -1861,19 +1861,6 @@
   "pending": {
     "reason": "2026-12-11: the new books of the 6–7 / 8–9 / 10–11 / 12–14 shelf have prompts but no pictures yet; they show the title-pattern BookJacket cover until the FLUX.1 schnell pipeline (illustrate/flux-cpu*) draws them. Remove a set from this list once its pictures are wired.",
     "sets": [
-      "turgenev-prose",
-      "saltan",
-      "krylov-fables",
-      "righteous-judge",
-      "horse-surname",
-      "abai-words",
-      "ayaz-bi",
-      "qozhanasyr",
-      "sabalaq",
-      "forty-lies",
-      "two-boys",
-      "aesop-five",
-      "camel-hump",
       "rhino-skin",
       "remarkable-rocket"
     ]
