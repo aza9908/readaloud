@@ -31,7 +31,7 @@ export interface ReaderCopy {
   voiceDown: string; listening: string; listeningDevice: string;
   skip: string; pause: string; words: string; wordsTitle: string; sounds: string;
   soundsTitle: string; stop: string; stopTitle: string; cancel: string;
-  pages: string; controls: string; go: string; wellDone: string;
+  pages: string; controls: string; menu: string; toText: string; go: string; wellDone: string;
   /** «Title» read: N words (the finish sheet). */
   finishLine: (title: string, words: number) => string;
   coins: (n: number) => string; pace: string; stars: string;
@@ -70,7 +70,7 @@ export const READER_COPY: Record<Language, ReaderCopy> = {
     voiceDown: "Озвучка пока недоступна. Можно продолжить читать.", listening: "Слушаю", listeningDevice: "Слушаю на устройстве",
     skip: "Пропустить", pause: "Пауза", words: "Слова", wordsTitle: "Словарик трудных слов", sounds: "Звуки",
     soundsTitle: "Проверить произношение слова", stop: "Отложить", stopTitle: "Остановиться и продолжить позже", cancel: "Отмена",
-    pages: "Страницы книги", controls: "Управление чтением", go: "Дальше", wellDone: "Молодец",
+    pages: "Страницы книги", controls: "Управление чтением", menu: "Меню", toText: "К тексту", go: "Дальше", wellDone: "Молодец",
     finishLine: (title, n) => `«${title}» прочитана: ${n} ${ruPlural(n, "слово", "слова", "слов")}`,
     coins: n => ruPlural(n, "монета", "монеты", "монет"), pace: "слов/мин", stars: "звёзд",
     streak: n => `${ruPlural(n, "день", "дня", "дней")} подряд`,
@@ -104,7 +104,7 @@ export const READER_COPY: Record<Language, ReaderCopy> = {
     voiceDown: "Дыбыстау әзірге қолжетімсіз. Оқуды жалғастыра бер.", listening: "Тыңдап тұрмын", listeningDevice: "Құрылғыда тыңдап тұрмын",
     skip: "Өткізу", pause: "Үзіліс", words: "Сөздер", wordsTitle: "Қиын сөздер сөздігі", sounds: "Дыбыстар",
     soundsTitle: "Сөздің айтылуын тексеру", stop: "Кейінірек", stopTitle: "Тоқтап, кейін жалғастыру", cancel: "Болдырмау",
-    pages: "Кітап беттері", controls: "Оқуды басқару", go: "Әрі қарай", wellDone: "Жарайсың",
+    pages: "Кітап беттері", controls: "Оқуды басқару", menu: "Мәзір", toText: "Мәтінге", go: "Әрі қарай", wellDone: "Жарайсың",
     finishLine: (title, n) => `«${title}» оқылды: ${n} сөз`,
     coins: () => "тиын", pace: "сөз/мин", stars: "жұлдыз",
     streak: () => "күн қатарынан",
@@ -138,7 +138,7 @@ export const READER_COPY: Record<Language, ReaderCopy> = {
     voiceDown: "The voice isn't available right now. You can keep reading.", listening: "Listening", listeningDevice: "Listening on this device",
     skip: "Skip", pause: "Pause", words: "Words", wordsTitle: "Tricky words glossary", sounds: "Sounds",
     soundsTitle: "Check how you say a word", stop: "Later", stopTitle: "Stop and continue later", cancel: "Cancel",
-    pages: "Book pages", controls: "Reading controls", go: "Next", wellDone: "Well done",
+    pages: "Book pages", controls: "Reading controls", menu: "Menu", toText: "To text", go: "Next", wellDone: "Well done",
     finishLine: (title, n) => `“${title}” finished: ${n} ${enPlural(n, "word", "words")}`,
     coins: n => enPlural(n, "coin", "coins"), pace: "words/min", stars: "stars",
     streak: n => `${enPlural(n, "day", "days")} in a row`,
@@ -183,17 +183,17 @@ export const LOAD_COPY: Record<Language, { title: string; link: string; missing:
 
 /** Shyraq's panel next to the page (ReadingGuide). */
 export const GUIDE_PANEL_COPY: Record<Language, {
-  ready: string; active: string; complete: string; sounds: string; stop: string; pronounce: string; title: string;
+  ready: string; active: string; complete: string; retryWord: string; sounds: string; stop: string; pronounce: string; title: string;
   streak: string; listening: string; speaking: string; sleeping: string;
 }> = {
   ru: { ready: "Начни с выделенного слова.", active: "Читай в своём темпе.", complete: "Ты дошёл до конца страницы.",
-    sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ",
+    retryWord: "Вернуться к слову", sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ",
     streak: "серия", listening: "слушаю…", speaking: "говорю…", sleeping: "задремал… нажми «Читать вслух»" },
   kk: { ready: "Белгіленген сөзден баста.", active: "Өз қарқыныңмен оқы.", complete: "Беттің соңына жеттің.",
-    sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ",
+    retryWord: "Осы сөзге орал", sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ",
     streak: "қатар", listening: "тыңдап тұрмын…", speaking: "айтып тұрмын…", sleeping: "қалғып кеттім… «Дауыстап оқу» бас" },
   en: { ready: "Start with the highlighted word.", active: "Read at your own pace.", complete: "You reached the end of the page.",
-    sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq",
+    retryWord: "Go back to", sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq",
     streak: "streak", listening: "listening…", speaking: "talking…", sleeping: "dozing… tap Read aloud" },
 };
 
@@ -250,11 +250,11 @@ export const RECORDING_COPY: Record<Language, Record<"record" | "microphone" | "
 
 /** The guide settings sheet (GuidePreferences): in the reader it speaks the book's language. */
 export const GUIDE_SETTINGS_COPY: Record<Language, {
-  short: string; title: string; language: string; spoken: string; effects: string; warmup: string; dark: string; close: string;
+  short: string; title: string; language: string; spoken: string; effects: string; warmup: string; fastHighlight: string; dark: string; close: string;
 }> = {
-  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык Шырақа", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", dark: "Тёмная тема", close: "Закрыть" },
-  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Шырақтың тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", dark: "Қараңғы тақырып", close: "Жабу" },
-  en: { short: "More", title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", dark: "Dark theme", close: "Close" },
+  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык Шырақа", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
+  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Шырақтың тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
+  en: { short: "More", title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
 };
 
 /**

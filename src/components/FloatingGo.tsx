@@ -1,31 +1,48 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { BookOpen, LayoutGrid, X } from "lucide-react";
+import type { ReaderCopy } from "@/lib/readerCopy";
 
 /**
- * On a phone the reader's controls sit under the page text and the picture, so a child had to
- * scroll to the bottom to switch the microphone on. This keeps the same main button in reach:
- * while the real one is off screen, a copy floats at the bottom edge; once the real button scrolls
- * into view, the copy steps away. It only listens to visibility changes, never to speech events.
+ * One actual microphone button for touch, keyboard and screen readers. A sticky bar keeps
+ * it in reach on long pages. Its neighbour jumps between the exercises and the current word.
+ * The observer only sees the tools row, never a stream of speech or scroll events.
  */
-export function FloatingGo({ watch, onClick, disabled, label, children }: {
-  watch: string; onClick: () => void; disabled?: boolean; label: string; children: ReactNode;
-}) {
-  const [offscreen, setOffscreen] = useState(false);
-
+export function FloatingGo({ ui, cancel, children }: { ui: ReaderCopy; cancel?: () => void; children: ReactNode }) {
+  const [atTools, setAtTools] = useState(false);
+  const starting = !!cancel;
   useEffect(() => {
-    const target = document.querySelector<HTMLElement>(".reader-paused > .reader-go");
-    if (!target || typeof IntersectionObserver === "undefined") { setOffscreen(false); return; }
-    const observer = new IntersectionObserver(([entry]) => setOffscreen(!entry.isIntersecting), { threshold: 0.6 });
-    observer.observe(target);
+    if (starting) return;
+    const tools = document.getElementById("reader-tools");
+    if (!tools || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setAtTools(entry.isIntersecting && entry.intersectionRatio >= 0.8);
+    }, { threshold: 0.8, rootMargin: "0px 0px -92px" });
+    observer.observe(tools);
     return () => observer.disconnect();
-  }, [watch]);
+  }, [starting]);
 
-  if (!offscreen) return null;
+  function jump() {
+    const destination = document.getElementById(atTools ? "reader-passage" : "reader-tools");
+    if (!destination) return;
+    destination.focus({ preventScroll: true });
+    if (atTools) {
+      const word = destination.querySelector(".word-current");
+      (word ?? destination).scrollIntoView({ block: word ? "center" : "start" });
+    } else {
+      destination.scrollIntoView({ block: "end" });
+    }
+  }
+
   return (
-    // A visual shortcut only: assistive tech and keyboards keep the one real button in the controls.
-    <div className="reader-go-float" aria-hidden="true" data-label={label}>
-      <button type="button" className="btn-primary reader-go" tabIndex={-1} onClick={onClick} disabled={disabled}>
-        {children}
-      </button>
+    <div className="reader-paused reader-command">
+      {children}
+      {cancel ? <button type="button" className="reader-bookmark reader-jump reader-cancel" onClick={cancel}>
+        <X size={22} aria-hidden="true" />{ui.cancel}
+      </button> : <button className="reader-bookmark reader-jump" type="button" onClick={jump}
+        aria-controls={atTools ? "reader-passage" : "reader-tools"}>
+        {atTools ? <BookOpen size={22} aria-hidden="true" /> : <LayoutGrid size={22} aria-hidden="true" />}
+        {atTools ? ui.toText : ui.menu}
+      </button>}
     </div>
   );
 }

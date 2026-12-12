@@ -1,11 +1,12 @@
-// Batch small rendering quanta into ~21 ms at 48 kHz, keeping recognition off the audio thread.
-// Larger batches held the end of every word back by up to 85 ms before a look could include it.
-const CHUNK = 1024;
-
 class ReaderMicrophone extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
-    this.chunk = new Float32Array(CHUNK);
+    // Live syllable tracking needs samples before the next paint. Batch about 8 ms in
+    // whole 128-frame render quanta (125 messages/s at 16, 48 and 96 kHz). The other
+    // recognizers still receive their usual 1024 samples, including during dictation.
+    this.size = options?.processorOptions?.liveReading
+      ? 128 * Math.max(1, Math.round(sampleRate * 0.008 / 128)) : 1024;
+    this.chunk = new Float32Array(this.size);
     this.used = 0;
     this.finished = false;
     this.port.onmessage = ({ data }) => {
@@ -29,7 +30,7 @@ class ReaderMicrophone extends AudioWorkletProcessor {
       offset += count;
       if (this.used === this.chunk.length) {
         this.port.postMessage(this.chunk, [this.chunk.buffer]);
-        this.chunk = new Float32Array(CHUNK);
+        this.chunk = new Float32Array(this.size);
         this.used = 0;
       }
     }

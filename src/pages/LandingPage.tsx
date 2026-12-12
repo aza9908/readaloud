@@ -131,7 +131,7 @@ export default function LandingPage() {
         <BookserWordmark />
         <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
-      {!isNativeApp && <LandingHero language={language} onStart={startHere} appleMark={<AppleMark />} />}
+      {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={voice.stop} appleMark={<AppleMark />} />}
       <main id="start" className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
         {!isNativeApp && <p className="pill-tag landing-meet">{LANDING[language].meet}</p>}
         {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">

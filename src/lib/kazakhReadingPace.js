@@ -36,7 +36,7 @@ export class ReadingPace {
   }
 }
 
-function timedWords({tokens, timestamps}, offset) {
+export function timedWords({tokens, timestamps}, offset) {
   if (!tokens?.length || tokens.length !== timestamps?.length) return [];
   const words = [];
   let text = "", start = 0, end = 0;
@@ -103,12 +103,15 @@ export class CtcReading {
   }
 
   read(result, offset, end, segmentStart, final) {
-    const heard = timedWords(result, offset).filter(word => word.start >= this.contextUntil - 0.02);
+    const timed = timedWords(result, offset);
+    const heard = timed.filter(word => word.start >= this.contextUntil - 0.02);
+    // Never replay prepended context as a fresh attempt, even on an empty or revised final.
+    const fallback = () => this.contextUntil ? heard.map(word => word.text).join(" ") : result.text.trim();
     const next = this.continuation(heard, offset);
-    if (!next) return {lostBoundary:true};
+    if (!next) return final && !offset ? {lostBoundary:true, text:fallback()} : {lostBoundary:true};
     const words = [...this.closed, ...next];
     this.pace.observe(words, segmentStart, final);
-    if (final) return {text:words.length ? words.map(word => word.text).join(" ") : result.text.trim()};
+    if (final) return {text:words.length ? words.map(word => word.text).join(" ") : fallback()};
 
     // The last word can be unfinished, even when the decoder prints a complete-looking spelling.
     const guard = clamp(this.pace.secondsPerWord * 0.45, 0.18, 0.34);
@@ -126,12 +129,20 @@ export class CtcReading {
     const tail = unverified.map(word => word.text);
     // Times of the heard words (seconds from the utterance start), for the predictive focus.
     const tailTimes = unverified.map(word => [word.start, word.end]);
-    if (stable <= this.closed.length) return {tail, tailTimes};
+    // The tail is a suffix of this raw window. Context, overlap and already verified words
+    // consume their own part of stablePrefix. A malformed count provides no evidence.
+    const partial = {tail, tailTimes};
+    if (result.stablePrefix !== undefined) {
+      const count = result.stablePrefix;
+      partial.stableTail = Number.isInteger(count) && count <= timed.length
+        ? clamp(count - (timed.length - tail.length), 0, tail.length) : 0;
+    }
+    if (stable <= this.closed.length) return partial;
 
     const verified = words.slice(0,stable);
     const text = verified.map(word => word.text).join(" ");
     const boundary = verified.at(-1).start - this.leftContext;
     const cut = end - offset >= this.minWindow && boundary > offset + 0.55 ? boundary : undefined;
-    return {text, verified, cut, tail, tailTimes};
+    return {text, verified, cut, ...partial};
   }
 }

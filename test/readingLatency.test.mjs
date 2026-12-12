@@ -2,7 +2,12 @@
 // decoded), and their answers must still move the cursor in order and from the right audio.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { transform } from "esbuild";
 import { ReadingAudio } from "../src/lib/readingAudio.ts";
+import { expectedWords } from "../src/lib/expectedWords.ts";
+import { pcm16Base64, toPcm16 } from "../src/lib/recordWave.ts";
 
 const RATE = 16000;
 const tuning = { ...ReadingAudio.tuning };
@@ -53,8 +58,108 @@ test("an answer older than one already used is dropped", () => {
   const heard = [];
   audio.onTentative = words => heard.push(words.join(" "));
   audio.accept(second, answer(["кот", 0.1], ["сидел", 0.45]), 0.3, () => false);
-  audio.accept(first, answer(["кот", 0.1]), 0.5, () => false);
+  audio.accept(first, answer(["кот", 0.1]), 1.5, () => false);
   assert.deepEqual(heard, ["кот сидел"], "the older answer must not move the focus back");
+  assert.equal(audio.looksAllowed, 2, "late look must not replace the newest round trip");
+  audio.reset();
+  nextLook(audio);
+  audio.accept(second, answer(["кот", 0.1]), 2.5, () => false);
+  assert.equal(audio.looksAllowed, 2, "the previous page cannot throttle the new one");
+});
+
+// Run the live client with a controllable microphone and network. The audio
+// segmentation, PCM conversion and delta requests are the ones used by the app.
+async function liveReader(t, frame) {
+  const source = readFileSync(new URL("../src/lib/serverReading.ts", import.meta.url), "utf8");
+  const { code } = await transform(source, { loader: "ts", format: "cjs" });
+  const calls = [], failures = [], heard = [];
+  const processor = { connect() {}, disconnect() {} };
+  const prepareWaveRecorder = () => ({
+    sampleRate: RATE, state: "running", close: async () => {},
+    createScriptProcessor: () => processor, createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
+  });
+  function transcribeReading(language, body, signal) {
+    if (!body.id) return Promise.resolve(answer());
+    const pending = Promise.withResolvers();
+    calls.push({ ...pending, body, signal });
+    return pending.promise;
+  }
+  const imports = {
+    "./readerMicrophone.worklet.js?worker&url": "", "./expectedWords": { expectedWords }, "./readingAudio": { ReadingAudio },
+    "./recordWave": { pcm16Base64, toPcm16, prepareWaveRecorder }, "./speechService": { transcribeReading },
+    "./audioSession": { useForRecording() {} },
+  };
+  const module = { exports: {} };
+  runInNewContext(code, {
+    module, require: name => imports[name], crypto, AbortController, performance,
+    window: { setTimeout, clearTimeout },
+    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [] }) } },
+  });
+  const client = new module.exports.ServerReading("ru");
+  t.after(() => client.stop());
+  await client.start({
+    frame, ready() {}, failed: message => failures.push(message),
+    transcript: text => heard.push(text), tentative: words => heard.push(words.join(" ")),
+  });
+  const speak = seconds => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds);
+  return { client, calls, failures, heard, speak };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("a new page starts during a stale decode, and repeated seeks respect the two-look family cap", async t => {
+  const { client, calls, failures, heard, speak } = await liveReader(t);
+  speak(1);
+  client.resetReading();
+  speak(1);
+  assert.equal(calls.length, 2, "the new page did not wait for the stale look");
+  client.resetReading();
+  speak(1);
+  assert.equal(calls.length, 2, "no third request while two are still decoding");
+  calls[0].reject({ code: "resend" });
+  await settle();
+  assert.equal(calls.length, 2, "no full resend for the old page");
+  speak(0.02);
+  assert.equal(calls.length, 3);
+  assert.equal(new Set(calls.map(call => call.body.session)).size, 3);
+  for (const { body } of calls) {
+    assert.equal(body.id, 1);
+    assert.equal(body.prevId, undefined);
+    assert.equal(body.prevLength, 0);
+    assert.equal(body.keep, 0);
+  }
+  calls[1].reject({ code: "unauthenticated" });
+  calls[2].resolve(answer(["кот", 0.1]));
+  await settle();
+  assert.deepEqual(failures, []);
+  assert.deepEqual(heard, ["кот"]);
+  speak(0.6);
+  assert.equal(calls[3].body.session, calls[2].body.session);
+  assert.equal(calls[3].body.prevId, 1);
+  client.stop();
+  assert.ok(calls[3].signal.aborted);
+  calls[3].reject({ code: "resend" });
+  await settle();
+  assert.equal(calls.length, 4);
+});
+
+test("guide pauses isolate late answers but preserve active server backpressure", async t => {
+  const { client, calls, failures, heard, speak } = await liveReader(t);
+  speak(1);
+  client.pauseInput(true);
+  speak(1);
+  assert.equal(calls.length, 1);
+  client.pauseInput(false);
+  speak(1);
+  assert.notEqual(calls[1].body.session, calls[0].body.session);
+  calls[0].resolve(answer(["эхо", 0.1]));
+  calls[1].reject({ code: "busy", retryAfterMs: 10000 });
+  await settle();
+  client.resetReading();
+  speak(1);
+  assert.equal(calls.length, 2, "the server's current Retry-After still applies");
+  assert.deepEqual(heard, []);
+  assert.deepEqual(failures, []);
 });
 
 test("the closing look is sent once, and again only if its request failed", () => {
@@ -126,4 +231,187 @@ test("a reader going word by word keeps the release cadence; a fast reader gets 
   assert.equal(lookInGap(), undefined);
   Object.assign(ReadingAudio.tuning, { fastPaceBelow: 10 });
   assert.ok(lookInGap(), "a fast reader is still looked at through a short gap");
+});
+
+test("stablePrefix removes prepended context and closed words before reaching the focus", async () => {
+  const { CtcReading, ReadingPace } = await import("../src/lib/kazakhReadingPace.js");
+  const reading = new CtcReading(new ReadingPace(), { contextUntil: 0.6 });
+  const result = answer(["да", 0.1], ["дед", 0.7], ["да", 1.2], ["баба", 1.3]);
+  const update = reading.read({ ...result, stablePrefix: 3 }, 0, 1.4, 0, false);
+  assert.equal(update.text, "дед");
+  assert.deepEqual(update.tail, ["да", "баба"]);
+  assert.equal(update.stableTail, 1);
+  reading.closed = update.verified;
+  const overlap = reading.read({ ...answer(["дед", 0.1], ["да", 0.6], ["баба", 0.7]), stablePrefix: 2 }, 0.6, 1.42, 0, false);
+  assert.equal(overlap.stableTail, 1);
+  assert.equal(reading.read({ ...result, stablePrefix: 99 }, 0, 1.44, 0, false).stableTail, 0);
+  assert.equal(reading.read(result, 0, 1.45, 0, false).stableTail, undefined);
+});
+
+test("a final holding only previous context never credits that word again", async () => {
+  const { CtcReading, ReadingPace } = await import("../src/lib/kazakhReadingPace.js");
+  const reading = new CtcReading(new ReadingPace(), { contextUntil: 0.7 });
+  assert.equal(reading.read(answer(["the", 0.1]), 0, 1, 0, true).text, "");
+  assert.equal(reading.read(answer(["the", 0.1], ["the", 0.8]), 0, 1, 0, true).text, "the");
+  reading.closed = [{ text: "the", start: 0.8, end: 0.84 }];
+  assert.equal(reading.read(answer(["the", 0.1], ["dog", 0.8]), 0, 1, 0, true).text, "dog");
+});
+
+test("a page reset during delivery discards the old audio tail", () => {
+  const audio = new ReadingAudio(RATE);
+  feed(audio, 1.5);
+  const look = audio.snapshot();
+  const tail = [];
+  audio.onTentative = words => tail.push(words);
+  audio.accept(look, answer(["once", 0.1], ["upon", 0.7]), 0.2, () => { audio.reset(); return true; });
+  assert.deepEqual(tail, []);
+});
+
+const worklet = readFileSync(new URL("../src/lib/readerMicrophone.worklet.js", import.meta.url), "utf8");
+
+// Run the actual processor, including transferred (detached) buffers and the final partial block.
+function capture(rate, input, liveReading, receive) {
+  let Processor;
+  class AudioWorkletProcessor {
+    port = { postMessage(data, transfer) { receive(structuredClone(data, { transfer })); } };
+  }
+  runInNewContext(worklet, {
+    sampleRate: rate, AudioWorkletProcessor,
+    registerProcessor(name, ctor) {
+      assert.equal(name, "bookser-reading-input");
+      Processor = ctor;
+    },
+  });
+  const processor = new Processor(liveReading ? { processorOptions: { liveReading: true } } : {});
+  for (let i = 0; i < input.length; i += 128) processor.process([[input.subarray(i, i + 128)]]);
+  processor.port.onmessage({ data: "finish" });
+  processor.port.onmessage({ data: "finish" });
+  assert.equal(processor.process([]), false);
+}
+
+test("live microphone batches stay within one render quantum of 8 ms and preserve every sample", () => {
+  for (const rate of [16000, 24000, 32000, 44100, 48000, 96000]) {
+    const input = Float32Array.from({ length: rate + 23 }, (_, i) => i / rate);
+    const output = new Float32Array(input.length);
+    let count = 0, messages = 0, finished = 0;
+    capture(rate, input, true, block => {
+      if (block === "finished") { finished++; return; }
+      assert.equal(finished, 0);
+      // Round to the nearest quantum. Two at 24 kHz take 10.67 ms.
+      assert.ok(block.length <= rate * 0.008 + 64, rate + " Hz");
+      output.set(block, count);
+      count += block.length;
+      messages++;
+    });
+    assert.equal(finished, 1);
+    assert.equal(count, input.length);
+    assert.deepEqual(output, input);
+    assert.ok(messages <= 130, "avoid one message per 128-sample quantum at high rates");
+  }
+});
+
+test("smaller blocks deliver identical syllable decisions and 20 ms recognition frames sooner", () => {
+  const rate = 48000;
+  const samples = Float32Array.from({ length: rate * 2 }, (_, i) =>
+    i % 19200 < 9600 ? 0 : 0.25 * Math.sin(2 * Math.PI * 440 * i / rate));
+  function run(live) {
+    const audio = new ReadingAudio(rate);
+    const nuclei = [], delay = [], levels = [];
+    let sent = 0;
+    audio.tracker.onNucleus = n => { nuclei.push(n); delay.push(sent / rate - n.at); };
+    audio.onLevel = rms => levels.push(rms);
+    capture(rate, samples, live, block => {
+      if (block === "finished") return;
+      if (!sent) assert.equal(block.length, live ? 384 : 1024);
+      sent += block.length;
+      audio.push(block);
+    });
+    return { nuclei, delay, levels };
+  }
+  const old = run(false), live = run(true);
+  assert.ok(live.nuclei.length >= 4);
+  assert.deepEqual(live.nuclei, old.nuclei);
+  assert.deepEqual(live.levels, old.levels);
+  assert.ok(Math.max(...live.delay) <= 0.008);
+  assert.ok(Math.max(...old.delay) > 0.01);
+});
+
+test("one opening look can light up words without advancing the verification window", () => {
+  for (const pair of [["села", "птица"], ["қонды", "құс"], ["little", "bird"]]) {
+    const audio = new ReadingAudio(RATE);
+    const heard = [];
+    audio.onTentative = (words, _, timing) => heard.push({ words, timing });
+    const first = nextLook(audio).look;
+    assert.equal(first.opening, true);
+    assert.equal(first.end, 0.4);
+    const probe = answer([pair[0], 0], [pair[1], 0.22]);
+    const verify = () => assert.fail("a short result cannot credit a word or count as prior verification");
+    audio.accept(first, probe, 0.23, verify);
+    assert.deepEqual(heard[0].words, pair);
+    assert.equal(heard[0].timing.opening, true);
+    const regular = nextLook(audio).look;
+    assert.equal(regular.end, 0.84);
+    assert.equal(regular.opening, false);
+    audio.accept(regular, probe, 0.28, verify);
+    assert.deepEqual(heard[1].words, pair);
+    assert.equal(heard[1].timing.opening, undefined);
+  }
+});
+
+test("a pause, stale short answer or slow link cannot keep requesting opening looks", () => {
+  const audio = new ReadingAudio(RATE);
+  const heard = [];
+  audio.onTentative = words => heard.push(words);
+  feed(audio, 0.26);
+  feed(audio, 0.16, false);
+  assert.equal(audio.snapshot(), undefined);
+  feed(audio, 0.08, false);
+  const pause = audio.snapshot();
+  assert.ok(pause.pause && !pause.opening);
+  audio.accept(pause, answer(), 0.7, () => false);
+  audio.reset();
+  assert.equal(nextLook(audio).look.end, 0.84, "skip opening on a slow link");
+  const fresh = new ReadingAudio(RATE);
+  fresh.onTentative = words => heard.push(words);
+  const peek = nextLook(fresh).look;
+  fresh.reset();
+  heard.length = 0;
+  fresh.accept(peek, answer(["старая", 0.1]), 0.1, () => assert.fail());
+  assert.deepEqual(heard, []);
+});
+
+test("an opening timeout leaves the first verification request independent and on schedule", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { calls, failures, speak } = await liveReader(t);
+  speak(0.4);
+  assert.equal(calls.length, 1);
+  calls[0].signal.addEventListener("abort", () => calls[0].reject(new Error("aborted")));
+  t.mock.timers.tick(400);
+  await settle();
+  assert.ok(calls[0].signal.aborted);
+  assert.deepEqual(failures, []);
+  speak(0.44);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.prevLength, 0);
+  assert.equal(calls[1].body.keep, 0);
+  assert.equal(Buffer.from(calls[1].body.pcm, "base64").length, RATE * 0.84 * 2);
+  calls[1].resolve(answer());
+  await settle();
+});
+
+test("live word timing runs on 10 ms microphone frames, excluding Shyraq and retired captures", async t => {
+  const frames = [];
+  const { client, speak } = await liveReader(t, (...frame) => frames.push(frame));
+  speak(.2);
+  assert.equal(frames.length, 20);
+  assert.equal(frames[19][3], .2);
+  client.pauseInput(true);
+  speak(.2);
+  assert.equal(frames.length, 20);
+  client.pauseInput(false);
+  speak(.2);
+  assert.equal(frames.length, 40);
+  assert.equal(frames[39][3], .4);
+  client.stop();
+  assert.equal(frames.length, 40);
 });

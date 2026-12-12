@@ -5,12 +5,12 @@ const { mkdtempSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { createSpeechServer } = require("../kazakhstan");
 
-async function readingServer() {
+async function readingServer(readAloud) {
   const calls = [];
   const server = createSpeechServer({
     verifyToken: async () => "family-1",
     usageFile: path.join(mkdtempSync(path.join(tmpdir(), "bookser-windows-")), "usage.db"),
-    readAloud: async samples => { calls.push(Array.from(samples.subarray(0, 4), sample => Math.round(sample * 32768))); return { text: "", tokens: [], timestamps: [] }; },
+    readAloud: readAloud ?? (async samples => { calls.push(Array.from(samples.subarray(0, 4), sample => Math.round(sample * 32768))); return { text: "", tokens: [], timestamps: [] }; }),
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -26,6 +26,45 @@ const pcm = (from, count) => {
   for (let i = 0; i < count; i++) bytes.writeInt16LE((from + i) % 30000, i * 2);
   return bytes.toString("base64");
 };
+
+test("only a new numbered look on the same audio and language can confirm the prefix", async t => {
+  const answer = { text: "the fox", tokens: ["the", " ", "fox"], timestamps: [0.08, 0.2, 0.4] };
+  const { server, post } = await readingServer(async () => answer);
+  t.after(() => server.close());
+  const session = "ba".repeat(12);
+  const first = { language: "en", session, id: 1, prevLength: 0, keep: 0, pcm: pcm(0, 16000) };
+  const next = { ...first, id: 2, prevId: 1, prevLength: 16000, keep: 16000, pcm: pcm(16000, 4000) };
+  assert.deepEqual(await (await post(first)).json(), { ...answer, stablePrefix: 0 });
+  assert.deepEqual(await (await post(next)).json(), { ...answer, stablePrefix: 2 });
+  assert.deepEqual(await (await post(next)).json(), { ...answer, stablePrefix: 0 }, "replayed request");
+  const third = { ...next, id: 3, prevId: 2, prevLength: 20000, keep: 20000, language: "ru" };
+  assert.equal((await (await post(third)).json()).stablePrefix, 0);
+  assert.equal((await (await post({ ...first, id: 4 })).json()).stablePrefix, 0, "full resend");
+  assert.equal((await (await post({ ...next, id: 5, prevId: 4, pcm: "" })).json()).stablePrefix, 0, "no new audio");
+  assert.deepEqual(await (await post({ ...first, id: undefined })).json(), answer, "legacy client");
+});
+
+test("a slower earlier decode cannot overwrite the later window or hold up a response", async t => {
+  const started = Promise.withResolvers();
+  const slow = Promise.withResolvers();
+  const cat = { text: "кот", tokens: ["кот"], timestamps: [0.2] };
+  const whale = { text: "кит", tokens: ["кит"], timestamps: [0.2] };
+  const { server, post } = await readingServer(samples => {
+    if (samples.length !== 16000) return cat;
+    started.resolve();
+    return slow.promise;
+  });
+  t.after(() => { slow.resolve(whale); server.close(); });
+  const first = { language: "ru", session: "ac".repeat(12), id: 1, prevLength: 0, keep: 0, pcm: pcm(0, 16000) };
+  const delayed = post(first);
+  await started.promise;
+  const next = { ...first, id: 2, prevId: 1, prevLength: 16000, keep: 16000, pcm: pcm(16000, 4000) };
+  assert.deepEqual(await (await post(next)).json(), { ...cat, stablePrefix: 0 });
+  slow.resolve(whale);
+  assert.deepEqual(await (await delayed).json(), { ...whale, stablePrefix: 0 });
+  const third = { ...next, id: 3, prevId: 2, prevLength: 20000, keep: 20000 };
+  assert.deepEqual(await (await post(third)).json(), { ...cat, stablePrefix: 1 });
+});
 
 test("a look may build on a window sent before the newest one (looks overlap and can arrive out of order)", async () => {
   const { server, post, calls } = await readingServer();

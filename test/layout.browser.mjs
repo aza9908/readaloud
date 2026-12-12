@@ -36,7 +36,8 @@ try {
       await context.addInitScript(prefs => localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)), prefs);
       const landing = await context.newPage();
       await landing.goto(base);
-      await landing.locator(".landing-phone img").waitFor({ timeout: 60000 });
+      await landing.locator(".phone-screen").waitFor({ timeout: 60000 });
+      await landing.locator(".phone-screen img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
       await landing.locator(".landing-phone").evaluate(el => el.scrollIntoView({ block: "center" }));
       await check(landing, `landing ${label}`);
       await context.close();

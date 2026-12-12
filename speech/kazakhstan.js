@@ -10,6 +10,7 @@ const { checkSounds } = require("./phones");
 const { synthesizeVoice, synthesizeSyllables, MOODS } = require("./guide-voice");
 const { usageLedger } = require("./usage");
 const { cleanPhrase, cleanReading } = require("./clean-transcript");
+const { readingResult } = require("./reading-agreement");
 const { createMetrics, processMetrics, rateLimiter, clientAddress, createLogger, latencyWindow, gracefulShutdown, identityCache } = require("./ops");
 const { voiceStats, voiceCacheFile, voiceCacheDir } = require("./guide-voice");
 const { voiceLanguage } = require("./spoken-text");
@@ -101,16 +102,21 @@ function readingWindows() {
     const recent = windows.get(key)?.recent ?? [];
     // The window the app built this look on: named by `prevId` (an older app sends only its length).
     const previous = data.prevLength > 0 ? recent.find(window => window.samples.length === data.prevLength &&
-      (data.prevId === undefined || window.id === data.prevId))?.samples : undefined;
+      (data.prevId === undefined || window.id === data.prevId)) : undefined;
     if (data.prevLength > 0 && !previous) throw problem(409, "resend");
     const bytes = Buffer.from(data.pcm, "base64");
     if (bytes.length % 2) throw problem(400, "invalid-argument");
-    const kept = data.keep ? previous.subarray(previous.length - data.keep) : new Float32Array(0);
+    const kept = data.keep ? previous.samples.subarray(data.prevLength - data.keep) : new Float32Array(0);
     const samples = new Float32Array(Math.min(maxSamples, kept.length + bytes.length / 2));
     samples.set(kept.subarray(0, samples.length));
     for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
-    windows.set(key, { recent: [{ samples, id: data.id }, ...recent].slice(0, KEPT_WINDOWS), at: now });
-    return samples;
+    const current = { samples, id: data.id, language: data.language };
+    windows.set(key, { recent: [current, ...recent].slice(0, KEPT_WINDOWS), at: now });
+    // Length alone cannot identify an acoustic occurrence. Never treat a replay as a new look.
+    // Keep the reference on this request only, so cached windows do not form a linked list.
+    const consecutive = data.prevId !== undefined && data.id === data.prevId + 1 &&
+      previous?.language === data.language && !recent.some(window => window.id >= data.id);
+    return { current, previous: consecutive ? previous : undefined, keep: data.keep };
   };
   join.size = () => windows.size;
   return join;
@@ -317,7 +323,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       const joined = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
       // Too short to hold a word (the app's warm-up look opens the connection with an empty one):
       // answered at once, without waiting for a decoder behind other readers.
-      if (joined && joined.length < SAMPLE_RATE / 4) return send(res, 200, { text: "", tokens: [], timestamps: [] });
+      if (joined && joined.current.samples.length < SAMPLE_RATE / 4) {
+        return send(res, 200, readingResult({ text: "", tokens: [], timestamps: [] }, joined));
+      }
       const audio = joined ? undefined : readAudio(data);
       const queued = performance.now();
       if (running < maxConcurrent) running++;
@@ -331,9 +339,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (res.destroyed) return;
       decodeStarted = performance.now();
 
-      const samples = joined ?? await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
+      const samples = joined?.current.samples ?? await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
       if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
-        return send(res, 200, reading ? { text: "", tokens: [], timestamps: [] } : { transcript: "" });
+        return send(res, 200, reading ? readingResult({ text: "", tokens: [], timestamps: [] }, joined) : { transcript: "" });
       }
       audioSeconds.inc({ route }, samples.length / SAMPLE_RATE);
       const refund = charge(uid, reading ? 1 : Math.ceil(samples.length / SAMPLE_RATE));
@@ -344,6 +352,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         if (reading) {
           const expect = expectedWords(data.expect);
           answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+          answer = readingResult(answer, joined);
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {

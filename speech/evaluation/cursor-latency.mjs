@@ -138,7 +138,9 @@ async function post(body, family) {
   const response = await fetch(url, { method: "POST", headers: { authorization: "Bearer " + family, "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) { record?.set(key, { error: data.code }); throw Object.assign(new Error(data.code), { code: data.code }); }
-  record?.set(key, { text: data.text, tokens: data.tokens, timestamps: data.timestamps });
+  // Keep advisory agreement too, including an explicit zero on a first look. Old dumps
+  // without this key still exercise the client's fallback.
+  record?.set(key, { text: data.text, tokens: data.tokens, timestamps: data.timestamps, stablePrefix: data.stablePrefix });
   return data;
 }
 let sessions = 0;
@@ -214,6 +216,11 @@ async function live(audio, reference, truth, family) {
   let focusAhead = 0, visible = 0, rollbacks = 0, focusMoved = 0, now = 0, retryAt = 0;
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
   focus?.setPage?.(page, language);
+  if ((process.env.LAT_FAST === "1" || process.env.LAT_STEADY === "1") && focus && engine.tracker) {
+    focus.predict.setTiming(process.env.LAT_FAST === "1" ? "fast" : "steady");
+    const capture = engine.tracker.onHop;
+    engine.tracker.onHop = (...frame) => { capture?.(...frame); focus.frame(...frame); };
+  }
   // Predictive focus bookkeeping: words given back (per word, once), wrong-focus episodes.
   const givenBack = new Set(), aheadOfVoice = new Set(), wrongEpisodes = [];
   let wrongSince = -1, wrongTime = 0, snaps = 0, predicted = 0, shownBefore = 0;

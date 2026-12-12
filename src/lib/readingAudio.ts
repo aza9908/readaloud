@@ -1,4 +1,4 @@
-import { CtcReading, ReadingPace } from "./kazakhReadingPace.js";
+import { CtcReading, ReadingPace, timedWords } from "./kazakhReadingPace.js";
 import type { HeardTiming } from "./readingFocus";
 import type { TimedTranscript } from "./speechService";
 import { SyllableTracker } from "./syllableTracker";
@@ -17,6 +17,8 @@ interface Utterance {
   closed: boolean;
   forced: boolean;
   nextProbe: number;
+  /** One optional short look. Never reuse audio from a previous word for this. */
+  opening: boolean;
   /** One probe is sent as soon as the child pauses, so a word read alone is credited quickly. */
   pauseProbed?: boolean;
   /** End (seconds) of the newest window whose answer was used. */
@@ -32,6 +34,10 @@ interface Snapshot {
   samples: Float32Array;
   end: number;
   final: boolean;
+  /** Display only, independent of the normal verification windows. */
+  opening: boolean;
+  /** Maximum lifetime of a short look, limited by the next full window. */
+  openingBudgetMs?: number;
   /** utterance.offset when the snapshot was taken (samples at the capture rate). */
   offset: number;
   /** Taken at a pause: if nothing was said since, the whole phrase can be finished right away. */
@@ -65,7 +71,7 @@ export class ReadingAudio {
    * windows (minWindow, leftContext) and overlapping looks (parallel > 1).
    */
   static tuning = {
-    firstProbe: 0.3,   // first look at a new phrase
+    firstProbe: 0.4,   // opening look, if there is room before the first regular probe
     minProbe: 0.25,    // fastest repeat of partial looks
     pauseProbe: 0.24,  // quiet before the one probe taken at a pause (it may close the phrase)
     quietHold: 0.24,   // quiet after which partial looks stop until the pause probe
@@ -113,6 +119,8 @@ export class ReadingAudio {
   }
 
   reset() {
+    // The tracker has already consumed the unfinished frame. Keep answer times on its clock.
+    this.clock += this.filled;
     this.filled = 0;
     this.lead = [];
     this.pending = [];
@@ -181,6 +189,7 @@ export class ReadingAudio {
       this.current = {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
+        opening: !contextLength,
         nextProbe: Math.max(ReadingAudio.tuning.firstProbe, this.pace.probeInterval + 0.25) + contextLength / this.rate,
         reading: new CtcReading(this.pace, { leftContext: ReadingAudio.tuning.leftContext, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
       };
@@ -226,19 +235,26 @@ export class ReadingAudio {
     const end = (utterance.offset + utterance.length) / this.rate;
     const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
       utterance.voiced >= this.rate * 0.2;
-    if (!utterance.closed && !pauseProbe && (end < utterance.nextProbe || utterance.quiet >= this.rate * this.timing().quietHold ||
+    // The initial pace estimate schedules the first full window around 840 ms.
+    // Use the gap once if speech continues and a short request should fit. Skip
+    // late starts, slow links, pauses and readers without live focus feedback.
+    const opening = utterance.opening && !!this.onTentative && !utterance.closed && !utterance.quiet &&
+      end >= ReadingAudio.tuning.firstProbe && end + Math.max(0.3, this.roundTrip) <= utterance.nextProbe;
+    if (!utterance.closed && !pauseProbe && ((!opening && end < utterance.nextProbe) || utterance.quiet >= this.rate * this.timing().quietHold ||
         utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
+    utterance.opening = false;
     if (pauseProbe) utterance.pauseProbed = true;
     if (utterance.closed) utterance.finalTaken = true;
     // The next partial look is scheduled when this one is taken, so looks can overlap (`parallel`).
-    if (!utterance.closed) utterance.nextProbe = end + this.probeGap();
+    if (!opening && !utterance.closed) utterance.nextProbe = end + this.probeGap();
     const samples = new Float32Array(utterance.length);
     let offset = 0;
     for (const frame of utterance.frames) {
       samples.set(frame, offset);
       offset += frame.length;
     }
-    return { utterance, samples, end, final: utterance.closed, offset: utterance.offset,
+    const openingBudgetMs = opening ? Math.min(400, Math.floor((utterance.nextProbe - end) * 1000) - 20) : undefined;
+    return { utterance, samples, end, opening, openingBudgetMs, final: utterance.closed, offset: utterance.offset,
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
@@ -250,17 +266,27 @@ export class ReadingAudio {
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
     deliver: (text: string, final: boolean) => boolean | void) {
     const { utterance: item, end, final } = snapshot;
-    this.roundTrip = seconds;
     if (this.pending[0] !== item) return;
     // Looks can overlap: an answer older than one already used would move the phrase backwards.
     if (!final && end <= (item.answered ?? -1)) return;
+    this.roundTrip = seconds;
     item.answered = Math.max(item.answered ?? 0, end);
+    if (snapshot.opening) {
+      // A short decode often cuts through a word. Do not feed it to CtcReading:
+      // it must not affect the pace, the stable prefix used for credit, or a cut.
+      if (item.closed) return;
+      const words = timedWords(result, 0);
+      if (words.length) this.onTentative?.(words.map(w => w.text), false, {
+        opening: true, starts: words.map(w => w.start + item.start / this.rate),
+        ends: words.map(w => w.end + item.start / this.rate),
+      });
+      return;
+    }
     // The window's timestamps count from where it started when it was sent, before any later trim.
     const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate, final && !item.forced);
     if (final) {
       this.pending.shift();
       let text = update.text;
-      if (update.lostBoundary && item.offset === 0 && !item.forced) text = result.text;
       if (text === undefined) text = item.reading.closed.map(word => word.text).join(" ");
       // The child clearly said something but nothing was recognised: count it as an attempt, so
       // the reader can show the word and, after that, follow the child instead of freezing.
@@ -291,6 +317,7 @@ export class ReadingAudio {
     item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * this.timing().decodeShare));
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
+    if (this.pending[0] !== item) return;
     const start = item.start / this.rate;
     const verifiedWords = accepted ? update.verified! : item.reading.closed;
     const lastVerified = verifiedWords[verifiedWords.length - 1];
@@ -301,6 +328,7 @@ export class ReadingAudio {
       base: lastVerified ? start + lastVerified.end : undefined,
       starts: update.tailTimes!.map(([from]) => start + from),
       ends: update.tailTimes!.map(([, to]) => start + to),
+      stableTail: update.stableTail,
     } : undefined);
     if (!accepted) return;
     item.reading.closed = update.verified!;

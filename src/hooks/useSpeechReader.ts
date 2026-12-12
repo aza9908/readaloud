@@ -13,8 +13,8 @@
  *
  * Synchronisation rule:
  *   The "read this word" prompt must never lag the highlight. It therefore
- *   does NOT read the throttled React state — it subscribes to cursor changes
- *   and re-renders only itself, immediately.
+ *   does NOT read the throttled React state — it subscribes to the visible focus
+ *   independently of the verified cursor used for rewards.
  */
 
 import { isProfane } from "../../server/profanity.mjs";
@@ -27,6 +27,7 @@ import { LOCAL_DATA } from "@/lib/localData";
 import { fallsBackFromServer, prefersServerReading, serverDownKey } from "@/lib/readingEngine";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { wordsPerMinute } from "@/lib/alignment";
+import { ReadingMotion } from "@/lib/readingMotion";
 import { ReadingFocus, type HeardTiming } from "@/lib/readingFocus";
 import { PredictiveFocus } from "@/lib/predictiveFocus";
 import type { Nucleus } from "@/lib/syllableTracker";
@@ -37,6 +38,7 @@ export interface SpeechReaderOptions {
   words: string[];
   lang: string;
   serverEnabled: boolean;
+  fastHighlight?: boolean;
   onPageComplete: () => void;
   onWordsVerified: (indices: number[]) => number;
   onProgress?: (state: ProgressSnapshot) => void;
@@ -71,7 +73,9 @@ export interface SpeechReaderApi {
   pauseForGuide: (paused: boolean) => void;
   deviceDownloadMB: number;
   acceptPractice: (elapsedMs: number) => void;
-  /** Live cursor — subscribe for instant updates, never throttled. */
+  /** The word highlighted on the page, including predictions. Never used for credit. */
+  subscribeFocus: (fn: (index: number) => void) => () => void;
+  /** Verified position for rewards, bookmarks and practice. */
   subscribeCursor: (fn: (index: number) => void) => () => void;
   getCursor: () => number;
   start: () => void;
@@ -125,6 +129,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
 
   const alignerRef = useRef<VerifiedReadingCursor>(new VerifiedReadingCursor());
+  // Read the preference on capture start. Changing it while paused must not reset page progress.
+  const fastHighlight = useRef(false);
+  fastHighlight.current = !!opts.fastHighlight;
   const focusRef = useRef<ReadingFocus>(new ReadingFocus(alignerRef.current));
   const wordsReadRef = useRef(0);
   const skippedRef = useRef(0);
@@ -153,7 +160,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const bottom = Math.min(window.innerHeight, dock && dock.bottom > top ? dock.top : window.innerHeight) - 8;
       const rect = current.getBoundingClientRect();
       if (bottom > top && (rect.top < top || rect.bottom > bottom)) {
-        window.scrollBy({top: rect.top < top ? rect.top - top : rect.bottom - bottom, behavior: "instant"});
+        // Leave room for the next line so punctuation, font rounding and
+        // minor height changes in the dock do not cause repeated tiny scrolls.
+        const inset = Math.min(rect.height * 1.25, Math.max(0, (bottom - top - rect.height) / 3));
+        const delta = rect.top < top ? rect.top - top - inset : rect.bottom - bottom + inset;
+        if (Math.abs(delta) > 1) window.scrollBy({
+          top: delta, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        });
       }
     });
   }, []);
@@ -163,7 +176,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   onPageCompleteRef.current = onPageComplete;
   onProgressRef.current = onProgress;
 
-  // ── Instant cursor notification (prompt must not lag the highlight) ──
+  // ── Verified cursor notifications ──
   const cursorSubsRef = useRef(new Set<(i: number) => void>());
   const notifyCursor = useCallback((i: number) => {
     cursorSubsRef.current.forEach((fn) => fn(i));
@@ -181,55 +194,107 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // Written straight to a CSS variable once per frame, never through React state.
   const levelFrame = useRef<number>();
   const levelValue = useRef(0);
+  const levelMeter = useRef<HTMLElement | null>(null);
   const showLevel = useCallback((level: number) => {
     levelValue.current = Math.max(level, levelValue.current * 0.85);
     if (levelFrame.current !== undefined) return;
     levelFrame.current = requestAnimationFrame(() => {
       levelFrame.current = undefined;
-      document.querySelector<HTMLElement>(".reader-mic-level")?.style.setProperty("--mic", levelValue.current.toFixed(2));
+      if (!levelMeter.current?.isConnected) levelMeter.current = document.querySelector<HTMLElement>(".reader-mic-level");
+      const style = levelMeter.current?.style;
+      const value = levelValue.current.toFixed(2);
+      if (style && style.getPropertyValue("--mic") !== value) style.setProperty("--mic", value);
     });
   }, []);
 
   // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
   // at once from the partial result. Credit and coins still come only from verified words.
   const heardRef = useRef<HTMLElement[]>([]);
-  // The focus rule (which heard words move it, forward only within a phrase, settling on the
-  // verified cursor) lives in ReadingFocus, shared with the latency harnesses.
+  // The last word stays current until the verified cursor completes the page.
   const shownFocusRef = useRef(0);
+  const motion = useRef(new ReadingMotion());
+  const motionFrame = useRef<number>();
+  const resetMotion = useCallback((index: number) => {
+    if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
+    motionFrame.current = undefined;
+    motion.current.reset(index);
+    shownFocusRef.current = index;
+  }, []);
+  // Keep the cue on the same word as the page, even while the verified cursor
+  // catches up. The prediction may point past the last word, the cue cannot.
+  const focusSubsRef = useRef(new Set<(index: number) => void>());
+  const promptIndexRef = useRef(0);
+  const subscribeFocus = useCallback((fn: (index: number) => void) => {
+    focusSubsRef.current.add(fn);
+    fn(promptIndexRef.current);
+    return () => { focusSubsRef.current.delete(fn); };
+  }, []);
+  const notifyFocus = useCallback(() => {
+    const { length } = alignerRef.current;
+    const index = Math.max(0, Math.min(length - 1, shownFocusRef.current));
+    if (index === promptIndexRef.current) return;
+    promptIndexRef.current = index;
+    focusSubsRef.current.forEach(fn => fn(index));
+  }, []);
   const paintFocus = useCallback((index: number) => {
     const aligner = alignerRef.current;
+    const visible = Math.min(index, aligner.length);
     shownFocusRef.current = index;
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
-    for (let i = aligner.cursor; i < index; i++) {
+    for (let i = aligner.cursor; i < visible; i++) {
       const el = wordElsRef.current.get(i);
       if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
     }
-    // The purple focus moves on as soon as the word is heard, like Read Along; it is the only
-    // highlight. Credit still waits for verification.
-    if (index < words.length) { paintWord(index, "current"); followCursor(); }
-  }, [words.length]);
+    // The marker and the prompt move together. Credit still waits for verification.
+    if (visible < aligner.length) {
+      paintWord(visible, "current");
+      followCursor();
+    } else if (aligner.length && aligner.cursor === aligner.length) {
+      const current = currentElRef.current;
+      if (current) paintWord(Number(current.dataset.wordIndex), "read");
+      if (!pageDoneRef.current) {
+        pageDoneRef.current = true;
+        pageEndTimer.current = window.setTimeout(() => {
+          syncRef.current();
+          onPageCompleteRef.current();
+        }, 0);
+      }
+    }
+    notifyFocus();
+  }, [notifyFocus, followCursor]);
+  // Only the marker and the cue are paced. Credits, retries, timed words
+  // and the ASR window still move immediately on the verified transcript.
+  const advanceMotion = useCallback(function draw() {
+    motionFrame.current = undefined;
+    const position = motion.current.step(performance.now());
+    if (position !== shownFocusRef.current) paintFocus(position);
+    if (motion.current.pending) motionFrame.current = requestAnimationFrame(draw);
+  }, [paintFocus]);
+  const aimFocus = useCallback((candidate: number) => {
+    const { cursor, length } = alignerRef.current;
+    motion.current.aim(candidate, cursor, length);
+    if (motion.current.pending && motionFrame.current === undefined) advanceMotion();
+  }, [advanceMotion]);
   const showHeard = useCallback((spoken: string[], settle = false, timing?: HeardTiming) => {
-    paintFocus(focusRef.current.heard(spoken, settle, timing));
-  }, [paintFocus]);
-  // A syllable heard on the device: the predictive focus may move one word on. Only DOM classes
-  // change, and only when the shown word changes (a few times a second, never per audio frame).
+    focusRef.current.heard(spoken, settle, timing);
+    aimFocus(focusRef.current.motionTarget);
+  }, [aimFocus]);
   const showNucleus = useCallback((nucleus: Nucleus) => {
-    const index = focusRef.current.nucleus(nucleus);
-    if (index !== shownFocusRef.current) paintFocus(index);
-  }, [paintFocus]);
-  // Each microphone block (~21 ms): a word whose last syllable has faded may be passed now.
+    focusRef.current.nucleus(nucleus);
+    aimFocus(focusRef.current.motionTarget);
+  }, [aimFocus]);
   const showTick = useCallback((time: number) => {
-    if (!PredictiveFocus.tuning.passDelay) return;
-    const index = focusRef.current.tick(time);
-    if (index !== shownFocusRef.current) paintFocus(index);
-  }, [paintFocus]);
+    if (!PredictiveFocus.tuning.passDelay && !focusRef.current.predict.timing) return;
+    focusRef.current.tick(time);
+    aimFocus(focusRef.current.motionTarget);
+  }, [aimFocus]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     alignerRef.current.setPage(words, 0);
     focusRef.current.setPage(words, language);
-    shownFocusRef.current = 0;
+    resetMotion(alignerRef.current.cursor);
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
@@ -250,8 +315,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       } else el.classList.add("word-pending");
     }
     setCurrentIndex(alignerRef.current.cursor);
+    notifyFocus();
     notifyCursor(alignerRef.current.cursor);
-  }, [words, language, device, server, notifyCursor]);
+  }, [words, language, device, server, notifyCursor, notifyFocus, resetMotion]);
 
   // ── The gliding highlight: one overlay element per reading surface, moved with a CSS transform
   // to the word that holds word-current, so even a late or corrected move slides instead of
@@ -262,10 +328,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const glideRef = useRef<{ el: HTMLElement; target?: HTMLElement; top?: number; watch?: ResizeObserver } | null>(null);
   const glideFrame = useRef<number>();
   const glideTo = useCallback((target: HTMLElement) => {
-    if (!FOCUS_GLIDE) return;
+    if (!FOCUS_GLIDE || currentElRef.current !== target) return;
     if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
     glideFrame.current = requestAnimationFrame(() => {
       glideFrame.current = undefined;
+      if (currentElRef.current !== target) return;
       const canvas = target.isConnected ? target.closest<HTMLElement>(".reading-canvas") : null;
       if (!canvas) return;
       let glide = glideRef.current;
@@ -286,20 +353,48 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }
       const box = canvas.getBoundingClientRect(), rect = target.getBoundingClientRect();
       const x = rect.left - box.left - canvas.clientLeft, y = rect.top - box.top - canvas.clientTop;
-      // A move to another line jumps (a diagonal slide across the text looks wrong).
+      // At large text sizes a hyphenated word can cover multiple lines.
+      // Its bounding box would paint unrelated text, so let the inline
+      // background follow each fragment and recheck on the next resize.
+      if (target.getClientRects().length > 1) {
+        glide.el.getAnimations?.().forEach(animation => animation.cancel());
+        glide.target?.removeAttribute("data-glide");
+        if (glide.target !== target) {
+          if (glide.target) glide.watch?.unobserve(glide.target);
+          glide.watch?.observe(target);
+          glide.target = target;
+        }
+        glide.top = undefined;
+        return;
+      }
+      // A new line fades in place. Never slide diagonally across the text.
+      const previous = glide.target;
       const jump = glide.top === undefined || Math.abs(y - glide.top) > rect.height / 2;
+      const nextWord = previous && Number(previous.dataset.wordIndex) + 1 === Number(target.dataset.wordIndex);
+      if (previous !== target) glide.el.getAnimations?.().forEach(animation => animation.cancel());
       glide.el.dataset.jump = jump ? "true" : "false";
       glide.el.style.width = `${rect.width}px`;
       glide.el.style.height = `${rect.height}px`;
       glide.el.style.transform = `translate(${x}px, ${y}px)`;
+      // The new word always has a solid backing. Ease its leading edge in
+      // from the preceding gap. At a wrap, soften in place, never diagonally.
+      if (nextWord && glide.el.animate && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        const at = glide.el.style.transform;
+        const start = jump ? { opacity: 0.8 } : {
+          transform: at + " scaleX(" + (1 + Math.min(0.18, 7 / Math.max(1, rect.width))) + ")",
+          transformOrigin: "right center",
+        };
+        glide.el.animate([start, { transform: at, transformOrigin: "right center", opacity: 1 }],
+          { duration: 58, easing: "cubic-bezier(.2,.75,.35,1)" });
+      }
       glide.top = y;
       if (glide.target !== target) {
         if (glide.target) glide.watch?.unobserve(glide.target);
         glide.target?.removeAttribute("data-glide");
-        target.setAttribute("data-glide", "");
         glide.target = target;
         glide.watch?.observe(target);
       }
+      target.setAttribute("data-glide", "");
     });
   }, []);
 
@@ -334,11 +429,16 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const registerWordEl = useCallback((index: number, el: HTMLElement | null) => {
     if (el) {
       wordElsRef.current.set(index, el);
-      const i = alignerRef.current.cursor;
+      const { cursor, length } = alignerRef.current;
+      const visible = Math.min(shownFocusRef.current, length);
       el.removeAttribute("aria-current");
       el.classList.remove("word-read", "word-current", "word-pending");
       el.classList.toggle("word-error", issueRef.current?.index === index);
-      if (index === i) {
+      // Refs are reattached on font-size, syllable and keyboard-focus changes.
+      const heard = index >= cursor && index < visible;
+      el.classList.toggle("word-heard", heard);
+      if (heard && !heardRef.current.includes(el)) heardRef.current.push(el);
+      if (index === visible) {
         const prev = currentElRef.current;
         if (prev && prev !== el) {
           prev.classList.remove("word-current");
@@ -349,7 +449,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         currentElRef.current = el;
         glideTo(el);
       } else {
-        el.classList.add(index < i ? "word-read" : "word-pending");
+        el.classList.add(index < Math.min(cursor, visible) ? "word-read" : "word-pending");
       }
     } else {
       if (currentElRef.current === wordElsRef.current.get(index)) currentElRef.current = null;
@@ -389,12 +489,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     (from: number, advanced: number, matched: number, skipped: number | number[] = 0) => {
       if (advanced <= 0) return;
       const to = from + advanced;
-      // Paint the accepted phrase in this event. The cue and the page must always point at the same word.
+      // Mark the verified phrase now, preserving the single visible word as the marker catches up.
       const verified: number[] = [];
       // Words the engine skipped to follow the child: shown as skipped, never credited.
       const passed = Array.isArray(skipped) ? new Set(skipped) : undefined;
       for (let i = from; i < to; i++) {
-        paintWord(i, "read");
+        if (i < shownFocusRef.current) paintWord(i, "read");
         const element = wordElsRef.current.get(i);
         element?.classList.remove("word-error", "word-skipped");
         if (passed?.has(i)) { element?.classList.add("word-skipped"); continue; }
@@ -405,21 +505,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           element?.classList.add("word-skipped");
         }
       }
-      if (to < words.length) { paintWord(to, "current"); followCursor(); }
-
       if (verified.length) wordsReadRef.current += verifiedRef.current(verified);
       skippedRef.current += Array.isArray(skipped) ? skipped.length : skipped;
-      notifyCursor(to); // immediate — the prompt must not wait for the tick
-
-      if (to >= words.length && !pageDoneRef.current) {
-        pageDoneRef.current = true;
-        pageEndTimer.current = window.setTimeout(() => {
-          syncStateNow();
-          onPageCompleteRef.current();
-        }, 0);
-      }
+      notifyCursor(to);
+      aimFocus(to);
     },
-    [words, paintWord, syncStateNow, notifyCursor, followCursor],
+    [words, paintWord, notifyCursor, aimFocus],
   );
 
   /** A word passed over after two misses was then heard exactly: shown and credited as read. */
@@ -547,6 +638,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     function ready() {
       window.clearTimeout(timer);
       alignerRef.current.beginRecognition();
+      showHeard([], true);
       listeningRef.current = true;
       startedAtRef.current = Date.now();
       setDeviceStage(null);
@@ -568,7 +660,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       setIsStarting(true);
       setDeviceStage("microphone");
       // A new capture starts its audio clock at zero: the prediction starts again on the cursor.
+      focusRef.current.predict.setTiming(!PredictiveFocus.tuning.enabled ? "off" : fastHighlight.current ? "fast" : "steady");
       focusRef.current.restart();
+      aimFocus(alignerRef.current.cursor);
       // Microphone check: if no voice reaches us, say so instead of silently waiting.
       let voiceHeard = false;
       watchdog = window.setTimeout(() => {
@@ -578,6 +672,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         ready,
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
+        frame: focusRef.current.predict.timing ? (db, zcr, share, time) => {
+          if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) {
+            focusRef.current.frame(db, zcr, share, time);
+          }
+        } : undefined,
         nucleus: nucleus => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showNucleus(nucleus); },
         tick: time => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showTick(time); },
         level: showLevel,
@@ -607,6 +706,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     /** The server is unreachable twice in a row: go on with the browser or device recogniser (English). */
     function leaveServer(message: string) {
       try { sessionStorage.setItem(serverDownKey(language), "1"); } catch { /* Session-only preference. */ }
+      focusRef.current.predict.setTiming("off");
       serverGone = true;
       server?.stop();
       clearTimeout(watchdog);
@@ -622,6 +722,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     function startDevice() {
       if (!device) return;
+      focusRef.current.predict.setTiming("off");
       setEngine("device");
       setSpeechError(null);
       setIsStarting(true);
@@ -643,7 +744,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           }, 6500);
         },
         transcript: (text, final) => deliver(text, final, false),
-        reading: (text, final) => deliver(text, final, true),
+        reading: (text, final) => deliver(text, final, !final),
         failed: (message, reason) => {
           if (server && reason === "model" && !fellBackFromServer) startServer();
           else fail(message);
@@ -741,8 +842,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       device?.pauseInput(paused);
       server?.pauseInput(paused);
       alignerRef.current.beginRecognition();
-      // The phrase in progress is dropped with the paused input: a focus left ahead of the cursor
-      // would never be confirmed, so it goes back to the verified word.
+      // Discard the old forecast. Do not drag the marker backwards during a hint.
       showHeard([], true);
       if (!wantListeningRef.current) return;
       if (paused) {
@@ -772,7 +872,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showNucleus, showTick, showLevel]);
+  }, [lang, language, supportsDevice, device, server, followCursor, aimFocus, showHeard, showNucleus, showTick, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);
@@ -791,8 +891,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     issueRef.current = null; setIssue(null);
     showHeard([], true);
     applyAdvance(from, alignerRef.current.cursor - from, 0, skipped);
+    if (page) {
+      resetMotion(alignerRef.current.cursor);
+      for (let i = from; i < words.length; i++) paintWord(i, "read");
+      paintFocus(alignerRef.current.cursor);
+    }
     syncStateNow();
-  }, [words, device, server, applyAdvance, syncStateNow, showHeard]);
+  }, [words, device, server, applyAdvance, syncStateNow, showHeard, resetMotion, paintFocus, paintWord]);
 
   const acceptPractice = useCallback((elapsedMs: number) => {
     const from = alignerRef.current.cursor;
@@ -817,20 +922,24 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       for (const el of heardRef.current) el.classList.remove("word-heard");
       heardRef.current = [];
       const clamped = alignerRef.current.cursor;
+      resetMotion(clamped);
       wordElsRef.current.forEach((_el, i) => {
         _el.classList.remove("word-error", "word-verified", "word-skipped");
         if (i !== clamped) paintWord(i, i < clamped ? "read" : "pending");
       });
       paintWord(clamped, "current");
+      followCursor();
+      notifyFocus();
       notifyCursor(clamped);
       syncStateNow();
     },
-    [device, server, paintWord, syncStateNow, notifyCursor],
+    [device, server, paintWord, syncStateNow, notifyCursor, notifyFocus, resetMotion, followCursor],
   );
 
   useEffect(() => {
     return () => {
       clearTimeout(pageEndTimer.current);
+      if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
       if (followFrame.current !== undefined) cancelAnimationFrame(followFrame.current);
       if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
       glideRef.current?.watch?.disconnect();
@@ -845,6 +954,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     elapsedMs,
     isListening,
     isSupported, isStarting, engine, deviceStage, deviceDownloadMB, speechError, listeningHint, issue, pauseForGuide, acceptPractice,
+    subscribeFocus,
     subscribeCursor,
     getCursor,
     useDevice: device && engine === "browser" ? () => stalledNativeRef.current?.() : null,

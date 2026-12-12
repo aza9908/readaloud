@@ -224,7 +224,9 @@ test("server engine: a word read right on the third phrase moves the cursor on",
       if (look && !look.final) { audio.accept(look, answer(), 0.1, deliver); look = undefined; }
     }
     assert.ok(look?.final, "the phrase closed");
-    audio.accept(look, answer(...heard.map((word, i) => [word, 0.1 + 0.3 * i])), 0.3, deliver);
+    // Timestamp the new attempt after the previous attempt prepended to this window.
+    const start = look.utterance.reading.contextUntil + 0.1;
+    audio.accept(look, answer(...heard.map((word, i) => [word, start + 0.3 * i])), 0.3, deliver);
   };
   phrase(["бабка"]);
   phrase(["бабочка"]);

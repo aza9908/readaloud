@@ -24,10 +24,10 @@ function phraseWords(texts: string[]) {
   });
 }
 
-export function ReadingGuide({ language, listening, playing, issue, hint, message, listenWord, chat, stop, subscribeVoiceLevel, spokenWord, saying = null, cheer = null, combo }: {
+export function ReadingGuide({ language, listening, playing, issue, hint, message, listenWord, retryWord, chat, stop, subscribeVoiceLevel, spokenWord, saying = null, cheer = null, combo }: {
   language: Language; listening: boolean; playing: boolean; issue: ReadingIssue | null;
   hint: string | null; message: "idle" | "turn" | "complete" | "praise" | null;
-  listenWord?: () => void; stop: () => void;
+  listenWord?: () => void; retryWord?: () => void; stop: () => void;
   chat?: { label: string; open: () => void };
   subscribeVoiceLevel: SubscribeVoiceLevel;
   spokenWord: { text: string; language: Language } | null;
@@ -86,7 +86,10 @@ export function ReadingGuide({ language, listening, playing, issue, hint, messag
             {phrase.map(({ word, index }) => <span key={index} data-k={index}>{word} </span>)}
           </span>)}
         </p> : <p className={issue && !spokenWord ? "reader-live-hint" : undefined} role="status">
-          {spokenWord ? <>{labels.pronounce} <b lang={spokenWord.language}>«{spokenWord.text}»</b></> : text}
+          {spokenWord ? <>{labels.pronounce} <b lang={spokenWord.language}>«{spokenWord.text}»</b></> :
+            issue && retryWord && !playing ? <button type="button" className="reader-retry-word" onClick={retryWord}>
+              {labels.retryWord} <b>«{issue.word}»</b>
+            </button> : text}
         </p>}
       </div>
       {(playing || (issue && listenWord) || chat) && <div className="reader-guide-tools">

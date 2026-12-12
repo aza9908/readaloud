@@ -592,13 +592,13 @@ function ReadingSessionPage() {
     if (added > 0) {
       const crossed = combo.add(added);
       if (crossed) setCheer(crossed);
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        for (const index of indices) {
-          if (previous.includes(index)) continue;
-          const el = document.querySelector<HTMLElement>('[data-word-index="' + index + '"]');
-          if (!el) continue;
-          el.classList.remove("word-verified-pop");
-          void el.offsetWidth;
+      // A server reply can confirm a whole phrase at once. Let the reading
+      // marker reveal the trail in order, without flashing a row of rings or
+      // forcing a layout for each word. Keep the reward for individual practice.
+      if (indices.length === 1 && !readerRef.current?.isListening &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const el = document.querySelector<HTMLElement>('[data-word-index="' + indices[0] + '"]');
+        if (el) {
           el.classList.add("word-verified-pop");
           el.addEventListener("animationend", () => el.classList.remove("word-verified-pop"), { once: true });
         }
@@ -688,6 +688,7 @@ function ReadingSessionPage() {
     words,
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     serverEnabled: speechServiceEnabled,
+    fastHighlight: guide.fastHighlight,
     onPageComplete: handlePageComplete,
     onWordsVerified,
     onProgress: handleProgress,
@@ -785,7 +786,10 @@ function ReadingSessionPage() {
   useEffect(() => setGloss(null), [pageIndex]);
 
   const hoverWord = useCallback((index: number) => {
-    if (!voiceInUse.current && audioReady() && !readerRef.current.isStarting) void pronounceWord(index);
+    // The pointer can stay over a word while the microphone opens or the text
+    // scrolls. Recheck when the hover timer fires, even if it was queued earlier.
+    const { isListening, isStarting } = readerRef.current;
+    if (!isListening && !isStarting && !voiceInUse.current && audioReady()) void pronounceWord(index);
   }, [audioReady, pronounceWord]);
 
   const changeScene = useCallback((opened: boolean) => {
@@ -1067,7 +1071,7 @@ function ReadingSessionPage() {
       </header>
 
       <div className="reader-body">
-      <main className="reader-page flex-1">
+      <main className="reader-page flex-1" id="reader-passage" tabIndex={-1}>
         {!finished && (missionActive(firstRun) || missionDone?.page === pageIndex) && <p className="mission-chip" role="status"
           lang={guideLanguage} data-done={missionDone?.page === pageIndex ? "true" : undefined}>
           <Flag size={18} strokeWidth={2.6} aria-hidden="true" />
@@ -1078,7 +1082,7 @@ function ReadingSessionPage() {
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
           syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
-          onHoverWord={speechServiceEnabled && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />}
+          onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />}
         {gloss && <GlossaryBubble target={gloss} language={book.language} playing={guidePlaying} close={closeGloss}
           listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />}
         {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
@@ -1087,11 +1091,13 @@ function ReadingSessionPage() {
       </main>
 
       {/* Controls */}
-      {!finished && <footer className="reader-controls z-20" aria-label={ui.controls}
-        data-stay-visible={reader.isListening || pageDone}>
+      {!finished && <div className="reader-dock">
+      <footer className="reader-controls z-20" aria-label={ui.controls}
+        data-stay-visible={reader.isListening}>
         <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={engineText(guideLanguage, reader.listeningHint)} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
+          retryWord={reader.isListening && reader.issue ? () => reader.seek(reader.getCursor()) : undefined}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[book.language].title : shyraqCopy[book.language].open, open: openShyraq } : undefined}
           stop={stopGuide} />
@@ -1123,7 +1129,7 @@ function ReadingSessionPage() {
                 <div className="min-w-0">
                   <p className="eyebrow" role="status">{reader.engine === "device" ? ui.listeningDevice : ui.listening}
                     <span className="reader-mic-level" aria-hidden="true"><i /><i /><i /><i /><i /></span></p>
-                  <CurrentWord words={words} subscribeCursor={reader.subscribeCursor} />
+                  <CurrentWord words={words} subscribeFocus={reader.subscribeFocus} />
                 </div>
               </div>
               <div className="reader-live-actions">
@@ -1135,29 +1141,19 @@ function ReadingSessionPage() {
                 </button>
               </div>
             </div>
-          ) : pageDone ? (
-            // The page is done: one big button to go on (it also turns by itself after the praise).
-            <button type="button" className="btn-primary reader-go" onClick={forward}>
-              {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
-            </button>
-          ) : (<>
-            <button className="btn-primary reader-go" onClick={startReading}
-              disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
-              <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
-            </button>
-            {pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
+          ) : !pageDone ? (
+            pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
               onClick={() => { openTricky("warmup"); }}>
               <Flame size={18} aria-hidden="true" />
               <span><strong>{ui.warmup}</strong>: {ui.warmupWords(Math.min(3, trickyWords.length))}</span>
-            </button>}
-          </>)}
+            </button>
+          ) : null}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>{ui.deviceSwitch}</button>}
-          {reader.isStarting && <button type="button" className="reader-bookmark" onClick={reader.pause}>{ui.cancel}</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             {ui.deviceDownload(reader.deviceDownloadMB)}
           </p>}
-          {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions">
+          {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions" id="reader-tools" role="group" aria-label={ui.controls} tabIndex={-1}>
             {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
               onClick={() => { openTricky("glossary"); }}>
               <BookA size={24} aria-hidden="true" /><span>{ui.words}</span>
@@ -1168,7 +1164,8 @@ function ReadingSessionPage() {
             <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
               <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
             </button>
-            <GuideSettingsButton language={guideLanguage} />
+            <GuideSettingsButton language={guideLanguage}
+              allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
           </div>}
 
           {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{engineText(guideLanguage, reader.listeningHint)}</p>}
@@ -1180,15 +1177,20 @@ function ReadingSessionPage() {
             <button className="reader-manual-step" onClick={reader.skipWord}>{ui.manualStep}</button>
           )}
         </div>
-      </footer>}
-      {!finished && !reader.isListening && !reader.isStarting && !tricky && !talk && !shyraqOpen && !retellFor && !resumePrompt && (
-        <FloatingGo watch={`${pageIndex}/${pageDone}/${trickyWords.length}`}
-          label={pageDone ? ui.go : startLabel} onClick={pageDone ? forward : startReading}
-          disabled={pageDone ? false : (!reader.isSupported || guidePlaying)}>
-          {pageDone ? <>{ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" /></>
-            : <><Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}</>}
-        </FloatingGo>
-      )}
+      </footer>
+      {!reader.isListening && <FloatingGo key={pageIndex} ui={ui} cancel={reader.isStarting ? reader.pause : undefined}>
+        {pageDone ? (
+          <button type="button" className="btn-primary reader-go" onClick={forward}>
+            {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="button" className="btn-primary reader-go" onClick={startReading}
+            disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
+            <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
+          </button>
+        )}
+      </FloatingGo>}
+      </div>}
       </div>
 
       {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}

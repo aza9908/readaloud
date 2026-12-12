@@ -8,6 +8,8 @@ With `VITE_KAZAKH_ASR=1`, **Читать вслух** opens one microphone strea
 
 The speech service verifies the Bookser session on the VPS or checks a Firebase ID token in the legacy app. `/api/speech/reading` returns text and token timings from audio and language; the optional `expect` list (the page words around the cursor, at most twelve) biases the decoder towards the text being read (see [evaluation/README.md](evaluation/README.md) for the measurements). `/api/speech/transcribe` returns the transcript for retelling. `/api/speech/pronunciation` also receives the word being practised. The service processes audio in memory. Recordings and transcripts stay out of storage and logs. The VPS data service stores reading progress and report metrics.
 
+Numbered live windows also return `stablePrefix`, the number of consecutive leading words whose spelling and timings agree across two decodes of the same audio. Count words before removing left context, joining token pieces between standalone whitespace tokens. The count starts at zero on a first look, a full resend or when the previous decode is still pending. A changed word, an unknown or an ambiguous repeat ends the prefix. The client can use this signal for the tentative highlight. Reading credit still depends on alignment to the page. Unnumbered requests keep their original response format.
+
 The service accepts WebM/Opus, fragmented MP4/AAC, Ogg and WAV. It enforces a 2 MiB audio upload cap. Continuous reading sends PCM WAV windows of up to 7.2 seconds. The server allows up to nine decoded seconds for a retelling clip to accommodate recorder timing. Each family has 3,600 decoded seconds per UTC calendar month in a local SQLite ledger, including overlap. The service limits parallel work and keeps the transcription model warm.
 
 ### Why this model
@@ -86,3 +88,14 @@ node -e '
 The bundled Russian and Kazakh greeting and coaching clips use ElevenLabs Eleven v3, with the Marina and Jessica voices respectively. The app plays the bundled MP3s and uses their companion `.timing.json` character intervals for Shyraq's mouth. The source is `src/lib/guideLines.json`. Page and coin sounds come from `scripts/render-guide-effects.py`.
 
 Set `ELEVENLABS_API_KEY`, `ELEVENLABS_GUIDE_VOICE_RU` and `ELEVENLABS_GUIDE_VOICE_KK` on the machine rendering the clips. Run `node scripts/record-guide-intro.mjs ru kk --all` and rebuild. Omit `--all` to render only the introduction. The tool sends the fixed guide scripts to ElevenLabs at build time. On-demand book, word and chat narration uses Piper on the VPS, with mouth timing estimated from the text and decoded audio. Bookser serves the prepared voice clips without an ElevenLabs credential in production.
+
+### Visible word motion
+
+From the repository root, run the scripted microphone and browser scenarios with
+
+```sh
+node --import tsx speech/evaluation/focus-stability.mjs --backend --motion --fast --check
+node --import tsx speech/evaluation/focus-stability.mjs --backend --motion --steady --check
+```
+
+Use `--clips` with ffmpeg for the recorded guide controls. The motion check exercises the visible marker with 8 ms audio blocks, including a rewritten tail, a long vowel, silence and delayed verification. Without `--motion` the report measures revisable internal hypotheses. The 60 ms minimum spacing applies to successive visible steps in a burst. It is not a measurement of microphone-to-screen latency. Neither display mode awards reading credit.

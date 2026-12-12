@@ -5,11 +5,13 @@ import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { PredictiveFocus, expectedSyllables } from "../src/lib/predictiveFocus.ts";
 import { SyllableTracker } from "../src/lib/syllableTracker.ts";
+import { ReadingMotion } from "../src/lib/readingMotion.ts";
+import { WordBoundary } from "../src/lib/wordBoundary.ts";
 import { ReadingFocus } from "../src/lib/readingFocus.ts";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 
 const tuning = { ...PredictiveFocus.tuning };
-// The mapping rules under test, independent of the shipped defaults (the layer ships switched off).
+// Exercise the mapping rules independently of the shipped defaults.
 beforeEach(() => Object.assign(PredictiveFocus.tuning, { enabled: 1, maxAhead: 2, maxLead: 1.6, guard: 0.06, snapOnAnchor: 1, block: 1, passDelay: 0, settleKeeps: 1 }));
 afterEach(() => Object.assign(PredictiveFocus.tuning, tuning));
 const nucleus = peak => ({ peak, at: peak + 0.04, strength: 20 });
@@ -205,4 +207,330 @@ test("settle keeps the syllables read after the phrase", () => {
 
 test("shipped switched on (owner decision 2026-12-12): the predictive layer moves the focus", () => {
   assert.equal(tuning.enabled, 1);
+});
+
+// Production settings: cover the whole stack of hypotheses, not just the nucleus counter.
+function reader(text, language = "ru") {
+  Object.assign(PredictiveFocus.tuning, tuning);
+  const cursor = new VerifiedReadingCursor();
+  const words = text.split(" ");
+  cursor.setPage(words);
+  const focus = new ReadingFocus(cursor);
+  focus.setPage(words, language);
+  return { cursor, focus };
+}
+
+test("an unvoiced preposition cannot advance on silence, even after a reset", () => {
+  const { focus } = reader("в лесу жили звери");
+  assert.equal(focus.tick(0.5), 0);
+  focus.nucleus(nucleus(0.6));
+  focus.reset();
+  assert.equal(focus.tick(1), 0);
+  assert.equal(focus.heard([], true, { base: 1 }), 0);
+});
+
+test("a sustained vowel can finish sooner, only after its dip, with no credit or extra step", () => {
+  for (const [language, text] of [["ru", "кот шёл домой"], ["en", "cat ran home"], ["kk", "ақ құс ұшты"]]) {
+    const { focus, cursor } = reader(text, language);
+    assert.equal(focus.tick(0.39), 0);
+    assert.equal(focus.nucleus({ peak: 0.2, at: 0.4, strength: 20 }), 0);
+    assert.equal(focus.tick(0.41), 0, "keep the minimum time after confirmation");
+    assert.equal(focus.tick(0.417), 1);
+    focus.nucleus({ peak: 0.6, at: 0.8, strength: 20 });
+    assert.equal(focus.tick(0.9), 1, "one speculative word at most");
+    assert.equal(cursor.cursor, 0);
+  }
+});
+
+test("a dense interim and a burst of vowels spend a single speculative step in all languages", () => {
+  for (const [language, text] of [["ru","дед да баба жили"], ["kk","бір шал мен кемпір"], ["en","on the red hill"]]) {
+    const { cursor, focus } = reader(text, language);
+    const tail = text.split(" ").slice(0, 3);
+    const timing = { starts: [0.1, 0.14, 0.18], ends: [0.14, 0.18, 0.22], stableTail: 0 };
+    assert.equal(focus.heard(tail, false, timing), 1);
+    for (const time of [0.45, 0.65, 0.85]) focus.nucleus(nucleus(time));
+    assert.equal(focus.tick(1.1), 1);
+    assert.equal(focus.heard(tail, false, { ...timing, stableTail: 2 }), 3);
+    assert.equal(cursor.cursor, 0, "server stability never credits a word");
+    assert.equal(focus.heard(tail, false, { refused: true }), 0, "even a plausible tail is invalid after refusal");
+    assert.equal(focus.tick(2), 0, "stale speculative anchor stays blocked");
+    assert.equal(focus.heard(tail, false, timing), 0, "a single guess cannot reopen a refused word");
+    assert.equal(focus.heard([], true, { base: 2 }), 0);
+    assert.equal(focus.heard(tail, false, timing), 1, "a new phrase can try again");
+  }
+});
+
+test("one revised interim holds the focus, two contradictions correct it once", () => {
+  const { focus, cursor } = reader("the cat sat down", "en");
+  const timing = { starts: [0.1, 0.4], ends: [0.3, 0.6], stableTail: 0 };
+  assert.equal(focus.heard(["the"], false, { starts: [0.1], ends: [0.3] }), 1);
+  assert.equal(focus.heard(["dog", "sat"], false, timing), 1);
+  assert.equal(focus.heard(["dog", "sat"], false, timing), 0);
+  assert.equal(focus.heard(["the", "cat"], false, timing), 0);
+  assert.equal(focus.heard(["the", "cat"], false, { ...timing, stableTail: 1 }), 2);
+  assert.equal(focus.snaps, 1);
+  assert.equal(cursor.cursor, 0);
+});
+
+test("Web Speech cannot jump a full line from a single revised result", () => {
+  const { focus, cursor } = reader("we saw a fox in the woods", "en");
+  const opening = ["we", "saw"];
+  assert.equal(focus.heard(opening), 2);
+  assert.equal(focus.heard([...opening, "a", "fox", "in", "the"]), 3);
+  assert.equal(focus.heard(opening), 3);
+  cursor.confirm("we saw", true);
+  assert.equal(focus.heard([], true), 2);
+  cursor.seek(0);
+  focus.reset();
+  assert.equal(focus.heard(["we", "saw", "a", "fox"]), 2);
+});
+
+test("a short conflicting partial cannot grant a syllable on a different Kazakh letter", () => {
+  const { focus } = reader("қол жуды", "kk");
+  focus.heard(["кол"], false, { starts: [0.1], ends: [0.3] });
+  focus.nucleus(nucleus(0.5));
+  assert.equal(focus.tick(0.8), 0);
+});
+test("a timed correction can restore one disputed content word, never the entire tail", () => {
+  const timing = { starts: [0.1, 0.5, 0.8], ends: [0.4, 0.7, 1.1], stableTail: 0 };
+  for (const [language, text] of [["ru", "дочка шла домой одна"], ["kk", "мысық сүт ішіп отыр"], ["en", "little cat slept soundly"]]) {
+    const { focus, cursor } = reader(text, language);
+    const spoken = text.split(" ").slice(0, 3);
+    assert.equal(focus.heard(spoken, false, { refused: true }), 0);
+    assert.equal(focus.heard(spoken, false, timing), 1);
+    focus.nucleus(nucleus(1.3));
+    assert.equal(focus.tick(1.8), 1);
+    assert.equal(cursor.cursor, 0);
+    assert.equal(focus.heard([], true, {base: 2}), 0);
+  }
+});
+test("a corrected partial does not pass a missing short word or an inconsistent pair", () => {
+  const timing = { starts: [0.1, 0.5, 0.8], ends: [0.4, 0.7, 1.1], stableTail: 0 };
+  for (const [text, speech] of [["the tiny chair was", "the tiny chair"], ["little cat slept soundly", "little dog slept"]]) {
+    const { focus } = reader(text, "en");
+    const spoken = speech.split(" ");
+    focus.heard([], false, { refused: true });
+    assert.equal(focus.heard(spoken, false, timing), 0);
+  }
+});
+
+test("a short opening look is bounded, ignores a mismatch and never credits or blocks", () => {
+  for (const [lang, text] of [["ru","дед да баба жили"],["kk","бір шал мен кемпір"],["en","on the red hill"]]) {
+    const { focus, cursor } = reader(text, lang);
+    const tail = text.split(" ").slice(0, 3);
+    const timing = { opening: true, starts: [0, 0.12, 0.24], ends: [0.08, 0.2, 0.4] };
+    assert.equal(focus.heard(["other", ...tail.slice(1)], false, timing), 0);
+    assert.equal(focus.heard(tail, false, { ...timing, ends: [0.4, 0.2, 0] }), 0);
+    assert.equal(focus.heard(tail, false, timing), 2);
+    assert.equal(focus.tick(1.2), 2);
+    assert.equal(cursor.cursor, 0);
+    assert.equal(focus.heard([], false, { refused: true }), 0);
+    assert.equal(focus.heard(tail, false, timing), 0);
+  }
+});
+
+test("two one-frame words never spend two opening steps", () => {
+  const { focus, cursor } = reader("well done keep reading", "en");
+  focus.nucleus(nucleus(0.32));
+  focus.tick(0.62);
+  const hint = { opening: true, starts: [0.16, 0.32], ends: [0.2, 0.36] };
+  assert.equal(focus.heard(["well", "done"], false, hint), 1);
+  assert.equal(cursor.cursor, 0);
+});
+
+test("visible marker walks a delayed phrase, drops corrections, and never catches up in one frame", () => {
+  const marker = new ReadingMotion();
+  marker.aim(5, 1, 8);
+  assert.equal(marker.step(10), 1);
+  assert.equal(marker.step(10), 1);
+  assert.equal(marker.step(69), 1);
+  assert.equal(marker.step(70), 2);
+  marker.aim(0, 0, 8);
+  assert.equal(marker.pending, false);
+  assert.equal(marker.step(500), 2);
+  marker.aim(8, 5, 8);
+  assert.equal(marker.step(10000), 3, "tab resumed");
+  assert.equal(marker.step(10000), 3);
+  for (let i = 4; i <= 7; i++) assert.equal(marker.step(10000 + 60 * (i - 3)), i);
+  assert.equal(marker.step(12000), 7, "last word needs verification");
+  marker.aim(8, 8, 8);
+  assert.equal(marker.step(12001), 8);
+  marker.reset(1);
+  assert.equal(marker.index, 1, "manual seek");
+  assert.equal(marker.pending, false);
+});
+
+test("a conflicting result cancels unpainted steps, including the tail of a phrase", () => {
+  const page = "кот пошёл в лес за грибами".split(" ");
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(page);
+  const focus = new ReadingFocus(cursor);
+  focus.setPage(page, "ru");
+  focus.predict.setTiming("fast");
+  const marker = new ReadingMotion();
+  focus.heard(page.slice(0, 4), false, { starts: [0, .3, .7, .8], ends: [.2, .6, .74, 1.1], stableTail: 4 });
+  marker.aim(focus.motionTarget, cursor.cursor, page.length);
+  assert.equal(marker.step(0), 1);
+  assert.equal(marker.pending, true);
+  focus.heard([], false, { refused: true });
+  marker.aim(focus.motionTarget, cursor.cursor, page.length);
+  assert.equal(marker.step(500), 1);
+  assert.equal(marker.pending, false);
+  assert.equal(cursor.cursor, 0);
+});
+
+test("no model score can turn silence, one sustained sound or one peak into a phrase", () => {
+  const clock = new WordBoundary(["у", "нас", "кот", "жил"], "ru", [1, 1, 1, 1], true, [99, []]);
+  for (let i = 1; i <= 50; i++) {
+    clock.frame(-95, 0, 0, i / 100);
+    clock.advance(i / 100, 0, 0);
+  }
+  assert.equal(clock.index, 0);
+  for (let i = 51; i <= 90; i++) {
+    clock.frame(-21, .026, .6, i / 100);
+    if (i === 70) clock.nucleus(nucleus(.64));
+    clock.advance(i / 100, 0, 0);
+  }
+  assert.equal(clock.index, 0, "a steady tone has no consonant evidence");
+  clock.frame(-24, .16, .35, .91);
+  clock.advance(.91, 0, 0);
+  assert.equal(clock.index, 1);
+  for (let i = 92; i <= 140; i++) {
+    clock.frame(-23, .19, .5, i / 100);
+    clock.advance(i / 100, 1, 0);
+  }
+  assert.equal(clock.index, 1, "the same peak is never spent twice");
+  clock.cancel();
+  assert.equal(clock.index, 0);
+  clock.reset(2, 0);
+  clock.advance(.5, 2, 2);
+  assert.equal(clock.index, 0, "a seek forgets the old speech");
+});
+
+test("short pauses disable acoustic guesses even for a high scoring estimate", () => {
+  const clock = new WordBoundary(["we", "can", "go"], "en", [1, 1, 1], true, [99, []]);
+  for (let i = 1; i <= 100; i++) {
+    const on = i % 20 >= 10 || i >= 90;
+    clock.frame(on ? -20 : -95, on ? .14 : 0, on ? .55 : 0, i / 100);
+  }
+  clock.nucleus(nucleus(.92));
+  clock.advance(1, 0, 0);
+  assert.equal(clock.index, 0);
+});
+
+test("both RU and EN use the shipped trees before any answer without granting credit", () => {
+  PredictiveFocus.tuning.maxAhead = 0; // Isolate the trees from the baseline syllable rule.
+  for (const [lang, page] of [["ru", ["кот", "в", "доме"]], ["en", ["we", "can", "go"]]]) {
+    const cursor = new VerifiedReadingCursor();
+    cursor.setPage(page);
+    const focus = new ReadingFocus(cursor);
+    focus.setPage(page, lang);
+    focus.predict.setTiming("fast");
+    focus.restart();
+    for (let i = 1; i <= 62; i++) {
+      focus.frame(i < 10 ? -99 : -22, i % 6 ? .06 : .19, .52, i / 100);
+      if (i === 25) focus.nucleus(nucleus(.21));
+      focus.tick(i / 100);
+    }
+    assert.equal(focus.predict.timing.index, 1);
+    assert.equal(cursor.cursor, 0);
+    focus.heard([], true);
+    assert.equal(focus.predict.timing.index, 0, "guide interruption");
+    focus.setPage(["бір", "екі"], "kk");
+    assert.equal(focus.predict.timing, undefined);
+    focus.setPage(page, lang);
+    focus.predict.setTiming("off");
+    assert.equal(focus.predict.timing, undefined);
+  }
+});
+
+test("one difficult spelling can recover the marker only with two timed words in place", () => {
+  for (const [language, text, heard] of [
+    ["en", "Goldilocks woke up smiling", "goldiloks"],
+    ["ru", "Курочка была дома одна", "курачка"],
+  ]) {
+    const page = text.split(" ");
+    const cursor = new VerifiedReadingCursor();
+    cursor.setPage(page);
+    const focus = new ReadingFocus(cursor);
+    focus.setPage(page, language);
+    focus.predict.setTiming("fast");
+    const timing = { starts: [0, .66, 1.03], ends: [.63, 1, 1.23], stableTail: 0 };
+    const words = [heard, page[1], page[2]];
+    for (const [input, times] of [
+      [words, { ...timing, starts: [0, .5, .6] }],
+      [words, { ...timing, ends: [.63, 1, NaN] }],
+      [words, { ...timing, starts: [0, .05, .1], ends: [.04, .09, .26] }],
+      [["[unk]", ...words.slice(1)], timing],
+      [["other", ...words.slice(1)], timing],
+      [[heard, page[2], page[1]], timing],
+      [words, { ...timing, opening: true }],
+      [words, { ...timing, refused: true }],
+    ]) {
+      focus.reset();
+      focus.heard(input, false, times);
+      assert.equal(focus.motionTarget, 0);
+    }
+    focus.reset();
+    focus.heard(words, false, timing);
+    assert.equal(focus.motionTarget, 3);
+    assert.equal(focus.predict.paused, true, "no acoustic prediction from a disputed word");
+    assert.equal(cursor.cursor, 0, "no credit");
+    focus.heard([], false, { refused: true });
+    assert.equal(focus.motionTarget, 0, "discard pending steps immediately");
+    focus.heard(words, false, timing);
+    focus.heard([], true);
+    assert.equal(focus.motionTarget, 0, "nothing carries over into the next phrase");
+  }
+});
+
+test("a pause freezes a pending syllable until fresh evidence, without blocking a timed answer", () => {
+  for (const lang of ["ru", "en"]) {
+    const page = lang === "ru" ? ["кот", "жил", "дома"] : ["cat", "sat", "down"];
+    const cursor = new VerifiedReadingCursor();
+    cursor.setPage(page);
+    const focus = new ReadingFocus(cursor);
+    focus.setPage(page, lang);
+    focus.predict.setTiming("fast", [-99, []]);
+    for (let i = 1; i <= 40; i++) focus.frame(i < 6 ? -94 : -22, .12, .54, i / 100);
+    focus.nucleus(nucleus(.32));
+    assert.equal(focus.motionTarget, 1);
+    for (let i = 41; i <= 130; i++) {
+      focus.frame(-94, 0, 0, i / 100);
+      focus.tick(i / 100);
+      if (i >= 49) assert.equal(focus.motionTarget, 0);
+    }
+    focus.frame(-18, .2, .2, 1.31);
+    focus.tick(1.31);
+    assert.equal(focus.motionTarget, 0, "a click must not revive an unpainted step");
+    focus.heard([page[0]], false, { starts: [.05], ends: [.41], stableTail: 1 });
+    assert.equal(focus.motionTarget, 1);
+    assert.equal(cursor.cursor, 0);
+  }
+});
+
+test("even a maximum model score cannot pass a long word on one stretched syllable", () => {
+  for (const [language, word] of [["ru", "путешественники"], ["en", "extraordinary"]]) {
+    const clock = new WordBoundary([word, "…"], language, [5, 0], true, [99, []]);
+    for (let i = 1; i <= 75; i++) {
+      clock.frame(i < 6 ? -94 : -22, .12, .54, i / 100);
+      if (i === 22) clock.nucleus(nucleus(.17));
+      clock.advance(i / 100, 0, 0);
+    }
+    assert.equal(clock.index, 0);
+  }
+});
+
+test("an invented browser suffix cannot reappear after a shorter revision", () => {
+  const { focus, cursor } = reader("we saw a fox in the woods", "en");
+  const opening = ["we", "saw"];
+  focus.heard(opening);
+  assert.equal(focus.motionTarget, 1);
+  focus.heard([...opening, "a", "fox", "in", "the"]);
+  assert.equal(focus.motionTarget, 2);
+  focus.heard(opening);
+  assert.equal(focus.motionTarget, 2);
+  focus.heard([...opening, "a"]);
+  assert.equal(focus.motionTarget, 3, "a single fresh word is immediate");
+  assert.equal(cursor.cursor, 0);
 });

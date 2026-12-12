@@ -6,14 +6,15 @@ import { setDarkAppearance, useDarkAppearance } from "./ThemeToggle";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
 
 const key = "bookser.guide.preferences";
-interface Preferences { language: Language; spoken: boolean; effects: boolean; warmup: boolean }
+interface Preferences { language: Language; spoken: boolean; effects: boolean; warmup: boolean; fastHighlight: boolean }
 
-const defaults: Preferences = { language: "ru", spoken: true, effects: true, warmup: true };
+const defaults: Preferences = { language: "ru", spoken: true, effects: true, warmup: true, fastHighlight: false };
 function savedPreferences(): Preferences {
   try {
     const saved = JSON.parse(localStorage.getItem(key) || "null");
     if (LANGUAGES.some(language => language.value === saved?.language)) {
-      return { language: saved.language, spoken: saved.spoken !== false, effects: saved.effects !== false, warmup: saved.warmup !== false };
+      return { language: saved.language, spoken: saved.spoken !== false, effects: saved.effects !== false, warmup: saved.warmup !== false,
+        fastHighlight: saved.fastHighlight === true };
     }
   } catch { /* Private browsing can disable local storage. */ }
   return defaults;
@@ -25,6 +26,7 @@ const GuideSettingsContext = createContext({
   setSpoken: (_spoken: boolean) => {},
   setEffects: (_effects: boolean) => {},
   setWarmup: (_warmup: boolean) => {},
+  setFastHighlight: (_enabled: boolean) => {},
 });
 
 export function GuidePreferences({ children }: { children: ReactNode }) {
@@ -40,6 +42,7 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
       setSpoken: spoken => update({ ...value, spoken }),
       setEffects: effects => update({ ...value, effects }),
       setWarmup: warmup => update({ ...value, warmup }),
+      setFastHighlight: fastHighlight => update({ ...value, fastHighlight }),
     }}>
       {children}
     </GuideSettingsContext.Provider>
@@ -50,7 +53,7 @@ export const useGuidePreferences = () => useContext(GuideSettingsContext);
 
 const copy = GUIDE_SETTINGS_COPY;
 
-export function GuideSettingsButton({ language }: { language?: keyof typeof copy } = {}) {
+export function GuideSettingsButton({ language, allowFast }: { language?: keyof typeof copy; allowFast?: boolean } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
   const dark = useDarkAppearance();
@@ -87,6 +90,10 @@ export function GuideSettingsButton({ language }: { language?: keyof typeof copy
         <span>{labels.warmup}</span>
         <input type="checkbox" checked={preferences.warmup} onChange={event => preferences.setWarmup(event.target.checked)} />
       </label>
+      {allowFast && <label className="guide-switch">
+        <span>{labels.fastHighlight}</span>
+        <input type="checkbox" checked={preferences.fastHighlight} onChange={event => preferences.setFastHighlight(event.target.checked)} />
+      </label>}
       <label className="guide-switch">
         <span><Moon size={17} aria-hidden="true" />{labels.dark}</span>
         <input type="checkbox" checked={dark} onChange={event => setDarkAppearance(event.target.checked)} />

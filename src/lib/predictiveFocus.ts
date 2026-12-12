@@ -24,6 +24,7 @@
  *
  * Pure, shared by the app (ReadingFocus in useSpeechReader) and the latency harness.
  */
+import { WordBoundary, type HighlightMode, type TimingModel } from "./wordBoundary";
 import { teachingSyllables } from "./pronunciation";
 import type { Nucleus } from "./syllableTracker";
 import type { Language } from "./types";
@@ -61,7 +62,7 @@ export class PredictiveFocus {
   /**
    * Numbers so the harness can score variants (LAT_TUNE):
    *  - enabled: 1 = the predictive layer moves the focus, 0 = off (the server focus only).
-   *  - maxAhead: words past the server's focus the prediction may reach.
+   *  - maxAhead: steps beyond the anchor, shared with unstable words in ReadingFocus.
    *  - maxLead: seconds after the anchor time within which nuclei count.
    *  - guard: seconds after the anchor time before nuclei count (the decoder's timestamps of a word's
    *    last letter fall a little before its vowel fades).
@@ -74,11 +75,30 @@ export class PredictiveFocus {
    *    verified cursor; 0 = the focus goes back to the cursor.
    *  - passDelay: seconds after a word's last nucleus is confirmed before the word is passed (the
    *    consonants after the vowel); needs `tick` calls (one per microphone block).
+   *  - peakDelay: cap the wait from a sustained vowel's peak, but always observe its dip
+   *    and wait at least minAfterDip for that path. Zero disables the cap.
    */
-  // Chosen by predictive-replay.mjs on the cursor-latency recordings (speech/evaluation/README.md,
-  // "Predictive focus"). On by default since 2026-12-12 (owner decision, accepting 5-11% snap-backs
-  // for a near-instant p50). Credit stays server-only. Switch off: VITE_PREDICTIVE_FOCUS=0 at build time.
-  static tuning = { enabled: 1, maxAhead: 2, maxLead: 2.4, guard: 0.14, snapOnAnchor: 0, block: 1, passDelay: 0.1, settleKeeps: 1 };
+  // ReadingFocus shares this lead with unstable partial words. A syllable is evidence of
+  // speech, not the identity of the next word. VITE_PREDICTIVE_FOCUS=0 disables projection.
+  static tuning = {
+    enabled: 1, maxAhead: 1, maxLead: 2.4, guard: 0.15, snapOnAnchor: 0, block: 1,
+    passDelay: 0.1, peakDelay: 0.18, minAfterDip: 0.016, settleKeeps: 1,
+  };
+
+  timing?: WordBoundary;
+  private mode: HighlightMode = "off";
+  private ensemble?: TimingModel;
+
+  /** Called before capture, or while paused. KK and untimed readers keep the original rule. */
+  setTiming(mode: HighlightMode, model?: TimingModel) {
+    this.mode = mode;
+    this.ensemble = model;
+    this.timing = mode !== "off" && (this.language === "en" || this.language === "ru")
+      ? new WordBoundary(this.words, this.language, this.syllables, mode === "fast", model) : undefined;
+    this.timing?.reset(this.anchor.index, this.now);
+  }
+
+  get paused() { return this.blocked >= 0; }
 
   private syllables: number[] = [];
   private words: string[] = [];
@@ -98,12 +118,15 @@ export class PredictiveFocus {
       this.words = words as string[];
       this.language = language;
       this.syllables = words.map(word => expectedSyllables(word, language));
+      this.setTiming(this.mode, this.ensemble);
     }
     this.reset(index);
   }
 
   /** Seek, page start, Shyraq speaking: the prediction starts again at this word from now on. */
   reset(index: number, time = this.now) {
+    this.timing?.reset(index, time);
+    this.nuclei = [];
     this.anchor = { index, time };
     this.blocked = -1;
     this.refusedAt = -1;
@@ -113,15 +136,20 @@ export class PredictiveFocus {
   /** A new capture: its audio clock starts at zero again. */
   restart(index = this.anchor.index) {
     this.now = 0;
-    this.nuclei = [];
     this.reset(index, 0);
   }
 
   get index() { return this.predicted; }
   syllablesOf(index: number) { return this.syllables[index] ?? 0; }
 
+  /** Independent support for a short word whose CTC output spans only one or two frames. */
+  voicedNear(start: number, end: number, leftMargin = 0.08) {
+    return this.nuclei.some(({ peak }) => peak >= start - leftMargin && peak <= end + 0.08);
+  }
+
   /** The server's focus reached `index`; the words before it were said by `time`. */
   anchorAt(index: number, time: number) {
+    this.timing?.anchor(index, time);
     this.now = Math.max(this.now, time);
     this.anchor = { index, time };
     if (this.blocked >= 0 && index > this.blocked) this.blocked = -1;
@@ -147,6 +175,7 @@ export class PredictiveFocus {
    * phrase was being decoded is not taken back.
    */
   settle(index: number, time: number) {
+    this.timing?.settle(index, time, this.now);
     this.now = Math.max(this.now, time);
     this.anchor = { index, time };
     this.blocked = -1;
@@ -157,6 +186,7 @@ export class PredictiveFocus {
 
   nucleus(nucleus: Nucleus) {
     this.now = Math.max(this.now, nucleus.at);
+    this.timing?.nucleus(nucleus);
     this.nuclei.push({ peak: nucleus.peak, at: nucleus.at });
     // Keep the last few seconds only.
     while (this.nuclei.length && this.nuclei[0].peak < nucleus.peak - 6) this.nuclei.shift();
@@ -182,15 +212,26 @@ export class PredictiveFocus {
     if (this.blocked >= 0) limit = Math.min(limit, this.blocked);
     let heard = 0;
     const due = this.now - tuning.passDelay;
-    for (const { peak, at } of this.nuclei) if (peak > time + tuning.guard && peak <= time + tuning.maxLead && at <= due + 1e-9) heard++;
-    let at = this.next(index);
-    while (at < limit && heard >= this.syllables[at]) {
+    // At the page start there is no previous word's ending to filter out.
+    const guard = index === 0 ? Math.min(tuning.guard, 0.14) : tuning.guard;
+    for (const { peak, at } of this.nuclei) {
+      if (peak <= time + guard || peak > time + tuning.maxLead) continue;
+      // A long vowel can fade well after its peak. Count that elapsed time
+      // toward the wait, without ever projecting from an unconfirmed peak.
+      const faded = tuning.peakDelay > 0 && this.now - peak >= tuning.peakDelay &&
+        this.now - at >= tuning.minAfterDip;
+      if (at <= due + 1e-9 || faded) heard++;
+    }
+    // A leading «в» / «к» / «с» has no vowel. A clock tick alone must not pass it.
+    let at = heard ? this.next(index) : index;
+    while (heard && at < limit && heard >= this.syllables[at]) {
       heard -= this.syllables[at];
       at = this.next(at + 1);
     }
     at = Math.max(index, Math.min(at, limit));
     this.predicted = mayGoBack || this.blocked >= 0 ? at : Math.max(this.predicted, at);
-    if (this.blocked >= 0) this.predicted = Math.min(this.predicted, Math.max(index, this.blocked));
+    // A refusal can invalidate the previous speculative anchor itself.
+    this.predicted = Math.min(this.predicted, limit);
     return this.predicted;
   }
 }

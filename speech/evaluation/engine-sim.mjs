@@ -148,6 +148,11 @@ async function live(audio, reference, truth) {
   // (same rule as showHeard in useSpeechReader).
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
   focus?.setPage?.(page, language);
+  if ((process.env.LAT_FAST === "1" || process.env.LAT_STEADY === "1") && focus && engine.tracker) {
+    focus.predict.setTiming(process.env.LAT_FAST === "1" ? "fast" : "steady");
+    const capture = engine.tracker.onHop;
+    engine.tracker.onHop = (...frame) => { capture?.(...frame); focus.frame(...frame); };
+  }
   const moved = to => { for (let w = cursor.cursor; w < to; w++) if (focused[w] === undefined) focused[w] = simNow; };
   // The predictive focus (useSpeechReader showNucleus / showTick).
   if (focus?.nucleus && engine.tracker) {

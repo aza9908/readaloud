@@ -4,6 +4,7 @@ import type { Language } from "./types";
 export const LANDING: Record<Language, {
   tag: string; title: string; lead: string; cta: string; store: string; storeSoon: string; chips: [string, string, string];
   phone: string; featuresTitle: string; features: { art: string; title: string; text: string }[];
+  sample: { title: string; page: string; text: string };
   faqTitle: string; faq: { q: string; a: string }[]; meet: string;
 }> = {
   ru: {
@@ -12,7 +13,11 @@ export const LANDING: Record<Language, {
     lead: "Ребёнок читает вслух, Шырақ слушает и подсвечивает слова. За каждую новую страницу монеты, герои и награды, поэтому к книге хочется вернуться. Это игра, после которой остаётся польза.",
     cta: "Попробовать бесплатно", store: "App Store", storeSoon: "Скоро",
     chips: ["Читает вслух вместе с ребёнком", "Три языка", "Отчёт для родителей"],
-    phone: "Экран чтения Bookser: слова сказки подсвечиваются по мере чтения",
+    phone: "Открыть пример чтения с Шырақом",
+    sample: {
+      title: "Курочка Ряба", page: "Страница 1 из 7",
+      text: "Жили-были дед да баба. Была у них курочка Ряба.",
+    },
     featuresTitle: "Что умеет Bookser",
     features: [
       { art: "book", title: "Читаем вслух вместе", text: "Шырақ слушает и подсвечивает каждое прочитанное слово. Трудные слова можно разобрать по слогам." },
@@ -36,7 +41,11 @@ export const LANDING: Record<Language, {
     lead: "Бала дауыстап оқиды, Шырақ тыңдап, сөздерді жарқыратады. Әр жаңа бет үшін монета, кейіпкер мен сыйлық бар, сондықтан кітапқа қайта оралғың келеді. Бұл ойын, бірақ одан пайда көп.",
     cta: "Тегін байқап көру", store: "App Store", storeSoon: "Жақында",
     chips: ["Баламен бірге дауыстап оқиды", "Үш тіл", "Ата-анаға есеп"],
-    phone: "Bookser оқу экраны: ертегі сөздері оқылған сайын жарқырайды",
+    phone: "Шырақпен бірге оқу үлгісін ашу",
+    sample: {
+      title: "Түйе мен бұғы", page: "8 беттің 1-беті",
+      text: "Ертеде түйенің әдемі мүйізі болыпты.",
+    },
     featuresTitle: "Bookser не істей алады",
     features: [
       { art: "book", title: "Бірге дауыстап оқимыз", text: "Шырақ тыңдап, оқылған әр сөзді жарқыратады. Қиын сөздерді буынға бөліп үйренуге болады." },
@@ -60,7 +69,11 @@ export const LANDING: Record<Language, {
     lead: "Your child reads aloud while Shyraq listens and lights up each word. Coins, heroes and rewards for every new page keep them coming back to books. It feels like a game, and it is time well spent.",
     cta: "Try it free", store: "App Store", storeSoon: "Coming soon",
     chips: ["Reads aloud with your child", "Three languages", "Reports for parents"],
-    phone: "The Bookser reading screen: the story's words light up as they are read",
+    phone: "Open the reading sample with Shyraq",
+    sample: {
+      title: "Henny Penny", page: "Page 1 of 8",
+      text: "An acorn fell on Henny Penny's head. Plop!",
+    },
     featuresTitle: "What Bookser does",
     features: [
       { art: "book", title: "Reading aloud together", text: "Shyraq listens and lights up every word that is read. Tricky words can be practised syllable by syllable." },

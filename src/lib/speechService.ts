@@ -10,7 +10,13 @@ import { dropProfanity } from "../../server/profanity.mjs";
 export const SPEECH_SERVICE_ENABLED = import.meta.env.VITE_KAZAKH_ASR === "1";
 export const PHRASE_SECONDS = 8;
 export type PronunciationResult = { status: "matched" | "practice" | "unclear"; focus: string };
-export interface TimedTranscript { text: string; tokens: string[]; timestamps: number[] }
+export interface TimedTranscript {
+  text: string;
+  tokens: string[];
+  timestamps: number[];
+  /** Timed words unchanged across consecutive overlapping server windows, including context. */
+  stablePrefix?: number;
+}
 
 export function narrationChunks(text: string): string[] {
   const limit = 420;

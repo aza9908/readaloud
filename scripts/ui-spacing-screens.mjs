@@ -90,8 +90,8 @@ try {
         await context.addInitScript(prefs => { localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", "light"); }, prefs);
         const page = await context.newPage();
         await page.goto(base);
-        await page.locator(".landing-phone img").waitFor({ timeout: 30000 });
-        await page.locator(".landing-phone img").evaluate(img => img.decode());
+        await page.locator(".phone-screen").waitFor({ timeout: 30000 });
+        await page.locator(".phone-screen img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
         await page.locator(".landing-hero").evaluate(el => el.scrollIntoView({ block: "start" }));
         await capture(page, name("landing"));
         await page.locator(".landing-phone").evaluate(el => el.scrollIntoView({ block: "center" }));

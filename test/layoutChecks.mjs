@@ -6,7 +6,7 @@
 //             cannot move the element out from under it. With a modal open only the dialog counts.
 // - tight:    two controls stacked in the reader's control panel closer than `minGap` px, measured
 //             from the bottom of the lower 3D edge (box-shadow y offset) to the next control.
-// - callouts: a landing callout pill reaching into the phone mockup's screen content (the screenshot)
+// - callouts: a landing callout pill reaching into the phone mockup's screen content
 //             deeper than a thin edge strip (`strip`, 12 px), overlapping another callout, or leaving
 //             the viewport. The frame, bezel, status bar and home indicator may be covered.
 // - small:    touch targets under 44 px (an invisible ::after hit area counts).
@@ -176,11 +176,12 @@ export async function layoutIssues(page, { minGap = 8, minTarget = 44, strip = 1
       }
 
       // Landing: callouts stand at the sides of the phone. They may cover the frame, the bezel, the drawn
-      // status bar and home indicator and a strip at the very edge of the screenshot, never the app's
+      // status bar and home indicator and a strip at the very edge of the sample, never the app's
       // text, buttons or Shyraq inside it, never each other, and never leave the viewport.
-      const shot = document.querySelector(".phone-frame img");
-      if (shot && visible(shot)) {
-        const s = shot.getBoundingClientRect();
+      const screen = document.querySelector(".phone-screen");
+      if (screen && visible(screen)) {
+        const s = screen.getBoundingClientRect();
+        if (screen.scrollWidth > screen.clientWidth + 1) out.callouts.push("Reading sample overflows the phone screen");
         const content = { left: s.left + strip, top: s.top + strip, right: s.right - strip, bottom: s.bottom - strip };
         const overlap = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
         const chips = [...document.querySelectorAll(".landing-chip")].filter(visible);

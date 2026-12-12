@@ -2,6 +2,8 @@ import type { TimedTranscript } from "./speechService";
 
 interface TimedWord { text: string; start: number; end: number }
 
+export function timedWords(result: TimedTranscript, offset: number): TimedWord[];
+
 export class ReadingPace {
   /** Measured seconds between the starts of two words. */
   secondsPerWord: number;
@@ -19,6 +21,8 @@ export class CtcReading {
     verified?: TimedWord[];
     cut?: number;
     tail?: string[];
+    /** Number of initial tail words repeated on the same audio. Display only. */
+    stableTail?: number;
     /** [start, end] of each tail word, seconds from the utterance start. */
     tailTimes?: [number, number][];
   };

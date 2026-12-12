@@ -1,32 +1,22 @@
-/**
- * CurrentWord — the big "read this aloud" prompt.
- *
- * It subscribes directly to the reader's cursor instead of reading the
- * throttled React state, so it updates the instant the highlight moves.
- * Reading `currentIndex` here made the prompt lag up to a second behind the
- * highlighted word — the desync visible in testing.
- *
- * Isolated in its own component so these frequent updates re-render only
- * this small subtree, never the reading surface.
- */
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
+import type { SpeechReaderApi } from "@/hooks/useSpeechReader";
 
-export function CurrentWord({
-  words,
-  subscribeCursor,
-}: {
+/** Update in the same event as the purple word. A partial result can lead
+ * the verified cursor by several words, so the reward stream is not suitable
+ * for this cue. The subscription also supplies its current value on mount. */
+export function CurrentWord({ words, subscribeFocus }: {
   words: string[];
-  subscribeCursor: (fn: (index: number) => void) => () => void;
+  subscribeFocus: SpeechReaderApi["subscribeFocus"];
 }) {
-  const [index, setIndex] = useState(0);
-  useEffect(() => subscribeCursor(setIndex), [subscribeCursor]);
+  const prompt = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const element = prompt.current;
+    if (!element) return;
+    return subscribeFocus(index => {
+      const word = words[index] ?? "";
+      element.textContent = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    });
+  }, [words, subscribeFocus]);
 
-  const raw = words[Math.min(index, Math.max(words.length - 1, 0))] ?? "";
-  const clean = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
-
-  return (
-    <p className="reader-live-word">
-      {clean}
-    </p>
-  );
+  return <p ref={prompt} className="reader-live-word" />;
 }

@@ -435,7 +435,7 @@
 
 /* Reading layout. On phones the controls stay a bottom bar. Wherever there is room, Shyraq and the
    controls move into a left column so the bar never covers the words or the picture. */
-.reader-body { display: contents; }
+.reader-body, .reader-dock { display: contents; }
 @media (min-width: 60rem) and (min-height: 32.01rem) {
   .reader-body {
     --reader-rail-top: calc(8rem + env(safe-area-inset-top));
@@ -444,9 +444,11 @@
     gap: clamp(1rem, 2vw, 1.8rem); width: min(100%, 98rem); margin-inline: auto;
     padding: clamp(1rem, 3dvh, 2rem) max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-right)) 2rem max(clamp(1rem, 2vw, 1.8rem), env(safe-area-inset-left));
   }
-  .reader-body > .reader-controls {
+  .reader-body > .reader-dock {
+    display: block; min-width: 0;
     grid-column: 1; grid-row: 1; position: sticky; top: var(--reader-rail-top); bottom: auto;
-    width: auto; margin: 0; padding: .7rem; border-radius: 1.45rem;
+    width: auto; margin: 0; border-radius: 1.45rem;
+    background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--card-soft);
     max-height: calc(100dvh - var(--reader-rail-top) - 1rem); overflow-y: auto; overscroll-behavior: contain;
   }
   .reader-body > .reader-page, .reader-body > .reader-page:has(> figure) {
@@ -674,12 +676,12 @@
 .reader-shell .reading-canvas .word-skipped { background: none; box-shadow: none; }
 
 /* One big flame button for the child: start, go on, finish. Everything else is quiet paper. */
-.reader-controls .reader-go, .finish-sheet .reader-go {
+.reader-command .reader-go, .finish-sheet .reader-go {
   grid-column: 1 / -1; width: 100%; min-height: 4rem; gap: .6rem; padding: .6rem 1rem;
   border-radius: var(--radius-l); font-size: 1.25rem; font-weight: 800; box-shadow: 0 6px 0 var(--ember);
 }
-.reader-controls .reader-go:active:enabled, .finish-sheet .reader-go:active:enabled { transform: translateY(4px); box-shadow: 0 2px 0 var(--ember); }
-.reader-controls .reader-go > svg { flex: none; }
+.reader-command .reader-go:active:enabled, .finish-sheet .reader-go:active:enabled { transform: translateY(4px); box-shadow: 0 2px 0 var(--ember); }
+.reader-command .reader-go > svg { flex: none; }
 /* Secondary rows step back: small paper tiles, 48 px as service controls. */
 .reader-paused-actions .reader-tile, .reader-paused-actions .guide-settings-button { min-height: 52px; font-size: .76rem; opacity: .92; }
 .reader-live-actions .reader-pause { width: 48px; min-height: 48px; }
@@ -909,14 +911,77 @@
 .reader-settings-row span { display: grid; gap: .2rem; }
 .reader-settings-row small { color: var(--muted); font-size: .86rem; line-height: 1.35; }
 
-/* Main reading button kept in reach on phones: floats at the bottom edge while the real one is scrolled away. */
-.reader-go-float {
-  position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
-  padding: .55rem max(.9rem, env(safe-area-inset-right)) calc(.65rem + env(safe-area-inset-bottom)) max(.9rem, env(safe-area-inset-left));
-  background: linear-gradient(to top, var(--canvas) 62%, transparent);
-  pointer-events: none;
-  animation: reader-go-float-in .24s cubic-bezier(0.34, 1.56, 0.64, 1);
+/* A single primary action in normal flow. On a phone the two transparent wrappers
+   make the entire book its sticky containing block. On wide screens it sticks to the
+   bottom of the side rail. Its full height, including the ember edge and safe area, is
+   always reserved after the tools so even the last row can be scrolled into view. */
+.reader-command {
+  position: sticky; bottom: 0; z-index: 20; flex: none;
+  display: flex; align-items: stretch; gap: .625rem;
+  width: min(100%, 42.5rem); margin-inline: auto;
+  padding: .75rem max(.875rem, env(safe-area-inset-right)) calc(1.125rem + env(safe-area-inset-bottom)) max(.875rem, env(safe-area-inset-left));
+  background: var(--surface); border-top: 1px solid var(--edge);
 }
-.reader-go-float > .reader-go { pointer-events: auto; width: min(100%, 30rem); margin-inline: auto; display: flex; }
-@keyframes reader-go-float-in { from { opacity: 0; transform: translateY(1.2rem); } }
-@media (prefers-reduced-motion: reduce) { .reader-go-float { animation: none; } }
+.reader-command .reader-go { flex: 1 1 auto; min-width: 0; width: auto; min-height: 3.5rem; font-size: 1.125rem; border-radius: var(--radius-m); }
+.reader-command .reader-jump {
+  flex: none; flex-direction: column; gap: .15rem; min-width: 4.5rem;
+  padding: .25rem .5rem; color: var(--accent-ink);
+  font: 750 .875rem/1.15 var(--font-display); border-radius: var(--radius-m);
+  border: 2px solid var(--edge); box-shadow: var(--lift);
+}
+.reader-command .reader-jump:active { transform: translateY(2px); box-shadow: 0 2px var(--line-deep); }
+.reader-dock .reader-controls[data-stay-visible="false"] {
+  position: static; margin-bottom: 0; padding-bottom: .75rem;
+  background: var(--surface); border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.reader-dock .reader-paused-actions :is(.reader-tile, .guide-settings-button) {
+  gap: .25rem; padding: .5rem .15rem; min-height: 64px;
+  font-size: .9375rem; opacity: 1; white-space: normal; overflow-wrap: anywhere;
+}
+.reader-dock .reader-paused-actions .reader-tile span { overflow: visible; }
+.reader-dock .guide-settings-label { font-size: inherit; }
+.reader-dock .reader-page-nav .reader-bookmark, .reader-dock .warmup-offer {
+  min-height: 3rem; font-size: 1rem; line-height: 1.2; font-weight: 700;
+}
+.reader-dock .reader-page-nav .reader-listen-page { white-space: normal; }
+.reader-dock .reader-paused-actions { scroll-margin-block-end: calc(6.5rem + env(safe-area-inset-bottom)); }
+.reader-shell .reader-book h1 { letter-spacing: 0; font-weight: 800; }
+.reader-shell .reader-credit { color: var(--accent-ink); font-weight: 650; }
+.reader-shell .reader-toolbar { background: var(--surface); }
+.reader-shell .word-audio-hint { font-size: .9375rem; line-height: 1.25; }
+.reader-shell .reader-page .reading-canvas { min-width: 0; }
+.reader-shell .reading-canvas .syl-split { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.reader-shell .reading-canvas .syl-split .syl { display: inline-block; max-width: 100%; }
+
+@media (max-width: 59.99rem), (max-height: 32rem) {
+  .reader-dock .reader-controls[data-stay-visible="true"] {
+    position: sticky; bottom: 0; max-height: 42dvh; overflow-y: auto;
+    margin-bottom: 0; background: var(--surface);
+  }
+  .reader-dock .reader-live { order: -1; }
+  .reader-dock .reader-live-actions { gap: .5rem; margin-left: auto; }
+  .reader-dock .reader-live-row { flex-wrap: wrap; }
+  .reader-dock .reader-live-prompt { flex: 1 1 6rem; }
+  .reader-command { box-shadow: 0 -4px 12px -8px rgb(36 25 63 / .22); }
+}
+@media (min-width: 60rem) and (min-height: 32.01rem) {
+  .reader-body > .reader-dock .reader-controls {
+    position: static; margin: 0; width: 100%; padding: .75rem;
+    background: transparent; border: none; box-shadow: none;
+  }
+  .reader-command { padding: .75rem .75rem 1.125rem; }
+  .reader-command .reader-jump:not(.reader-cancel) { display: none; }
+}
+@media (max-width: 39.99rem) {
+  .reader-shell .reader-meter-stats { grid-area: 2 / 6 / 3 / 13; flex-wrap: wrap; row-gap: .125rem; font-size: .8125rem; }
+  .reader-shell .reader-book p { font-size: .875rem; }
+  .reader-shell .reader-topline > .type-controls { grid-area: 2 / 1 / 3 / 6; }
+  .reader-shell .reader-toolbar { row-gap: .75rem; }
+  .reader-dock .reader-guide-copy p { font-size: 1.0625rem; }
+}
+@media (max-width: 23rem) {
+  .reader-dock .reader-paused-actions:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .875rem; }
+  .reader-dock .reader-paused-actions:has(> :nth-child(4)) > button { flex-direction: row; gap: .375rem; min-height: 3.5rem; }
+  .reader-command .reader-go { font-size: 1rem; padding-inline: .5rem; }
+  .reader-command .reader-jump { min-width: 4rem; }
+}

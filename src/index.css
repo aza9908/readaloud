@@ -125,6 +125,8 @@ h1, h2, h3, .font-display {
 }
 .word-pending { color: inherit; }
 .word-current {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   color: #fff;
   background-color: var(--accent);
   box-shadow: none;
@@ -145,6 +147,25 @@ h1, h2, h3, .font-display {
   .has-focus-glide .focus-glide[data-jump="true"] { transition: opacity 60ms linear; }
   .has-focus-glide:has(.word-current[data-glide]) .focus-glide { opacity: 1; }
   .has-focus-glide .word-current[data-glide] { background-color: transparent; }
+}
+
+.reader-retry-word {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: start;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.reader-retry-word b { text-decoration: underline; text-underline-offset: .16em; }
+.reader-retry-word:focus-visible { outline: 2px solid currentColor; border-radius: .4rem; }
+
+/* While the child reads, put both the ink and its backing on the new word in
+   the same paint. The microphone meter already smooths its samples in the hook. */
+.reader-shell[data-focus="reading"] .reading-canvas [data-word-index],
+.reader-shell[data-focus="reading"] .has-focus-glide .focus-glide,
+.reader-shell[data-focus="reading"] .reader-mic-level i {
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
