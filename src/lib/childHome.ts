@@ -185,7 +185,7 @@ export const childTabs = ["home", "library", "heroes", "progress"] as const;
 export type ChildTab = typeof childTabs[number];
 export const TAB_LABEL: Record<Language, Record<ChildTab, string>> = {
   ru: { home: "Дом", library: "Книги", heroes: "Герои", progress: "Успехи" },
-  kk: { home: "Үй", library: "Кітаптар", heroes: "Кейіпкерлер", progress: "Жетістіктер" },
+  kk: { home: "Үй", library: "Кітаптар", heroes: "Кейіпкер", progress: "Жетістік" },
   en: { home: "Home", library: "Books", heroes: "Heroes", progress: "Progress" },
 };
 export const TAB_PATH: Record<ChildTab, string> = { home: "/home", library: "/library", heroes: "/heroes", progress: "/progress" };

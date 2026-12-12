@@ -25,16 +25,20 @@ export function LandingHero({ language, onStart, appleMark }: { language: Langua
         </button>
       </div>
     </div>
+    {/* The callouts sit beside the phone where the figure has room and in a row under it where it
+        has not (a container query on the figure), never on the phone's screen. */}
     <figure className="landing-phone">
-      <div className="phone-frame">
-        <img src={readingPhone} width={390} height={844} alt={c.phone} decoding="async" />
+      <div className="landing-stage">
+        <div className="phone-frame">
+          <img src={readingPhone} width={390} height={844} alt={c.phone} decoding="async" />
+        </div>
+        <ul className="landing-chips">
+          {c.chips.map((chip, i) => {
+            const Icon = chipIcons[i];
+            return <li key={chip} className="landing-chip" data-chip={i}><span aria-hidden="true"><Icon size={20} strokeWidth={2.4} /></span>{chip}</li>;
+          })}
+        </ul>
       </div>
-      <ul className="landing-chips">
-        {c.chips.map((chip, i) => {
-          const Icon = chipIcons[i];
-          return <li key={chip} className="landing-chip" data-chip={i}><span aria-hidden="true"><Icon size={20} strokeWidth={2.4} /></span>{chip}</li>;
-        })}
-      </ul>
     </figure>
   </section>;
 }

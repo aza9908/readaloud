@@ -60,28 +60,31 @@
 .landing-store small { display: block; margin-bottom: .15rem; font: 700 .8125rem/1 var(--font-display); }
 .landing-store:active { transform: none; }
 
-.landing-phone { position: relative; display: grid; justify-items: center; margin: 0; padding-block: var(--s1) var(--s2); }
+.landing-phone { container-type: inline-size; min-width: 0; margin: 0; padding-block: var(--s1) var(--s2); }
+/* Narrow figure: the phone, then the callouts as a centred row under it. */
+.landing-stage { display: grid; justify-items: center; gap: var(--s3); }
 .phone-frame {
-  position: relative; width: min(16rem, 64vw); aspect-ratio: 390 / 844; border: .55rem solid #1d1436; border-radius: 2.6rem;
+  position: relative; width: min(16rem, 64cqi); aspect-ratio: 390 / 844; border: .55rem solid #1d1436; border-radius: 2.6rem;
   background: var(--paper); overflow: hidden; box-shadow: 0 24px 48px -24px rgb(44 29 82 / .55), 0 0 0 2px rgb(255 255 255 / .35);
 }
 .phone-frame::before { content: ""; position: absolute; z-index: 1; top: .45rem; left: 50%; width: 32%; height: 1.15rem; border-radius: var(--radius-pill); background: #1d1436; transform: translateX(-50%); }
 .phone-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.landing-chips { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.landing-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1); width: 100%; margin: 0; padding: 0; list-style: none; }
 .landing-chip {
-  position: absolute; display: flex; align-items: center; gap: .5rem; max-width: min(13.5rem, 56%); padding: .5rem .85rem .5rem .5rem;
+  display: flex; align-items: center; gap: .5rem; min-width: 0; max-width: 100%; padding: .5rem .85rem .5rem .5rem;
   border: 2px solid var(--line); border-radius: var(--radius-pill); background: var(--paper-raised); color: var(--text);
-  font: 750 .9375rem/1.2 var(--font-display); box-shadow: var(--float);
+  font: 750 .9375rem/1.2 var(--font-display); box-shadow: var(--float); overflow-wrap: anywhere;
 }
 .landing-chip > span { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--flame-fill); color: var(--on-flame); }
-.landing-chip[data-chip="0"] { top: 12%; left: 0; }
-.landing-chip[data-chip="1"] { top: 44%; right: 0; }
-.landing-chip[data-chip="2"] { bottom: 14%; left: 2%; }
+/* Wide figure (tablet, desktop): the callouts stand in a column beside the phone, fully outside it. */
+@container (min-width: 30rem) {
+  .landing-stage { grid-template-columns: auto minmax(0, 13.5rem); justify-content: center; align-items: center; column-gap: var(--s3); }
+  .phone-frame { width: min(18rem, 52cqi); }
+  .landing-chips { flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: var(--s2); }
+  .landing-chip[data-chip="1"] { margin-inline-start: var(--s3); max-width: calc(100% - var(--s3)); }
+}
 @media (min-width: 56rem) {
   .landing-hero { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); padding-block: var(--s4) 3rem; border-radius: 0 0 2.5rem 2.5rem; }
-  .phone-frame { width: min(18rem, 26vw); }
-  .landing-chip[data-chip="0"] { left: -2%; }
-  .landing-chip[data-chip="1"] { right: -2%; }
 }
 .landing-meet { margin-bottom: var(--s1); }
 

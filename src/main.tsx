@@ -13,6 +13,7 @@ import "./own-tale.css";
 import "./child-shell.css";
 import "./polish.css";
 import "./motion.css";
+import "./rhythm.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 import { installTapOrigin } from "@/lib/motion";

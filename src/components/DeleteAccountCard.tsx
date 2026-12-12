@@ -58,7 +58,7 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
           </button>
         </div>
       ) : (
-        <button className="w-full mt-3 py-2 text-sm font-bold text-red-500" onClick={() => setConfirming(true)}>
+        <button className="w-full mt-3 min-h-12 py-2 text-sm font-bold text-red-500" onClick={() => setConfirming(true)}>
           Удалить аккаунт
         </button>
       )}
