@@ -36,7 +36,8 @@ async function accept({ key, language, utterance, offset, samples }) {
   const before = entry.stream.cpu;
   const words = await entry.stream.accept(samples);
   // `heard`: seconds of the phrase the encoder has consumed (the words cover up to here).
-  return { words, received: entry.stream.samples, heard: +(entry.stream.frameOffset * entry.stream.model.frameSeconds).toFixed(3),
+  // `next`: samples of the phrase the next chunk needs; the app sends its next look once it has them.
+  return { words, received: entry.stream.samples, next: entry.stream.next, heard: +(entry.stream.frameOffset * entry.stream.model.frameSeconds).toFixed(3),
     cpu: +(entry.stream.cpu - before).toFixed(4) };
 }
 

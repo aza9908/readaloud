@@ -210,7 +210,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       decodeTime.observe((performance.now() - started) / 1000, { route: "stream" });
       streamAudio.inc({ language: data.language }, samples.length / SAMPLE_RATE);
       streamCpu.inc({ language: data.language }, answer.cpu);
-      if (!res.destroyed) send(res, 200, { words: answer.words, received: answer.received, heard: answer.heard });
+      if (!res.destroyed) send(res, 200, { words: answer.words, received: answer.received, heard: answer.heard, next: answer.next });
     } finally {
       const left = streamFamilies.get(uid) - 1;
       if (left) streamFamilies.set(uid, left);

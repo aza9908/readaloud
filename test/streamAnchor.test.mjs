@@ -64,12 +64,14 @@ test("stream words after the verified ones move the focus, with times on the rea
   assert.ok(Math.abs(heard[0].timing.base - (start + 0.42)) < 1e-9, "anchored after the last verified word");
   assert.deepEqual(heard[0].timing.starts.map(t => +(t - start).toFixed(3)), [0.48, 0.84]);
   assert.deepEqual(heard[0].timing.ends.map(t => +(t - start).toFixed(3)), [0.8, 0.92]);
-  // An older stream answer (it heard less of the phrase) is not shown.
-  audio.acceptStream(snapshot, { words: [["мыла", 0.48, 0.8]], heard: windowEnd + 0.1 });
-  assert.equal(heard.length, 1);
+  // An older stream answer (it heard less of the phrase) may move the focus, but its times do not anchor.
+  audio.acceptStream(snapshot, { words: [["мама", 0.08, 0.44], ["мыла", 0.48, 0.8]], heard: windowEnd + 0.1 });
+  assert.equal(heard.length, 2);
+  assert.deepEqual(heard[1].words, ["мыла"]);
+  assert.equal(heard[1].timing, undefined);
 });
 
-test("a window answer that heard less than the stream does not move the focus back; a refusal still blocks", () => {
+test("a window answer that heard less than the stream moves the focus but does not anchor it", () => {
   const { audio, heard } = reader();
   audio.push(loud(0.6));
   look(audio, { ...empty, stream: 0.32 });
@@ -78,7 +80,21 @@ test("a window answer that heard less than the stream does not move the focus ba
   const before = heard.length;
   audio.push(loud(0.4));
   look(audio, { text: "мама", tokens: ["мама"], timestamps: [0.1] });
-  assert.equal(heard.length, before, "the window ended before what the stream had heard: no tentative update");
+  assert.equal(heard.length, before + 1);
+  assert.equal(heard[heard.length - 1].timing, undefined, "the window ended before what the stream had heard: no anchor");
+});
+
+test("the next stream look waits for the server's next chunk", () => {
+  const { audio } = reader();
+  audio.push(loud(0.6));
+  look(audio, { ...empty, stream: 0.32 });
+  const first = audio.streamSnapshot();
+  const end = first.offset + first.samples.length;
+  audio.acceptStream(first, { words: [], heard: 0.32, next: end + 4000 });
+  audio.push(loud(0.2));
+  assert.equal(audio.streamSnapshot(), undefined, "0.2 s more is not yet the 0.25 s the next chunk needs");
+  audio.push(loud(0.06));
+  assert.ok(audio.streamSnapshot(), "sent as soon as the chunk is complete");
 });
 
 test("a lost stream stops for that phrase only; a phrase that is no longer read is ignored", () => {

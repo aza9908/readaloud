@@ -102,6 +102,7 @@ test("greedy RNN-T over streamed chunks: tokens at their frames, words with time
   assert.deepEqual(steps.map(step => step.position), [0, 2, 4], "whole chunks only, all ready chunks in one call");
   assert.deepEqual(steps[0].language, [1, 0], "the language vector is passed");
   assert.equal(stream.frameOffset, 8, "every encoder frame decoded once");
+  assert.equal(stream.next, 16 + (32 + 8 - 1) * 4, "the next chunk (8 more mel frames) needs this many samples");
 });
 
 test("a frame that keeps emitting moves on after max_symbols", async () => {

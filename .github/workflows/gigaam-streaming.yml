@@ -17,8 +17,11 @@ permissions:
   actions: read
 env:
   EXPORT_RUN: "48953580048"
+  # Run 48954587872 measured accuracy and made the reading audio; a push measures latency on that same audio.
+  AUDIO_RUN: "48954587872"
 jobs:
   accuracy:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -74,6 +77,7 @@ jobs:
         run: cat /tmp/parity.log /tmp/wer.log /tmp/cpu.log | grep -E '^(MEL|PARITY|WER|STREAM-CPU)' | cut -c1-600 | sed 's/%/%25/g; s/^/::notice title=accuracy ${{ matrix.language }}::/'
 
   audio:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -110,9 +114,9 @@ jobs:
 
   latency:
     needs: [audio, accuracy]
-    if: ${{ !cancelled() && needs.audio.result == 'success' }}
+    if: ${{ !cancelled() && needs.audio.result != 'failure' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -145,6 +149,8 @@ jobs:
         with:
           name: fast-${{ matrix.language }}
           path: /tmp/fast
+          run-id: ${{ github.event_name == 'workflow_dispatch' && github.run_id || env.AUDIO_RUN }}
+          github-token: ${{ github.token }}
       - name: Control (no stream), then streaming, live and one after the other; predictive layer replayed on each
         run: |
           nproc; free -g | head -2
@@ -154,17 +160,23 @@ jobs:
           live control BOOKSER_STREAMING=
           live stream BOOKSER_STREAMING=${{ matrix.streaming }}
           if [ -n "${{ matrix.extra }}" ]; then live stream-${{ matrix.extra }} BOOKSER_STREAMING=${{ matrix.extra }}; fi
-          for label in control stream ${{ matrix.extra && format('stream-{0}', matrix.extra) || '' }}; do
-            LAT_LABEL=$label-predictive LAT_TUNE='{"enabled":1}' LAT_REPLAY=/tmp/replay-$label.json \
-              node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/run-$label-predictive.log 2>&1 || tail -n 5 /tmp/run-$label-predictive.log
-          done
+          replay() { LAT_LABEL=$1 LAT_TUNE="$3" LAT_REPLAY=/tmp/replay-$2.json \
+            node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/run-$1.log 2>&1 || tail -n 5 /tmp/run-$1.log; }
+          for label in control stream ${{ matrix.extra && format('stream-{0}', matrix.extra) || '' }}; do replay $label-predictive $label '{"enabled":1}'; done
+          # The stream's word times, corrected for the transducer's emission delay, and stream words that do not block.
+          replay stream~shift0.1-predictive stream '{"enabled":1,"streamShift":0.1}'
+          replay stream~shift0.2-predictive stream '{"enabled":1,"streamShift":0.2}'
+          replay stream~noblock-predictive stream '{"enabled":1,"streamBlock":0}'
+          replay stream~shift0.1-noblock-predictive stream '{"enabled":1,"streamShift":0.1,"streamBlock":0}' 
           cat /tmp/run-*.log | grep 'LATENCY ' > /tmp/latency-$l.jsonl
           node speech/evaluation/stream-summary.mjs /tmp/latency-$l.jsonl | tee /tmp/summary-$l.md
-      - name: Load, 16 readers on 4 cores (each version its own trace)
+      - name: Load, 8 and 16 readers on 4 cores (each version its own trace)
         run: |
           l=${{ matrix.language }}
-          LOAD_LANGUAGE=$l BOOKSER_STREAMING= node speech/evaluation/reading-load.cjs /tmp/trace-control.json 16 60 | tee /tmp/load-$l.log
-          LOAD_LANGUAGE=$l BOOKSER_STREAMING=${{ matrix.streaming }} node speech/evaluation/reading-load.cjs /tmp/trace-stream.json 16 60 | tee -a /tmp/load-$l.log
+          for n in 8 16; do
+            LOAD_LANGUAGE=$l BOOKSER_STREAMING= node speech/evaluation/reading-load.cjs /tmp/trace-control.json $n 60 | tee -a /tmp/load-$l.log
+            LOAD_LANGUAGE=$l BOOKSER_STREAMING=${{ matrix.streaming }} node speech/evaluation/reading-load.cjs /tmp/trace-stream.json $n 60 | tee -a /tmp/load-$l.log
+          done
       - name: Results
         run: |
           grep -h '^| ' /tmp/summary-${{ matrix.language }}.md | head -n 30
@@ -178,4 +190,5 @@ jobs:
             /tmp/summary-${{ matrix.language }}.md
             /tmp/load-${{ matrix.language }}.log
             /tmp/trace-*.json
+            /tmp/replay-*.json
           retention-days: 14

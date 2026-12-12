@@ -13,6 +13,11 @@
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 
+// CPU of this thread (Node 23.9+ / 22.19+); the whole process's otherwise, which is right only while nothing
+// else runs (the benchmarks), not under load.
+const threadCpu = typeof process.threadCpuUsage === "function" ? () => process.threadCpuUsage() : () => process.cpuUsage();
+const THREAD_CPU = typeof process.threadCpuUsage === "function";
+
 /** Log-mel features as GigaAM's FeatureExtractor computes them with center=False (torchaudio MelSpectrogram, log). */
 class MelFrontend {
   constructor(meta) {
@@ -125,20 +130,23 @@ class GigaStream {
     this.prediction = undefined;
     this.predictionHidden = undefined;
     this.samples = 0;
+    this.melFrames = 0;         // log-mel frames made so far
     this.cpu = 0;               // seconds of compute spent on this stream
   }
 
   /** Feed new 16 kHz samples (Float32Array); `final` encodes what is left (end of the utterance). */
   async accept(samples, final = false) {
-    const began = process.cpuUsage();
+    const began = threadCpu();
     this.samples += samples.length;
-    this.pending.push(...this.mel.push(samples));
+    const frames = this.mel.push(samples);
+    this.melFrames += frames.length;
+    this.pending.push(...frames);
     const size = this.model.meta.subsampling_factor * this.chunk;
     const count = final ? this.pending.length : Math.floor(this.pending.length / size) * size;
     // All whole chunks in one call, as GigaAM's runner does (the last, at `final`, zero-padded).
     if (count) await this.encode(this.pending.splice(0, count), size);
-    const used = process.cpuUsage(began);
-    this.cpu += (used.user + used.system) / 1e6;
+    const now = threadCpu();
+    this.cpu += (now.user - began.user + now.system - began.system) / 1e6;
     return this.words();
   }
 
@@ -256,6 +264,13 @@ class GigaStream {
   }
 
   get text() { return this.words().map(([text]) => text).join(" "); }
+
+  /** Samples of the stream needed before the next chunk can be encoded (the app sends its next look then). */
+  get next() {
+    const { meta } = this.model;
+    const encoded = this.melFrames - this.pending.length;
+    return meta.n_fft + (encoded + meta.subsampling_factor * this.chunk - 1) * meta.hop;
+  }
 }
 
-module.exports = { MelFrontend, StreamModel, GigaStream };
+module.exports = { MelFrontend, StreamModel, GigaStream, THREAD_CPU };

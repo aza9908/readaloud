@@ -101,7 +101,7 @@ export async function transcribeReading(language: Language, segment: RecordedSeg
 export interface StreamDelta { session: string; utterance: number; offset: number; pcm: string }
 
 export async function streamReading(language: Language, delta: StreamDelta, signal: AbortSignal) {
-  const result = await (await postSpeech("stream", { language, ...delta }, signal)).json() as { words: [string, number, number][]; received: number; heard?: number };
+  const result = await (await postSpeech("stream", { language, ...delta }, signal)).json() as { words: [string, number, number][]; received: number; heard?: number; next?: number };
   if (!Array.isArray(result?.words) || !result.words.every(word => Array.isArray(word) && typeof word[0] === "string" &&
       Number.isFinite(word[1]) && Number.isFinite(word[2]))) throw new Error("Invalid stream response");
   return result;

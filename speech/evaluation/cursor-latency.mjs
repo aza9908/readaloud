@@ -252,6 +252,8 @@ async function live(audio, reference, truth, family) {
   const flights = [];
   let requests = 0, decodeSeconds = 0, measuredSeconds = 0, verified = 0, skippedWords = 0;
   let streamFlight, streamRequests = 0, streamSeconds = 0, streamFailures = 0;
+  // Stream word ends against the true ends (complete words only, the first time each page word is heard).
+  const streamOffsets = [], streamSeen = new Set(), phraseFrom = new Map();
   const pass = (to, by, heard) => {
     for (let w = 0; w < to; w++) if (passedAt[w] === undefined) { passedAt[w] = now; movedBy[w] = by; focusHeard[w] = heard; }
   };
@@ -358,7 +360,22 @@ async function live(audio, reference, truth, family) {
     // A stream answer that is back moves the focus (ServerReading.sendStream → ReadingAudio.acceptStream).
     if (streamFlight && streamFlight.done <= now) {
       mover = streamFlight;
-      if (streamFlight.answer) engine.acceptStream(streamFlight.snapshot, streamFlight.answer);
+      if (streamFlight.answer) {
+        const { snapshot, answer } = streamFlight;
+        const base = snapshot.utterance.start / RATE;
+        let at = phraseFrom.get(snapshot.id) ?? Math.max(0, cursor.cursor - 1);
+        phraseFrom.set(snapshot.id, at);
+        for (const [text, , end] of answer.words.slice(0, -1)) {
+          const said = normalizeWord(text);
+          for (let w = at; w < Math.min(page.length, at + 4); w++) {
+            if (normalizeWord(page[w]) !== said) continue;
+            if (!streamSeen.has(w) && truth[w] !== undefined && truth[w] !== null) { streamSeen.add(w); streamOffsets.push(base + end - truth[w]); }
+            at = w + 1;
+            break;
+          }
+        }
+        engine.acceptStream(snapshot, answer);
+      }
       mover = undefined;
       streamFlight = undefined;
     }
@@ -437,7 +454,7 @@ async function live(audio, reference, truth, family) {
   if (wrongSince >= 0) wrongEpisodes.push(total / RATE - wrongSince);
   return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
     givenBack, aheadOfVoice, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
-    streamRequests, streamSeconds, streamFailures, streamChunk: engine.streamChunk ?? 0,
+    streamRequests, streamSeconds, streamFailures, streamChunk: engine.streamChunk ?? 0, streamOffsets,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
 
@@ -457,6 +474,7 @@ for (const set of SETS) {
   let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
   let streamRequests = 0, streamSeconds = 0, streamFailures = 0, streamChunk = 0, streamMoved = 0;
+  const streamOffsets = [];
   const streamCpuBefore = await streamCpuSeconds();
   let givenBack = 0, aheadOfVoice = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
   const wrongEpisodes = [], snapBacks = [];
@@ -477,6 +495,7 @@ for (const set of SETS) {
         seconds: run.seconds, hops: bytes.toString("base64"), events: run.dump.events }));
     }
     if (row.wpm) wpm.push(row.wpm);
+    streamOffsets.push(...run.streamOffsets);
     streamRequests += run.streamRequests; streamSeconds += run.streamSeconds; streamFailures += run.streamFailures; streamChunk ||= run.streamChunk;
     run.movedBy.forEach(by => { if (by?.stream) streamMoved++; });
     rollbacks += run.rollbacks; focusMoved += run.focusMoved; requests += run.requests; decodeSeconds += run.decodeSeconds; measuredSeconds += run.measuredSeconds; seconds += run.seconds;
@@ -553,7 +572,9 @@ for (const set of SETS) {
   const streamCpu = (await streamCpuSeconds()) - streamCpuBefore;
   if (streamRequests || streamChunk) Object.assign(report, { streamChunk, streamLooksPerSecond: +(streamRequests / seconds).toFixed(2),
     streamComputePerSecond: +(streamSeconds / seconds).toFixed(3), streamCpuPerSecond: +(streamCpu / seconds).toFixed(3),
-    streamFailures, streamMovedWords: streamMoved });
+    streamFailures, streamMovedWords: streamMoved,
+    // A stream word's end minus the word's true end (exact on the joined sets), ms: how late the transducer writes it.
+    streamEndOffsetP10ms: ms(quantile(streamOffsets, .1)), streamEndOffsetP50ms: ms(quantile(streamOffsets, .5)), streamEndOffsetP90ms: ms(quantile(streamOffsets, .9)), streamEndOffsetN: streamOffsets.length });
   Object.assign(report, { requestsPerSecond: +(requests / seconds).toFixed(2), decodeCpuPerSecond: +(decodeSeconds / seconds).toFixed(3),
     measuredDecodeMs: Math.round(1000 * measuredSeconds / Math.max(1, requests)) });
   console.log("LATENCY " + JSON.stringify(report));
