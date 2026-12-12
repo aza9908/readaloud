@@ -2754,17 +2754,28 @@
    "К вечеру впереди заблестела вода. Это был родник под старым деревом. Алдар напился и сказал огоньку спасибо.",
    "Домой они шли под звёздами. Шырак светил на тропинку, и Алдар не боялся. С тех пор они лучшие друзья."
   ],
-  "images": null,
+  "images": {
+   "cover": "ogonek-cover",
+   "pages": [
+    "ogonek-01",
+    "ogonek-02",
+    "ogonek-03",
+    null,
+    "ogonek-05",
+    null
+   ]
+  },
   "source": {
    "title": "Огонёк и мальчик",
    "author": "Команда Bookser",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: авторская сказка команды Bookser о степном огоньке Шыраке, талисмане приложения. Сюжет и текст наши.",
+   "attribution": "Bookser original: авторская сказка команды Bookser о степном огоньке Шыраке, талисмане приложения. Сюжет и текст наши. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
    "retrieved": null,
    "adapted": false,
-   "basis": "original"
+   "basis": "original",
+   "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
   }
  },
  {
@@ -2781,17 +2792,28 @@
    "Кешке қарай алдан су жарқырапты. Бұл кәрі ағаштың түбіндегі бұлақ екен. Алдар су ішіп, Шыраққа рахмет айтыпты.",
    "Үйге олар жұлдыздардың астымен қайтыпты. Шырақ жолды жарықтандырыпты, Алдар қорықпапты. Содан бері олар ең жақын дос болып қалыпты."
   ],
-  "images": null,
+  "images": {
+   "cover": "ogonek-cover",
+   "pages": [
+    "ogonek-01",
+    "ogonek-02",
+    "ogonek-03",
+    null,
+    "ogonek-05",
+    null
+   ]
+  },
   "source": {
    "title": "Шырақ пен бала",
    "author": "Bookser командасы",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: Bookser командасы жазған ертегі, кейіпкері қосымшаның тұмары Шырақ. Сюжеті мен мәтіні біздікі.",
+   "attribution": "Bookser original: Bookser командасы жазған ертегі, кейіпкері қосымшаның тұмары Шырақ. Сюжеті мен мәтіні біздікі. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
    "retrieved": null,
    "adapted": false,
-   "basis": "original"
+   "basis": "original",
+   "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
   }
  },
  {
@@ -2808,17 +2830,28 @@
    "At dusk they saw water shine. It was a spring under an old tree. Aldar had a drink and said thank you.",
    "They walked home under the stars. Shyraq lit the path, so Aldar was not scared. Now they are best friends."
   ],
-  "images": null,
+  "images": {
+   "cover": "ogonek-cover",
+   "pages": [
+    "ogonek-01",
+    "ogonek-02",
+    "ogonek-03",
+    null,
+    "ogonek-05",
+    null
+   ]
+  },
   "source": {
    "title": "Little Flame and the Boy",
    "author": "The Bookser team",
    "url": null,
    "license": "LicenseRef-Bookser-Original",
    "licenseUrl": null,
-   "attribution": "Bookser original: an original tale by the Bookser team about Shyraq, the app's little flame mascot. Story and text are our own.",
+   "attribution": "Bookser original: an original tale by the Bookser team about Shyraq, the app's little flame mascot. Story and text are our own. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
    "retrieved": null,
    "adapted": false,
-   "basis": "original"
+   "basis": "original",
+   "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
   }
  }
 ]

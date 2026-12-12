@@ -6197,14 +6197,26 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: авторская сказка команды Bookser о степном огоньке Шыраке, талисмане приложения. Сюжет и текст наши.",
+      "attribution": "Bookser original: авторская сказка команды Bookser о степном огоньке Шыраке, талисмане приложения. Сюжет и текст наши. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
-      "basis": "original"
+      "basis": "original",
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
     },
     "stress": {
       "шырак": "Шыра́к",
       "алдар": "Алда́р"
+    },
+    "images": {
+      "cover": "ogonek-cover",
+      "pages": [
+        "ogonek-01",
+        "ogonek-02",
+        "ogonek-03",
+        null,
+        "ogonek-05",
+        null
+      ]
     }
   },
   {
@@ -6229,10 +6241,22 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: Bookser командасы жазған ертегі, кейіпкері қосымшаның тұмары Шырақ. Сюжеті мен мәтіні біздікі.",
+      "attribution": "Bookser original: Bookser командасы жазған ертегі, кейіпкері қосымшаның тұмары Шырақ. Сюжеті мен мәтіні біздікі. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
-      "basis": "original"
+      "basis": "original",
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
+    },
+    "images": {
+      "cover": "ogonek-cover",
+      "pages": [
+        "ogonek-01",
+        "ogonek-02",
+        "ogonek-03",
+        null,
+        "ogonek-05",
+        null
+      ]
     }
   },
   {
@@ -6257,10 +6281,22 @@
       "url": null,
       "license": "LicenseRef-Bookser-Original",
       "licenseUrl": null,
-      "attribution": "Bookser original: an original tale by the Bookser team about Shyraq, the app's little flame mascot. Story and text are our own.",
+      "attribution": "Bookser original: an original tale by the Bookser team about Shyraq, the app's little flame mascot. Story and text are our own. Иллюстрации: Bookser (сгенерировано ИИ, FLUX.1 schnell).",
       "retrieved": null,
       "adapted": false,
-      "basis": "original"
+      "basis": "original",
+      "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)"
+    },
+    "images": {
+      "cover": "ogonek-cover",
+      "pages": [
+        "ogonek-01",
+        "ogonek-02",
+        "ogonek-03",
+        null,
+        "ogonek-05",
+        null
+      ]
     }
   }
 ]
