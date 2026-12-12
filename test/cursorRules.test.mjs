@@ -448,3 +448,16 @@ test("catchUp: a cursor far behind a fast reader finds the reader again on three
   twice.confirm("ноль");
   assert.equal(twice.confirm("ноль лиса пила чай").matched, 0, "found twice: not followed");
 });
+
+test("an omitted «на» before «заводе» still holds the page once (on-device partial results)", () => {
+  // deviceReading.browser.mjs: the on-device recogniser wrote «вот и были обнаружены» for
+  // «заводе были обнаружены»; the short-word pass must not take «вот» (part of «заводе») as «На» said.
+  const c = page("На заводе были обнаружены следы.");
+  c.confirm("вот", false);
+  assert.equal(c.confirm("вот и были", false).mismatch, "вот", "«Слышу «вот». Повтори «На»»");
+  c.confirm("вот и были обнаружены", false);
+  c.confirm("вот и были обнаружены работы", true);
+  assert.equal(c.cursor, 0, "held on «На»");
+  c.confirm("на заводе были", true);
+  assert.equal(c.wordAt(c.cursor), "обнаружены");
+});

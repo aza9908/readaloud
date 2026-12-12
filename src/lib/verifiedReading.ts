@@ -468,7 +468,10 @@ export class VerifiedReadingCursor {
     const passed: number[] = [];
     // tinyMiss: a one- or two-letter word heard as another short sound («а» as «да», «с» as «yes»)
     // is passed after that one miss: said alone the recogniser rarely writes it right on a retry.
-    const allowed = this.russianPage && VerifiedReadingCursor.rules.tinyMiss && this.tiny(this.index) && [...mismatch].length <= 3 ? 1 : 2;
+    // Only for the short sound said on its own (word by word, a final result ending on it): followed
+    // by more words it is an attempt like any other (an omitted «на» before «заводе» still holds once).
+    const alone = final && r.heard !== undefined && r.offset === r.heard.length - 1;
+    const allowed = this.russianPage && VerifiedReadingCursor.rules.tinyMiss && alone && this.tiny(this.index) && [...mismatch].length <= 3 ? 1 : 2;
     if (charged) this.partialMissAt = this.index;
     const missedAt = this.index;
     if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= allowed) {
