@@ -76,10 +76,9 @@ export class PredictiveFocus {
    *    consonants after the vowel); needs `tick` calls (one per microphone block).
    */
   // Chosen by predictive-replay.mjs on the cursor-latency recordings (speech/evaluation/README.md,
-  // "Predictive focus"). Off by default: the visible-lag p95 target (< 200 ms) is not met, because a
-  // word the server hears wrong stops the focus until the final result (the credit rule). Switch:
-  // VITE_PREDICTIVE_FOCUS=1 at build time.
-  static tuning = { enabled: 0, maxAhead: 2, maxLead: 2.4, guard: 0.14, snapOnAnchor: 0, block: 1, passDelay: 0.1, settleKeeps: 1 };
+  // "Predictive focus"). On by default since 2026-12-12 (owner decision, accepting 5-11% snap-backs
+  // for a near-instant p50). Credit stays server-only. Switch off: VITE_PREDICTIVE_FOCUS=0 at build time.
+  static tuning = { enabled: 1, maxAhead: 2, maxLead: 2.4, guard: 0.14, snapOnAnchor: 0, block: 1, passDelay: 0.1, settleKeeps: 1 };
 
   private syllables: number[] = [];
   private words: string[] = [];

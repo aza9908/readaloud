@@ -203,6 +203,6 @@ test("settle keeps the syllables read after the phrase", () => {
   assert.equal(focus.settle(2, 0.6), 2);
 });
 
-test("shipped switched off: the focus is the server's alone", () => {
-  assert.equal(tuning.enabled, 0);
+test("shipped switched on (owner decision 2026-12-12): the predictive layer moves the focus", () => {
+  assert.equal(tuning.enabled, 1);
 });
