@@ -1,0 +1,77 @@
+name: GigaAM streaming export
+# Native GigaAM streaming for the reading cursor's anchor (reports «Курсор и точность ASR 2026», plan step 3):
+# export the streaming graphs of GigaAM v4 (RU/EN) and Multilingual v2 (KK) to ONNX on the runner (the weights
+# come from Sber's CDN, MD5-checked by the gigaam package; Hugging Face is used only for the licences and the
+# public test corpora), quantise the step graph to int8 and record GigaAM's own Python streaming runner on a
+# public clip as the reference for the Node runtime. Measurement: gigaam-streaming.yml (EXPORT_RUN names this
+# run). The artifacts live 14 days; a production install gets the same files from the release asset listed in
+# speech/streaming-models.json (SHA-256 checked).
+on:
+  workflow_dispatch:
+  push:
+    branches: [eval/gigaam-streaming-export]
+permissions:
+  contents: read
+env:
+  GIGAAM_COMMIT: 323ca6982c2238f9a7dd728e769dce09e1bcb908
+jobs:
+  licences:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Model cards, revisions and licences (primary sources)
+        run: |
+          for repo in ai-sage/GigaAM-v4 ai-sage/GigaAM-Multilingual-v2 mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8; do
+            echo "=== $repo"
+            curl -fsSL --retry 3 "https://huggingface.co/api/models/$repo" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("sha", d.get("sha")); print("lastModified", d.get("lastModified")); print("cardData.license", (d.get("cardData") or {}).get("license")); print("tags", [t for t in d.get("tags", []) if t.startswith("license")]); print("siblings", [s["rfilename"] for s in d.get("siblings", [])][:40])' || echo "api failed"
+            curl -fsSL --retry 3 "https://huggingface.co/$repo/raw/main/README.md" | head -n 40 || echo "no README"
+            curl -fsSL "https://huggingface.co/$repo/raw/main/LICENSE" | head -n 5 || echo "no LICENSE file"
+          done
+          for rev in rnnt; do
+            echo "=== ai-sage/GigaAM-v4 revision $rev"; curl -fsSL "https://huggingface.co/api/models/ai-sage/GigaAM-v4/revision/$rev" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha"), (d.get("cardData") or {}).get("license"))' || true
+            echo "=== ai-sage/GigaAM-Multilingual-v2 revision $rev"; curl -fsSL "https://huggingface.co/api/models/ai-sage/GigaAM-Multilingual-v2/revision/$rev" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha"), (d.get("cardData") or {}).get("license"))' || true
+          done
+          echo "=== GigaAM code licence at $GIGAAM_COMMIT"
+          curl -fsSL "https://raw.githubusercontent.com/salute-developers/GigaAM/$GIGAAM_COMMIT/LICENSE" | head -n 3
+
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [v4_rnnt, multilingual_v2_rnnt]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install GigaAM (pinned commit) and CPU torch
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q "gigaam @ git+https://github.com/salute-developers/GigaAM@$GIGAAM_COMMIT"
+          python -m pip freeze | grep -i -E "^(torch|torchaudio|onnx|onnxruntime|gigaam)" || true
+          df -h / | tail -1; free -g | head -2; nproc
+      - name: Export, quantise, reference
+        run: python -I speech/evaluation/gigaam-stream-export.py ${{ matrix.model }} /tmp/out 2>&1 | tee /tmp/export.log
+      - name: Results
+        run: grep -E '^(REFERENCE|fp32|int8)' /tmp/export.log | cut -c1-900 | sed 's/%/%25/g; s/^/::notice title=export ${{ matrix.model }}::/' | head -n 20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-${{ matrix.model }}-int8
+          path: /tmp/out/int8
+          compression-level: 1
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-${{ matrix.model }}-fp32
+          path: /tmp/out/fp32
+          compression-level: 1
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-${{ matrix.model }}-reference
+          path: /tmp/out/reference.json
+          retention-days: 14

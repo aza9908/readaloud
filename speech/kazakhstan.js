@@ -14,6 +14,7 @@ const { createMetrics, processMetrics, rateLimiter, clientAddress, createLogger,
 const { voiceStats, voiceCacheFile, voiceCacheDir } = require("./guide-voice");
 const { voiceLanguage } = require("./spoken-text");
 const { readFile } = require("node:fs/promises");
+const { createStreaming } = require("./streaming");
 const path = require("node:path");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
@@ -113,6 +114,8 @@ function readingWindows() {
     return samples;
   };
   join.size = () => windows.size;
+  /** A reading look of this session arrived in the last two minutes. */
+  join.has = (uid, session) => windows.has(uid + ":" + session);
   return join;
 }
 
@@ -125,7 +128,7 @@ const VOICE_PATH = /^\/api\/speech\/voice\/(kk|ru|en)\/([a-f0-9]{64})\.mp3$/;
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice, synthesizeParts = synthesizeSyllables, config = speechConfig(), log = createLogger("speech"),
-    metrics = createMetrics() }) {
+    metrics = createMetrics(), streaming = createStreaming() }) {
   const { maxConcurrent, maxWaiting } = config;
   const { charge, voice: reserveVoice } = usageLedger(usageFile);
   const joinWindow = readingWindows();
@@ -173,6 +176,48 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
   const voicesWaiting = [];
   let runningVoices = 0;
   let pendingVoices = 0;
+  /**
+   * A live reader's phrase, a chunk at a time, through native GigaAM streaming (speech/streaming.js): the
+   * words heard so far, for the purple focus and the predictive layer's anchor. Never credit. Not charged to
+   * the family's seconds (the reading looks of the same audio are). A stream needs a reading look of the
+   * same session within two minutes once it holds more than three seconds, so it is no free recogniser.
+   */
+  const streamFamilies = new Map();
+  const streamAudio = metrics.counter("bookser_speech_stream_audio_seconds_total", "Seconds of reading audio encoded by the streaming model, by language.");
+  const streamCpu = metrics.counter("bookser_speech_stream_cpu_seconds_total", "CPU seconds spent by the streaming model, by language (divide by its audio seconds: cores per reader).");
+  async function answerStream(req, res, uid) {
+    const queued = streamFamilies.get(uid) ?? 0;
+    if (queued >= 2) throw reject("family-busy", problem(429, "busy"));
+    streamFamilies.set(uid, queued + 1);
+    try {
+      const data = await readRequest(req, 256 * 1024);
+      const maxSamples = 3 * SAMPLE_RATE;
+      if (!streaming.chunkSeconds(data?.language)) throw problem(404, "not-found");
+      if (typeof data.session !== "string" || !/^[a-f0-9]{16,64}$/.test(data.session) || !Number.isInteger(data.utterance) ||
+          data.utterance < 0 || data.utterance >= 2 ** 31 || !Number.isInteger(data.offset) || data.offset < 0 ||
+          data.offset > 600 * SAMPLE_RATE || typeof data.pcm !== "string" || data.pcm.length > 4 * Math.ceil(maxSamples * 2 / 3)) {
+        throw problem(400, "invalid-argument");
+      }
+      if (data.offset > 3 * SAMPLE_RATE && !joinWindow.has(uid, data.session)) throw problem(409, "restart");
+      const bytes = Buffer.from(data.pcm, "base64");
+      if (bytes.length % 2) throw problem(400, "invalid-argument");
+      const samples = new Float32Array(bytes.length / 2);
+      for (let i = 0; i < samples.length; i++) samples[i] = bytes.readInt16LE(i * 2) / 32768;
+      const started = performance.now();
+      let answer;
+      try { answer = await streaming.accept(uid + ":" + data.session, data.language, data.utterance, data.offset, samples); }
+      catch (error) { throw error.code === "restart" ? problem(409, "restart") : error; }
+      decodeTime.observe((performance.now() - started) / 1000, { route: "stream" });
+      streamAudio.inc({ language: data.language }, samples.length / SAMPLE_RATE);
+      streamCpu.inc({ language: data.language }, answer.cpu);
+      if (!res.destroyed) send(res, 200, { words: answer.words, received: answer.received, heard: answer.heard });
+    } finally {
+      const left = streamFamilies.get(uid) - 1;
+      if (left) streamFamilies.set(uid, left);
+      else streamFamilies.delete(uid);
+    }
+  }
+
   const server = createServer({ requestTimeout: 20000, headersTimeout: 10000, keepAliveTimeout: config.keepAliveMs }, async (req, res) => {
     // Liveness: the process answers. Readiness: it may take traffic (model warm, not draining).
     if (req.url === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
@@ -211,7 +256,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     const sounds = req.url === "/api/speech/pronunciation";
     const reading = req.url === "/api/speech/reading";
     const speak = req.url === "/api/speech/speak";
-    if (!sounds && !reading && !speak && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
+    const stream = req.url === "/api/speech/stream";
+    if (!sounds && !reading && !speak && !stream && req.url !== "/api/speech/transcribe") return send(res, 404, { code: "not-found" });
     const origin = req.headers.origin;
     res.setHeader("Vary", "Origin");
     if (origin) {
@@ -227,7 +273,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       return send(res, 204);
     }
     if (req.method !== "POST") return send(res, 405, { code: "method-not-allowed" });
-    const route = reading ? "reading" : sounds ? "pronunciation" : speak ? "speak" : "transcribe";
+    const route = reading ? "reading" : sounds ? "pronunciation" : speak ? "speak" : stream ? "stream" : "transcribe";
     const received = performance.now();
     let decodeStarted = 0;
     res.once("finish", () => {
@@ -298,6 +344,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         }
         return;
       }
+      if (stream) return await answerStream(req, res, uid);
       const family = families.get(uid) ?? { reading: 0, clips: 0 };
       const kind = reading ? "reading" : "clips";
       if (family[kind] >= (reading ? 2 : 1)) throw reject("family-busy", problem(429, "busy"));
@@ -344,6 +391,10 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         if (reading) {
           const expect = expectedWords(data.expect);
           answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+          // This language streams (BOOKSER_STREAMING): the app also sends the phrase to /api/speech/stream
+          // in chunks of this many seconds, for the focus. Credit stays with this answer.
+          const chunk = streaming.chunkSeconds(data.language);
+          if (chunk) answer = { ...answer, stream: chunk };
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {
@@ -400,7 +451,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     Object.assign(summary, { requests: 0, rejected: 0, errors: 0, queueMax: 0 });
   }, config.summaryS * 1000) : undefined;
   summaryTimer?.unref();
-  server.on("close", () => { clearInterval(summaryTimer); stopProcessMetrics(); });
+  server.on("close", () => { clearInterval(summaryTimer); stopProcessMetrics(); streaming.close(); });
+  server.streaming = streaming;
   /** Requests booked or decoding (for graceful shutdown). */
   server.inflight = () => pending + pendingVoices;
   server.speechState = state;
@@ -440,6 +492,11 @@ async function main() {
     if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
   }
   const server = createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE, config, log });
+  // Streaming models (BOOKSER_STREAMING) are loaded before the route opens, like the offline one.
+  if (process.env.BOOKSER_SPEECH_ROLE !== "voice" && server.streaming.languages.length) {
+    await server.streaming.warm();
+    log("speech.streaming", { languages: server.streaming.languages.map(language => language + ":" + server.streaming.chunkSeconds(language)) });
+  }
   const host = process.env.BOOKSER_SPEECH_HOST || "127.0.0.1";
   const port = Number(process.env.BOOKSER_SPEECH_PORT || 8797);
   server.listen(port, host, () => {

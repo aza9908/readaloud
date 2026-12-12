@@ -1,75 +1,181 @@
 name: GigaAM streaming
-# Native GigaAM streaming for the reading cursor's anchor (reports «Курсор и точность ASR 2026», plan step 3):
-# export the streaming graphs of GigaAM v4 (RU/EN) and Multilingual v2 (KK) to ONNX on the runner (the weights
-# come from Sber's CDN, MD5-checked by the gigaam package; Hugging Face is used only for the licences and the
-# public test corpora), check the Node runtime (speech/streaming.js) against GigaAM's own Python runner, then
-# measure it. No child's voice: Piper speech of the books and public corpora only, deleted with the runner.
+# Measures native GigaAM streaming as the cursor's anchor (speech/streaming.js, BOOKSER_STREAMING) against a
+# same-run control, on the models exported by gigaam-streaming-export.yml (run EXPORT_RUN):
+#   accuracy   Node runtime = GigaAM's Python runner (parity), WER per chunk size on FLEURS (and KSC for KK)
+#              against the production offline decode
+#   latency    cursor-latency.mjs on one runner: control (no stream) then streaming, live, one after the other
+#              (the stream's cost is measured time); the predictive layer scored on each from recorded answers;
+#              credit, false credit and finished pages on the same audio
+#   load       reading-load.cjs, 16 readers on 4 cores, each version replaying its own request trace
+# At most six jobs at a time. No child's voice: Piper speech of the books and public corpora only.
 on:
   workflow_dispatch:
   push:
     branches: [eval/gigaam-streaming]
 permissions:
   contents: read
+  actions: read
 env:
-  GIGAAM_COMMIT: 323ca6982c2238f9a7dd728e769dce09e1bcb908
+  EXPORT_RUN: "48953580048"
 jobs:
-  licences:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Model cards, revisions and licences (primary sources)
-        run: |
-          for repo in ai-sage/GigaAM-v4 ai-sage/GigaAM-Multilingual-v2 mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8; do
-            echo "=== $repo"
-            curl -fsSL --retry 3 "https://huggingface.co/api/models/$repo" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("sha", d.get("sha")); print("lastModified", d.get("lastModified")); print("cardData.license", (d.get("cardData") or {}).get("license")); print("tags", [t for t in d.get("tags", []) if t.startswith("license")]); print("siblings", [s["rfilename"] for s in d.get("siblings", [])][:40])' || echo "api failed"
-            curl -fsSL --retry 3 "https://huggingface.co/$repo/raw/main/README.md" | head -n 40 || echo "no README"
-            curl -fsSL "https://huggingface.co/$repo/raw/main/LICENSE" | head -n 5 || echo "no LICENSE file"
-          done
-          for rev in rnnt; do
-            echo "=== ai-sage/GigaAM-v4 revision $rev"; curl -fsSL "https://huggingface.co/api/models/ai-sage/GigaAM-v4/revision/$rev" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha"), (d.get("cardData") or {}).get("license"))' || true
-            echo "=== ai-sage/GigaAM-Multilingual-v2 revision $rev"; curl -fsSL "https://huggingface.co/api/models/ai-sage/GigaAM-Multilingual-v2/revision/$rev" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("sha"), (d.get("cardData") or {}).get("license"))' || true
-          done
-          echo "=== GigaAM code licence at $GIGAAM_COMMIT"
-          curl -fsSL "https://raw.githubusercontent.com/salute-developers/GigaAM/$GIGAAM_COMMIT/LICENSE" | head -n 3
-
-  export:
+  accuracy:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        model: [v4_rnnt, multilingual_v2_rnnt]
+        include:
+          - { language: ru, model: v4_rnnt, contexts: "160 320 640", production: 320 }
+          - { language: en, model: v4_rnnt, contexts: "160 320 640", production: 320 }
+          - { language: kk, model: multilingual_v2_rnnt, contexts: "160 320 640", production: 640 }
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
-      - name: Install GigaAM (pinned commit) and CPU torch
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q pyarrow
+      - name: Install speech dependencies (downloads the production GigaAM)
+        run: npm ci --no-audit --no-fund --prefix speech
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stream-${{ matrix.model }}-*
+          path: /tmp/stream
+          run-id: ${{ env.EXPORT_RUN }}
+          github-token: ${{ github.token }}
+      - name: Parity with GigaAM's Python runner (same clip, every context)
         run: |
-          python -m pip install -q --upgrade pip
-          python -m pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install -q "gigaam @ git+https://github.com/salute-developers/GigaAM@$GIGAAM_COMMIT"
-          python -m pip freeze | grep -i -E "^(torch|torchaudio|onnx|onnxruntime|gigaam)" || true
-          df -h / | tail -1; free -g | head -2; nproc
-      - name: Export, quantise, reference
-        run: python -I speech/evaluation/gigaam-stream-export.py ${{ matrix.model }} /tmp/out 2>&1 | tee /tmp/export.log
+          ls -la /tmp/stream/*
+          curl -fsSL --retry 3 -o /tmp/example.wav https://cdn.chatwm.opensmodel.sberdevices.ru/GigaAM/example.wav
+          ffmpeg -nostdin -loglevel error -i /tmp/example.wav -f f32le -ac 1 -acodec pcm_f32le -ar 16000 /tmp/example.f32
+          for p in int8 fp32; do
+            node speech/evaluation/stream-parity.cjs /tmp/stream/stream-${{ matrix.model }}-$p /tmp/stream/stream-${{ matrix.model }}-reference/reference.json /tmp/example.f32 | tee -a /tmp/parity.log
+          done
+      - name: Word error rate per chunk size (FLEURS; KSC for Kazakh)
+        run: |
+          set -o pipefail
+          l=${{ matrix.language }}
+          python3 speech/evaluation/reading-prepare.py $l /tmp/fleurs 32
+          corpora=fleurs
+          if [ $l = kk ]; then python3 speech/evaluation/reading-prepare.py ksc /tmp/ksc 64; corpora="fleurs ksc"; fi
+          for c in $corpora; do
+            node speech/evaluation/reading-decode.cjs $l /tmp/$c /tmp/$c-offline.json > /dev/null
+            for ctx in ${{ matrix.contexts }}; do
+              node speech/evaluation/stream-wer.cjs /tmp/stream/stream-${{ matrix.model }}-int8 $l $ctx /tmp/$c /tmp/$c-stream-int8-$ctx.json | tee -a /tmp/cpu.log
+            done
+            node speech/evaluation/stream-wer.cjs /tmp/stream/stream-${{ matrix.model }}-fp32 $l ${{ matrix.production }} /tmp/$c /tmp/$c-stream-fp32-${{ matrix.production }}.json | tee -a /tmp/cpu.log
+            python3 speech/evaluation/fleurs.py score /tmp/$c /tmp/$c-offline.json /tmp/$c-stream-*.json | sed "s/^/WER $l $c /" | tee -a /tmp/wer.log
+          done
       - name: Results
-        run: grep -E '^(REFERENCE|fp32|int8)' /tmp/export.log | cut -c1-900 | sed 's/%/%25/g; s/^/::notice title=export ${{ matrix.model }}::/' | head -n 20
+        run: cat /tmp/parity.log /tmp/wer.log /tmp/cpu.log | grep -E '^(MEL|PARITY|WER|STREAM-CPU)' | cut -c1-600 | sed 's/%/%25/g; s/^/::notice title=accuracy ${{ matrix.language }}::/'
+
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        language: [ru, kk, en]
+    env:
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in kk/kk_KZ/issai/high/kk_KZ-issai-high ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium en/en_US/lessac/medium/en_US-lessac-medium; do
+            curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx"; curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx.json"
+          done
+          python3 - <<'PY'
+          import glob, json
+          for name in glob.glob("*.onnx.json"):
+              config = json.load(open(name, encoding="utf-8"))
+              table = config["phoneme_id_map"]
+              for key in [key for key in table if len(key) != 1]: del table[key]
+              json.dump(config, open(name, "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+      - name: Fast reading benchmark
+        run: node speech/evaluation/fast-reading.mjs ${{ matrix.language }} /tmp/fast 72
       - uses: actions/upload-artifact@v4
+        with:
+          name: fast-${{ matrix.language }}
+          path: /tmp/fast
+          retention-days: 3
+
+  latency:
+    needs: [audio, accuracy]
+    if: ${{ !cancelled() && needs.audio.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: ru, model: v4_rnnt, dir: gigaam-v4-stream, streaming: "ru:320", extra: "" }
+          - { language: en, model: v4_rnnt, dir: gigaam-v4-stream, streaming: "en:320", extra: "" }
+          - { language: kk, model: multilingual_v2_rnnt, dir: gigaam-mlv2-stream, streaming: "kk:640", extra: "kk:320" }
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      LAT_LIMIT: 24
+      LAT_CHUNK: 341
+      LAT_SETS: fluent-fast,fluent-faster,joined-fast,substitute,skip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads the production GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - uses: actions/download-artifact@v4
         with:
           name: stream-${{ matrix.model }}-int8
-          path: /tmp/out/int8
-          compression-level: 1
-          retention-days: 14
+          path: speech/models/${{ matrix.dir }}
+          run-id: ${{ env.EXPORT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-${{ matrix.language }}
+          path: /tmp/fast
+      - name: Control (no stream), then streaming, live and one after the other; predictive layer replayed on each
+        run: |
+          nproc; free -g | head -2
+          l=${{ matrix.language }}
+          live() { label=$1; shift; env "$@" LAT_LABEL=$label LAT_TUNE='{"enabled":0}' LAT_RECORD=/tmp/replay-$label.json LAT_TRACE=/tmp/trace-$label.json \
+            node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/run-$label.log 2>&1; tail -n 2 /tmp/run-$label.log; }
+          live control BOOKSER_STREAMING=
+          live stream BOOKSER_STREAMING=${{ matrix.streaming }}
+          if [ -n "${{ matrix.extra }}" ]; then live stream-${{ matrix.extra }} BOOKSER_STREAMING=${{ matrix.extra }}; fi
+          for label in control stream ${{ matrix.extra && format('stream-{0}', matrix.extra) || '' }}; do
+            LAT_LABEL=$label-predictive LAT_TUNE='{"enabled":1}' LAT_REPLAY=/tmp/replay-$label.json \
+              node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/run-$label-predictive.log 2>&1 || tail -n 5 /tmp/run-$label-predictive.log
+          done
+          cat /tmp/run-*.log | grep 'LATENCY ' > /tmp/latency-$l.jsonl
+          node speech/evaluation/stream-summary.mjs /tmp/latency-$l.jsonl | tee /tmp/summary-$l.md
+      - name: Load, 16 readers on 4 cores (each version its own trace)
+        run: |
+          l=${{ matrix.language }}
+          LOAD_LANGUAGE=$l BOOKSER_STREAMING= node speech/evaluation/reading-load.cjs /tmp/trace-control.json 16 60 | tee /tmp/load-$l.log
+          LOAD_LANGUAGE=$l BOOKSER_STREAMING=${{ matrix.streaming }} node speech/evaluation/reading-load.cjs /tmp/trace-stream.json 16 60 | tee -a /tmp/load-$l.log
+      - name: Results
+        run: |
+          grep -h '^| ' /tmp/summary-${{ matrix.language }}.md | head -n 30
+          grep -h 'LATENCY ' /tmp/latency-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|joined-fast|substitute|skip)"' | grep -E '"label":"(control|stream[^"]*)"' | cut -c1-900 | sed 's/%/%25/g; s/^/::notice title=latency ${{ matrix.language }}::/' | head -n 10
+          grep -h '^LOAD ' /tmp/load-${{ matrix.language }}.log | sed 's/%/%25/g; s/^/::notice title=load ${{ matrix.language }}::/'
       - uses: actions/upload-artifact@v4
         with:
-          name: stream-${{ matrix.model }}-fp32
-          path: /tmp/out/fp32
-          compression-level: 1
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stream-${{ matrix.model }}-reference
-          path: /tmp/out/reference.json
+          name: latency-${{ matrix.language }}
+          path: |
+            /tmp/latency-${{ matrix.language }}.jsonl
+            /tmp/summary-${{ matrix.language }}.md
+            /tmp/load-${{ matrix.language }}.log
+            /tmp/trace-*.json
           retention-days: 14

@@ -10,7 +10,11 @@ import { dropProfanity } from "../../server/profanity.mjs";
 export const SPEECH_SERVICE_ENABLED = import.meta.env.VITE_KAZAKH_ASR === "1";
 export const PHRASE_SECONDS = 8;
 export type PronunciationResult = { status: "matched" | "practice" | "unclear"; focus: string };
-export interface TimedTranscript { text: string; tokens: string[]; timestamps: number[] }
+export interface TimedTranscript {
+  text: string; tokens: string[]; timestamps: number[];
+  /** The server streams this language (native GigaAM streaming): seconds of audio per stream look. */
+  stream?: number;
+}
 
 export function narrationChunks(text: string): string[] {
   const limit = 420;
@@ -30,7 +34,7 @@ export function narrationChunks(text: string): string[] {
   return parts;
 }
 
-async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak", data: object, signal: AbortSignal) {
+async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak" | "stream", data: object, signal: AbortSignal) {
   const token = LOCAL_DATA ? await sessionKey() : await auth.currentUser?.getIdToken();
   if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
   const response = await fetch(bookserOrigin + "/api/speech/" + route, {
@@ -85,6 +89,21 @@ export async function transcribeReading(language: Language, segment: RecordedSeg
       !Array.isArray(result.timestamps) || result.tokens.length !== result.timestamps.length) {
     throw new Error("Invalid reading response");
   }
+  return result;
+}
+
+/**
+ * New audio of the phrase being read, for the server's streaming model (only when a reading answer said
+ * `stream`). `utterance` names the phrase, `offset` counts the 16 kHz samples of it sent before. The answer
+ * holds the words heard so far with their times from the phrase start; they move the focus, never credit.
+ * A 409 `restart` means the server lost the phrase.
+ */
+export interface StreamDelta { session: string; utterance: number; offset: number; pcm: string }
+
+export async function streamReading(language: Language, delta: StreamDelta, signal: AbortSignal) {
+  const result = await (await postSpeech("stream", { language, ...delta }, signal)).json() as { words: [string, number, number][]; received: number; heard?: number };
+  if (!Array.isArray(result?.words) || !result.words.every(word => Array.isArray(word) && typeof word[0] === "string" &&
+      Number.isFinite(word[1]) && Number.isFinite(word[2]))) throw new Error("Invalid stream response");
   return result;
 }
 
