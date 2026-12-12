@@ -149,6 +149,17 @@ for (const dump of dumps) {
     arrived = moved;
   }
   if (stuckHere) add(key, "pagesWithStuck");
+  // Stuck-over-1.5 s rate: every word the reader finished whose cursor move came more than 1.5 s
+  // after its end (or after the cursor reached it), or never; a page that stops counts every word left.
+  let reached = 0;
+  for (let w = 0; w < run.page.length; w++) {
+    const end = dump.truth[w];
+    if (end === undefined || end === null) continue;
+    add(key, "timed"); add("band " + band, "timed");
+    const moved = run.movedAt[w];
+    if (moved === undefined || moved - Math.max(end, reached) > STALL_S) { add(key, "over"); add("band " + band, "over"); }
+    if (moved !== undefined) reached = moved;
+  }
   // The same for the purple focus: how long the child sees the cursor stand on a word already read.
   let shownSince = 0;
   for (let w = 0; w < run.page.length; w++) {
@@ -167,7 +178,7 @@ console.log(`STUCK-CONFIG ${JSON.stringify({ label, rules: VerifiedReadingCursor
 for (const [key, g] of [...groups].sort()) {
   if (key.startsWith("mistake")) { console.log("STUCK " + JSON.stringify({ label, group: key, pages: g.pages, falseCredit: pct(g.falseCredit, g.pages) })); continue; }
   console.log("STUCK " + JSON.stringify({ label, group: key, pages: g.pages, words: g.words, credit: pct(g.credited, g.words),
-    stuckPerPage: +((g.stuck ?? 0) / g.pages).toFixed(2), stuckRate: pct(g.stuck, g.words), pagesWithStuck: pct(g.pagesWithStuck, g.pages),
+    stuckPerPage: +((g.stuck ?? 0) / g.pages).toFixed(2), stuckOver15: pct(g.over, g.timed), pagesWithStuck: pct(g.pagesWithStuck, g.pages),
     visibleStuckPerPage: +((g.visibleStuck ?? 0) / g.pages).toFixed(2),
     ...(g.stuckHyphenShown !== undefined ? { stuckShownWithHyphens: g.stuckHyphenShown } : {}) }));
 }

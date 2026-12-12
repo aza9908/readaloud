@@ -413,10 +413,38 @@ test("partialMiss: a long phrase charges a word heard wrong once the reader has 
   assert.equal(c.cursor, 1);
   c.confirm("жила старый бапка у", false);
   const r = c.confirm("жила старый бапка у самого синего", true);
-  assert.deepEqual(r.skipped, [1], "partial miss + final miss: «старая» passed, never credited");
+  assert.equal(r.skipped[0], 1, "partial miss + final miss: «старая» passed, never credited");
+  assert.equal(c.wordAt(c.cursor), "моря.", "«у самого синего» heard in a row: the cursor is with the reader (catchUp)");
   Object.assign(VerifiedReadingCursor.rules, { partialMiss: 0 });
   const old = page("Жила старая бабка у самого синего моря.");
   old.confirm("жила старый бапка у", false);
   assert.equal(old.confirm("жила старый бапка у самого синего", true).advanced, 0, "release: one miss for the whole sentence");
   assert.equal(old.cursor, 1);
+});
+
+test("catchUp: a cursor far behind a fast reader finds the reader again on three words in a row", () => {
+  // Fast joined reading: a stretch the server did not write left the cursor on «просит» while the
+  // reader was already at «только заяц его»; one word per two misses never caught up.
+  const text = "Захотелось старику колобка, вот он и просит: «Испеки мне, старая, колобок». И от тебя, заяц, уйду!» Только заяц его и видел.";
+  const run = () => {
+    const c = page(text);
+    c.confirm("захотелось старику колобка вот он и");
+    assert.equal(c.wordAt(c.cursor), "просит:");
+    c.confirm("бок тебя заяц");
+    return { c, r: c.confirm("бок тебя заяц придумал только заяц его видел") };
+  };
+  Object.assign(VerifiedReadingCursor.rules, { catchUp: 0 });
+  assert.equal(run().c.wordAt(run().c.cursor), "«Испеки", "release: one word passed, the rest refused");
+  Object.assign(VerifiedReadingCursor.rules, rules);
+  const { c, r } = run();
+  assert.equal(r.matched, 4, "«только заяц его» and «видел» credited");
+  assert.ok(r.skipped.includes(6) && !r.skipped.includes(16), "the words between passed over, never credited");
+  assert.ok(c.isPageComplete, "«и» (not written) passed by the short-word rule");
+  // Only after a failed attempt, and never on a run that occurs twice.
+  const fresh = page(text);
+  fresh.confirm("захотелось старику колобка вот он и");
+  assert.equal(fresh.confirm("только заяц его").advanced, 0);
+  const twice = page("один два три четыре пять шесть семь восемь лиса пила чай девять лиса пила чай");
+  twice.confirm("ноль");
+  assert.equal(twice.confirm("ноль лиса пила чай").matched, 0, "found twice: not followed");
 });

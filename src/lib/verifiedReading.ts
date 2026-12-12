@@ -129,7 +129,7 @@ export class VerifiedReadingCursor {
    *    Homophones only: an ending or a letter that changes the sound («лиса» / «лисы», «мел» / «мель»)
    *    is still a different word.
    */
-  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 1, ruReadOn: 0, functionWords: 0, ruSounds: 1, tinyMiss: 1, misreadOn: 0, phraseRetry: 1, partialMiss: 1 };
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 1, ruReadOn: 0, functionWords: 0, ruSounds: 1, tinyMiss: 1, misreadOn: 0, phraseRetry: 1, partialMiss: 1, catchUp: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -277,9 +277,9 @@ export class VerifiedReadingCursor {
     let target = next;
     for (let step = 0; step < 6; step++) {
       // Without a failed attempt only tiny words may be passed over.
-      if (!failed && !tiny(target)) return undefined;
+      if (!failed && !tiny(target)) break;
       target = this.nextWord(target + 1);
-      if (target >= this.parts.length) return undefined;
+      if (target >= this.parts.length) break;
       for (const substitute of failed ? [0, 1] : [0]) {
         const at = offset + substitute;
         const width = this.wordWidth(target, heard, at);
@@ -296,7 +296,36 @@ export class VerifiedReadingCursor {
         }
       }
     }
-    return undefined;
+    return failed && ru && rules.catchUp ? this.catchUp(heard, offset, next) : undefined;
+  }
+
+  /**
+   * catchUp (Russian pages): the cursor fell more than six words behind a fast reader (a stretch the
+   * server did not hear, or heard wrong), and one word passed per two misses never let it catch up:
+   * the rest of the page was refused. After a failed attempt, three page words heard exactly in a row
+   * (or the page's last two) further on, found once only in the next 40 words, show where the reader
+   * is: the cursor goes there. The run may start up to four heard words in. The words between are
+   * passed over, never credited.
+   */
+  private catchUp(heard: string[], offset: number, next: number) {
+    const found: { at: number; word: number }[] = [];
+    // The run may start a few heard words in: the words before it were heard wrong too.
+    for (let at = offset; at <= offset + 4 && at < heard.length; at++) {
+      for (let target = this.nextWord(next + 1); target < this.parts.length && target - next <= 40; target = this.nextWord(target + 1)) {
+        let i = target, o = at, run = 0;
+        while (run < 3 && i < this.parts.length && o < heard.length) {
+          const width = this.wordWidth(i, heard, o);
+          if (!width) break;
+          o += width; run++; i = this.nextWord(i + 1);
+        }
+        if (run >= 3 || (run === 2 && i >= this.parts.length)) found.push({ at, word: target });
+      }
+      if (found.length) break;
+    }
+    if (found.length !== 1) return undefined;
+    const skipped: number[] = [];
+    for (let i = next; i < found[0].word; i = this.nextWord(i + 1)) skipped.push(i);
+    return { offset: found[0].at, word: found[0].word, skipped };
   }
 
   private heardTokens(text: string | string[]) {
