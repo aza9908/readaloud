@@ -598,7 +598,11 @@ always browser cache; hard-refresh).
 
 - Nothing covers a control, the reader's stacked controls are 12 px apart below their 3D edge
   (a button with an edge reserves its depth under itself, `src/rhythm.css`), and the landing callouts
-  stand beside the phone mockup or under it, never on its screen (container query on `.landing-phone`).
+  stand at the sides of the phone mockup, left, right, left (owner, 2026-12-12): on phones they lean on
+  the frame, on tablet and desktop they stand outside it. They may cover the frame and a 12 px edge strip
+  of the screenshot, never its text, buttons or Shyraq. The frame draws the status bar, camera island
+  and home indicator around the screenshot (`scripts/landing-phone-shot.mjs`, 375×728), so nothing
+  hides under the island.
 - `test/layoutChecks.mjs` measures it on the live layout; `test/layout.browser.mjs` runs it in CI
   (RU/KK/EN, 360 to 1440 px) and `scripts/ui-spacing-screens.mjs` screenshots every screen and reader
   state at five sizes with the full report (small targets, clipped labels, stacked buttons too).
