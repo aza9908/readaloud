@@ -1860,9 +1860,6 @@
   },
   "pending": {
     "reason": "2026-12-11: the new books of the 6–7 / 8–9 / 10–11 / 12–14 shelf have prompts but no pictures yet; they show the title-pattern BookJacket cover until the FLUX.1 schnell pipeline (illustrate/flux-cpu*) draws them. Remove a set from this list once its pictures are wired.",
-    "sets": [
-      "rhino-skin",
-      "remarkable-rocket"
-    ]
+    "sets": []
   }
 }
