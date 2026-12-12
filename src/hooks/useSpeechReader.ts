@@ -257,7 +257,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // to the word that holds word-current, so even a late or corrected move slides instead of
   // jumping. The overlay shows only while its word still holds word-current (CSS :has), so a path
   // that forgets to move it falls back to the plain highlight, never to two highlights.
-  const glideRef = useRef<{ el: HTMLElement; target?: HTMLElement; top?: number } | null>(null);
+  // The overlay is measured on each move and again when its word or the text changes size (fonts
+  // arriving, A−/A+, syllables, rotation), so it never keeps a stale width over the next word.
+  const glideRef = useRef<{ el: HTMLElement; target?: HTMLElement; top?: number; watch?: ResizeObserver } | null>(null);
   const glideFrame = useRef<number>();
   const glideTo = useCallback((target: HTMLElement) => {
     if (!FOCUS_GLIDE) return;
@@ -269,12 +271,18 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       let glide = glideRef.current;
       if (!glide || glide.el.parentElement !== canvas) {
         glide?.el.remove();
+        glide?.watch?.disconnect();
         const el = document.createElement("div");
         el.className = "focus-glide";
         el.setAttribute("aria-hidden", "true");
         canvas.prepend(el);
         canvas.classList.add("has-focus-glide");
         glide = glideRef.current = { el };
+        if (typeof ResizeObserver !== "undefined") {
+          const current = glide;
+          current.watch = new ResizeObserver(() => { if (current.target?.isConnected) glideTo(current.target); });
+          current.watch.observe(canvas);
+        }
       }
       const box = canvas.getBoundingClientRect(), rect = target.getBoundingClientRect();
       const x = rect.left - box.left - canvas.clientLeft, y = rect.top - box.top - canvas.clientTop;
@@ -286,9 +294,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       glide.el.style.transform = `translate(${x}px, ${y}px)`;
       glide.top = y;
       if (glide.target !== target) {
+        if (glide.target) glide.watch?.unobserve(glide.target);
         glide.target?.removeAttribute("data-glide");
         target.setAttribute("data-glide", "");
         glide.target = target;
+        glide.watch?.observe(target);
       }
     });
   }, []);
@@ -823,6 +833,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       clearTimeout(pageEndTimer.current);
       if (followFrame.current !== undefined) cancelAnimationFrame(followFrame.current);
       if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
+      glideRef.current?.watch?.disconnect();
     };
   }, []);
 

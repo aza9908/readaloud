@@ -6,7 +6,9 @@
 //             cannot move the element out from under it. With a modal open only the dialog counts.
 // - tight:    two controls stacked in the reader's control panel closer than `minGap` px, measured
 //             from the bottom of the lower 3D edge (box-shadow y offset) to the next control.
-// - callouts: a landing callout pill touching the phone mockup's screen.
+// - callouts: a landing callout pill reaching into the phone mockup's screen content (the screenshot)
+//             deeper than a thin edge strip (`strip`, 12 px), overlapping another callout, or leaving
+//             the viewport. The frame, bezel, status bar and home indicator may be covered.
 // - small:    touch targets under 44 px (an invisible ::after hit area counts).
 // - clipped:  a label inside a control cut off or shortened with an ellipsis.
 // - stacked:  any two buttons stacked closer than `minGap` px anywhere (3D edge included).
@@ -14,12 +16,12 @@
 // The first three fail the suite; small, clipped and stacked are reported for review.
 
 /** @param {import("playwright-core").Page} page */
-export async function layoutIssues(page, { minGap = 8, minTarget = 44 } = {}) {
+export async function layoutIssues(page, { minGap = 8, minTarget = 44, strip = 12 } = {}) {
   // Make every element hit-testable for the duration of the check, so decorative overlays that
   // have pointer-events: none (the landing callouts did) are still found when they cover a control.
   const style = await page.addStyleTag({ content: "*, *::before, *::after { pointer-events: auto !important; }" });
   try {
-    return await page.evaluate(({ minGap, minTarget }) => {
+    return await page.evaluate(({ minGap, minTarget, strip }) => {
       const out = { covered: [], tight: [], callouts: [], small: [], clipped: [], stacked: [] };
       const describe = el => {
         const name = (el.getAttribute("aria-label") || el.textContent || el.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -173,24 +175,30 @@ export async function layoutIssues(page, { minGap = 8, minTarget = 44 } = {}) {
         }
       }
 
-      // Landing: callouts stay off the phone screen (the frame's border is the bezel, inside it the screen).
-      const frame = document.querySelector(".phone-frame");
-      if (frame && visible(frame)) {
-        const f = frame.getBoundingClientRect();
-        const b = parseFloat(getComputedStyle(frame).borderTopWidth) || 0;
-        const screen = { left: f.left + b, top: f.top + b, right: f.right - b, bottom: f.bottom - b };
-        for (const chip of document.querySelectorAll(".landing-chip")) {
-          if (!visible(chip)) continue;
+      // Landing: callouts stand at the sides of the phone. They may cover the frame, the bezel, the drawn
+      // status bar and home indicator and a strip at the very edge of the screenshot, never the app's
+      // text, buttons or Shyraq inside it, never each other, and never leave the viewport.
+      const shot = document.querySelector(".phone-frame img");
+      if (shot && visible(shot)) {
+        const s = shot.getBoundingClientRect();
+        const content = { left: s.left + strip, top: s.top + strip, right: s.right - strip, bottom: s.bottom - strip };
+        const overlap = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+        const chips = [...document.querySelectorAll(".landing-chip")].filter(visible);
+        chips.forEach((chip, i) => {
           const c = chip.getBoundingClientRect();
-          const w = Math.min(c.right, screen.right) - Math.max(c.left, screen.left);
-          const h = Math.min(c.bottom, screen.bottom) - Math.max(c.top, screen.top);
-          if (w > 0 && h > 0) out.callouts.push(`${describe(chip)} covers ${Math.round(w)}x${Math.round(h)} of the phone screen`);
-        }
+          const [w, h] = overlap(c, content);
+          if (w > 0.5 && h > 0.5) out.callouts.push(`${describe(chip)} covers ${Math.round(w)}x${Math.round(h)} of the phone screen beyond its ${strip} px edge`);
+          if (c.left < 0 || c.right > document.documentElement.clientWidth + 0.5) out.callouts.push(`${describe(chip)} leaves the viewport`);
+          for (const other of chips.slice(i + 1)) {
+            const [ow, oh] = overlap(c, other.getBoundingClientRect());
+            if (ow > 0 && oh > 0) out.callouts.push(`${describe(chip)} overlaps ${describe(other)}`);
+          }
+        });
       }
       out.covered = [...new Set(out.covered)];
       out.tight = [...new Set(out.tight)];
       return out;
-    }, { minGap, minTarget });
+    }, { minGap, minTarget, strip });
   } finally {
     await style.evaluate(node => node.remove());
   }
