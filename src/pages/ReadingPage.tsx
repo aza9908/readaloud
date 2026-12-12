@@ -63,6 +63,7 @@ import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
+import { tappedPronunciation } from "@/lib/practicePronunciation";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
 import { LOAD_COPY, READER_COPY, engineText, readerLanguage } from "@/lib/readerCopy";
@@ -768,7 +769,8 @@ function ReadingSessionPage() {
     activateGuide();
     setGuideError(false);
     setSpokenWord({ index, text, language: book.language });
-    const playback = playGuide([{ language: book.language, text: narrationText(text, book.language, narrationStress), slow: true }]);
+    const spoken = tappedPronunciation(text, book.language, narrationStress);
+    const playback = playGuide([{ language: book.language, text: spoken, slow: true }]);
     const run = guideRun.current;
     const status = await playback;
     if (guideRun.current !== run) return;
@@ -1193,12 +1195,12 @@ function ReadingSessionPage() {
       </div>}
       </div>
 
-      {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage}
+      {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage} bookStress={narrationStress}
         words={tricky === "warmup" ? trickyWords.slice(0, 3) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={(parts, options) => { activateGuide(); return playGuide(parts, options); }} close={() => { stopGuide(); setTricky(null); }} />}
 
-      {talk && <ShyraqTalk language={book.language} capture={talk.capture} profileId={profileId}
+      {talk && <ShyraqTalk language={book.language} bookStress={narrationStress} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
         context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]), words: trickyWords.map(w => w.word),
           scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language

@@ -180,6 +180,26 @@ function syllableShaping(nuclei, { base = 1, stressed = -1, minVowel = MIN_VOWEL
 }
 
 /**
+ * Each half of a compound has its own stress. Comparing all vowels with just
+ * the first accent made the second half of «жи́ли-бы́ли» quieter and shorter.
+ */
+function practiceShaping(language, parts, nuclei, base) {
+  if (language !== "ru") {
+    return syllableShaping(nuclei, { base, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
+  }
+  if (!Array.isArray(nuclei) || parts.length !== nuclei.length) return null;
+  const result = [];
+  let start = 0;
+  for (let i = 0; i < parts.length; i++) {
+    if (i + 1 < parts.length && !/[-‐‑]$/u.test(parts[i])) continue;
+    const stressed = parts.slice(start, i + 1).findIndex(part => /[ёЁ\u0301]/u.test(part));
+    result.push(...syllableShaping(nuclei.slice(start, i + 1), { base, stressed }));
+    start = i + 1;
+  }
+  return result;
+}
+
+/**
  * The last letter of a word is kept for at most LONGEST_LETTER seconds, then TAIL more for the voice
  * to fade. At 0.45 s a slow final vowel or a soft final consonant («ма-ма», «тұз») was clipped:
  * Shyraq did not finish the word (owner review 2026-12-10). The silence after it is trimmed later
@@ -290,5 +310,5 @@ function cutFilter(segments, gap, tempo = 1) {
   return [head, ...chains, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
+module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, practiceShaping, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
   LONGEST_LETTER, TAIL, END_PAD, MIN_VOWEL, MAX_STRETCH, MAX_SQUEEZE, STRESS_SHARE, STRESS_LEAD, MAX_CUT };

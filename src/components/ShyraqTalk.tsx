@@ -37,6 +37,7 @@ interface Props {
    */
   capture?: VoiceCapture | null;
   context?: TalkContext;
+  bookStress?: ReadonlyMap<string, number>;
   /** "Read the page to me" leaves the talk and reads the page, where there is one. */
   readPage?: () => void;
   /** The child's profile: what Shyraq remembers about them lives on this device under it (aboutMe.ts). */
@@ -74,14 +75,14 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  * (then the answer is his own scripted one, and the screen says so). Each turn's outcome and
  * timings go to anonymous telemetry (talkTelemetry.ts), never its audio or words.
  */
-export function ShyraqTalk({ language, voice, capture, context, readPage, profileId, close }: Props) {
+export function ShyraqTalk({ language, voice, capture, context, bookStress, readPage, profileId, close }: Props) {
   const lines = talkLines[language];
   const practiceCopy = practiceLines[language];
   // Words for the game: the book's tricky words first, then starters in a fresh order each talk.
   const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const bookWords = (context?.words ?? []).join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const pool = useMemo(() => practicePool(language, context?.words ?? [], seed), [language, bookWords, seed]);
+  const pool = useMemo(() => practicePool(language, context?.words ?? [], seed, 8, bookStress), [language, bookWords, seed, bookStress]);
   const [session, setSession] = useState<TalkSession>(startSession);
   // What the child told Shyraq in earlier talks: on this device only, never on the server.
   const storage = typeof window === "undefined" ? undefined : (() => { try { return window.localStorage; } catch { return undefined; } })();

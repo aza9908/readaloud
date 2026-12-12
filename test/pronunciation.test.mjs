@@ -1,3 +1,9 @@
+import { readFileSync } from "node:fs";
+import { practicePronunciation, tappedPronunciation } from "../src/lib/practicePronunciation.ts";
+import { bookStressFor } from "../src/lib/glossary.ts";
+import { bookStressTable } from "../src/lib/narrationStress.ts";
+import { pickTrickyWords } from "../src/lib/trickyWords.ts";
+import { practicePool } from "../src/lib/wordPractice.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACUTE, spokenWord, stressOf, syllablePlan, teachingSyllables } from "../src/lib/pronunciation.ts";
@@ -90,4 +96,65 @@ test("every starter word of the word game has a known stress: Russian from the d
   assert.equal(syllablePlan("автобус", "kk").findIndex(part => part.stressed), 1);
   assert.equal(syllablePlan("домбыра", "kk").findIndex(part => part.stressed), 2);
   assert.equal(spokenWord("машина", "kk"), "машина", "Kazakh is sent as written: the native voice places the stress");
+});
+
+test("the word, coloured vowel, syllables and Shyraq's word game follow the book", () => {
+  for (const [word, expected] of [
+    ["Обрадовался", "Обра́довался"], ["взъерошенный", "взъеро́шенный"], ["прибежала", "прибежа́ла"],
+    ["Теремок", "Теремо́к"], ["плавание", "пла́вание"], ["Корабельщики", "Корабе́льщики"],
+    ["лисичка-сестричка", "лиси́чка-сестри́чка"],
+    ["Тесная‑претесная", "Те́сная-прете́сная"], ["какого-нибудь", "како́го-нибудь"],
+    ["Жили-были", "Жи́ли-бы́ли"], ["котёнок", "котёнок"], ["волк", "волк"],
+    ["замок", "замок"], ["мама-то", "ма́ма-то"],
+  ]) {
+    const result = practicePronunciation(word, "ru");
+    assert.equal(result.spoken, expected, word);
+    assert.equal(tappedPronunciation(word, "ru"), expected);
+    assert.equal(result.voiceSyllables.join(""), expected.toLowerCase());
+  }
+  for (const spelling of ["до́ма", "дома́"]) {
+    const book = bookStressTable({ дома: spelling });
+    const p = practicePronunciation("дома", "ru", book);
+    assert.deepEqual(p.stress.letters, [spelling.indexOf(ACUTE) - 1]);
+    assert.equal(p.spoken, spelling);
+    assert.equal(p.voiceSyllables.join(""), spelling);
+    const [talk] = practicePool("ru", ["дома"], 0, 1, book);
+    assert.equal(talk.spoken, spelling);
+    assert.deepEqual(talk.voiceSyllables, p.voiceSyllables);
+  }
+  assert.deepEqual(practicePronunciation("па".repeat(14), "ru").voiceSyllables, [], "fall back to a whole word");
+  for (const [word, lang] of [["балалар", "kk"], ["apple", "en"]]) {
+    const p = practicePronunciation(word, lang, bookStressTable({ дома: "дома́" }));
+    assert.equal(p.spoken, word);
+    assert.deepEqual(p.plan, syllablePlan(word, lang));
+  }
+});
+
+test("every Russian book's warm-up and expanded practice list use consistent stress and valid audio parts", () => {
+  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
+  const russian = books.filter(book => book.language === "ru");
+  assert.ok(russian.length >= 24);
+  for (const book of russian) {
+    const id = book.collection === "library" ? "bookser-library-" + book.id : book.id;
+    const overrides = bookStressTable(bookStressFor({ ...book, id }));
+    assert.deepEqual(overrides, bookStressTable(book.stress), book.title);
+    const words = pickTrickyWords(book.pages, "ru", {}, 8);
+    assert.ok(words.length >= 3, book.title);
+    for (const { word } of words) {
+      const label = book.title + " / " + word;
+      const { spoken, plan, stress, voiceSyllables } = practicePronunciation(word, "ru", overrides);
+      assert.equal(spoken.replaceAll(ACUTE, ""), word, label);
+      assert.equal(voiceSyllables.join(""), spoken.toLowerCase(), label);
+      assert.ok(voiceSyllables.length <= 12 && voiceSyllables.every(part => /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)), label);
+      assert.equal(plan.filter(part => part.stressed).length, stress.letters.length, label);
+      assert.equal(plan.map(part => part.text).join(""), word.replaceAll("-", ""), label);
+      for (const part of spoken.toLowerCase().split("-")) {
+        const multi = (part.match(/[аеёиоуыэюя]/gu) ?? []).length > 1;
+        const count = (part.match(/[ё́]/gu) ?? []).length;
+        assert.ok(count <= 1, label);
+        if (multi && part !== "нибудь") assert.equal(count, 1, label);
+        assert.doesNotMatch(part, /(^|[^аеёиоуыэюя])́|ё́/u, label);
+      }
+    }
+  }
 });

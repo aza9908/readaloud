@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, vowelNuclei, syllableShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
+const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -72,7 +72,7 @@ const SYLLABLE_GAP = 0.3;
  * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s); v4 slows
  * a syllable whose vowel sounds shorter than 120 ms and keeps the stressed syllable the longest and
  * loudest (vowelNuclei, syllableShaping: «при» of «прибежала» was a 40 ms slice heard as «пры»).
- * Part of the cache key, so the old audio is never served again; whole-word clips keep their keys.
+ * Russian word practice has its own additional cache version below.
  */
 const SYLLABLE_VERSION = "aligned-v4";
 const speedSupported = model => model !== "eleven_v3";
@@ -107,6 +107,10 @@ const V3_STABILITY = 0.5;
 
 const knownMood = mood => MOODS.includes(mood) ? mood : undefined;
 
+// Only an isolated Russian word. Leave chat, full sentences and the other languages alone.
+const russianWord = (language, text, mood) => language === "ru" && !knownMood(mood) &&
+  /^[а-яё\u0301]+(?:[-‐‑][а-яё\u0301]+)*$/iu.test(text);
+
 /** Voice settings and the audio tag for a mood on a model. */
 function moodVoice(model, mood) {
   if (!knownMood(mood)) return { tag: "", settings: undefined };
@@ -124,6 +128,9 @@ function cacheKey(language, text, mode, mood) {
   const kind = mode === true || mode === "slow" ? (speedSupported(model) ? `slow-${SLOW_SPEED}` : `slow-atempo-${SLOW_TEMPO}`)
     : mode === "syllables" ? `syllables-${SYLLABLE_VERSION}-${SYLLABLE_GAP}-${speedSupported(model) ? SLOW_SPEED : SLOW_TEMPO}` : "normal";
   const parts = [voice, model, language, kind, text];
+  if (language === "ru" && (mode === "syllables" || russianWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
+    parts.push("ru-practice-v1");
+  }
   if (knownMood(mood) && kind === "normal") parts.push("mood:" + mood);
   return createHash("sha256").update(parts.join("\u0000")).digest("hex");
 }
@@ -149,10 +156,13 @@ function elevenRequest(language, text, slow, mood) {
   const { model } = SHYRAQ_VOICES[language];
   const { tag, settings } = slow ? { tag: "", settings: undefined } : moodVoice(model, mood);
   const voice_settings = slow && speedSupported(model) ? { speed: SLOW_SPEED } : settings;
-  // A taught word (slow) or a one-word line is sent as written: its tune is the word's own.
-  const said = slow || !/\s/u.test(text.trim()) ? text : closed(text);
+  // Multilingual v2 has very little language context in a single word. previous_text
+  // is context only. Close the utterance so the model has room to finish its last sound.
+  const practice = russianWord(language, text, slow ? undefined : mood);
+  const said = practice || (!slow && /\s/u.test(text.trim())) ? closed(text) : text;
   return {
     text: tag ? `${tag} ${said}` : said, model_id: model,
+    ...(practice ? { previous_text: "Послушай внимательно." } : {}),
     ...(model === "eleven_v3" ? { language_code: language } : {}),
     ...(voice_settings ? { voice_settings } : {}),
   };
@@ -258,14 +268,14 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   }
   // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
-  if (reserve && !reserve(clean.length)) return undefined;
+  const body = elevenRequest(language, sayAs(language, clean), slow, mood);
+  if (reserve && !reserve(body.previous_text ? body.text.length : clean.length)) return undefined;
   voiceStats.misses++;
-  const said = sayAs(language, clean);
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify(elevenRequest(language, said, slow, mood)),
+    body: JSON.stringify(body),
     signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error("ElevenLabs " + response.status);
@@ -282,13 +292,15 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
  */
 async function elevenTimed(language, word, signal, reserve) {
   const key = process.env.ELEVENLABS_API_KEY;
-  if (!key || (reserve && !reserve(word.length))) return undefined;
+  if (!key) return undefined;
+  const body = elevenRequest(language, sayAs(language, word), true);
+  if (reserve && !reserve(body.previous_text ? body.text.length : word.length)) return undefined;
   voiceStats.misses++;
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}/with-timestamps?output_format=mp3_44100_64`, {
     method: "POST",
     headers: { "xi-api-key": key, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify(elevenRequest(language, sayAs(language, word), true)),
+    body: JSON.stringify(body),
     signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
   });
   if (!response.ok) throw new Error("ElevenLabs " + response.status);
@@ -344,7 +356,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       // and the stressed syllable stays the longest and loudest (syllableShaping).
       const letters = spans && spans.map(span => ({ start: span.start, end: Number.isFinite(span.lastStart) ? Math.min(span.end, span.lastStart + LONGEST_LETTER) : span.end }));
       const nuclei = cuts && await vowelLengths(timed.audio, letters, signal);
-      const shaping = cuts && syllableShaping(nuclei, { base: tempo, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
+      const shaping = cuts && practiceShaping(language, parts, nuclei, tempo);
       // Only the vowel itself is slowed; the consonants around it keep their pace.
       const segments = cuts && cuts.map((segment, i) => ({ ...segment, ...(shaping?.[i] ?? { tempo }), vowel: nuclei?.[i] ?? undefined }));
       const audio = segments ? await cutSyllables(timed.audio, segments, signal, SYLLABLE_GAP, tempo)

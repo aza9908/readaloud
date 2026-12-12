@@ -155,3 +155,15 @@ test("the cut filter slows only the vowel of a piece, with some room around it, 
   assert.match(cutFilter([{ start: 0, end: 0.3, tempo: 0.25 }], 0.3), /atempo=0\.5,atempo=0\.5/u, "a tempo under 0.5 is a chain");
   assert.doesNotMatch(cutFilter([{ start: 0, end: 0.3, tempo: 1, vowel: { start: 0.1, end: 0.2 } }], 0.3), /asplit|atempo/u, "nothing slowed, nothing split");
 });
+
+test("Russian practice preserves both compound stresses and ё without an extra acute", () => {
+  const { practiceShaping, syllableShaping } = require("../syllable-align");
+  const pair = [{ seconds: 0.09, db: -14 }, { seconds: 0.15, db: -10 }];
+  const main = syllableShaping(pair, { stressed: 0 });
+  const last = syllableShaping(pair, { stressed: 1 });
+  assert.deepEqual(practiceShaping("ru", ["жи́", "ли-", "бы́", "ли"], [...pair, ...pair], 1), [...main, ...main]);
+  assert.deepEqual(practiceShaping("ru", ["по", "шёл"], pair, 1), last);
+  assert.deepEqual(practiceShaping("ru", ["Ё", "жик"], pair, 1), main);
+  assert.equal(practiceShaping("ru", ["ма́", "ма"], null, 1), null);
+  assert.deepEqual(practiceShaping("kk", ["ба", "ла"], pair, 0.8), syllableShaping(pair, { base: 0.8 }));
+});

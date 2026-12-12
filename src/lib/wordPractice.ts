@@ -14,7 +14,7 @@
  */
 import type { Language } from "./types";
 import { isProfane } from "../../server/profanity.mjs";
-import { spokenWord, syllablePlan } from "./pronunciation";
+import { practicePronunciation } from "./practicePronunciation";
 import { plainWord, type WordHearing } from "./trickyWords";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 
@@ -49,12 +49,12 @@ export interface PracticeWord {
   syllableText: string;
 }
 
-export function practiceWord(word: string, language: Language): PracticeWord {
-  const plan = syllablePlan(word, language);
+export function practiceWord(word: string, language: Language, bookStress?: ReadonlyMap<string, number>): PracticeWord {
+  const { spoken, plan, voiceSyllables } = practicePronunciation(word, language, bookStress);
   return {
-    word, spoken: spokenWord(word, language),
+    word, spoken,
     parts: plan.map(part => part.text), stressed: plan.findIndex(part => part.stressed),
-    voiceSyllables: plan.map(part => part.spoken),
+    voiceSyllables,
     syllableText: plan.map(part => part.spoken).join("-"),
   };
 }
@@ -82,21 +82,21 @@ function shuffled<T>(list: T[], seed: number): T[] {
  * `bookLimit`), then the starter words shuffled by `seed`. No duplicates, no swear words,
  * nothing shorter than three letters.
  */
-export function practicePool(language: Language, bookWords: string[] = [], seed = 0, bookLimit = 8): PracticeWord[] {
+export function practicePool(language: Language, bookWords: string[] = [], seed = 0, bookLimit = 8, bookStress?: ReadonlyMap<string, number>): PracticeWord[] {
   const seen = new Set<string>();
   const out: PracticeWord[] = [];
-  const add = (raw: string) => {
+  const add = (raw: string, overrides?: ReadonlyMap<string, number>) => {
     const bare = raw.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
     // A capital from the start of a sentence is not part of the word (names never reach the list).
     const word = /^\p{Lu}\p{Ll}/u.test(bare) ? bare[0].toLocaleLowerCase(language) + bare.slice(1) : bare;
     const key = plainWord(word);
     if ([...key].length < 3 || seen.has(key) || isProfane(word)) return false;
     seen.add(key);
-    out.push(practiceWord(word, language));
+    out.push(practiceWord(word, language, overrides));
     return true;
   };
   let fromBook = 0;
-  for (const word of bookWords) if (fromBook < bookLimit && add(word)) fromBook++;
+  for (const word of bookWords) if (fromBook < bookLimit && add(word, bookStress)) fromBook++;
   for (const word of shuffled(STARTER_WORDS[language], seed)) add(word);
   return out;
 }

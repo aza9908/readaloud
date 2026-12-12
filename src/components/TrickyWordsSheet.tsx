@@ -8,7 +8,7 @@ import { hearWord, type TrickyWord } from "@/lib/trickyWords";
 import { stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
 import { explainWarmupOnce } from "@/lib/firstRun";
 import { maskProfanity } from "../../server/profanity.mjs";
-import { spokenWord, stressOf, syllablePlan } from "@/lib/pronunciation";
+import { practicePronunciation } from "@/lib/practicePronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 import { WARMUP_COPY as copy } from "@/lib/warmupCopy";
@@ -29,9 +29,10 @@ const sayCopy = {
  * decides: said, a different word, or silence. Each answer gets its own hint, so a child is
  * never left with a silent failure.
  */
-export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false, autoSpeak = true }: {
+export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, canRecord, profileId, playing, subscribeVoiceLevel, play, close, glossary = false, autoSpeak = true }: {
   language: Language;
   guideLanguage: Language;
+  bookStress?: ReadonlyMap<string, number>;
   words: TrickyWord[];
   canRecord: boolean;
   profileId: string;
@@ -50,12 +51,9 @@ export function TrickyWordsSheet({ language, guideLanguage, words, canRecord, pr
   const [misses, setMisses] = useState(0);
   const [notice, setNotice] = useState("");
   const current = words[index];
-  // Teaching pronunciation (pronunciation.ts): slow, stressed, and syllable by syllable.
-  const stress = current ? stressOf(current.word, language) : { letters: [], source: "default" as const };
-  const spoken = current ? spokenWord(current.word, language, stress) : "";
-  const plan = current ? syllablePlan(current.word, language) : [];
+  const { stress, spoken, plan, voiceSyllables } = practicePronunciation(current?.word ?? "", language, bookStress);
   const playSlow = () => play([{ language, text: spoken, slow: true }]);
-  const playSyllables = () => play([{ language, text: current.word, slow: true, syllables: plan.map(part => part.spoken) }]);
+  const playSyllables = () => play([{ language, text: spoken, slow: true, syllables: voiceSyllables }]);
   const allDone = done.size === words.length && words.length > 0;
   const [needsTap, setNeedsTap] = useState(false);
   const introduced = useRef(false);
