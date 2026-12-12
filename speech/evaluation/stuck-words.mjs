@@ -101,8 +101,8 @@ function replay(dump) {
     const at = cursor.cursor;
     // The token heard at the cursor word (what the cursor compares with it), before confirming.
     const probe = cursor.compare(text, cursor.phrase?.start ?? at, false);
-    if (probe.next === at && probe.offset < probe.heard.length) heardAt[at].push(probe.heard[probe.offset]);
-    else if (probe.next === at && final) heardAt[at].push("");
+    if (at < page.length && probe.next === at && probe.offset < probe.heard.length) heardAt[at].push(probe.heard[probe.offset]);
+    else if (at < page.length && probe.next === at && final) heardAt[at].push("");
     const result = cursor.confirm(text, final);
     for (let w = at; w < cursor.cursor; w++) { movedAt[w] = time; credited[w] = !result.skipped.includes(w); }
     for (let w = 0; w < cursor.cursor; w++) if (seenAt[w] === undefined) seenAt[w] = time;
