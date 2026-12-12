@@ -1,5 +1,5 @@
 {
-  "control": { "readOn": 0, "functionWords": 0, "ruSounds": 0 },
+  "control": { "readOn": 0, "ruReadOn": 0, "functionWords": 0, "ruSounds": 0, "tinyMiss": 0, "misreadOn": 0, "phraseRetry": 0, "partialMiss": 0 },
   "candidate": {},
-  "readOn1": { "readOn": 1 }
+  "follow": { "ruReadOn": 1, "misreadOn": 1 }
 }

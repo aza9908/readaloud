@@ -58,14 +58,11 @@ test("the passed word said alone, or before a wrong word, is still an attempt on
   on.confirm("ертеде"); on.confirm("кыйын"); on.confirm("кылын");
   assert.equal(on.wordAt(on.cursor), "да");
   assert.equal(on.confirm("қиындығын көріпті").mismatch, "қиындығын");
-  // readOn: «көріпті» right after the echo is the reader gone on past «да» (not written): followed.
+  // readOn acts on Russian pages only: the Kazakh page keeps its rule even with it on.
   VerifiedReadingCursor.rules.readOn = 2;
   const kk = page("Ертеде қиындығын да көріпті.");
   kk.confirm("ертеде"); kk.confirm("кыйын"); kk.confirm("кылын");
-  const followed = kk.confirm("қиындығын көріпті");
-  assert.deepEqual(followed.skipped, [2], "«да» passed over, never credited");
-  assert.equal(followed.matched, 1);
-  assert.ok(kk.isPageComplete);
+  assert.equal(kk.confirm("қиындығын көріпті").mismatch, "қиындығын");
   // With the next word right after it, the repeat is taken and «испекла» is credited.
   VerifiedReadingCursor.rules.lateCredit = 1;
   const read = c.confirm("бабушка испекла вкусные");
@@ -240,7 +237,7 @@ test("server engine: a word read right on the third phrase moves the cursor on",
 // ── Russian stuck-cursor patterns (owner, 2026-12-12: «русский опять курсор застревает») ──
 // Each case below comes from speech/evaluation/stuck-words.mjs on the scorecard's Russian pages
 // read word by word (Piper, GigaAM answers as the cursor received them).
-const off = { readOn: 0, functionWords: 0, ruSounds: 0 };
+const off = { readOn: 0, ruReadOn: 0, functionWords: 0, ruSounds: 0, tinyMiss: 0, misreadOn: 0, phraseRetry: 0, partialMiss: 0 };
 
 test("a word the server misheard, then the next word: the cursor follows instead of falling a word behind", () => {
   // «Перед ним был брод»: «ним» came back as «нет»; the reader went on to «был», then «брод».
@@ -262,7 +259,8 @@ test("a word the server misheard, then the next word: the cursor follows instead
 });
 
 test("a word the server did not write at all: the next word read moves the cursor past it", () => {
-  // «лиса» said alone came back empty ([unk], not an attempt); «наварила» followed.
+  // «лиса» said alone came back as [unk] (not a miss: it never passes a word by itself), or only as
+  // the word before it (the audio context the app prepends); «наварила» followed.
   Object.assign(VerifiedReadingCursor.rules, off);
   const old = page("Жила лиса наварила каши.");
   old.confirm("жила"); old.confirm(UNKNOWN_WORD);
@@ -274,6 +272,13 @@ test("a word the server did not write at all: the next word read moves the curso
   assert.deepEqual(on.skipped, [1]);
   assert.equal(on.matched, 1);
   assert.equal(c.wordAt(c.cursor), "каши.");
+  const echo = page("Жила лиса наварила каши.");
+  echo.confirm("жила"); echo.confirm("жила");
+  assert.deepEqual(echo.confirm("наварила").skipped, [1], "an echo-only final counts as said, not written");
+  // [unk] alone, twice, still never passes the word.
+  const unk = page("Жила лиса наварила каши.");
+  unk.confirm("жила"); unk.confirm(UNKNOWN_WORD); unk.confirm(UNKNOWN_WORD);
+  assert.equal(unk.wordAt(unk.cursor), "лиса");
 });
 
 test("read on: one word at a time, only on the next word heard exactly, never over a short stray", () => {
@@ -284,21 +289,52 @@ test("read on: one word at a time, only on the next word heard exactly, never ov
   d.confirm("жила");
   assert.equal(d.confirm("и").advanced, 0, "a one-letter next word is no evidence on its own");
   assert.equal(page("Дом дом стоит.").confirm("дом").matched, 1, "the cursor word itself is simply credited");
-  // A wrong word followed by the next page word: followed, the wrong word is not credited.
-  const e = page("Перед ним был брод.");
-  e.confirm("перед");
-  const r = e.confirm("нет был");
+  // A wrong word followed by the next page word: the first attempt holds the page once (an omission
+  // or a misreading: the child may correct it), the next one is followed; never credited.
+  const h = page("Перед ним был брод.");
+  h.confirm("перед");
+  assert.equal(h.confirm("нет был").advanced, 0);
+  const r = h.confirm("нем был");
   assert.deepEqual(r.skipped, [1]);
   assert.equal(r.matched, 1);
+  // ruReadOn / misreadOn (off, measured, for the owner to decide): a Russian page follows at once.
+  Object.assign(VerifiedReadingCursor.rules, { ruReadOn: 1 });
+  const e = page("Перед ним был брод.");
+  e.confirm("перед");
+  const now = e.confirm("нет был");
+  assert.deepEqual(now.skipped, [1]);
+  assert.equal(now.matched, 1);
+  const kk = page("Ол бүгін мектепке барды.");
+  kk.confirm("ол");
+  assert.equal(kk.confirm("мектепке").advanced, 0, "a Kazakh page keeps its rule");
+  const en = page("We saw red flowers.");
+  assert.equal(en.confirm("saw red").advanced, 0, "an English page keeps its rule");
 });
 
-test("short function words said alone may be passed on the first attempt", () => {
+test("a short word the server dropped: the next word read moves the cursor on at once", () => {
+  // «но», «и», «с» said alone often come back empty; the release needed a 5+ letter word after them.
+  Object.assign(VerifiedReadingCursor.rules, off);
+  const old = page("Но брод был мелкий.");
+  assert.equal(old.confirm("брод").advanced, 0, "release: «брод» is too short to follow on");
+  Object.assign(VerifiedReadingCursor.rules, rules);
+  const c = page("Но брод был мелкий.");
+  const on = c.confirm("брод");
+  assert.deepEqual(on.skipped, [0]);
+  assert.equal(on.matched, 1);
+  // «а» is not «на»: never credited (tinyMiss passes it after that one short miss).
+  const na = page("на столе").confirm("а столе");
+  assert.equal(na.matched, 0);
+  // An omitted word of three letters or more still holds the page on the first attempt.
+  assert.equal(page("в лесу под елью").confirm("в лесу елью").advanced, 2);
+});
+
+test("functionWords (off): short function words said alone may be passed on the first attempt", () => {
   // «как она пришла»: GigaAM wrote nothing for «как» and «она» said alone.
   Object.assign(VerifiedReadingCursor.rules, off);
   const old = page("Я видел, как она пришла домой.");
   old.confirm("я видел");
   assert.equal(old.confirm("пришла").advanced, 0, "release: only one- and two-letter words could be passed");
-  Object.assign(VerifiedReadingCursor.rules, rules);
+  Object.assign(VerifiedReadingCursor.rules, rules, { functionWords: 1 });
   const c = page("Я видел, как она пришла домой.");
   c.confirm("я видел");
   const on = c.confirm("пришла");
@@ -322,4 +358,65 @@ test("Russian homophone spellings are the page word; a different ending is not",
   }
   // Kazakh words are never folded by the Russian rule.
   assert.equal(page("Бұл кітап.").confirm("бұл кітап").matched, 2);
+});
+
+test("phraseRetry: a word passed on a partial result does not drop the words heard after it", () => {
+  // Scorecard trace: «малину» moved the cursor past «ёлкой» on a partial result; the final
+  // «малину свернула» was replayed from the phrase start, could not pass «ёлкой» again and was dropped.
+  const run = () => {
+    const c = page("Увидела за ёлкой малину, свернула с тропинки.");
+    c.confirm("увидела", false); c.confirm("увидела за");
+    c.confirm("йогой");
+    assert.deepEqual(c.confirm("малину", false).skipped, [2]);
+    return { c, last: c.confirm("малину свернула") };
+  };
+  Object.assign(VerifiedReadingCursor.rules, { phraseRetry: 0 });
+  const old = run();
+  assert.equal(old.last.advanced, 0, "release: «свернула» was heard and dropped");
+  Object.assign(VerifiedReadingCursor.rules, rules);
+  const { c, last } = run();
+  assert.equal(last.matched, 1);
+  assert.equal(c.wordAt(c.cursor), "с");
+});
+
+test("tinyMiss: a one- or two-letter word heard as another short sound is passed after that miss", () => {
+  // «А» came back as «да», «с» as «yes», «и» as «ты».
+  const c = page("А лиса ушла.");
+  const r = c.confirm("да");
+  assert.deepEqual(r.skipped, [0]);
+  assert.equal(r.matched, 0, "passed, never credited");
+  assert.equal(c.wordAt(c.cursor), "лиса");
+  const long = page("А лиса ушла.");
+  assert.equal(long.confirm("наверное").advanced, 0, "a long word in its place is an ordinary miss");
+  Object.assign(VerifiedReadingCursor.rules, { tinyMiss: 0 });
+  assert.equal(page("А лиса ушла.").confirm("да").advanced, 0);
+});
+
+test("misreadOn (off): a misheard word followed by the next page word is a reading, not an omission", () => {
+  // Fast reading: «старая» heard «старый», «бабка» right after it. Off: the first misread holds the
+  // page (readerChanges.test.mjs), measured as an option for the owner.
+  Object.assign(VerifiedReadingCursor.rules, { misreadOn: 1 });
+  const c = page("Жила старая бабка у моря.");
+  const r = c.confirm("жила старый бабка у моря");
+  assert.deepEqual(r.skipped, [1], "«старая» passed, never credited");
+  assert.equal(r.matched, 4);
+  // A false start of the word is not a misreading of it.
+  const f = page("Жила старая бабка у моря.");
+  assert.equal(f.confirm("жила ста бабка").matched, 1);
+});
+
+test("partialMiss: a long phrase charges a word heard wrong once the reader has read two more words", () => {
+  // Joined fast reading: one phrase per sentence, so a word heard wrong held the cursor for the whole
+  // sentence and the cursor fell many words behind.
+  const c = page("Жила старая бабка у самого синего моря.");
+  c.confirm("жила старый бапка", false);
+  assert.equal(c.cursor, 1);
+  c.confirm("жила старый бапка у", false);
+  const r = c.confirm("жила старый бапка у самого синего", true);
+  assert.deepEqual(r.skipped, [1], "partial miss + final miss: «старая» passed, never credited");
+  Object.assign(VerifiedReadingCursor.rules, { partialMiss: 0 });
+  const old = page("Жила старая бабка у самого синего моря.");
+  old.confirm("жила старый бапка у", false);
+  assert.equal(old.confirm("жила старый бапка у самого синего", true).advanced, 0, "release: one miss for the whole sentence");
+  assert.equal(old.cursor, 1);
 });

@@ -14,7 +14,8 @@ if (file === "--unpack") {
   const lines = readFileSync(file, "utf8").split("\n").filter(line => line.includes("DUMP {")).map(line => {
     const dump = JSON.parse(line.slice(line.indexOf("DUMP {") + 5));
     const { hops, ...rest } = dump;
-    return "DUMP " + JSON.stringify({ ...rest, events: dump.events.filter(event => event[0] === "d") });
+    // Answers ("d") and the words heard after them ("t", which move the purple focus).
+    return "DUMP " + JSON.stringify({ ...rest, events: dump.events.filter(event => event[0] === "d" || event[0] === "t") });
   });
   if (kind === "plain") { for (const line of lines) console.log(line); process.exit(0); }
   const packed = gzipSync(lines.join("\n"), { level: 9 }).toString("base64");

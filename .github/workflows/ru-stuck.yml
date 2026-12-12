@@ -79,7 +79,7 @@ jobs:
           for label in $(node -e 'console.log(Object.keys(require("./'$v'")).join(" "))'); do
             tune=$(node -e 'console.log(JSON.stringify(require("./'$v'")["'$label'"]))')
             if [ "${{ matrix.part }}" = pages ]; then
-              (LAT_LABEL=$label LAT_TUNE="$tune" LAT_DUMP=1 LAT_LIMIT=16 LAT_CHUNK=341 LAT_SETS=joined-normal,fluent-normal,joined-fast,fluent-fast,joined-faster,fluent-faster,substitute,skip \
+              (LAT_LABEL=$label LAT_TUNE="$tune" LAT_DUMP=1 LAT_LIMIT=12 LAT_CHUNK=341 LAT_SETS=joined-normal,fluent-normal,joined-fast,fluent-fast,joined-faster,fluent-faster,substitute,skip \
                 node --import tsx speech/evaluation/cursor-latency.mjs ru /tmp/audio/pages > /tmp/run-$label.log 2>&1) &
             else
               (SIM_TUNE="$tune" SIM_DUMP=1 SIM_DECODE_FIXED=0.1,0.11 SIM_PACINGS=word,fluent,skip,substitute,silence \

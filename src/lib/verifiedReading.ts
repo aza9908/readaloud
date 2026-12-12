@@ -116,10 +116,11 @@ export class VerifiedReadingCursor {
    *  - readOn (2026-12-12, «русский опять курсор застревает»): the reader has gone on to the NEXT page
    *    word, heard exactly (3+ letters, or followed by the word after it), while the cursor word was
    *    not heard or heard wrong: the cursor follows by that one word (never credited). 1: after one
-   *    failed attempt (before: only a 5+ letter word or two words in a row), 2: also on the first
-   *    attempt. Without it a word the server drops (word by word, «мне», «она», «был», «лиса»…)
-   *    cost the next word as well: it was spent as the second miss, the cursor then stood one word
-   *    behind the reader and every following word was refused in turn.
+   *    failed attempt (before: only a 5+ letter word or two words in a row), or at once past a short
+   *    word («и», «с», «но»; before: only with a 5+ letter word next); 2: past any word at once
+   *    (an omission then no longer holds the page). Without it a word the server drops (word by word,
+   *    «ним», «лиса», «но»…) cost the next word as well: it was spent as the second miss, the cursor
+   *    then stood one word behind the reader and every following word was refused in turn.
    *  - functionWords: Russian / Kazakh function words of up to four letters («мне», «она», «был»,
    *    «уж», «бы», «мен», «бұл») may be passed over on the first attempt like one- and two-letter
    *    words: said alone the recogniser often writes nothing for them.
@@ -128,7 +129,7 @@ export class VerifiedReadingCursor {
    *    Homophones only: an ending or a letter that changes the sound («лиса» / «лисы», «мел» / «мель»)
    *    is still a different word.
    */
-  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 2, functionWords: 1, ruSounds: 1 };
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 1, ruReadOn: 0, functionWords: 0, ruSounds: 1, tinyMiss: 1, misreadOn: 0, phraseRetry: 1, partialMiss: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -140,7 +141,14 @@ export class VerifiedReadingCursor {
   private misses = 0;
   /** The word passed over after two misses, while the cursor still waits right after it. */
   private passedWord = -1;
-  private phrase?: { start: number; matched: number };
+  /** Something was said at the cursor word that the recogniser could not write ([unk]): not a miss,
+   *  but evidence the reader was there, so the next page word heard exactly may be followed (readOn). */
+  private unheard = false;
+  /** The cursor word a partial result already charged a miss to (partialMiss), until the phrase ends. */
+  private partialMissAt = -1;
+  /** A Russian page (Cyrillic, no Kazakh letters): ruReadOn applies. */
+  private russianPage = false;
+  private phrase?: { start: number; matched: number; tokens: number };
 
   get cursor() { return this.index; }
   get length() { return this.words.length; }
@@ -156,6 +164,8 @@ export class VerifiedReadingCursor {
     this.words = words;
     this.parts = words.map(lexicalParts);
     this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
+    const text = words.join(" ").toLowerCase();
+    this.russianPage = /[а-яё]/u.test(text) && !/[әғқңөұүһі]/u.test(text);
     this.seek(start);
   }
 
@@ -165,10 +175,12 @@ export class VerifiedReadingCursor {
     this.verifiedSince = this.index;
     this.misses = 0;
     this.passedWord = -1;
+    this.unheard = false;
+    this.partialMissAt = -1;
   }
 
   dropPendingSpeech() { if (this.pending) this.discardPending = true; }
-  beginRecognition() { this.pending = false; this.discardPending = false; this.phrase = undefined; }
+  beginRecognition() { this.pending = false; this.discardPending = false; this.phrase = undefined; this.partialMissAt = -1; }
 
   private wordWidth(index: number, heard: string[], offset: number) {
     const parts = this.parts[index];
@@ -209,6 +221,12 @@ export class VerifiedReadingCursor {
     return said.length < letters.length && said.slice(0, 2).join("") === letters.slice(0, Math.min(2, said.length)).join("");
   }
 
+  /** Russian and Kazakh only: there the recogniser drops (or mishears) short words said alone. */
+  private tiny(index: number) {
+    const word = this.parts[index]?.join("") ?? "";
+    return /\p{Script=Cyrillic}/u.test(word) && (word.length <= 2 || (this.russianPage && !!VerifiedReadingCursor.rules.functionWords && isFunctionWord(word)));
+  }
+
   /**
    * Read Along behaviour: when the word the cursor waits on has already failed once (misheard
    * or mumbled) and the child has clearly read on, find where the child is (up to 6 words ahead)
@@ -219,24 +237,36 @@ export class VerifiedReadingCursor {
    * because said on their own the recogniser often hears nothing at all.
    */
   private resync(heard: string[], offset: number, next: number) {
-    if (next !== this.index) return undefined;
-    // Russian and Kazakh only: there the recogniser drops short words said alone.
-    const tiny = (index: number) => {
-      const word = this.parts[index]?.join("") ?? "";
-      return /\p{Script=Cyrillic}/u.test(word) && (word.length <= 2 || (!!VerifiedReadingCursor.rules.functionWords && isFunctionWord(word)));
-    };
-    const failed = this.misses >= 1;
+    // Only from the cursor word on: a replay of the phrase from its start never re-decides a word.
+    // Past it (words matched in this same answer), only the first-attempt rules of Russian pages apply.
+    if (next < this.index || (next > this.index && !this.russianPage)) return undefined;
+    const atCursor = next === this.index;
+    const tiny = (index: number) => this.tiny(index);
+    const failed = atCursor && this.misses >= 1;
     // readOn: the reader went on to the next page word. One word only, heard exactly; never credited.
-    const readOn = VerifiedReadingCursor.rules.readOn;
-    if (readOn && (failed || readOn >= 2)) {
+    // On a first attempt only past a short word, and only when nothing else was heard in its place.
+    const rules = VerifiedReadingCursor.rules;
+    // The rules of 2026-12-12 act on Russian pages only (the owner's report); Kazakh and English keep theirs.
+    const ru = this.russianPage;
+    const readOn = !ru ? 0 : rules.readOn && rules.ruReadOn ? 2 : rules.readOn;
+    const tried = failed || (atCursor && this.unheard);
+    // misreadOn: a word of 3+ letters heard in place of the cursor word, then the next page word: the
+    // reader read the word (wrongly or the server misheard it) and went on; it is not an omission.
+    const misread = ru && !!rules.misreadOn && offset + 1 < heard.length && heard[offset] !== UNKNOWN_WORD &&
+      [...heard[offset]].length >= 3 && !this.falseStart(next, heard[offset]);
+    if (readOn && (tried || readOn >= 2 || tiny(next) || misread)) {
       const target = this.nextWord(next + 1);
       if (target < this.parts.length) {
         const word = this.parts[target].join(""), here = this.parts[next].join("");
-        for (const at of [offset, offset + 1]) {
+        for (const at of tried || readOn >= 2 || (misread && tiny(next)) ? [offset, offset + 1] : misread ? [offset + 1] : [offset]) {
           // A token in place of the cursor word must not be the cursor word's own false start.
           if (at > offset && (heard[offset] === UNKNOWN_WORD ? false : this.falseStart(next, heard[offset]))) continue;
           const width = this.wordWidth(target, heard, at);
           if (!width || word === here) continue;
+          // The word before the cursor heard again (word-by-word reading prepends the last attempt as
+          // audio context) is an echo, not the reader gone on to a later word spelled the same.
+          const before = next > 0 ? this.parts[next - 1]?.join("") : undefined;
+          if (before === word) continue;
           const following = this.nextWord(target + 1);
           const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
           if ([...word].length >= 3 || confirmed) return { offset: at, word: target, skipped: [next] };
@@ -360,8 +390,18 @@ export class VerifiedReadingCursor {
   /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
   confirm(text: string, final = true) {
     const before = this.index;
-    const phrase = this.phrase ?? {start: before, matched: 0};
-    const result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], repeatedFrom: -1} : this.compare(text, phrase.start);
+    const phrase = this.phrase ?? {start: before, matched: 0, tokens: 0};
+    let result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], repeatedFrom: -1, offset: 0} : this.compare(text, phrase.start);
+    let tokens = result.offset;
+    // phraseRetry: the phrase passed a word earlier (a skip or a read-on on a partial result), which
+    // the replay from its start no longer repeats (the cursor has moved), so the words heard after it
+    // were dropped: «малину свернула» left the cursor on «свернула». Continue from the cursor with the
+    // words heard after those already taken.
+    if (!this.discardPending && VerifiedReadingCursor.rules.phraseRetry && result.next < before && phrase.tokens > 0) {
+      const rest = this.heardTokens(text).slice(phrase.tokens);
+      const retry = this.compare(rest, before);
+      if (retry.next >= before) { result = { ...retry, matched: retry.matched + phrase.matched }; tokens = phrase.tokens + retry.offset; }
+    }
     const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
     const matched = advanced ? result.matched - phrase.matched : 0;
@@ -375,12 +415,32 @@ export class VerifiedReadingCursor {
       this.passedWord = -1;
     }
     this.index += advanced;
-    if (advanced) this.passedWord = -1;
+    if (advanced) { this.passedWord = -1; this.unheard = false; }
     if (matched) this.misses = 0;
     let mismatch = final && result.next >= this.index ? result.mismatch : "";
+    // partialMiss: a long phrase (a fast reader's whole sentence) used to charge nothing until its final
+    // result, so a word heard wrong held the cursor while the reader read on, and the cursor fell
+    // many words behind. A partial result whose word at the cursor is wrong AND is followed by two
+    // more words is an attempt: one miss, once per cursor word and phrase.
+    const r = result as { heard?: string[]; offset?: number };
+    let charged = false;
+    if (!final && this.russianPage && VerifiedReadingCursor.rules.partialMiss && !this.discardPending && result.mismatch && result.mismatch !== UNKNOWN_WORD &&
+        result.next === this.index && this.partialMissAt !== this.index && r.heard && r.offset !== undefined && r.offset + 2 < r.heard.length) {
+      mismatch = result.mismatch;
+      charged = true;
+    }
+    // The final result of that phrase still counts: the reader read on past the word (a pass, never credit).
+    // Not written at the cursor: an [unk], or a final that held only the words before it (the audio
+    // context the app prepends, heard again) although the reader said something after them.
+    if (mismatch === UNKNOWN_WORD || (final && !advanced && !this.discardPending && result.repeatedFrom >= 0 && !result.mismatch)) this.unheard = true;
     const struggled: number[] = [];
     const passed: number[] = [];
-    if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= 2) {
+    // tinyMiss: a one- or two-letter word heard as another short sound («а» as «да», «с» as «yes»)
+    // is passed after that one miss: said alone the recogniser rarely writes it right on a retry.
+    const allowed = this.russianPage && VerifiedReadingCursor.rules.tinyMiss && this.tiny(this.index) && [...mismatch].length <= 3 ? 1 : 2;
+    if (charged) this.partialMissAt = this.index;
+    const missedAt = this.index;
+    if (mismatch && mismatch !== UNKNOWN_WORD && ++this.misses >= allowed) {
       // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
       // It is remembered as a struggle and shown as skipped, never credited (unless the next
       // attempt starts with it, heard exactly: lateCredit).
@@ -393,12 +453,16 @@ export class VerifiedReadingCursor {
       // of the next attempt. Without it, nothing before the new cursor could be repeated.
       this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
       this.misses = 0;
+      this.unheard = false;
       mismatch = "";
     }
     if (final) this.beginRecognition();
     else {
       this.pending ||= !!text.trim();
-      this.phrase = {start: phrase.start, matched: phrase.matched + matched};
+      // A pass on a partial result: the wrong word heard there was the attempt; the phrase goes on after it.
+      const passedHere = passed.length > 0 && passed[0] === missedAt;
+      this.phrase = {start: phrase.start, matched: phrase.matched + matched, tokens: passedHere ? tokens + 1 : advanced ? tokens : phrase.tokens};
+      if (passedHere) this.partialMissAt = -1;
     }
     const total = this.index - before;
     const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
