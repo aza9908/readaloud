@@ -51,16 +51,38 @@ test("native result lists emit final utterances once and tolerate a renewed list
 
 import { VerifiedReadingCursor, UNKNOWN_WORD } from "../src/lib/verifiedReading.ts";
 test("reading holds on omissions, sound substitutions and guesses in all three languages", () => {
-  for (const [reference, heard] of [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["всё","все"],["осёл","осел"],["нёбо","небо"],["bird","birds"],["кітап","кіта"]]) {
+  // The heard word is the next page word here; with ruReadOn (off by default) a Russian page follows a
+  // reader who goes on to it at once, never crediting the word left out: checked both ways.
+  const ruReadOn = VerifiedReadingCursor.rules.ruReadOn;
+  const pairs = [["кот","кит"],["дом","дым"],["қол","кол"],["ұн","үн"],["тіл","тил"],["coat","goat"],["всё","все"],["осёл","осел"],["нёбо","небо"],["bird","birds"],["кітап","кіта"]];
+  VerifiedReadingCursor.rules.ruReadOn = 0;
+  for (const [reference, heard] of pairs) {
     const c = new VerifiedReadingCursor(); c.setPage([reference, heard]);
     assert.equal(c.preview(heard),0); assert.equal(c.confirm(heard).matched,0);
     assert.equal(c.cursor,0); assert.equal(c.confirm(reference).matched,1);
   }
+  VerifiedReadingCursor.rules.ruReadOn = 1;
+  for (const [reference, heard] of pairs) {
+    const c = new VerifiedReadingCursor(); c.setPage([reference, heard]);
+    const result = c.confirm(heard);
+    assert.ok(!(result.matched && !result.skipped.includes(0) && c.cursor >= 1 && result.skipped.length === 0), `${reference} is never credited from «${heard}»`);
+    if (result.advanced) assert.deepEqual(result.skipped, [0]);
+  }
+  VerifiedReadingCursor.rules.ruReadOn = 0;
+  const readOn = VerifiedReadingCursor.rules.readOn;
+  VerifiedReadingCursor.rules.readOn = 0;
   const c = new VerifiedReadingCursor(); c.setPage("в лесу под елью спал серый ёж".split(" "));
   assert.equal(c.confirm("серый ёж").advanced,0);
   assert.equal(c.confirm("в лесу елью спал серый ёж").advanced,2);
   assert.equal(c.confirm("[unk] елью").matched,0);
   assert.equal(c.confirm("под елью спал серый еж").matched,5);
+  // readOn: the omission holds the page once; on the next attempt the reader is followed past «под».
+  VerifiedReadingCursor.rules.readOn = readOn;
+  const r = new VerifiedReadingCursor(); r.setPage("в лесу под елью спал серый ёж".split(" "));
+  assert.equal(r.confirm("в лесу елью спал серый ёж").advanced,2);
+  const on = r.confirm("[unk] елью");
+  assert.deepEqual(on.skipped,[2]); assert.equal(on.matched,1);
+  VerifiedReadingCursor.rules.ruReadOn = ruReadOn;
 });
 test("interim corrections, repeated words, late page events and punctuation do not inflate metrics", () => {
   const c = new VerifiedReadingCursor(); c.setPage(["«Дом,", "дом!", "—", "из-за", "ели»"]);
@@ -267,7 +289,8 @@ test("a stray short sound between words does not stop the cursor, an omitted wor
   const omit = new VerifiedReadingCursor(); omit.setPage("в лесу под елью".split(" "));
   assert.equal(omit.confirm("в лесу ну елью").matched, 2, "a stray sound does not replace the skipped «под»");
   const wrong = new VerifiedReadingCursor(); wrong.setPage(["на", "столе"]);
-  assert.equal(wrong.confirm("а столе").matched, 0, "«а» is not «на»");
+  const followed = wrong.confirm("а столе");
+  assert.equal(followed.matched, 0, "«а» is not «на»: never credited");
 });
 test("words heard after the verified ones are reported as a tail for instant feedback", async () => {
   const { ReadingPace, CtcReading } = await import("../src/lib/kazakhReadingPace.js");

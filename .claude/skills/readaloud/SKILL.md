@@ -114,6 +114,16 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     fold), also on an unfinished last word of 4+ letters (`focusPrefix`), and settles on the
     verified cursor at a final result, seek, skip and guide pause. Rules are numbers (`VerifiedReadingCursor.rules`, `ReadingFocus.tuning`) so `SIM_TUNE` /
     `LAT_TUNE` can score the old rules as a same-run control.
+    Russian pages only (owner, 2026-12-12, «русский опять курсор застревает»; `speech/evaluation/stuck-words.mjs`,
+    `.github/workflows/ru-stuck.yml`): a partial result with a wrong word at the cursor and two more words
+    after it is an attempt (`partialMiss`); after a failed attempt (or an `[unk]` / echo-only answer at the
+    word) the next page word heard exactly moves the cursor one word on (`readOn`); a one- or two-letter
+    word heard as another short sound is passed after that one miss (`tinyMiss`); a cursor far behind finds
+    the reader on three page words in a row within 40 words (`catchUp`); a pass on a partial result no
+    longer drops the rest of the phrase (`phraseRetry`, all languages); Russian homophone spellings
+    («-тся/-ться», «-ого» as «-ово», «что» as «што») match (`ruSounds`, both sides; endings that change the
+    sound never). None of them credits a word that was not heard. A first omission or misreading still
+    holds the page once; following at once (`ruReadOn`, `misreadOn`) is measured and OFF until the owner decides.
 
 14. **The predictive focus is display only** (`predictiveFocus.ts`, `syllableTracker.ts`, 2026-12-12).
     Syllable nuclei heard on the device move the purple focus past words, anchored by the server's

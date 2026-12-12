@@ -32,6 +32,10 @@ const RTT = Number(process.env.SIM_RTT ?? 0.12);
 const PAUSE = Number(process.env.SIM_PAUSE ?? 0.65);
 const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")).slice(0, Number(limitArg ?? 24));
 let DEBUG = process.env.SIM_DEBUG === "1";
+// SIM_DUMP=1: per recording the page, the true word ends and every answer the cursor got
+// (["d", time, text, final]), one "DUMP {...}" line each; stuck-words.mjs replays them against other
+// matching rules and classifies every stall without audio or model.
+const DUMP = process.env.SIM_DUMP === "1";
 // SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app. Keys of
 // VerifiedReadingCursor.rules and ReadingFocus.tuning go there, so the release reading rules can be
 // scored as a same-run control: {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}.
@@ -151,6 +155,7 @@ async function live(audio, reference, truth) {
     engine.onBlock = time => moved(focus.tick(time));
   }
   engine.onTentative = (spoken, settle = false, timing) => {
+    if (DUMP) events.push(["t", +simNow.toFixed(3), spoken, settle]);
     if (focus) {
       moved(focus.heard(spoken, settle, timing));
       return;
@@ -165,6 +170,7 @@ async function live(audio, reference, truth) {
     }
   };
   let flight, requests = 0, decodeMs = 0, verified = 0, skippedWords = 0;
+  const events = [];
   const session = SessionContext ? new SessionContext() : undefined;
   let utterance;
   const tail = new Float32Array(Math.round(RATE * 2.5));
@@ -180,6 +186,7 @@ async function live(audio, reference, truth) {
       flight = undefined;
       engine.accept(snapshot, result, seconds, (text, final) => {
         const before = cursor.cursor;
+        if (DUMP) events.push(["d", +now.toFixed(3), text, final]);
         const { accepted, mismatch, matched, skipped, recovered = [] } = cursor.confirm(text, final);
         verified += matched + recovered.length; skippedWords += (skipped?.length ?? 0) - recovered.length;
         // Credited = passed and not among the skipped (a skipped word is shown, never credited),
@@ -227,7 +234,7 @@ async function live(audio, reference, truth) {
       if (gap < 0) { aheadSamples++; aheadMax = Math.max(aheadMax, -gap); }
     }
   }
-  return { credited, focused, verifiedAt, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords,
+  return { events, credited, focused, verifiedAt, requests, decodeMs, total: words(reference).length, finished: cursor.cursor, verified, skippedWords,
     endTime: total / RATE, driftBehind: samplesTaken ? behindSum / samplesTaken : 0, driftAheadMax: aheadMax, aheadShare: samplesTaken ? aheadSamples / samplesTaken : 0 };
 }
 
@@ -342,6 +349,7 @@ for (const pacing of ["skip", "substitute", "silence"].filter(p => (process.env.
     else if (pacing === "substitute") { if (!page.substitute) continue; audio = readPage(page, new Map([[page.target, page.substitute]])); }
     else audio = roomNoise(0.5 + 0.9 * page.clips.length, page.s);
     const run = await live(audio, reference);
+    if (DUMP) console.log("DUMP " + JSON.stringify({ language, set: pacing, path: `${pacing}-${page.s}`, reference, target: page.target, seconds: audio.length / RATE, events: run.events }));
     runs++;
     if (pacing === "silence") { const any = run.verifiedAt.some(t => t !== undefined); wrongCredit += any ? 1 : 0; creditedWords += run.verifiedAt.filter(t => t !== undefined).length; pageWords += run.total; }
     else {
@@ -379,6 +387,7 @@ for (const pacing of (process.env.SIM_PACINGS ?? "word,fluent").split(",").filte
     }
     if (DEBUG) console.log(`REC ${row.path} ref «${row.reference}»\n  ends ${truth.map(e => e?.toFixed(2)).join(" ")}`);
     const run = await live(audio, row.reference, truth);
+    if (DUMP) console.log("DUMP " + JSON.stringify({ language, set: pacing, path: row.path, reference: row.reference, band: row.band, truth, seconds: audio.length / RATE, events: run.events }));
     if (run.verified >= run.total) cleanPages++;
     stallEpisodes += stallsOf(run, truth);
     driftBehind += run.driftBehind; driftAheadMax = Math.max(driftAheadMax, run.driftAheadMax); aheadShare += run.aheadShare;

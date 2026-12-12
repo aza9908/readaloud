@@ -15,8 +15,17 @@ const language = JSON.parse(readFileSync(files[0], "utf8")).language;
 
 // The cursor's own word folding (verifiedReading.ts lexicalParts): lowercase, ё → е, letters only.
 const normalize = text => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map(part => part.replace(/ё/gu, "е"));
+// The cursor's Russian homophone spellings («-тся»/«-ться», «-ого» heard «-ова», «что» heard «што»),
+// with its rules switched by SIM_TUNE as in the simulator, where this runs under tsx (scorecard.mjs).
+let russianHomophone = () => false;
+try {
+  const reading = await import("../../src/lib/verifiedReading.ts");
+  for (const [key, value] of Object.entries(JSON.parse(process.env.SIM_TUNE || "{}"))) if (key in reading.VerifiedReadingCursor.rules) reading.VerifiedReadingCursor.rules[key] = value;
+  russianHomophone = reading.russianHomophone;
+} catch { /* plain node (word-bench.yml): exact spelling only, as before */ }
+const same = (said, target) => said === target || russianHomophone(target, said);
 // A word alone must be heard alone; after a context word, the target must be the last word heard.
-const credited = (heard, target, context) => { const parts = normalize(heard); return context ? parts.length >= 2 && parts.at(-1) === target : parts.length === 1 && parts[0] === target; };
+const credited = (heard, target, context) => { const parts = normalize(heard); return context ? parts.length >= 2 && same(parts.at(-1), target) : parts.length === 1 && same(parts[0], target); };
 const meanLogProb = probs => probs.length ? probs.reduce((a, b) => a + b, 0) / probs.length : -Infinity;
 
 const variants = [...new Set(decoded.flatMap(row => Object.keys(row.v)))];

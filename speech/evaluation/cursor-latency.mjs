@@ -416,7 +416,7 @@ for (const set of SETS) {
         bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 1] * 250)), 4 * i + 2);
         bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 2] * 255)), 4 * i + 3);
       }
-      console.log("DUMP " + JSON.stringify({ language, set, path: row.path, reference: row.reference, truth, target: row.target, chunk: CHUNK, rate: RATE,
+      console.log("DUMP " + JSON.stringify({ language, set, band: row.band, path: row.path, reference: row.reference, truth, target: row.target, chunk: CHUNK, rate: RATE,
         seconds: run.seconds, hops: bytes.toString("base64"), events: run.dump.events }));
     }
     if (row.wpm) wpm.push(row.wpm);

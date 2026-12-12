@@ -157,7 +157,8 @@ async function partWords(language, work, opts, env) {
     { env: { BOOKSER_DECODE_THREADS: "1", ...env } }).then(() => JSON.parse(readFileSync(`${decoded}.${shard}`, "utf8")))));
   writeFileSync(decoded, JSON.stringify({ ...parts[0], shard: undefined, cases: parts.flatMap(part => part.cases) }));
   const score = file => {
-    const rows = tagged(run("node", ["speech/evaluation/word-score.mjs", file, decoded], { quiet: true }), "WORDSCORE")[0].rows;
+    // Under tsx with the run's switches: word-score.mjs applies the cursor's homophone rule (SIM_TUNE).
+    const rows = tagged(run("node", ["--import", "tsx", "speech/evaluation/word-score.mjs", file, decoded], { quiet: true, env }), "WORDSCORE")[0].rows;
     return Object.fromEntries(rows.filter(row => row.guard === "none").map(row => [row.variant, row]));
   };
   const all = score(dir);
