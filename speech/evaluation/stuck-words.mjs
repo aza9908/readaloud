@@ -19,6 +19,7 @@
 //   split             the word heard as two tokens, or two page words heard as one
 //   prefix            a long word heard only in part (cut at the window's edge)
 //   repeat            the heard token is the word before (an echo of the audio context)
+//   behind            the heard token is a later page word: the reader is further on, the cursor behind
 //   one-letter        one consonant added, dropped or changed
 //   short-word        a one- or two-letter function word heard as something else
 //   misheard          anything else
@@ -76,6 +77,8 @@ function classify(page, w, heard) {
   if (said.some(token => token.length >= 2 && target.startsWith(token) && target.length >= 6 && 2 * token.length >= target.length)) return "prefix";
   if (said.some(token => token === target + next || (token.length < target.length && target.startsWith(token)))) return "split";
   if (said.some(token => token === before)) return "repeat";
+  // The reader is already further on: the heard word is a later page word (the cursor fell behind).
+  if (said.some(token => page.slice(w + 1, w + 12).some(later => letters(later) === token && token.length >= 2))) return "behind";
   if ([...target].length <= 2) return "short-word";
   if (said.some(token => distance(token, target) <= 1)) return "one-letter";
   return "misheard";
