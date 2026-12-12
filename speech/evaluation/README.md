@@ -421,85 +421,86 @@ Decision: shipped behind `PredictiveFocus.tuning.enabled` (build switch `VITE_PR
 turns it off). The next step for p95 is the server: a streaming / cache-aware model, or verifying the
 next page word per frame, so a refused phrase is decided in ~0.1 s instead of at the final result.
 
-## Russian cursor stuck (12 Dec 2026)
+## Native GigaAM streaming as the cursor's anchor (12 Dec 2026)
 
-Owner: «русский опять курсор застревает». `stuck-words.mjs` replays the answers the cursor got
-(`DUMP` lines of `cursor-latency.mjs` / `engine-sim.mjs`) and lists every word the cursor sat on for
-more than 1.5 s after it was read, or never passed, with what the server wrote there.
-`.github/workflows/ru-stuck.yml` (push to `eval/ru-stuck`) builds Russian library pages of every age
-band (`fast-reading.mjs FAST_BANDS=1`, normal / fast / faster pace, joined word clips and whole
-sentences, Piper ruslan) plus the scorecard's own 24 sentences (word by word and fluent), and runs the
-control rules and the candidate side by side on one runner (`ru-stuck-variants.json`).
+Plan step 3 of `reports/Курсор и точность ASR 2026.md`: move the focus anchor from re-decoded windows to
+native streaming, and keep the offline Multilingual v2 decode as the only source of credit.
 
-**Root causes** (control rules, 170 stall episodes on 96 + 48 pages): the cursor fell behind and could
-not catch up (the heard word was a later page word) 29 %; nothing written at the cursor word (`[unk]`,
-or only the audio-context echo) 21 %; one- or two-letter words heard as another short sound or not at
-all 18 %; the word heard wrong 17 %; one letter off 7 %; endings / ё 3 %; a word split in two 2 %;
-hyphenated words 1 %. Numbers and abbreviations: none in these pages. 6–7 words shown with hyphens
-are stuck at the share they have of all 6–7 words (28 % vs 29 %): the display is not a cause.
-Hotwords and beam settings were left as they are (nothing pointed at them).
+**Verified at the primary sources.** The GigaAM README and `evaluation.md` at commit `323ca69` (7 Dec 2026)
+describe GigaAM v4 (ru/en, 238M) and Multilingual v2 (21 languages, 774M) of November 2026, with streaming at
+160/320/640 ms and `to_onnx` export of the streaming graphs. The streaming WER averages in the report match
+`evaluation.md`: v4 RU 9.53/8.52/7.85 % against 5.99 % full context, ML-v2 language given 5.47/4.98/4.70 %.
+The report's Kazakh figure of 5.75 % at 640 ms is **not** in `evaluation.md`, which gives no per-language
+streaming numbers. The code, both model cards (`ai-sage/GigaAM-v4` `rnnt` 9fe3ebf5, `ai-sage/GigaAM-Multilingual-v2`
+`rnnt` c21483b5) and the export we run today (`mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8` d6293841,
+a third-party sherpa-onnx conversion of ML-v2's raw head, QUInt8 encoder) are all MIT. That export fixes
+language conditioning to `auto` inside the graph, so production Kazakh credit runs without the `kk` tag. The
+streaming runtime passes `kk`.
 
-The mechanisms behind them, each a rule in `VerifiedReadingCursor.rules` (Russian pages only, except
-`phraseRetry`):
+**Export and runtime.** `gigaam-streaming-export.yml` exports both models with GigaAM's own `to_onnx` (one
+dynamic-context graph for all three chunks) and quantises the step graph to int8 (MatMul weights,
+`quantize_dynamic`): v4 948 → 240 MB, ML-v2 3.08 GB → 778 MB. `speech/gigaam-stream.js` ports GigaAM's Python ONNX
+streaming runner to onnxruntime-node. `stream-parity.cjs` compares it with that runner on the same clip.
+fp32 matches every token and frame at 160/320/640 ms for both models, and the log-mel is within 6e-4 of
+torchaudio's. In int8, onnxruntime-node 1.17 and Python onnxruntime 1.23 round slightly differently: one word
+ending differs at v4 160/320 ms, and ML-v2 matches.
 
-- A fast reader's sentence is one phrase; a word heard wrong at the cursor charged nothing until the
-  phrase's final result, so the cursor stayed while the reader went on, then needed two more phrases
-  to pass that one word and fell further behind. `partialMiss`: a partial result with a wrong word at
-  the cursor and two more words after it is the attempt (once per phrase).
-- More than six words behind, nothing could find the reader again. `catchUp`: after a failed attempt,
-  three page words heard exactly in a row (or the page's last two), found once in the next 40 words.
-- A pass on a partial result made the next answer of the same phrase unreadable (it was replayed from
-  the phrase start and could not pass the word again): «малину свернула» left the cursor on
-  «свернула». `phraseRetry`: continue from the cursor with the words after those already taken.
-- The next word was spent as the second miss («ним» heard «нет», then «был»): the cursor stood a word
-  behind and refused every word after it. `readOn`: after a failed attempt (or an `[unk]` / echo-only
-  answer at the word), the next page word heard exactly moves the cursor one word on.
-- `tinyMiss`: a one- or two-letter word said on its own and heard as another short sound («А» as «да»,
-  «с» as «yes») is passed after that one miss.
-- `ruSounds`: Russian homophone spellings («учится» / «учиться», «-ого» as «-ова», «что» as «што»),
-  both sides; also in `word-score.mjs`, so the word benchmark's false acceptance includes it.
+**Kazakh accuracy per chunk size.** Same 64 FLEURS and 64 KSC recordings as the scorecard, whole recordings fed
+in 0.25 s packets, raw head, language given, WER (errors / words). One error is 0.13 points on FLEURS and 0.15
+on KSC, so the three chunk sizes are within noise of each other. The cost against the offline decode is about
+1.5 points on FLEURS and none to speak of on KSC.
 
-Nothing is credited that was not heard exactly; the first omission or misreading still holds the page
-once (the tested product rule). Following at once (`ruReadOn`: an omission, `misreadOn`: a word heard
-wrong followed by the next word) was measured too and left OFF for the owner to decide (`follow` below).
-Folding unstressed vowels or endings (о/а, е/и/я, «лиса» / «лисы») was not shipped: the word benchmark
-counts exactly those pairs as near-word false accepts, and endings were 3 % of stuck words.
+| Kazakh | offline ML-v2 (production) | stream int8 160 ms | 320 ms | 640 ms | stream fp32 640 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FLEURS kk (787 words) | 4.45 % (35) | 6.23 % (49) | 6.61 % (52) | 5.97 % (47) | 5.97 % (47) |
+| KSC (675 words) | 4.74 % (32) | 5.19 % (35) | 4.44 % (30) | 4.89 % (33) | 5.04 % (34) |
+| CPU per stream, one thread | | 0.58 core | 0.48 core | 0.34 core | 0.65 core |
 
-Live, same runner, control → candidate (follow) (`ru-stuck.yml`, VPS decode model):
+RU and EN on GigaAM v4 (FLEURS, 64 recordings):
 
-| Russian set | credit | pages finished | never passed | stuck over 1.5 s | FA (substitute / skip) |
-| --- | --- | --- | --- | --- | --- |
-| library pages, joined, normal 102 wpm | 20.4 → 66.9 (69.9) % | 0 → 50 (58) % | 74.5 → 9.1 % | 79.9 → 19.1 % | 0 / 0 → 0 / 0 |
-| joined, fast 128 wpm | 35.6 → 72.6 (73.9) % | 0 → 58 (67) % | 55.9 → 5.2 % | 63.5 → 13.4 % | |
-| joined, faster 157 wpm | 24.3 → 68.4 (72.3) % | 0 → 42 (58) % | 71.1 → 15.8 % | 75.4 → 22.5 % | |
-| fluent, normal 165 wpm | 94.9 → 97.6 % | 67 → 100 % | 4.2 → 0 % | 8.1 → 2.8 % | |
-| fluent, fast 179 wpm | 80.6 → 95.1 % | 50 → 92 (100) % | 19.0 → 0 % | 20.6 → 1.8 % | |
-| fluent, faster 204 wpm | 92.8 → 96.0 % | 67 → 100 % | 7.2 → 0 % | 8.0 → 0.9 % | |
-| scorecard sentences, word by word | 55.6 → 65.6 (68.9) % | 58 → 67 % | | 36.1 → 32.8 % (stalls 2.38 → 2.17 a page) | 4.2 / 0 → 4.2 / 0 |
-| scorecard sentences, fluent | 83.9 → 93.9 (96.1) % | 75 → 92 % | | 2.9 → 5.7 % (more words reach a timed end) | |
+| | offline ML-v2 (production) | v4 int8 160 ms | 320 ms | 640 ms | v4 fp32 320 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RU (1,199 words) | 4.84 % | 6.84 % | 6.01 % | 5.59 % | 5.92 % |
+| EN (1,377 words) | 4.43 % | 7.99 % | 7.41 % | 6.75 % | 7.12 % |
+| CPU per stream, RU / EN | | 0.12 / 0.14 | 0.09 / 0.11 | 0.06 / 0.08 | 0.30 / 0.25 |
 
-By band (library pages, all paces; 12–14 replayed on the control's answers): 6–7 credit 55 → 81 %,
-stuck over 1.5 s 45 → 11 %; 8–9 66 → 90 %, 36 → 9 %; 10–11 32 → 77 %, 64 → 11 %; 12–14 43 → 74 %,
-56 → 19 %. The visible lag p95 of the words passed rises (fluent 1.1–1.2 → 1.6–1.9 s) because words
-that were never passed before now are, late; the median is unchanged within 0.1 s.
+So int8 costs almost no accuracy and halves the CPU. The report's "int8 barely helps on x86" came from other
+exports. In Node, v4 at 320 ms costs 0.09–0.11 core per reader, against gigastt's 0.23 and GigaAM's Python runner's 0.17.
+ML-v2 at 640 ms costs 0.34 (fp32 0.65, as gigastt reports).
 
-ASR scorecard, same-run control (`asr-scorecard.yml` dispatched with `candidate_ref` this branch and
-`control_env` `SIM_TUNE` with every new rule 0), control → candidate:
+**Latency and safety (run 48968234545, same runner, control then stream, same audio).** Anchor = the server's
+focus (what production shows; the predictive layer is off by default). Focus = with the predictive layer.
+Lag after the word's end, words other than the page's last, ms p50 / p95. Stream looks go on the server's
+chunk grid (`next`); off it, a word waited about half a chunk more (run 48954587872: EN p50 410 → 359 only).
 
-| Metric | RU | KK | EN |
+| Language, set | anchor control → stream | focus control → stream | give-backs (anchor), ahead of voice |
 | --- | --- | --- | --- |
-| accept (alone) / after a word | 58.0 → 58.8 / 69.2 → 69.2 % | unchanged rules | unchanged rules |
-| FA all / near / near after a word | 3.3 → 3.3 / 3.6 → 3.6 / 5.5 → 5.5 % | | |
-| reading credit, word by word | 65.0 → 70.0 % | 72.0 → 74.7 % | 63.2 → 65.5 % |
-| reading credit, fluent | 90.6 → 97.2 % | 94.5 → 94.5 % | 89.1 → 89.1 % |
-| pages finished, word by word / fluent | 75.0 → 79.2 / 87.5 → 95.8 % | 66.7 → 79.2 / 95.8 → 95.8 % | 54.2 → 58.3 / 83.3 → 83.3 % |
-| stalls per page, word by word / fluent | 1.96 → 1.38 / 0.04 → 0.04 | 2.04 → 1.96 / 0.04 → 0.04 | 1.83 → 1.79 / 0 → 0 |
-| credit lag p90, word by word / fluent | 3.34 → 2.66 / 1.38 → 1.42 s | 3.87 → 3.71 / 1.50 → 1.50 s | 3.51 → 3.48 / 1.06 → 1.06 s |
-| FA skipped / substituted / silent page | 4.2 / 0 / 0 → same | 0 / 0 / 0 → same | 4.2 / 4.2 / 0 → same |
+| RU fluent 172 wpm | 418 / 1096 → 273 / 759 | 47 / 586 → 50 / 579 | 1.4 → 2.5 %, 0.7 → 1.1 % |
+| RU fluent 198 wpm | 458 / 1314 → 315 / 1314 | 124 / 913 → 130 / 913 | 1.0 → 3.6 %, 0.2 → 0.2 % |
+| RU joined | 988 / 9748 → 701 / 9748 | 247 / 5560 → 247 / 5560 | 2.3 → 2.8 %, 0 → 0 % |
+| EN fluent 213 wpm | 410 / 1605 → 280 / 775 | −4 / 839 → −1 / 808 | 2.0 → 6.6 %, 1.0 → 1.0 % |
+| EN fluent 249 wpm | 414 / 972 → 299 / 713 | 61 / 650 → 62 / 648 | 4.5 → 9.4 %, 2.2 → 2.3 % |
+| EN joined | 641 / 2774 → 457 / 2157 | 8 / 1515 → 9 / 1558 | 1.5 → 6.6 %, 0 → 0 % |
 
-Kazakh and English change only through `phraseRetry` (a bug fix in every language). The cursor latency
-same-runner job (release code vs this branch, fluent 134–251 wpm) agrees: RU credit 78.2 → 94.4 % and
-61.5 → 89.8 %, KK 68.7 → 82.1 % and 75.0 → 80.0 %, EN 87.8 → 92.5 % and 84.5 → 90.7 %, false credit
-unchanged except one RU skip page where the cursor, now reaching it, credited a left-out «скорей»
-matched to the same word two words on; a lone word repeated within three words no longer passes
-anything (`repeatsSoon`, test in `cursorRules.test.mjs`).
+Credit, finished pages and false credit are identical in every set (RU 69.9 / 70.1 / 24.6 % credit, EN 83.6 / 82.2 /
+70.0 %; substitute and skip false credit RU 0 / 0 %, EN 4.2 / 0 %), as they must be: the stream never credits.
+The extra give-backs are words that were read (ahead of voice is unchanged): the stream heard them before the
+window answer credited them. Predictive variants on the recorded answers (`streamShift` 0.1/0.2, `streamBlock` 0)
+change nothing measurable; the stream's word ends are 0–15 ms after the true end on fluent sets, 96–130 ms on joined.
+
+Stream CPU in the harness: RU 0.105, EN 0.13 core per second of reading. Load on the 4-core runner, each version
+replaying its own trace (the runner is about twice as slow as the VPS: the control alone already saturates it at 8):
+
+| | readers | window answer p50 / p95 control → stream | stream answer p50 / p95 | stream cores |
+| --- | --- | --- | --- | --- |
+| RU | 8 | 2.76 / 5.07 → 3.30 / 4.97 s | 0.40 / 1.01 s | 0.18 |
+| RU | 16 | 5.60 / 9.81 → 6.70 / 9.77 s | 0.72 / 1.29 s | 0.39 |
+| EN | 8 | 2.82 / 5.14 → 3.30 / 5.42 s | 0.57 / 1.29 s | 0.20 |
+| EN | 16 | 6.25 / 9.08 → 7.50 / 9.18 s | 0.93 / 1.74 s | 0.49 |
+
+**Gate and decision.** Gate: anchor p50 lower on the fluent sets; credit within 1 point, false credit and
+pages no worse; predictive give-backs at most 2 points more; window answer p95 at most 20 % worse under load.
+RU and EN pass, so `BOOKSER_STREAMING` defaults to `ru:320,en:320`. Caveats: window answer p50 +17–20 % on a
+saturated runner, and stream answers queue there (p95 1.0–1.7 s); recheck on the VPS. KK stays off: in run
+48954587872 (before the chunk-grid fix) ML-v2 at 640 ms did not move the anchor p50 (452 → 452 ms, 320 ms
+452 → 398) and raised the 16-reader window p95 from 7.5 to 11.1 s; its run with the fix did not finish in time.

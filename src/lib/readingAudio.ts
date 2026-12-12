@@ -25,6 +25,35 @@ interface Utterance {
   finalTaken?: boolean;
   cut?: number;
   reading: CtcReading;
+  /** Number of the phrase in this capture (names its server stream). */
+  id: number;
+  /** Samples of the phrase (from its start, capture rate) already sent to the server's stream. */
+  streamed?: number;
+  /** The stream lost this phrase (audio trimmed before it was sent, or the server restarted): no more stream looks. */
+  streamLost?: boolean;
+  /** Audio end (seconds from the phrase start) of the newest answer, stream or window, that anchored the focus. */
+  heardUntil?: number;
+  /** The server's next chunk is complete at this many samples of the phrase (capture rate). */
+  streamNext?: number;
+}
+
+/** New audio of the phrase being read, for the server's streaming model (`/api/speech/stream`). */
+export interface StreamSnapshot {
+  utterance: Utterance;
+  /** The phrase's number (a new number restarts the stream on the server). */
+  id: number;
+  /** Where these samples start in the phrase (capture rate). */
+  offset: number;
+  samples: Float32Array;
+}
+
+/** A streaming answer: words heard so far in the phrase, [text, start, end] in seconds from its start. */
+export interface StreamAnswer {
+  words: [string, number, number][]; received?: number;
+  /** Seconds of the phrase the encoder has consumed. */
+  heard?: number;
+  /** 16 kHz samples of the phrase the server's next chunk needs. */
+  next?: number;
 }
 
 interface Snapshot {
@@ -51,6 +80,14 @@ export class ReadingAudio {
   private lead: Float32Array[] = [];
   private pending: Utterance[] = [];
   private current?: Utterance;
+  private utterances = 0;
+
+  /**
+   * Seconds of new audio per stream look, 0 = no stream. Set from the reading answer (`stream`): the server
+   * runs native GigaAM streaming for this language (BOOKSER_STREAMING). Its words move the focus and anchor
+   * the predictive layer; credit still comes only from the window answers.
+   */
+  streamChunk = 0;
 
   /**
    * Timing of live reading, in seconds. Measured with speech/evaluation/cursor-latency.mjs (fast
@@ -77,6 +114,11 @@ export class ReadingAudio {
     parallel: 1,       // looks of one reader the server may decode at the same time
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
+    // Native streaming (acceptStream). streamShift: seconds taken off the stream's word times (a streaming
+    // transducer writes a word a little after it ends; the predictive layer anchors on these times).
+    // streamBlock 0: a stream word that does not match the page anchors the prediction but does not block it.
+    streamShift: 0,
+    streamBlock: 1,
   };
 
   /**
@@ -182,6 +224,7 @@ export class ReadingAudio {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
         nextProbe: Math.max(ReadingAudio.tuning.firstProbe, this.pace.probeInterval + 0.25) + contextLength / this.rate,
+        id: ++this.utterances,
         reading: new CtcReading(this.pace, { leftContext: ReadingAudio.tuning.leftContext, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
       };
       this.pending.push(this.current);
@@ -242,6 +285,73 @@ export class ReadingAudio {
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
+  /**
+   * The phrase's audio not yet sent to the server's stream, as soon as the server can encode its next chunk
+   * (the answer's `next`; the first look of a phrase goes at once). Sent earlier it would wait on the server,
+   * later it would wait here: off the chunk grid a word waited half a chunk more (measured). One stream look
+   * at a time per reader (the caller waits for the answer). Not while the closing look is on its way: the
+   * final window answer settles the phrase anyway.
+   */
+  streamSnapshot(): StreamSnapshot | undefined {
+    const item = this.pending[0];
+    if (!this.streamChunk || !item || item.streamLost || item.finalTaken) return;
+    const sent = item.streamed ?? 0;
+    const total = item.offset + item.length;
+    if (sent < item.offset) { item.streamLost = true; return; }
+    if (total - sent < this.rate * 0.05 || total < (item.streamNext ?? 0)) return;
+    const samples = new Float32Array(total - sent);
+    let at = item.offset, out = 0;
+    for (const frame of item.frames) {
+      const from = Math.max(0, sent - at);
+      if (from < frame.length) { samples.set(frame.subarray(from), out); out += frame.length - from; }
+      at += frame.length;
+    }
+    item.streamed = total;
+    return { utterance: item, id: item.id, offset: sent, samples };
+  }
+
+  /** The caller used the snapshot's samples only up to `end` (from the phrase start): the next look starts there. */
+  streamTaken(snapshot: StreamSnapshot, end: number) {
+    if (snapshot.utterance.streamed === snapshot.offset + snapshot.samples.length) snapshot.utterance.streamed = Math.min(end, snapshot.utterance.streamed);
+  }
+
+  /**
+   * A stream look failed (network, a busy or restarted server) or cannot start (the phrase's beginning was
+   * trimmed before it was sent): the server may hold part of it, so this phrase streams no more. The next
+   * phrase starts a new stream; the window looks are not affected.
+   */
+  streamFailed(snapshot: StreamSnapshot) {
+    snapshot.utterance.streamLost = true;
+  }
+
+  /**
+   * A stream answer: the words after the phrase's verified ones move the focus and anchor the prediction,
+   * by the same path as a window answer's tail (onTentative). Their times anchor the prediction only when
+   * no window answer has heard further into the phrase; the words may move the focus either way (it only
+   * goes forward). Ignored for a phrase that is no longer the one being read.
+   */
+  acceptStream(snapshot: StreamSnapshot, answer: StreamAnswer) {
+    const item = snapshot.utterance;
+    if (this.pending[0] !== item || !Array.isArray(answer?.words)) return;
+    if (Number.isFinite(answer.next)) item.streamNext = Math.ceil(answer.next! * this.rate / 16000);
+    const heard = answer.heard ?? (snapshot.offset + snapshot.samples.length) / this.rate;
+    const newest = heard > (item.heardUntil ?? -1);
+    if (newest) item.heardUntil = heard;
+    const last = item.reading.closed[item.reading.closed.length - 1];
+    // Words after the last verified one (by their middle: the two decoders place a boundary a frame or two
+    // apart), never the previous word sent as context.
+    const from = Math.max(last ? last.end - 0.02 : -Infinity, (item.reading.contextUntil ?? 0) - 0.02);
+    const tail = answer.words.filter(([text, start, end]) => typeof text === "string" && text && (start + end) / 2 >= from);
+    const start = item.start / this.rate;
+    const shift = ReadingAudio.tuning.streamShift;
+    this.onTentative?.(tail.map(([text]) => text), false, !newest ? undefined : {
+      base: last ? start + last.end : undefined,
+      starts: tail.map(([, from]) => start + Math.max(0, from - shift)),
+      ends: tail.map(([, , to]) => start + Math.max(0, to - shift)),
+      ...(!ReadingAudio.tuning.streamBlock && { noBlock: true }),
+    });
+  }
+
   /** The look was not answered (network, busy server): its audio may be taken again. */
   release(snapshot: Snapshot) {
     if (snapshot.final) snapshot.utterance.finalTaken = false;
@@ -251,6 +361,7 @@ export class ReadingAudio {
     deliver: (text: string, final: boolean) => boolean | void) {
     const { utterance: item, end, final } = snapshot;
     this.roundTrip = seconds;
+    if (typeof result.stream === "number" && result.stream >= 0) this.streamChunk = result.stream;
     if (this.pending[0] !== item) return;
     // Looks can overlap: an answer older than one already used would move the phrase backwards.
     if (!final && end <= (item.answered ?? -1)) return;
@@ -297,12 +408,22 @@ export class ReadingAudio {
     // Verified words the cursor refused: the tail does not follow the cursor, no timing.
     const timed = update.tailTimes && (accepted || !update.verified);
     // Verified words refused by the cursor (a word heard wrong): the predictive focus may not pass it.
-    this.onTentative?.(update.tail ?? [], false, update.verified && !accepted ? { refused: true } : timed ? {
+    // A stream answer that heard further into the phrase anchors the prediction: this older tail may still move
+    // the focus forward (the stream can miss a word this window heard), but its times do not anchor.
+    const refused = !!update.verified && !accepted;
+    const newest = end > (item.heardUntil ?? -1);
+    if (newest) item.heardUntil = end;
+    this.onTentative?.(update.tail ?? [], false, refused ? { refused: true } : timed && newest ? {
       base: lastVerified ? start + lastVerified.end : undefined,
       starts: update.tailTimes!.map(([from]) => start + from),
       ends: update.tailTimes!.map(([, to]) => start + to),
     } : undefined);
     if (!accepted) return;
+    this.trim(item, update);
+  }
+
+  /** Verified words close; credited audio before `cut` leaves the window. */
+  private trim(item: Utterance, update: { verified?: { text: string; start: number; end: number }[]; cut?: number }) {
     item.reading.closed = update.verified!;
     if (item.closed || update.cut === undefined) return;
     const drop = Math.max(0, Math.floor((update.cut * this.rate - item.offset) / this.frameSize));
