@@ -92,6 +92,14 @@ function russianSounds(word: string, said: string) {
   return false;
 }
 
+/**
+ * The cursor's Russian homophone rule for one page word and one heard token (both lower case, ё
+ * folded), for the word benchmark (speech/evaluation/word-score.mjs): on only while the ruSounds rule is.
+ */
+export function russianHomophone(word: string, said: string) {
+  return !!VerifiedReadingCursor.rules.ruSounds && russianSounds(word, said);
+}
+
 export class VerifiedReadingCursor {
   /**
    * Reading rules that differ from the release before 2026-12-11, as numbers (1 on, 0 off) so an
