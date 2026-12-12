@@ -1,0 +1,83 @@
+// Layout check (owner review 2026-12-12): nothing covers a control, the reader's stacked controls keep
+// at least 8 px between them (3D edge included) and the landing callouts never touch the phone screen,
+// in RU, KK and EN from a 360 px phone to a 1440 px desktop. The full screenshot sweep of every screen
+// is scripts/ui-spacing-screens.mjs; this is its cheap subset for CI. Run after the local-data build:
+//   VITE_BOOKSER_LOCAL_DATA=1 npx vite build && node test/layout.browser.mjs [chromium|webkit]
+import assert from "node:assert/strict";
+import { start, base, pagesRu, pagesKk } from "./fixtures/localApp.mjs";
+import { layoutIssues, failures } from "./layoutChecks.mjs";
+
+const engine = process.argv[2] ?? "chromium";
+const now = Date.now() - 5000;
+const pagesEn = ["Once upon a time a little flame called Shyraq lived on the wide steppe. Every morning he woke up early and lit the road for travellers.", "They came home together."];
+const h = await start({ engine, books: [{ kind: "set", path: "books/en-tale", data: {
+  title: "The little flame", language: "en", ownerId: "ux-fixture", isCustom: true, pages: pagesEn, band: "6-7", ageMin: 6, ageMax: 7,
+  totalWords: pagesEn.join(" ").split(/\s+/).length, estimatedMinutes: 1, level: "easy", coverEmoji: "📖", coverUrl: null, createdAt: now } }] });
+const tales = { ru: ["ru-tale", pagesRu], kk: ["kk-tale", pagesKk], en: ["en-tale", pagesEn] };
+const problems = [];
+async function check(page, label) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  const found = failures(await layoutIssues(page));
+  if (found.length) problems.push(...found.map(f => `${label}: ${f}`));
+  console.log(`  ${label}${found.length ? "  ✗ " + found.length : ""}`);
+}
+const toBottom = page => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+try {
+  for (const [width, height] of [[360, 740], [430, 932], [768, 1024], [1440, 900]]) {
+    const touch = width < 1000;
+    for (const language of ["ru", "kk", "en"]) {
+      const label = `${language} ${width}`;
+      const prefs = { language, spoken: false, effects: false, warmup: false };
+      // The public landing, for a visitor without a session.
+      const context = await h.browser.newContext({ viewport: { width, height }, isMobile: touch && engine !== "webkit" ? true : undefined, hasTouch: touch, reducedMotion: "reduce" });
+      await context.addInitScript(prefs => localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)), prefs);
+      const landing = await context.newPage();
+      await landing.goto(base);
+      await landing.locator(".landing-phone img").waitFor({ timeout: 60000 });
+      await landing.locator(".landing-phone").evaluate(el => el.scrollIntoView({ block: "center" }));
+      await check(landing, `landing ${label}`);
+      await context.close();
+
+      // The reader, before reading and with the page done (the big button and its 3D edge).
+      if (width !== 768) {
+        const s = await h.open({ width, height, touch, scale: 1, prefs });
+        await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
+        const { page, speech } = s;
+        const [id, pages] = tales[language];
+        await page.goto(`${base}/read/${id}?profile=kid`);
+        await page.locator(".karaoke-word").first().waitFor({ timeout: 60000 });
+        // An earlier width left a bookmark: start the page over.
+        const resume = page.locator(".room-sheet:has(.btn-ghost)").filter({ has: page.locator(".text-2xl") });
+        if (await resume.waitFor({ timeout: 1500 }).then(() => true, () => false)) {
+          await resume.locator(".btn-ghost").click();
+          await resume.waitFor({ state: "hidden" });
+        }
+        await toBottom(page);
+        await check(page, `reader ${label}`);
+        // The finished page needs the fake microphone, which only Chromium has here.
+        if (engine === "chromium") {
+          speech.transcript = pages[0].replace(/[.,!?]/g, "");
+          await page.locator(".reader-paused > .reader-go").click();
+          await page.locator('.reader-page-rewards[data-done="true"]').waitFor({ timeout: 60000 });
+          await toBottom(page);
+          await check(page, `reader page done ${label}`);
+        }
+        if (language === "ru" && width === 360) {
+          await page.goto(`${base}/home?profile=kid`);
+          await page.locator(".reading-path").waitFor();
+          await check(page, `home ${label}`);
+          await page.goto(`${base}/library?profile=kid`);
+          await page.locator("[data-book-id]").first().waitFor();
+          await check(page, `library ${label}`);
+        }
+        await s.context.close();
+      }
+    }
+  }
+} finally {
+  await h.stop();
+}
+assert.deepEqual(problems, [], "layout problems:\n" + problems.join("\n"));
+console.log("layout check passed");

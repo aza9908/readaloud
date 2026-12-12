@@ -61,7 +61,7 @@ export function ReadingGuide({ language, listening, playing, issue, hint, messag
   const mood: ShyraqMood = spokenWord || saying ? "hello"
     : issue ? (issue.attempts >= 2 ? "encourage" : "oops")
     : cheering ? (cheer !== null && cheer >= 20 ? "fire" : "celebrate")
-    : message === "praise" ? "celebrate"
+    : message === "praise" ? "proud"
     : message === "idle" ? "look"
     : listening ? (heat >= 3 ? "fire" : "listen")
     : asleep ? "sleep" : "hello";

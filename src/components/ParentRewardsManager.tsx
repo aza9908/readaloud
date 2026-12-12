@@ -257,7 +257,8 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
             Добавьте настоящие награды — ребёнок будет копить на них монеты за чтение.
             Быстрый старт:
           </p>
-          <div className="grid grid-cols-2 gap-2">
+          {/* Two columns only where a long title ("Футбольная форма") still fits beside the picture. */}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2">
             {PRESETS.map((p) => (
               <button
                 key={p.title}

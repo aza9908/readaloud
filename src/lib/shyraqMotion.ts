@@ -1,0 +1,176 @@
+import type { VoiceMood } from "../../server/shyraq-talk.mjs";
+import { restingMouth, type VoiceShape } from "./guideArticulation";
+
+export type ShyraqMood = "hello" | "listen" | "think" | "encourage" | "celebrate"
+  | "surprised" | "sleep" | "oops" | "fire" | "look" | "wink" | VoiceMood;
+
+export type ShyraqBeat = "hit" | "miss";
+export interface ExpressionInput {
+  mood: ShyraqMood;
+  level: number;
+  shape: VoiceShape;
+  /** Voice activity on the child's turn. Never drives the jaw. */
+  listening: number;
+  hit: number;
+  miss: number;
+  reduce: boolean;
+}
+
+// Hand positions are relative to the centre of the face, in a 384 px square.
+// The same controls blend closed eyelids into arcs, and a smile into a vowel.
+const rest = {
+  tilt: 0, lift: 0, stretch: 0, x: 0, y: 0, eyes: 1, lids: 0, curve: 1, wink: 0,
+  brows: .38, slope: 0, arch: 0, smile: .84, skew: 0, grin: 0, round: 0, blush: .55,
+  lx: 129, ly: 63, rx: 129, ry: 63, palm: 0, thumb: 0, glow: .35, sparks: 0,
+};
+export type Pose = typeof rest;
+const poses: Record<ShyraqMood, Pose> = {
+  hello: { ...rest, tilt: -2, smile: 1, grin: .38, rx: 142, ry: -31, palm: 1, brows: .55, arch: .3 },
+  cheerful: { ...rest, tilt: 3, lift: 4, smile: 1.1, grin: .55, skew: .4, blush: .8, rx: 147, ry: 16, palm: .8 },
+  listen: { ...rest, tilt: 7, lift: 2, x: -1, y: -1, eyes: 1.09, brows: .8, arch: .6, smile: .63, rx: 111, ry: -16, palm: .8 },
+  think: { ...rest, tilt: -6, x: 10, y: -8, eyes: .84, brows: .85, slope: -.23, arch: -1, smile: .06, skew: -.73, rx: 24, ry: 50, lx: 107, ly: 66 },
+  curious: { ...rest, tilt: -10, x: 2, y: -2, eyes: 1.12, brows: .95, arch: -1.15, smile: .66, skew: .85, rx: 148, ry: 24, palm: .85 },
+  gentle: { ...rest, tilt: 6, y: 1, eyes: .88, brows: .68, slope: .75, smile: .72, blush: .92, lx: 34, ly: 58, rx: 133, ry: 37, palm: .55 },
+  calm: { ...rest, tilt: -3, eyes: .78, brows: .46, smile: .65, blush: .48, lx: 16, ly: 65, rx: 16, ry: 65, glow: .2 },
+  proud: { ...rest, lift: 5, tilt: -4, eyes: .88, brows: .68, arch: .32, smile: 1.15, skew: -.55, grin: .46, rx: 139, ry: 4, thumb: 1, lx: 99, ly: 55, blush: 1, sparks: .55 },
+  excited: { ...rest, lift: 7, tilt: 3, stretch: .03, eyes: 1.2, brows: .94, smile: 1, grin: 1, blush: 1, lx: 133, ly: -25, rx: 140, ry: -34, glow: 1, sparks: 1 },
+  wink: { ...rest, lift: 4, tilt: 8, wink: 1, brows: .73, arch: -.66, skew: 1, smile: 1.13, grin: .26, blush: 1, rx: 140, ry: 6, thumb: 1, sparks: .35 },
+  look: { ...rest, tilt: 5, x: 12, y: 1, eyes: 1.04, brows: .65, arch: .4, smile: .7, rx: 157, ry: 14, palm: .7 },
+  encourage: { ...rest, tilt: -5, eyes: .95, brows: .75, slope: .42, smile: 1, skew: .53, blush: .8, rx: 138, ry: 4, thumb: 1 },
+  oops: { ...rest, lift: -2, tilt: 4, eyes: 1.04, brows: .92, slope: 1, smile: -.32, round: .29, lx: 77, ly: 28, rx: 77, ry: 28 },
+  surprised: { ...rest, lift: 6, stretch: .025, eyes: 1.24, brows: 1, slope: .27, smile: 0, round: 1, lx: 85, ly: 19, rx: 85, ry: 19, glow: .8 },
+  celebrate: { ...rest, tilt: -4, lift: 7, lids: 1, brows: .62, smile: 1.2, grin: 1, blush: 1, lx: 137, ly: -33, rx: 137, ry: -33, glow: .89, sparks: 1 },
+  fire: { ...rest, lift: 4, brows: .88, slope: -.7, smile: 1, grin: .54, lx: 136, ly: -8, rx: 139, ry: -24, glow: 1, sparks: 1 },
+  sleep: { ...rest, lift: -4, tilt: -8, stretch: -.035, lids: 1, curve: -1, brows: .08, smile: .55, glow: .05, rx: 61, ry: 44, lx: 34, ly: 58 },
+};
+
+const keys = Object.keys(rest) as (keyof Pose)[];
+const shapeKeys = Object.keys(restingMouth) as (keyof VoiceShape)[];
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const ease = (a: number, b: number, speed: number, dt: number) => a + (b - a) * (1 - Math.exp(-speed * dt));
+function pulse(age: number, duration: number) {
+  return age < 0 || age >= duration ? 0 : Math.sin(Math.PI * age / duration) ** 2;
+}
+
+// One instance per avatar. Time is monotonic, in seconds. No React state or timers on the audio path.
+export function createMotion(random = Math.random) {
+  const pose = { ...rest };
+  const shape = { ...restingMouth };
+  let previous: ShyraqMood | undefined;
+  let last = -1, entered = 0, nextBlink = 0, nextLook = 0, nextNod = 0;
+  let nodAt = -10, stressAt = -10, lookX = 0, lookY = 0, focus = 0, jaw = 0;
+  let lastLevel = 0, side = 1, glanceX = 0, glanceY = 0;
+
+  return (now: number, input: ExpressionInput) => {
+    const { mood, reduce } = input;
+    const level = clamp(input.level);
+    const reset = last < 0 || now - last > .5 || reduce;
+    const dt = Math.max(0, Math.min(.065, now - last));
+    last = now;
+    if (previous !== mood || reset) {
+      entered = now;
+      nextNod = now + .17;
+      nextLook = now + 1.15 + random() * .85;
+      lookX = lookY = 0;
+      nodAt = stressAt = -10;
+      if (reset) nextBlink = now + 1.4 + random();
+      else if (mood === "think" || previous === "sleep") nextBlink = now;
+      previous = mood;
+    }
+    const age = now - entered;
+    // Settle into the resting pose *before* blending so a new turn never snaps the hand back up.
+    const target = { ...poses[mood] };
+    if (!reduce && mood === "hello") {
+      const settle = clamp((age - 1.55) * 2.1);
+      target.ry += settle * 88;
+      target.rx -= settle * 12;
+      target.palm *= 1 - settle;
+      target.grin *= 1 - settle * .65;
+    }
+    if (!reduce && mood === "celebrate") target.lids *= 1 - clamp((age - 1.1) * 3);
+    // The eyes arrive before the hands. No discrete switch from ovals to happy arcs.
+    for (const key of keys) {
+      const speed = key === "x" || key === "y" || key === "eyes" ? 19
+        : key === "lx" || key === "ly" || key === "rx" || key === "ry" ? 9 : 13;
+      pose[key] = reset ? target[key] : ease(pose[key], target[key], speed, dt);
+    }
+    jaw = reset ? level : ease(jaw, level, level > jaw ? 38 : 24, dt);
+    for (const key of shapeKeys) {
+      const value = level ? input.shape[key] : restingMouth[key];
+      shape[key] = reset ? value : ease(shape[key], value, key === "seal" ? 52 : 35, dt);
+    }
+    const p = { ...pose };
+    if (reduce) return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep" };
+
+    // Glance away briefly, then return to eye contact. Listening stays focused.
+    if (now >= nextLook) {
+      if (lookX) {
+        lookX = lookY = 0;
+        nextLook = now + 2.1 + random() * 2.7;
+      } else {
+        lookX = (random() < .5 ? -1 : 1) * (mood === "listen" ? 1.3 : 3.6);
+        lookY = random() * 3 - 1.5;
+        nextLook = now + .24 + random() * .44;
+      }
+    }
+    const blinkAge = now - nextBlink;
+    const blink = mood === "sleep" || blinkAge < 0 ? 0 : clamp(Math.min(blinkAge / .065, (.195 - blinkAge) / .115));
+    if (blinkAge >= .195) nextBlink = now + 2.1 + random() * 3.6;
+
+    // Wait for real voice activity before acknowledging the child, then leave a generous pause.
+    const hearing = mood === "listen" ? clamp(input.listening) : 0;
+    focus = reset ? 0 : ease(focus, hearing, hearing > focus ? 10 : 4, dt);
+    if (hearing > 0 && focus > .14 && now > nextNod) {
+      nodAt = now;
+      nextNod = now + 1.65 + random() * 1.55;
+    }
+    if (level > .29 && lastLevel <= .29 && now - stressAt > .46) {
+      stressAt = now;
+      side *= -1;
+    }
+    lastLevel = level;
+    const emphasis = pulse(now - stressAt, .39);
+    const nod = pulse(now - nodAt, .32) - .32 * pulse(now - nodAt - .26, .29);
+    const hit = pulse(now - input.hit, .41);
+    const miss = pulse(now - input.miss, .74);
+    const breathe = Math.sin(now * (mood === "sleep" ? 1.55 : 2.18));
+    const accent = pulse(age, .46);
+    p.lift += breathe * 2.2 + 7 * hit - 5.5 * nod + emphasis * 2.4 + accent * 2;
+    p.stretch += .008 * breathe - nod * .025 + emphasis * .011 + hit * .016;
+    p.tilt += Math.sin(now * 1.42) * 1.1 + side * emphasis * 1.9 - nod * 2 + miss * 3;
+    p.brows += emphasis * .2 + accent * .24 + focus * .2;
+    p.arch += side * emphasis * .32;
+    p.slope += miss * .62;
+    p.smile += hit * .21 + focus * .15;
+    glanceX = reset ? 0 : ease(glanceX, lookX, 30, dt);
+    glanceY = reset ? 0 : ease(glanceY, lookY, 30, dt);
+    p.y += nod * 3 + glanceY;
+    p.x += glanceX;
+    p.glow += focus * .26 + jaw * .34 + hit * .5;
+    p.sparks += hit * .7;
+    p.ry -= emphasis * 5 + breathe * 1.6;
+    p.ly -= hit * 5 - breathe * 1.6;
+
+    if (mood === "hello") {
+      // A greeting has a beginning and an end. No constant waving during a whole conversation.
+      const wave = Math.sin(age * 12.5) * clamp(1.6 - age);
+      p.rx += wave * 13;
+      p.ry += wave * 6;
+    } else if (mood === "think") {
+      p.x -= 6 * pulse(age - 1.2, 1.2);
+      p.ry -= 5 * pulse(age - .36, .44);
+    } else if (mood === "curious") {
+      p.arch -= .28 * pulse(age - .4, .72);
+    } else if (mood === "proud" || mood === "cheerful") {
+      p.wink = pulse(age - .42, .46);
+    } else if (mood === "excited" || mood === "celebrate" || mood === "fire") {
+      const bounce = pulse(age - .14, .47) + .65 * pulse(age - .62, .52);
+      p.lift += 7 * bounce;
+      p.ly -= 11 * bounce;
+      p.ry -= 8 * bounce;
+      if (mood === "excited") p.lids = Math.max(p.lids, pulse(age - .47, .58));
+    }
+    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep" };
+  };
+}
+export type ShyraqFrame = ReturnType<ReturnType<typeof createMotion>>;

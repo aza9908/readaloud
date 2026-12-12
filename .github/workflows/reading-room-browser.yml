@@ -24,6 +24,9 @@ on:
       - "test/kazakhPhrase.browser.mjs"
       - "test/guestTransfer.browser.mjs"
       - "test/ageBands.browser.mjs"
+      - "test/layout.browser.mjs"
+      - "test/layoutChecks.mjs"
+      - "test/fixtures/localApp.mjs"
       - "guest/**"
       - "apple/**"
       - ".github/workflows/reading-room-browser.yml"
@@ -147,3 +150,4 @@ jobs:
           node test/vpsReading.browser.mjs ${{ matrix.browser }}
           node test/ownTale.browser.mjs ${{ matrix.browser }}
           node test/ageBands.browser.mjs ${{ matrix.browser }} test-results/age-bands
+          node test/layout.browser.mjs ${{ matrix.browser }}

@@ -594,6 +594,16 @@ A build stamp renders at the bottom of the login screen — use it to confirm
 which build is live before debugging "my change didn't appear" (it is almost
 always browser cache; hard-refresh).
 
+## Layout and spacing (owner review 2026-12-12)
+
+- Nothing covers a control, the reader's stacked controls are 12 px apart below their 3D edge
+  (a button with an edge reserves its depth under itself, `src/rhythm.css`), and the landing callouts
+  stand beside the phone mockup or under it, never on its screen (container query on `.landing-phone`).
+- `test/layoutChecks.mjs` measures it on the live layout; `test/layout.browser.mjs` runs it in CI
+  (RU/KK/EN, 360 to 1440 px) and `scripts/ui-spacing-screens.mjs` screenshots every screen and reader
+  state at five sizes with the full report (small targets, clipped labels, stacked buttons too).
+  Both use `test/fixtures/localApp.mjs` after the local-data build; `CHROME=/usr/bin/google-chrome` locally.
+
 ## Verifying work
 
 ```bash
