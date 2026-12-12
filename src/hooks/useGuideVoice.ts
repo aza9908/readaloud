@@ -32,7 +32,8 @@ export type VoiceOutcome = "played" | "stopped" | "unavailable";
  */
 export interface SpeakOptions { automatic?: boolean; onStart?: () => void }
 export type { VoiceShape } from "@/lib/guideArticulation";
-type VoiceListener = (level: number, shape?: VoiceShape) => void;
+/** tone: the mood of the line being heard (talk lines), so Shyraq's face matches his voice. */
+type VoiceListener = (level: number, shape?: VoiceShape, tone?: VoiceMood) => void;
 export type SubscribeVoiceLevel = (listener: VoiceListener) => () => void;
 
 function bandAverage(bins: Uint8Array, binHz: number, low: number, high: number) {
@@ -84,8 +85,8 @@ export function useGuideVoice() {
   const levelListeners = useRef(new Set<VoiceListener>());
   const [playing, setPlaying] = useState(false);
 
-  const publishLevel = useCallback((level: number, shape?: VoiceShape) => {
-    levelListeners.current.forEach(listener => listener(level, shape));
+  const publishLevel = useCallback((level: number, shape?: VoiceShape, tone?: VoiceMood) => {
+    levelListeners.current.forEach(listener => listener(level, shape, tone));
   }, []);
 
   const subscribeVoiceLevel = useCallback<SubscribeVoiceLevel>(listener => {
@@ -285,7 +286,8 @@ export function useGuideVoice() {
               for (const sample of samples) energy += sample * sample;
               const opening = unit((Math.sqrt(energy / samples.length) - .012) * 7.5);
               level = Math.max(opening, level * .59);
-              if (level < .035) publishLevel(0);
+              // Keep the tone through the quiet gaps of a line, so the face does not flicker between words.
+              if (level < .035) publishLevel(0, undefined, "text" in part ? part.mood : undefined);
               else {
                 meter.getByteFrequencyData(bins);
                 const low = bandAverage(bins, binHz, 220, 780);
@@ -300,7 +302,7 @@ export function useGuideVoice() {
                   wide: syllable.wide * influence + unit(.44 + (upper - middle) / 125) * (1 - influence),
                   opening: .68 * (1 - influence) + syllable.opening * influence,
                   seal: syllable.seal * influence,
-                });
+                }, "text" in part ? part.mood : undefined);
               }
               frame = requestAnimationFrame(measure);
             };

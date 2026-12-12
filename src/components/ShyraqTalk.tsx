@@ -51,7 +51,7 @@ const PAGE_COMMAND: Record<Language, RegExp> = {
 };
 
 const moods: Record<TalkSession["state"], ShyraqMood> = {
-  idle: "hello", greeting: "hello", listening: "listen", thinking: "think", speaking: "hello", goodbye: "encourage", ended: "hello",
+  idle: "hello", greeting: "hello", listening: "listen", thinking: "think", speaking: "cheerful", goodbye: "gentle", ended: "hello",
 };
 
 /**
@@ -105,7 +105,10 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, profil
   const readPageRef = useRef(readPage);
   readPageRef.current = readPage;
 
+  // The child's voice level for Shyraq's listening nods (read on his animation frame, never React state).
+  const childLevel = useRef(0);
   const setLevel = useCallback((level: number) => {
+    childLevel.current = level;
     root.current?.style.setProperty("--voice-level", level.toFixed(2));
   }, []);
 
@@ -356,7 +359,7 @@ export function ShyraqTalk({ language, voice, capture, context, readPage, profil
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
-        <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} />
+        <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} />
       </button>
       {status && <p className="shyraq-talk-status" role="status" data-state={state}>
         {state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}
