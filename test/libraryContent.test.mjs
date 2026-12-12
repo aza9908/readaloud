@@ -97,10 +97,11 @@ test("licence, source and attribution are recorded for every book", () => {
       // of a public-domain author's story whose original we could not fetch (basis "classic", the
       // plot is public domain, the wording is ours), each saying so in its attribution.
       if (book.collection === "library") {
-        assert.ok(["folk-tale", "classic"].includes(s.basis), label(book) + ": a library book of our own is a retelling of a folk tale or a public-domain story");
+        // basis "original": a tale of our own, plot and text ours («Огонёк и мальчик» about the mascot Shyraq).
+        assert.ok(["folk-tale", "classic", "original"].includes(s.basis), label(book) + ": a library book of our own is a retelling of a folk tale or a public-domain story, or an original tale");
         if (s.basis === "classic") assert.ok(s.basedOn?.length > 10, label(book) + ": names the public-domain story it retells");
         assert.match(s.attribution, /^Bookser original/u, label(book) + " says it is our own text");
-        assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
+        if (s.basis !== "original") assert.match(s.attribution, /по мотивам|желісі бойынша|based on the/u, label(book) + " names the folk tale it is based on");
         // No third-party art: either the generated BookJacket cover or our own generated pictures.
         if (book.images) assert.ok(GENERATED_ILLUSTRATORS.has(s.illustrator), label(book) + ": only our own generated pictures");
       } else {

@@ -2739,5 +2739,86 @@
    "illustrator": "Bookser (сгенерировано ИИ, FLUX.1 schnell)",
    "retrieved": "2026-12-11"
   }
+ },
+ {
+  "id": "original-ru-ogonek",
+  "title": "Огонёк и мальчик",
+  "language": "ru",
+  "band": "6-7",
+  "coverEmoji": "🔥",
+  "pages": [
+   "Жил-был в степи маленький огонёк Шырак. Каждое утро он светил путникам на дороге.",
+   "Однажды пришёл мальчик Алдар. Он спросил дорогу к далёкому роднику. Огонёк обрадовался и запрыгал по камням.",
+   "Они долго шли по степи. Алдар пел песни. Шырак тихо потрескивал в такт.",
+   "Друзья считали облака: одно, два, три. Одно было похоже на верблюда, другое на зайца. Алдар смеялся.",
+   "К вечеру впереди заблестела вода. Это был родник под старым деревом. Алдар напился и сказал огоньку спасибо.",
+   "Домой они шли под звёздами. Шырак светил на тропинку, и Алдар не боялся. С тех пор они лучшие друзья."
+  ],
+  "images": null,
+  "source": {
+   "title": "Огонёк и мальчик",
+   "author": "Команда Bookser",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: авторская сказка команды Bookser о степном огоньке Шыраке, талисмане приложения. Сюжет и текст наши.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "original"
+  }
+ },
+ {
+  "id": "original-kk-shyraq",
+  "title": "Шырақ пен бала",
+  "language": "kk",
+  "band": "6-7",
+  "coverEmoji": "🔥",
+  "pages": [
+   "Ертеде далада Шырақ деген кішкентай от болыпты. Ол күнде таңертең жолаушылардың жолын жарықтандырыпты.",
+   "Бір күні Алдар деген бала келіпті. Ол алыстағы бұлаққа баратын жолды сұрапты. Шырақ қуанып, тастардың үстінде секіріпті.",
+   "Олар даламен ұзақ жүріпті. Алдар ән салыпты. Шырақ ақырын шытырлап, оған қосылыпты.",
+   "Достар бұлттарды санапты: бір, екі, үш. Бір бұлт түйеге, екіншісі қоянға ұқсапты. Алдар күліпті.",
+   "Кешке қарай алдан су жарқырапты. Бұл кәрі ағаштың түбіндегі бұлақ екен. Алдар су ішіп, Шыраққа рахмет айтыпты.",
+   "Үйге олар жұлдыздардың астымен қайтыпты. Шырақ жолды жарықтандырыпты, Алдар қорықпапты. Содан бері олар ең жақын дос болып қалыпты."
+  ],
+  "images": null,
+  "source": {
+   "title": "Шырақ пен бала",
+   "author": "Bookser командасы",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: Bookser командасы жазған ертегі, кейіпкері қосымшаның тұмары Шырақ. Сюжеті мен мәтіні біздікі.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "original"
+  }
+ },
+ {
+  "id": "original-en-little-flame",
+  "title": "Little Flame and the Boy",
+  "language": "en",
+  "band": "6-7",
+  "coverEmoji": "🔥",
+  "pages": [
+   "Once there was a little flame called Shyraq. He lived on the wide steppe. Each morning he lit the road.",
+   "One day a boy came by. His name was Aldar. He asked the way to a far spring. Shyraq was glad and hopped over the stones.",
+   "They walked for a long time. Aldar sang a song. Shyraq crackled along.",
+   "The two friends counted clouds: one, two, three. One cloud looked like a camel. One looked like a hare. Aldar laughed.",
+   "At dusk they saw water shine. It was a spring under an old tree. Aldar had a drink and said thank you.",
+   "They walked home under the stars. Shyraq lit the path, so Aldar was not scared. Now they are best friends."
+  ],
+  "images": null,
+  "source": {
+   "title": "Little Flame and the Boy",
+   "author": "The Bookser team",
+   "url": null,
+   "license": "LicenseRef-Bookser-Original",
+   "licenseUrl": null,
+   "attribution": "Bookser original: an original tale by the Bookser team about Shyraq, the app's little flame mascot. Story and text are our own.",
+   "retrieved": null,
+   "adapted": false,
+   "basis": "original"
+  }
  }
 ]

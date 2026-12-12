@@ -18,10 +18,15 @@ export const out = join(here, "../../test-results");
 const port = Number(process.env.UX_PORT || 4311);
 export const base = `http://127.0.0.1:${port}`;
 const uid = "ux-fixture";
+// The same text as the library book «Огонёк и мальчик» (seed/books.full.json, original-ru-ogonek), so
+// screenshots match the shelf. The fixture id stays books/ru-tale.
 export const pagesRu = [
-  "Жил-был в степи маленький огонёк по имени Шырақ. Каждое утро он просыпался раньше всех и освещал дорогу путникам. Однажды к нему пришёл мальчик Алдар и попросил показать тропинку к далёкому роднику. Огонёк обрадовался новому другу и весело запрыгал по камням. Они шли долго, пели песни и считали облака над головой. К вечеру впереди заблестела вода, и мальчик радостно засмеялся.",
-  "У родника росло старое дерево. На его ветках сидели птицы и рассказывали друг другу новости со всей степи. Алдар напился холодной воды и поблагодарил огонька за помощь.",
-  "Домой они вернулись вместе. С тех пор мальчик и огонёк стали лучшими друзьями.",
+  "Жил-был в степи маленький огонёк Шырак. Каждое утро он светил путникам на дороге.",
+  "Однажды пришёл мальчик Алдар. Он спросил дорогу к далёкому роднику. Огонёк обрадовался и запрыгал по камням.",
+  "Они долго шли по степи. Алдар пел песни. Шырак тихо потрескивал в такт.",
+  "Друзья считали облака: одно, два, три. Одно было похоже на верблюда, другое на зайца. Алдар смеялся.",
+  "К вечеру впереди заблестела вода. Это был родник под старым деревом. Алдар напился и сказал огоньку спасибо.",
+  "Домой они шли под звёздами. Шырак светил на тропинку, и Алдар не боялся. С тех пор они лучшие друзья.",
 ];
 export const pagesKk = ["Балалар аулада ұзақ ойнады. Күн көрінді. Құстар ән салды, жел ақырын соқты.", "Балалар үйге қайтты. Олар шай ішті."];
 
@@ -41,7 +46,7 @@ export async function start({ books, engine = "chromium" } = {}) {
     { kind: "set", path: "books/ru-saved", data: mk("Сохранённая сказка", "ru", pagesRu) },
     { kind: "set", path: `users/${uid}/profiles/kid/openBooks/ru-saved`, data: { sessionId: "saved" } },
     { kind: "set", path: `users/${uid}/profiles/kid/sessions/saved`, data: { bookId: "ru-saved", bookTitle: "Сохранённая сказка", language: "ru",
-      currentPage: 0, currentWordIndex: 9, wordsRead: 9, durationMs: 42000, wpm: 16, completed: false, updatedAt: now, startedAt: now, pageCount: 3, positionPct: 12 } },
+      currentPage: 0, currentWordIndex: 9, wordsRead: 9, durationMs: 42000, wpm: 16, completed: false, updatedAt: now, startedAt: now, pageCount: pagesRu.length, positionPct: 12 } },
     ...(books || []),
   ];
   createStore(db).commit(uid, [], writes);
