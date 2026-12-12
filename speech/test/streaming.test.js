@@ -135,7 +135,9 @@ test("log-mel matches a naive DFT and does not depend on how the audio is cut", 
   }
 });
 
-test("BOOKSER_STREAMING: languages with their chunk; unknown languages and chunks are ignored; off by default", () => {
+test("BOOKSER_STREAMING: languages with their chunk; unknown languages and chunks are ignored; RU and EN by default", () => {
+  const byDefault = streamingConfig({ BOOKSER_ASR_MODEL_DIR: "/m" });
+  assert.deepEqual(Object.fromEntries(Object.entries(byDefault).map(([language, entry]) => [language, entry.contextMs])), { ru: 320, en: 320 });
   assert.deepEqual(streamingConfig({ BOOKSER_STREAMING: "" }), {});
   assert.deepEqual(streamingConfig({ BOOKSER_STREAMING: "0" }), {});
   const config = streamingConfig({ BOOKSER_STREAMING: "ru, en:160, kk:640, de:320, kk:999", BOOKSER_ASR_MODEL_DIR: "/m" });

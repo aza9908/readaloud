@@ -134,7 +134,7 @@ const STALL_S = 1.5;
 // Native GigaAM streaming (BOOKSER_STREAMING, speech/streaming.js): stream looks as ServerReading sends them,
 // one at a time, each costing its measured time × SIM_STREAM_SCALE (default 1); their words move the focus
 // only (ReadingAudio.acceptStream), so credit, false credit and stalls must not change.
-const streaming = process.env.BOOKSER_STREAMING ? require("../streaming.js").createStreaming() : undefined;
+const streaming = require("../streaming.js").createStreaming();
 const streamChunk = streaming?.chunkSeconds(language) ?? 0;
 if (streamChunk) await streaming.warm();
 console.log("SIM-STREAM " + JSON.stringify({ language, chunk: streamChunk }));

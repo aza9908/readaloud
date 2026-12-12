@@ -1,7 +1,8 @@
 // Native GigaAM streaming for the reading cursor's anchor (speech/gigaam-stream.js), behind a switch.
 //
 // BOOKSER_STREAMING lists the languages, each with its chunk in ms: "ru:320,en:320,kk:640" (a bare "ru"
-// takes the default below; "" or "0" is off). RU/EN run GigaAM v4, KK runs GigaAM Multilingual v2: the
+// takes the default below; "" or "0" is off). Unset, it is DEFAULT_STREAMING: the languages whose gate passed
+// (speech/evaluation/README.md, "Native GigaAM streaming"). A language without its model files never streams. RU/EN run GigaAM v4, KK runs GigaAM Multilingual v2: the
 // language picks the exported model directory under BOOKSER_ASR_MODEL_DIR (BOOKSER_STREAM_DIR_<LANG>
 // overrides it). The offline Multilingual v2 decode of speech/model.js stays the credit authority;
 // a stream only moves the purple focus and anchors the predictive syllable layer.
@@ -20,10 +21,11 @@ const DEFAULTS = {
   kk: { contextMs: 640, model: "gigaam-mlv2-stream" },
 };
 const CONTEXTS = new Set([160, 320, 640]);
+const DEFAULT_STREAMING = "ru:320,en:320";
 
 /** BOOKSER_STREAMING → { language: { contextMs, dir } } for the languages switched on. */
 function streamingConfig(env = process.env) {
-  const value = (env.BOOKSER_STREAMING ?? "").trim();
+  const value = (env.BOOKSER_STREAMING ?? DEFAULT_STREAMING).trim();
   const modelDir = env.BOOKSER_ASR_MODEL_DIR || path.join(__dirname, "models");
   const config = {};
   if (!value || value === "0") return config;
@@ -100,4 +102,4 @@ function createStreaming({ config = streamingConfig(), workers = Number(process.
   };
 }
 
-module.exports = { streamingConfig, createStreaming, DEFAULTS };
+module.exports = { streamingConfig, createStreaming, DEFAULTS, DEFAULT_STREAMING };

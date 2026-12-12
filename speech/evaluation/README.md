@@ -420,3 +420,50 @@ Decision: shipped behind `PredictiveFocus.tuning.enabled` (build switch `VITE_PR
 **off by default** because the p95 target is not met; the gliding highlight is on (`VITE_FOCUS_GLIDE=0`
 turns it off). The next step for p95 is the server: a streaming / cache-aware model, or verifying the
 next page word per frame, so a refused phrase is decided in ~0.1 s instead of at the final result.
+
+## Native GigaAM streaming as the cursor's anchor (12 Dec 2026)
+
+Plan step 3 of `reports/Курсор и точность ASR 2026.md`: move the focus anchor from re-decoded windows to
+native streaming, and keep the offline Multilingual v2 decode as the only source of credit.
+
+**Verified at the primary sources.** The GigaAM README and `evaluation.md` at commit `323ca69` (7 Dec 2026)
+describe GigaAM v4 (ru/en, 238M) and Multilingual v2 (21 languages, 774M) of November 2026, with streaming at
+160/320/640 ms and `to_onnx` export of the streaming graphs. The streaming WER averages in the report match
+`evaluation.md`: v4 RU 9.53/8.52/7.85 % against 5.99 % full context, ML-v2 language given 5.47/4.98/4.70 %.
+The report's Kazakh figure of 5.75 % at 640 ms is **not** in `evaluation.md`, which gives no per-language
+streaming numbers. The code, both model cards (`ai-sage/GigaAM-v4` `rnnt` 9fe3ebf5, `ai-sage/GigaAM-Multilingual-v2`
+`rnnt` c21483b5) and the export we run today (`mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8` d6293841,
+a third-party sherpa-onnx conversion of ML-v2's raw head, QUInt8 encoder) are all MIT. That export fixes
+language conditioning to `auto` inside the graph, so production Kazakh credit runs without the `kk` tag. The
+streaming runtime passes `kk`.
+
+**Export and runtime.** `gigaam-streaming-export.yml` exports both models with GigaAM's own `to_onnx` (one
+dynamic-context graph for all three chunks) and quantises the step graph to int8 (MatMul weights,
+`quantize_dynamic`): v4 948 → 240 MB, ML-v2 3.08 GB → 778 MB. `speech/gigaam-stream.js` ports GigaAM's Python ONNX
+streaming runner to onnxruntime-node. `stream-parity.cjs` compares it with that runner on the same clip.
+fp32 matches every token and frame at 160/320/640 ms for both models, and the log-mel is within 6e-4 of
+torchaudio's. In int8, onnxruntime-node 1.17 and Python onnxruntime 1.23 round slightly differently: one word
+ending differs at v4 160/320 ms, and ML-v2 matches.
+
+**Kazakh accuracy per chunk size.** Same 64 FLEURS and 64 KSC recordings as the scorecard, whole recordings fed
+in 0.25 s packets, raw head, language given, WER (errors / words). One error is 0.13 points on FLEURS and 0.15
+on KSC, so the three chunk sizes are within noise of each other. The cost against the offline decode is about
+1.5 points on FLEURS and none to speak of on KSC.
+
+| Kazakh | offline ML-v2 (production) | stream int8 160 ms | 320 ms | 640 ms | stream fp32 640 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FLEURS kk (787 words) | 4.45 % (35) | 6.23 % (49) | 6.61 % (52) | 5.97 % (47) | 5.97 % (47) |
+| KSC (675 words) | 4.74 % (32) | 5.19 % (35) | 4.44 % (30) | 4.89 % (33) | 5.04 % (34) |
+| CPU per stream, one thread | | 0.58 core | 0.48 core | 0.34 core | 0.65 core |
+
+RU and EN on GigaAM v4 (FLEURS, 64 recordings):
+
+| | offline ML-v2 (production) | v4 int8 160 ms | 320 ms | 640 ms | v4 fp32 320 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RU (1,199 words) | 4.84 % | 6.84 % | 6.01 % | 5.59 % | 5.92 % |
+| EN (1,377 words) | 4.43 % | 7.99 % | 7.41 % | 6.75 % | 7.12 % |
+| CPU per stream, RU / EN | | 0.12 / 0.14 | 0.09 / 0.11 | 0.06 / 0.08 | 0.30 / 0.25 |
+
+So int8 costs almost no accuracy and halves the CPU. The report's "int8 barely helps on x86" came from other
+exports. In Node, v4 at 320 ms costs 0.09–0.11 core per reader, against gigastt's 0.23 and GigaAM's Python runner's 0.17.
+ML-v2 at 640 ms costs 0.34 (fp32 0.65, as gigastt reports).
