@@ -484,3 +484,14 @@ test("catchUp: a line read again from the cursor word in the same phrase credits
   assert.equal(r.matched, 4);
   assert.equal(c.wordAt(c.cursor), "следы.");
 });
+
+test("after a short word passed on its one miss, the reader who left out the next word is followed", () => {
+  // Scorecard skip page «Да что до [этого] печали»: «до» heard «да» was passed, then «печали» held
+  // the cursor on the left-out «этого»; the release followed on «печали» (gate: pages after a skip).
+  const c = page("Да что до этого печали.");
+  c.confirm("да"); c.confirm("что");
+  assert.deepEqual(c.confirm("да").skipped, [2]);
+  const r = c.confirm("печали");
+  assert.deepEqual(r.skipped, [3], "«этого» passed over, never credited");
+  assert.ok(c.isPageComplete);
+});

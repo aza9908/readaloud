@@ -299,7 +299,8 @@ export class VerifiedReadingCursor {
         const following = this.nextWord(target + 1);
         const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
         const word = this.parts[target].join("");
-        let unique = word.length >= 5 && !(VerifiedReadingCursor.rules.readOn && this.russianPage && this.repeatsSoon(target));
+        // On a first attempt (past short words only) a lone word repeated a few words on is no evidence.
+        let unique = word.length >= 5 && !(!failed && VerifiedReadingCursor.rules.readOn && this.russianPage && this.repeatsSoon(target));
         for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
         if (confirmed || unique) {
           const skipped: number[] = [];
@@ -500,7 +501,9 @@ export class VerifiedReadingCursor {
       // of the next attempt. Without it, nothing before the new cursor could be repeated.
       this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
       this.misses = 0;
-      this.unheard = false;
+      // A short word passed on its one miss: the sound heard may already be the reader going on, so
+      // the next page word heard exactly may move the cursor on at once (readOn), as after a miss.
+      this.unheard = allowed === 1;
       mismatch = "";
     }
     if (final) this.beginRecognition();
