@@ -420,3 +420,65 @@ Decision: shipped behind `PredictiveFocus.tuning.enabled` (build switch `VITE_PR
 **off by default** because the p95 target is not met; the gliding highlight is on (`VITE_FOCUS_GLIDE=0`
 turns it off). The next step for p95 is the server: a streaming / cache-aware model, or verifying the
 next page word per frame, so a refused phrase is decided in ~0.1 s instead of at the final result.
+
+## Russian cursor stuck (12 Dec 2026)
+
+Owner: «русский опять курсор застревает». `stuck-words.mjs` replays the answers the cursor got
+(`DUMP` lines of `cursor-latency.mjs` / `engine-sim.mjs`) and lists every word the cursor sat on for
+more than 1.5 s after it was read, or never passed, with what the server wrote there.
+`.github/workflows/ru-stuck.yml` (push to `eval/ru-stuck`) builds Russian library pages of every age
+band (`fast-reading.mjs FAST_BANDS=1`, normal / fast / faster pace, joined word clips and whole
+sentences, Piper ruslan) plus the scorecard's own 24 sentences (word by word and fluent), and runs the
+control rules and the candidate side by side on one runner (`ru-stuck-variants.json`).
+
+**Root causes** (control rules, 170 stall episodes on 96 + 48 pages): the cursor fell behind and could
+not catch up (the heard word was a later page word) 29 %; nothing written at the cursor word (`[unk]`,
+or only the audio-context echo) 21 %; one- or two-letter words heard as another short sound or not at
+all 18 %; the word heard wrong 17 %; one letter off 7 %; endings / ё 3 %; a word split in two 2 %;
+hyphenated words 1 %. Numbers and abbreviations: none in these pages. 6–7 words shown with hyphens
+are stuck at the share they have of all 6–7 words (28 % vs 29 %): the display is not a cause.
+Hotwords and beam settings were left as they are (nothing pointed at them).
+
+The mechanisms behind them, each a rule in `VerifiedReadingCursor.rules` (Russian pages only, except
+`phraseRetry`):
+
+- A fast reader's sentence is one phrase; a word heard wrong at the cursor charged nothing until the
+  phrase's final result, so the cursor stayed while the reader went on, then needed two more phrases
+  to pass that one word and fell further behind. `partialMiss`: a partial result with a wrong word at
+  the cursor and two more words after it is the attempt (once per phrase).
+- More than six words behind, nothing could find the reader again. `catchUp`: after a failed attempt,
+  three page words heard exactly in a row (or the page's last two), found once in the next 40 words.
+- A pass on a partial result made the next answer of the same phrase unreadable (it was replayed from
+  the phrase start and could not pass the word again): «малину свернула» left the cursor on
+  «свернула». `phraseRetry`: continue from the cursor with the words after those already taken.
+- The next word was spent as the second miss («ним» heard «нет», then «был»): the cursor stood a word
+  behind and refused every word after it. `readOn`: after a failed attempt (or an `[unk]` / echo-only
+  answer at the word), the next page word heard exactly moves the cursor one word on.
+- `tinyMiss`: a one- or two-letter word said on its own and heard as another short sound («А» as «да»,
+  «с» as «yes») is passed after that one miss.
+- `ruSounds`: Russian homophone spellings («учится» / «учиться», «-ого» as «-ова», «что» as «што»),
+  both sides; also in `word-score.mjs`, so the word benchmark's false acceptance includes it.
+
+Nothing is credited that was not heard exactly; the first omission or misreading still holds the page
+once (the tested product rule). Following at once (`ruReadOn`: an omission, `misreadOn`: a word heard
+wrong followed by the next word) was measured too and left OFF for the owner to decide (`follow` below).
+Folding unstressed vowels or endings (о/а, е/и/я, «лиса» / «лисы») was not shipped: the word benchmark
+counts exactly those pairs as near-word false accepts, and endings were 3 % of stuck words.
+
+Live, same runner, control → candidate (follow) (`ru-stuck.yml`, VPS decode model):
+
+| Russian set | credit | pages finished | never passed | stuck over 1.5 s | FA (substitute / skip) |
+| --- | --- | --- | --- | --- | --- |
+| library pages, joined, normal 102 wpm | 20.4 → 66.9 (69.9) % | 0 → 50 (58) % | 74.5 → 9.1 % | 79.9 → 19.1 % | 0 / 0 → 0 / 0 |
+| joined, fast 128 wpm | 35.6 → 72.6 (73.9) % | 0 → 58 (67) % | 55.9 → 5.2 % | 63.5 → 13.4 % | |
+| joined, faster 157 wpm | 24.3 → 68.4 (72.3) % | 0 → 42 (58) % | 71.1 → 15.8 % | 75.4 → 22.5 % | |
+| fluent, normal 165 wpm | 94.9 → 97.6 % | 67 → 100 % | 4.2 → 0 % | 8.1 → 2.8 % | |
+| fluent, fast 179 wpm | 80.6 → 95.1 % | 50 → 92 (100) % | 19.0 → 0 % | 20.6 → 1.8 % | |
+| fluent, faster 204 wpm | 92.8 → 96.0 % | 67 → 100 % | 7.2 → 0 % | 8.0 → 0.9 % | |
+| scorecard sentences, word by word | 55.6 → 65.6 (68.9) % | 58 → 67 % | | 36.1 → 32.8 % (stalls 2.38 → 2.17 a page) | 4.2 / 0 → 4.2 / 0 |
+| scorecard sentences, fluent | 83.9 → 93.9 (96.1) % | 75 → 92 % | | 2.9 → 5.7 % (more words reach a timed end) | |
+
+By band (library pages, all paces; 12–14 replayed on the control's answers): 6–7 credit 55 → 81 %,
+stuck over 1.5 s 45 → 11 %; 8–9 66 → 90 %, 36 → 9 %; 10–11 32 → 77 %, 64 → 11 %; 12–14 43 → 74 %,
+56 → 19 %. The visible lag p95 of the words passed rises (fluent 1.1–1.2 → 1.6–1.9 s) because words
+that were never passed before now are, late; the median is unchanged within 0.1 s.
