@@ -61,6 +61,37 @@ const fillers = new Set(["э", "ээ", "эм", "мм", "ну", "а", "ой", "ah
 const isStray = (token: string) => token !== UNKNOWN_WORD && (fillers.has(token) || [...token].length <= 2);
 export const MIN_WORD_CONFIDENCE = 0.82;
 
+// Short function words the recogniser often drops when a child says them alone (functionWords).
+const functionWords = new Set([
+  // Russian: prepositions, conjunctions, particles, pronouns and «быть».
+  "без", "для", "над", "под", "при", "про", "через", "перед", "или", "если", "тоже", "даже", "лишь", "уже", "ещё", "еще",
+  "вот", "вон", "там", "тут", "так", "как", "где", "кто", "что", "чем", "чего", "это", "эта", "этот", "эти", "тот", "та", "те",
+  "мне", "меня", "мной", "тебе", "тебя", "себе", "себя", "его", "её", "ее", "ему", "ей", "ими", "их", "нам", "нас", "вам", "вас",
+  "она", "оно", "они", "ним", "ней", "нём", "нем", "них", "был", "была", "было", "были", "будь", "есть", "нет", "уж", "бы", "ль",
+  "ли", "же", "ж", "ни", "не", "да", "но", "и", "а", "ну", "ой", "ах", "эх",
+  // Kazakh: pronouns, postpositions and particles.
+  "мен", "сен", "ол", "біз", "сіз", "олар", "бұл", "сол", "осы", "және", "мен", "пен", "бен", "да", "де", "та", "те", "ма", "ме",
+  "ба", "бе", "па", "пе", "үшін", "деп", "еді", "екен", "ғой", "қой", "жоқ", "бар", "әлі", "тек",
+]);
+const isFunctionWord = (word: string) => functionWords.has(word) && [...word].length <= 5;
+
+/**
+ * Russian homophone spellings (ruSounds): the recogniser writes a word as it sounds. `said` is the
+ * heard token, `word` the page word, both lexical parts (lower case, ё folded).
+ */
+function russianSounds(word: string, said: string) {
+  if (!/^[а-яё]+$/u.test(word) || !/^[а-яё]+$/u.test(said)) return false;
+  // «умывается» / «умываться»: the same sound, either spelling.
+  const reflexive = (w: string) => w.replace(/ться$/u, "тся");
+  if (/тс[яь]$|тьс[яь]$/u.test(word) && reflexive(word) === reflexive(said)) return true;
+  // «белого» heard «белова» / «белово», «его» heard «ево».
+  const genitive = /^(.*[ео])го$/u.exec(word);
+  if (genitive && /^(.*[ео])в[оа]$/u.exec(said)?.[1] === genitive[1]) return true;
+  // «что», «чтобы», «ничто»… heard with «ш».
+  if (word.includes("чт") && word.replace(/чт/gu, "шт") === said) return true;
+  return false;
+}
+
 export class VerifiedReadingCursor {
   /**
    * Reading rules that differ from the release before 2026-12-11, as numbers (1 on, 0 off) so an
@@ -74,8 +105,22 @@ export class VerifiedReadingCursor {
    *  - falseStart: one false start of the word the reader is on («баб бабушка», «the th the»), or
    *    one [unk] right before it, is passed when the whole word follows at once; before, it counted
    *    as a miss (two of them passed the word although it was read), or held the word ([unk]).
+   *  - readOn (2026-12-12, «русский опять курсор застревает»): the reader has gone on to the NEXT page
+   *    word, heard exactly (3+ letters, or followed by the word after it), while the cursor word was
+   *    not heard or heard wrong: the cursor follows by that one word (never credited). 1: after one
+   *    failed attempt (before: only a 5+ letter word or two words in a row), 2: also on the first
+   *    attempt. Without it a word the server drops (word by word, «мне», «она», «был», «лиса»…)
+   *    cost the next word as well: it was spent as the second miss, the cursor then stood one word
+   *    behind the reader and every following word was refused in turn.
+   *  - functionWords: Russian / Kazakh function words of up to four letters («мне», «она», «был»,
+   *    «уж», «бы», «мен», «бұл») may be passed over on the first attempt like one- and two-letter
+   *    words: said alone the recogniser often writes nothing for them.
+   *  - ruSounds: a Russian word written by the recogniser as it sounds is the page word: «-тся» /
+   *    «-ться», «-ого» / «-его» heard «-ово» / «-ова» / «-ево», «что» / «чтобы» heard «што» / «штобы».
+   *    Homophones only: an ending or a letter that changes the sound («лиса» / «лисы», «мел» / «мель»)
+   *    is still a different word.
    */
-  static rules = { passContext: 1, lateCredit: 0, falseStart: 1 };
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 2, functionWords: 1, ruSounds: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -123,6 +168,7 @@ export class VerifiedReadingCursor {
     if (parts.join("") === heard[offset]) return 1;
     if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
     if (parts.every((part,i) => part === heard[offset+i])) return parts.length;
+    if (VerifiedReadingCursor.rules.ruSounds && parts.length === 1 && heard[offset] && russianSounds(parts[0], heard[offset])) return 1;
     // English: the same word in the recogniser's spelling (dont, do not, two, color).
     return englishWidth(parts, heard, offset);
   }
@@ -167,8 +213,28 @@ export class VerifiedReadingCursor {
   private resync(heard: string[], offset: number, next: number) {
     if (next !== this.index) return undefined;
     // Russian and Kazakh only: there the recogniser drops short words said alone.
-    const tiny = (index: number) => { const word = this.parts[index]?.join("") ?? ""; return word.length <= 2 && /\p{Script=Cyrillic}/u.test(word); };
+    const tiny = (index: number) => {
+      const word = this.parts[index]?.join("") ?? "";
+      return /\p{Script=Cyrillic}/u.test(word) && (word.length <= 2 || (!!VerifiedReadingCursor.rules.functionWords && isFunctionWord(word)));
+    };
     const failed = this.misses >= 1;
+    // readOn: the reader went on to the next page word. One word only, heard exactly; never credited.
+    const readOn = VerifiedReadingCursor.rules.readOn;
+    if (readOn && (failed || readOn >= 2)) {
+      const target = this.nextWord(next + 1);
+      if (target < this.parts.length) {
+        const word = this.parts[target].join(""), here = this.parts[next].join("");
+        for (const at of [offset, offset + 1]) {
+          // A token in place of the cursor word must not be the cursor word's own false start.
+          if (at > offset && (heard[offset] === UNKNOWN_WORD ? false : this.falseStart(next, heard[offset]))) continue;
+          const width = this.wordWidth(target, heard, at);
+          if (!width || word === here) continue;
+          const following = this.nextWord(target + 1);
+          const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
+          if ([...word].length >= 3 || confirmed) return { offset: at, word: target, skipped: [next] };
+        }
+      }
+    }
     if (!failed && !tiny(next)) return undefined;
     let target = next;
     for (let step = 0; step < 6; step++) {

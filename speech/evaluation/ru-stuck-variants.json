@@ -1,1 +1,5 @@
-{"control": {}}
+{
+  "control": { "readOn": 0, "functionWords": 0, "ruSounds": 0 },
+  "candidate": {},
+  "readOn1": { "readOn": 1 }
+}

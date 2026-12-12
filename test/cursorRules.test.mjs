@@ -53,10 +53,19 @@ test("the passed word said alone, or before a wrong word, is still an attempt on
   const alone = c.confirm("бабушка");
   assert.equal(alone.mismatch, "бабушка");
   assert.equal(alone.advanced, 0);
+  VerifiedReadingCursor.rules.readOn = 0;
   const on = page("Ертеде қиындығын да көріпті.");
   on.confirm("ертеде"); on.confirm("кыйын"); on.confirm("кылын");
   assert.equal(on.wordAt(on.cursor), "да");
   assert.equal(on.confirm("қиындығын көріпті").mismatch, "қиындығын");
+  // readOn: «көріпті» right after the echo is the reader gone on past «да» (not written): followed.
+  VerifiedReadingCursor.rules.readOn = 2;
+  const kk = page("Ертеде қиындығын да көріпті.");
+  kk.confirm("ертеде"); kk.confirm("кыйын"); kk.confirm("кылын");
+  const followed = kk.confirm("қиындығын көріпті");
+  assert.deepEqual(followed.skipped, [2], "«да» passed over, never credited");
+  assert.equal(followed.matched, 1);
+  assert.ok(kk.isPageComplete);
   // With the next word right after it, the repeat is taken and «испекла» is credited.
   VerifiedReadingCursor.rules.lateCredit = 1;
   const read = c.confirm("бабушка испекла вкусные");
@@ -100,7 +109,13 @@ test("a false start right before the whole word is not a miss", () => {
   // An unwritable sound right before the word (the on-device recogniser's «[unk] на заводе»).
   const unk = page("На заводе были обнаружены следы.");
   assert.equal(unk.confirm(UNKNOWN_WORD + " на заводе были").matched, 3);
+  VerifiedReadingCursor.rules.readOn = 0;
   assert.equal(page("под елью").confirm(UNKNOWN_WORD + " елью").matched, 0, "only before the word itself");
+  // readOn: the reader said «под» (not written) and went on: followed, «под» never credited.
+  VerifiedReadingCursor.rules.readOn = 2;
+  const on = page("под елью").confirm(UNKNOWN_WORD + " елью");
+  assert.equal(on.matched, 1);
+  assert.deepEqual(on.skipped, [0]);
   // A different word before it is still a miss, and a false start alone is never credited.
   const other = page("Бабушка испекла пирожки.");
   assert.equal(other.confirm("дедушка бабушка").matched, 0);

@@ -98,6 +98,20 @@ jobs:
           done
       - name: Every stuck word
         run: cat /tmp/stuck-*.log | grep STUCK-WORD
+      # Results as annotations (readable through the API without the log store): one summary per
+      # variant, then the server answers packed for stuck-words.mjs (dump-pack.mjs --unpack).
+      - name: Summary annotations
+        run: |
+          for f in /tmp/stuck-*.log; do
+            label=$(basename $f .log | sed 's/^stuck-//')
+            grep -v STUCK-WORD $f | sed 's/"label":"[^"]*",//' | tr '\n' ' ' | sed "s/%/%25/g; s/^/::notice title=${{ matrix.part }} $label::/"; echo
+          done
+      - name: Server answers (slim DUMP lines for stuck-words.mjs)
+        run: |
+          for f in /tmp/dump-*.log; do
+            label=$(basename $f .log | sed 's/^dump-//')
+            node speech/evaluation/dump-pack.mjs $f "dumpz ${{ matrix.part }} $label" plain
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ru-stuck-${{ matrix.part }}
