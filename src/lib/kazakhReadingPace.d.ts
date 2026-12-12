@@ -19,5 +19,7 @@ export class CtcReading {
     verified?: TimedWord[];
     cut?: number;
     tail?: string[];
+    /** [start, end] of each tail word, seconds from the utterance start. */
+    tailTimes?: [number, number][];
   };
 }

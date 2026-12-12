@@ -27,7 +27,9 @@ import { LOCAL_DATA } from "@/lib/localData";
 import { fallsBackFromServer, prefersServerReading, serverDownKey } from "@/lib/readingEngine";
 import { SpeechResults, localRecognitionConstructor, type LocalSpeechRecognition } from "@/lib/speechResults";
 import { wordsPerMinute } from "@/lib/alignment";
-import { ReadingFocus } from "@/lib/readingFocus";
+import { ReadingFocus, type HeardTiming } from "@/lib/readingFocus";
+import { PredictiveFocus } from "@/lib/predictiveFocus";
+import type { Nucleus } from "@/lib/syllableTracker";
 
 import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/verifiedReading";
 
@@ -82,6 +84,13 @@ export interface SpeechReaderApi {
 }
 
 const SYNC_INTERVAL_MS = 1000;
+
+// Build switches for the predictive focus and the gliding highlight ("0" off, "1" on; unset: the
+// defaults in PredictiveFocus.tuning / FOCUS_GLIDE). Each key is read on its own.
+const predictiveSwitch = import.meta.env.VITE_PREDICTIVE_FOCUS;
+if (predictiveSwitch === "0" || predictiveSwitch === "1") PredictiveFocus.tuning.enabled = Number(predictiveSwitch);
+/** The purple highlight glides between words (one overlay element moved by a CSS transform). */
+const FOCUS_GLIDE = import.meta.env.VITE_FOCUS_GLIDE !== "0";
 const RESTART_BACKOFF_MS = 250;
 
 // A stalled browser service can acknowledge start() and then deliver no text at all.
@@ -186,9 +195,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const heardRef = useRef<HTMLElement[]>([]);
   // The focus rule (which heard words move it, forward only within a phrase, settling on the
   // verified cursor) lives in ReadingFocus, shared with the latency harnesses.
-  const showHeard = useCallback((spoken: string[], settle = false) => {
+  const shownFocusRef = useRef(0);
+  const paintFocus = useCallback((index: number) => {
     const aligner = alignerRef.current;
-    const index = focusRef.current.heard(spoken, settle);
+    shownFocusRef.current = index;
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     for (let i = aligner.cursor; i < index; i++) {
@@ -199,11 +209,27 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     // highlight. Credit still waits for verification.
     if (index < words.length) { paintWord(index, "current"); followCursor(); }
   }, [words.length]);
+  const showHeard = useCallback((spoken: string[], settle = false, timing?: HeardTiming) => {
+    paintFocus(focusRef.current.heard(spoken, settle, timing));
+  }, [paintFocus]);
+  // A syllable heard on the device: the predictive focus may move one word on. Only DOM classes
+  // change, and only when the shown word changes (a few times a second, never per audio frame).
+  const showNucleus = useCallback((nucleus: Nucleus) => {
+    const index = focusRef.current.nucleus(nucleus);
+    if (index !== shownFocusRef.current) paintFocus(index);
+  }, [paintFocus]);
+  // Each microphone block (~21 ms): a word whose last syllable has faded may be passed now.
+  const showTick = useCallback((time: number) => {
+    if (!PredictiveFocus.tuning.passDelay) return;
+    const index = focusRef.current.tick(time);
+    if (index !== shownFocusRef.current) paintFocus(index);
+  }, [paintFocus]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     alignerRef.current.setPage(words, 0);
-    focusRef.current.reset();
+    focusRef.current.setPage(words, language);
+    shownFocusRef.current = 0;
     for (const el of heardRef.current) el.classList.remove("word-heard");
     heardRef.current = [];
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
@@ -220,11 +246,52 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         el.classList.add("word-current");
         el.setAttribute("aria-current", "true");
         currentElRef.current = el;
+        glideTo(el);
       } else el.classList.add("word-pending");
     }
     setCurrentIndex(alignerRef.current.cursor);
     notifyCursor(alignerRef.current.cursor);
-  }, [words, device, server, notifyCursor]);
+  }, [words, language, device, server, notifyCursor]);
+
+  // ── The gliding highlight: one overlay element per reading surface, moved with a CSS transform
+  // to the word that holds word-current, so even a late or corrected move slides instead of
+  // jumping. The overlay shows only while its word still holds word-current (CSS :has), so a path
+  // that forgets to move it falls back to the plain highlight, never to two highlights.
+  const glideRef = useRef<{ el: HTMLElement; target?: HTMLElement; top?: number } | null>(null);
+  const glideFrame = useRef<number>();
+  const glideTo = useCallback((target: HTMLElement) => {
+    if (!FOCUS_GLIDE) return;
+    if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
+    glideFrame.current = requestAnimationFrame(() => {
+      glideFrame.current = undefined;
+      const canvas = target.isConnected ? target.closest<HTMLElement>(".reading-canvas") : null;
+      if (!canvas) return;
+      let glide = glideRef.current;
+      if (!glide || glide.el.parentElement !== canvas) {
+        glide?.el.remove();
+        const el = document.createElement("div");
+        el.className = "focus-glide";
+        el.setAttribute("aria-hidden", "true");
+        canvas.prepend(el);
+        canvas.classList.add("has-focus-glide");
+        glide = glideRef.current = { el };
+      }
+      const box = canvas.getBoundingClientRect(), rect = target.getBoundingClientRect();
+      const x = rect.left - box.left - canvas.clientLeft, y = rect.top - box.top - canvas.clientTop;
+      // A move to another line jumps (a diagonal slide across the text looks wrong).
+      const jump = glide.top === undefined || Math.abs(y - glide.top) > rect.height / 2;
+      glide.el.dataset.jump = jump ? "true" : "false";
+      glide.el.style.width = `${rect.width}px`;
+      glide.el.style.height = `${rect.height}px`;
+      glide.el.style.transform = `translate(${x}px, ${y}px)`;
+      glide.top = y;
+      if (glide.target !== target) {
+        glide.target?.removeAttribute("data-glide");
+        target.setAttribute("data-glide", "");
+        glide.target = target;
+      }
+    });
+  }, []);
 
   // ── DOM highlighting, with a strict single-cursor invariant ──
   const paintWord = useCallback((index: number, state: "read" | "current" | "pending") => {
@@ -245,6 +312,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       el.classList.add("word-current");
       el.setAttribute("aria-current", "true");
       currentElRef.current = el;
+      glideTo(el);
       return;
     }
     if (currentElRef.current === el) currentElRef.current = null;
@@ -269,6 +337,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         el.setAttribute("aria-current", "true");
         el.classList.add("word-current");
         currentElRef.current = el;
+        glideTo(el);
       } else {
         el.classList.add(index < i ? "word-read" : "word-pending");
       }
@@ -488,6 +557,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       setIsListening(false);
       setIsStarting(true);
       setDeviceStage("microphone");
+      // A new capture starts its audio clock at zero: the prediction starts again on the cursor.
+      focusRef.current.restart();
       // Microphone check: if no voice reaches us, say so instead of silently waiting.
       let voiceHeard = false;
       watchdog = window.setTimeout(() => {
@@ -496,7 +567,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       void server.start({
         ready,
         voice: () => { voiceHeard = true; setListeningHint(null); },
-        tentative: (words, settle) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle); },
+        tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
+        nucleus: nucleus => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showNucleus(nucleus); },
+        tick: time => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showTick(time); },
         level: showLevel,
         // Text-aware decoding: the server is told which page words to expect. The word before the
         // cursor is included because its audio is prepended as context for a word read alone.
@@ -689,7 +762,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showLevel]);
+  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showNucleus, showTick, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);
@@ -746,7 +819,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   );
 
   useEffect(() => {
-    return () => { clearTimeout(pageEndTimer.current); if (followFrame.current !== undefined) cancelAnimationFrame(followFrame.current); };
+    return () => {
+      clearTimeout(pageEndTimer.current);
+      if (followFrame.current !== undefined) cancelAnimationFrame(followFrame.current);
+      if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
+    };
   }, []);
 
   return {

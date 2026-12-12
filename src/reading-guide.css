@@ -207,6 +207,10 @@
 .reader-listen-page svg { flex: none; }
 .reader-paused-actions .guide-settings-button { justify-self: end; }
 .reader-shell .word-current { color: #fff; background: var(--guide-focus); box-shadow: none; }
+@supports selector(:has(a)) {
+  .reader-shell .has-focus-glide .focus-glide { background: var(--guide-focus); }
+  .reader-shell .has-focus-glide .word-current[data-glide] { background: transparent; }
+}
 .reader-shell .word-error {
   color: var(--guide-error); background: var(--guide-error-paper); box-shadow: inset 0 -.12em var(--guide-error);
   text-decoration: underline wavy; text-decoration-thickness: .08em; text-underline-offset: .22em;

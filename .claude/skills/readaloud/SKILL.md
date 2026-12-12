@@ -115,6 +115,13 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     verified cursor at a final result, seek, skip and guide pause. Rules are numbers (`VerifiedReadingCursor.rules`, `ReadingFocus.tuning`) so `SIM_TUNE` /
     `LAT_TUNE` can score the old rules as a same-run control.
 
+14. **The predictive focus is display only** (`predictiveFocus.ts`, `syllableTracker.ts`, 2026-12-12).
+    Syllable nuclei heard on the device move the purple focus past words, anchored by the server's
+    answers (`HeardTiming`), bounded, snapped back on a refused phrase; it never credits. Off by
+    default (`PredictiveFocus.tuning.enabled`, `VITE_PREDICTIVE_FOCUS=1`); the gliding highlight
+    (one `.focus-glide` overlay, shown via `:has(.word-current[data-glide])`) is on. Score variants
+    with `predictive-replay.mjs` on the `DUMP` lines of `cursor-latency.mjs` (no model needed).
+
 ## Rewards economy
 
 Coins come from `awardForCompletion` (~50 for a typical book). Hero prices are

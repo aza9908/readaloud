@@ -122,13 +122,16 @@ export class CtcReading {
     }
     this.previous = words;
     // Words heard after the verified ones: shown at once as "heard", never credited from here.
-    const tail = words.slice(stable).map(word => word.text);
-    if (stable <= this.closed.length) return {tail};
+    const unverified = words.slice(stable);
+    const tail = unverified.map(word => word.text);
+    // Times of the heard words (seconds from the utterance start), for the predictive focus.
+    const tailTimes = unverified.map(word => [word.start, word.end]);
+    if (stable <= this.closed.length) return {tail, tailTimes};
 
     const verified = words.slice(0,stable);
     const text = verified.map(word => word.text).join(" ");
     const boundary = verified.at(-1).start - this.leftContext;
     const cut = end - offset >= this.minWindow && boundary > offset + 0.55 ? boundary : undefined;
-    return {text, verified, cut, tail};
+    return {text, verified, cut, tail, tailTimes};
   }
 }

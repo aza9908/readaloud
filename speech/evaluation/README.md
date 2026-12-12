@@ -364,3 +364,59 @@ above; what the client could take off is now taken off. Under 100 ms would take 
 Even then a word can only be judged once its last sound is heard, so a realistic best is ~100-200 ms;
 the optimistic focus (moved on a partial word, rolled back if the final disagrees) is what gets the
 visible cursor closer.
+
+## Predictive focus: syllables heard on the device (12 Dec 2026)
+
+Owner: the cursor still lags; make it glide with the voice. Research notes (streaming transducers,
+KWS, in-browser alignment, syllable-nucleus tracking, how reading tutors do it): no on-device model
+under ~30 MB covers Kazakh, so the server stays the only source of credit and a second, display-only
+layer moves the focus ahead of it.
+
+- `src/lib/syllableTracker.ts`: band energy 250-2500 Hz per 10 ms, vowel peaks confirmed by a 2.5 dB
+  dip, voicing check, pauses. Fed by every microphone block in `ReadingAudio.push` (6.5 µs per
+  1024-sample block on the runner, ~0.03 % of a core; no model, nothing stored).
+- `src/lib/predictiveFocus.ts`: the server's answers anchor it (the focus index and the decoder's end
+  time of the last word it heard); nuclei after the anchor are spent on the expected syllables of the
+  next page words (`expectedSyllables`: vowels for RU/KK, vowel groups for EN); a word is passed
+  0.1 s after its last vowel is confirmed (`passDelay`). Bounded: 2 words past the server's focus,
+  nuclei within 2.4 s of the anchor; nothing moves in a pause; a phrase the cursor refuses (a word
+  heard wrong) snaps the focus back to the cursor word; a final result settles it on the cursor while
+  syllables read after that phrase still count. Never credit, coins, misses or passes.
+- The purple highlight glides (`useSpeechReader` glideTo: one overlay per page, CSS transform, 90 ms,
+  a jump across lines, none with reduced motion; shown only while its word holds `word-current`).
+
+Measured with `cursor-latency.mjs` (same recordings and server answers as the release: `before` and
+`control` are identical in every number, credit included), then every variant scored exactly by
+`predictive-replay.mjs` from the control's `DUMP` lines (the focus never changes a request).
+Visible lag = word end → purple word past it, words other than the page's last; the joined set has
+exact word ends, the fluent sets ends estimated from a decode (so "ahead of voice" there is approximate).
+
+| Language, set | lag p50 control → predictive | p95 control → predictive | ahead of voice | all give-backs control → predictive |
+| --- | --- | --- | --- | --- |
+| RU fluent 173 wpm | 454 → 76 ms | 1023 → 598 ms | 5.9 % | 1.8 → 9.5 % |
+| RU fluent 197 wpm | 445 → 122 ms | 1250 → 914 ms | 5.9 % | 1.1 → 11.2 % |
+| RU joined | 746 → 106 ms | 11031 → 5178 ms | 0.0 % | 2.0 → 10.2 % |
+| KK fluent 138 wpm | 472 → 36 ms | 1362 → 909 ms | 4.3 % | 3.5 → 10.1 % |
+| KK fluent 154 wpm | 475 → 78 ms | 1970 → 1330 ms | 6.7 % | 1.0 → 10.2 % |
+| KK joined | 753 → 105 ms | 8704 → 3780 ms | 0.0 % | 1.4 → 10.9 % |
+| EN fluent 215 wpm | 415 → 15 ms | 1151 → 736 ms | 1.8 % | 1.8 → 6.6 % |
+| EN fluent 249 wpm | 382 → 39 ms | 896 → 534 ms | 3.1 % | 0.9 → 5.1 % |
+| EN joined | 676 → 19 ms | 2263 → 1285 ms | 0.3 % | 1.7 → 9.1 % |
+
+Credit and false credit: unchanged by construction and in the measurement (RU 83.1/67.2 %, KK
+83.9/73.2 %, EN 84.2/84.7 % credit; false credit 0/0/4.2 %, identical before / control / predictive).
+Mistake pages: the focus steps past the substituted word with the voice and snaps back when the
+server refuses it, after 0.6-1.1 s (p50; p95 0.7-1.7 s).
+
+Why p95 stays above 200 ms: most late words are words the server heard WRONG. The cursor refuses the
+phrase from that word on until the final result (the credit rule), so the focus waits there, as the
+release focus does; ~8 % of "give-backs" are such snaps on words that were read (the server
+disagreed), only the "ahead of voice" share is the predictor running ahead. Bigger bounds
+(`maxAhead` 3-4) or waiting for a second refusal (`block` 3) lower p50/p95 a little and raise give-backs
+(sweep in `predictive-replay.mjs`); tracker sensitivity barely matters (RU/KK undercount ~25 % of
+words, which only makes the focus lag).
+
+Decision: shipped behind `PredictiveFocus.tuning.enabled` (build switch `VITE_PREDICTIVE_FOCUS=1`),
+**off by default** because the p95 target is not met; the gliding highlight is on (`VITE_FOCUS_GLIDE=0`
+turns it off). The next step for p95 is the server: a streaming / cache-aware model, or verifying the
+next page word per frame, so a refused phrase is decided in ~0.1 s instead of at the final result.
