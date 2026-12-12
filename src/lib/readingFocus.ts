@@ -13,6 +13,8 @@ export interface HeardTiming {
   ends?: number[];
   /** The phrase's verified words were refused by the cursor (a word heard wrong at the cursor). */
   refused?: boolean;
+  /** A word heard that is not the page word anchors the prediction but does not block it (stream answers, ReadingAudio.tuning.streamBlock 0). */
+  noBlock?: boolean;
 }
 
 /**
@@ -142,6 +144,7 @@ export class ReadingFocus {
     }
     if (time === undefined || !Number.isFinite(time)) return;
     this.predict.anchorAt(index, time);
+    if (timing.noBlock) return;
     // Heard after the focus and followed by another word: not the page word. A filler, [unk] or a
     // one- or two-letter fragment is not evidence.
     for (let i = used; i < spoken.length - 1; i++) {

@@ -264,7 +264,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
             {speech.problem && written === null && <p role="alert" className="text-center text-sm">
               {speech.problem === "model" ? c.modelError : c[speech.problem]}
             </p>}
-            <div className="retell-actions">
+            <div className="space-y-2">
               {serverVoice ? <>
                 {written === null && supported && clip.stage !== "transcribing" && <button className="btn-primary w-full" disabled={clip.stage === "requesting"} onClick={addVoice}>
                   {clip.stage === "recording" ? c.stop : clip.stage === "requesting" ? c.microphoneStage : draft ? c.more : c.start}

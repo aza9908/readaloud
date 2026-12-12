@@ -28,9 +28,16 @@
 //               (each key goes where it is defined; e.g. {"focusPrefix":3} or the release rules
 //               {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0})   LAT_URL an already running speech server
 //      LAT_TRACE file: request trace for reading-load.cjs   LAT_LIMIT recordings per set   LAT_LABEL
+//      LAT_STREAM_SCALE  native GigaAM streaming (server BOOKSER_STREAMING; the reading answer says `stream`):
+//               each stream look costs its measured request time on this machine × this (default 1)
 //      LAT_RECORD file: save every server answer (keyed by the request) / LAT_REPLAY file: answer from
 //               such a file instead of the server. The predictive focus never changes a request (it
 //               is display only), so a replay scores its variants exactly, without the model.
+//
+// Stream looks (speech/streaming.js) go as ServerReading.sendStream sends them: the phrase's new audio once a
+// chunk of it is ready, one look at a time; their words move the focus and anchor the predictive layer
+// (ReadingAudio.acceptStream); credit stays with the window looks. Reported per set: stream looks a second,
+// their simulated compute per second of reading and the server's streaming CPU per second of reading.
 //
 // The predictive focus (src/lib/predictiveFocus.ts, on by PredictiveFocus.tuning.enabled; LAT_TUNE
 // {"enabled":0} is the server-only control) is scored on the same run: visible lag, the share of
@@ -121,7 +128,16 @@ async function speechServer() {
   server.unref();
   return `http://127.0.0.1:${server.address().port}`;
 }
-const url = (await speechServer()) + "/api/speech/reading";
+const base = await speechServer();
+const url = base + "/api/speech/reading";
+const streamUrl = base + "/api/speech/stream";
+const STREAM_SCALE = Number(process.env.LAT_STREAM_SCALE ?? 1);
+/** CPU seconds the server's streaming model has spent (its /metrics counter), 0 without a live server. */
+async function streamCpuSeconds() {
+  if (base.startsWith("replay")) return 0;
+  const text = await (await fetch(base + "/metrics")).text();
+  return text.split("\n").filter(line => line.startsWith("bookser_speech_stream_cpu_seconds_total")).reduce((sum, line) => sum + Number(line.split(" ").pop()), 0);
+}
 const base64 = pcm => Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString("base64");
 const toPcm = samples => Int16Array.from(samples, sample => Math.round(Math.max(-1, Math.min(1, sample)) * (sample < 0 ? 32768 : 32767)));
 const replay = process.env.LAT_REPLAY ? new Map(Object.entries(JSON.parse(readFileSync(process.env.LAT_REPLAY, "utf8")))) : undefined;
@@ -138,7 +154,21 @@ async function post(body, family) {
   const response = await fetch(url, { method: "POST", headers: { authorization: "Bearer " + family, "content-type": "application/json" }, body: JSON.stringify(body) });
   const data = await response.json();
   if (!response.ok) { record?.set(key, { error: data.code }); throw Object.assign(new Error(data.code), { code: data.code }); }
-  record?.set(key, { text: data.text, tokens: data.tokens, timestamps: data.timestamps });
+  record?.set(key, { text: data.text, tokens: data.tokens, timestamps: data.timestamps, ...(data.stream !== undefined && { stream: data.stream }) });
+  return data;
+}
+async function postStream(body, family) {
+  const key = (replay || record) && requestKey({ stream: body }, family);
+  if (replay) {
+    const saved = replay.get(key);
+    if (!saved) throw new Error("LAT_REPLAY: no recorded stream answer for a request (the request pattern changed)");
+    if (saved.error) throw Object.assign(new Error(saved.error), { code: saved.error });
+    return saved;
+  }
+  const response = await fetch(streamUrl, { method: "POST", headers: { authorization: "Bearer " + family, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) { record?.set(key, { error: data.code }); throw Object.assign(new Error(data.code), { code: data.code }); }
+  record?.set(key, { words: data.words, heard: data.heard });
   return data;
 }
 let sessions = 0;
@@ -205,7 +235,8 @@ async function live(audio, reference, truth, family) {
   cursor.setPage(page);
   const session = newSession();
   traceRequests = [];
-  trace.push({ seconds: (audio.length + RATE * 2.5) / RATE, requests: traceRequests });
+  const traceStreams = [];
+  trace.push({ seconds: (audio.length + RATE * 2.5) / RATE, requests: traceRequests, streams: traceStreams });
   const passedAt = [], creditAt = [], focusHeard = [], movedBy = [], creditBy = [], cursorAt = [];
   // LAT_DUMP: tracker features and server events of this recording, replayable without audio or model.
   const dump = DUMP ? { hops: [], events: [] } : undefined;
@@ -220,6 +251,9 @@ async function live(audio, reference, truth, family) {
   let sent, mover, looks = 0;
   const flights = [];
   let requests = 0, decodeSeconds = 0, measuredSeconds = 0, verified = 0, skippedWords = 0;
+  let streamFlight, streamRequests = 0, streamSeconds = 0, streamFailures = 0;
+  // Stream word ends against the true ends (complete words only, the first time each page word is heard).
+  const streamOffsets = [], streamSeen = new Set(), phraseFrom = new Map();
   const pass = (to, by, heard) => {
     for (let w = 0; w < to; w++) if (passedAt[w] === undefined) { passedAt[w] = now; movedBy[w] = by; focusHeard[w] = heard; }
   };
@@ -323,6 +357,43 @@ async function live(audio, reference, truth, family) {
       engine.accept(flight.snapshot, flight.result, flight.seconds, deliver);
       mover = undefined;
     }
+    // A stream answer that is back moves the focus (ServerReading.sendStream → ReadingAudio.acceptStream).
+    if (streamFlight && streamFlight.done <= now) {
+      mover = streamFlight;
+      if (streamFlight.answer) {
+        const { snapshot, answer } = streamFlight;
+        const base = snapshot.utterance.start / RATE;
+        let at = phraseFrom.get(snapshot.id) ?? Math.max(0, cursor.cursor - 1);
+        phraseFrom.set(snapshot.id, at);
+        for (const [text, , end] of answer.words.slice(0, -1)) {
+          const said = normalizeWord(text);
+          for (let w = at; w < Math.min(page.length, at + 4); w++) {
+            if (normalizeWord(page[w]) !== said) continue;
+            if (!streamSeen.has(w) && truth[w] !== undefined && truth[w] !== null) { streamSeen.add(w); streamOffsets.push(base + end - truth[w]); }
+            at = w + 1;
+            break;
+          }
+        }
+        engine.acceptStream(snapshot, answer);
+      }
+      mover = undefined;
+      streamFlight = undefined;
+    }
+    if (!streamFlight && engine.streamSnapshot) {
+      const snapshot = engine.streamSnapshot();
+      if (snapshot) {
+        const body = { language, session, utterance: snapshot.id, offset: snapshot.offset, pcm: base64(toPcm(snapshot.samples)) };
+        const started = performance.now();
+        let answer;
+        try { answer = await postStream(body, family); }
+        catch (error) { engine.streamFailed(snapshot); streamFailures++; if (DEBUG) console.log(`  stream failed ${error.code}`); }
+        const compute = (performance.now() - started) / 1000 * STREAM_SCALE;
+        streamRequests++; streamSeconds += compute;
+        streamFlight = { snapshot, answer, sent: now, done: now + compute + RTT, decode: compute, stream: true };
+        traceStreams.push({ t: +now.toFixed(3), utterance: snapshot.id, offset: snapshot.offset, fresh: snapshot.samples.length });
+        if (DEBUG && answer) console.log(`  t=${now.toFixed(2)} stream ${(snapshot.samples.length / RATE).toFixed(2)}s «${answer.words.map(w => w[0]).join(" ")}»`);
+      }
+    }
     let sentNow;
     const allowed = engine.looksAllowed ?? parallel;
     if (flights.length < allowed && now >= retryAt) {
@@ -383,6 +454,7 @@ async function live(audio, reference, truth, family) {
   if (wrongSince >= 0) wrongEpisodes.push(total / RATE - wrongSince);
   return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
     givenBack, aheadOfVoice, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
+    streamRequests, streamSeconds, streamFailures, streamChunk: engine.streamChunk ?? 0, streamOffsets,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
 
@@ -401,6 +473,9 @@ for (const set of SETS) {
   const lags = [], creditLags = [], parts = [], wpm = [], lastLags = [], innerLags = [];
   let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
+  let streamRequests = 0, streamSeconds = 0, streamFailures = 0, streamChunk = 0, streamMoved = 0;
+  const streamOffsets = [];
+  const streamCpuBefore = await streamCpuSeconds();
   let givenBack = 0, aheadOfVoice = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
   const wrongEpisodes = [], snapBacks = [];
   for (const row of rows) {
@@ -416,10 +491,13 @@ for (const set of SETS) {
         bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 1] * 250)), 4 * i + 2);
         bytes.writeUInt8(Math.min(255, Math.round(hops[3 * i + 2] * 255)), 4 * i + 3);
       }
-      console.log("DUMP " + JSON.stringify({ language, set, band: row.band, path: row.path, reference: row.reference, truth, target: row.target, chunk: CHUNK, rate: RATE,
+      console.log("DUMP " + JSON.stringify({ language, set, path: row.path, reference: row.reference, truth, target: row.target, chunk: CHUNK, rate: RATE,
         seconds: run.seconds, hops: bytes.toString("base64"), events: run.dump.events }));
     }
     if (row.wpm) wpm.push(row.wpm);
+    streamOffsets.push(...run.streamOffsets);
+    streamRequests += run.streamRequests; streamSeconds += run.streamSeconds; streamFailures += run.streamFailures; streamChunk ||= run.streamChunk;
+    run.movedBy.forEach(by => { if (by?.stream) streamMoved++; });
     rollbacks += run.rollbacks; focusMoved += run.focusMoved; requests += run.requests; decodeSeconds += run.decodeSeconds; measuredSeconds += run.measuredSeconds; seconds += run.seconds;
     skipped += run.skippedWords;
     if (run.finished) pages++;
@@ -489,6 +567,14 @@ for (const set of SETS) {
       meanSplitMs: split(timed), slowestTenthSplitMs: split(worst),
     });
   }
+  // Native streaming: looks a second, simulated compute and the server's streaming CPU per second of reading
+  // (cores per reader), and how many words a stream answer moved first.
+  const streamCpu = (await streamCpuSeconds()) - streamCpuBefore;
+  if (streamRequests || streamChunk) Object.assign(report, { streamChunk, streamLooksPerSecond: +(streamRequests / seconds).toFixed(2),
+    streamComputePerSecond: +(streamSeconds / seconds).toFixed(3), streamCpuPerSecond: +(streamCpu / seconds).toFixed(3),
+    streamFailures, streamMovedWords: streamMoved,
+    // A stream word's end minus the word's true end (exact on the joined sets), ms: how late the transducer writes it.
+    streamEndOffsetP10ms: ms(quantile(streamOffsets, .1)), streamEndOffsetP50ms: ms(quantile(streamOffsets, .5)), streamEndOffsetP90ms: ms(quantile(streamOffsets, .9)), streamEndOffsetN: streamOffsets.length });
   Object.assign(report, { requestsPerSecond: +(requests / seconds).toFixed(2), decodeCpuPerSecond: +(decodeSeconds / seconds).toFixed(3),
     measuredDecodeMs: Math.round(1000 * measuredSeconds / Math.max(1, requests)) });
   console.log("LATENCY " + JSON.stringify(report));
