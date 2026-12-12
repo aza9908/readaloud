@@ -458,7 +458,9 @@ export class VerifiedReadingCursor {
       mismatch = result.mismatch;
       charged = true;
     }
-    // The final result of that phrase still counts: the reader read on past the word (a pass, never credit).
+    // The final result of that phrase is the same attempt: one phrase never charges a word twice (an
+    // omission or a misreading still holds the page once, deviceReading.browser.mjs «Повтори «На»»).
+    if (final && mismatch && this.partialMissAt === this.index) mismatch = "";
     // Not written at the cursor: an [unk], or a final that held only the words before it (the audio
     // context the app prepends, heard again) although the reader said something after them.
     if (mismatch === UNKNOWN_WORD || (final && !advanced && !this.discardPending && result.repeatedFrom >= 0 && !result.mismatch)) this.unheard = true;
