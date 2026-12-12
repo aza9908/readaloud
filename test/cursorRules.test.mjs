@@ -497,3 +497,35 @@ test("after a short word passed on its one miss, the reader who left out the nex
   assert.deepEqual(r.skipped, [3], "«этого» passed over, never credited");
   assert.ok(c.isPageComplete);
 });
+
+test("a second look cannot turn the later «скорей» into credit for the first", () => {
+  const c = page("Мне думалось Ну скорей же скорей Нахохлились оба");
+  c.confirm("мне думалось", false);
+  c.confirm("мне думалось скорей нахохлились оба", false);
+  const r = c.confirm("мне думалось скорей нахохлились оба", true);
+  assert.deepEqual(r.skipped, [2, 3, 4]);
+  assert.equal(r.matched, 3);
+  assert.equal(c.cursor, 8);
+});
+
+test("a late insertion does not credit an article omitted in two growing windows", () => {
+  const c = page("up the tiny chair was just right");
+  c.confirm("up", false);
+  c.confirm("up tiny chair", false);
+  c.confirm("up tiny chair was just", false);
+  const result = c.confirm("up the tiny chair was just right", true);
+  assert.deepEqual(result.skipped, [1]);
+  assert.equal(result.matched, 5);
+  assert.equal(c.cursor, 7);
+  c.seek(1);
+  assert.equal(c.confirm("the").matched, 1, "fresh speech is eligible");
+});
+
+test("a single unstable omission does not penalize a corrected article", () => {
+  const c = page("the tiny chair was just right");
+  c.confirm("tiny chair", false);
+  c.confirm("tiny chair", false);
+  const result = c.confirm("the tiny chair was just right", true);
+  assert.deepEqual(result.skipped, []);
+  assert.equal(result.matched, 6);
+});

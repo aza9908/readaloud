@@ -283,7 +283,8 @@ export class ReadingAudio {
       return;
     }
     // The window's timestamps count from where it started when it was sent, before any later trim.
-    const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate, final && !item.forced);
+    const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate,
+      final, final && item.forced);
     if (final) {
       this.pending.shift();
       let text = update.text;
@@ -297,10 +298,11 @@ export class ReadingAudio {
       return;
     }
 
-    // Finish at the pause: the child is still quiet and every word heard, the last one included,
-    // matches the page exactly. No need to wait out the full pause before moving the cursor.
+    // A first guess in a pause is still a partial, even if it fits the page.
+    // Only finish early when every tail token agrees across the same audio.
     const { pause } = snapshot;
-    if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length && update.tail?.length) {
+    if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
+        update.tail?.length && update.stableTail === update.tail.length) {
       const said = [...(update.verified ?? item.reading.closed).map(word => word.text), ...update.tail].join(" ");
       if (deliver(said, false) && this.pending[0] === item) {
         deliver(said, true);

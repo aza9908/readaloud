@@ -57,7 +57,7 @@ function agreedPrefix(previous, current, keep) {
   return count;
 }
 
-/** An advisory count for the live highlight. Never rewrite tokens, withhold words or grant credit. */
+/** Return overlap evidence without rewriting tokens. The reader decides which words qualify for credit. */
 function readingResult(answer, joined) {
   if (joined?.current.id === undefined) return answer;
   const { current, previous, keep } = joined;

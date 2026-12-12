@@ -415,3 +415,55 @@ test("live word timing runs on 10 ms microphone frames, excluding Shyraq and ret
   client.stop();
   assert.equal(frames.length, 40);
 });
+
+test("a newly guessed word with right context is not verified without server agreement", async () => {
+  const { CtcReading, ReadingPace } = await import("../src/lib/kazakhReadingPace.js");
+  const reading = new CtcReading(new ReadingPace());
+  const guess = answer(["the", .12], ["chair", .6], ["was", .94]);
+  for (const stablePrefix of [0, -1, 4, 1.5]) {
+    const r = reading.read({ ...guess, stablePrefix }, 0, 1.3, 0, false);
+    assert.equal(r.verified, undefined);
+    assert.equal(r.stableTail, 0);
+  }
+  const agreed = reading.read({ ...guess, stablePrefix: 1 }, 0, 1.4, 0, false);
+  assert.equal(agreed.text, "the");
+  assert.deepEqual(agreed.tail, ["chair", "was"]);
+  assert.equal(agreed.stableTail, 0);
+});
+
+test("a pause cannot promote an unstable tail to credit", () => {
+  const audio = new ReadingAudio(RATE);
+  feed(audio, .28);
+  feed(audio, .24, false);
+  const pause = audio.snapshot();
+  assert.ok(pause.pause);
+  const delivered = [];
+  const collect = (text, final) => { delivered.push([text, final]); return true; };
+  audio.accept(pause, { ...answer(["cat", .1]), stablePrefix: 0 }, .06, collect);
+  assert.deepEqual(delivered, []);
+  feed(audio, .7, false);
+  const last = audio.snapshot();
+  assert.ok(last.final);
+  audio.accept(last, answer(["cap", .1]), .08, collect);
+  assert.deepEqual(delivered, [["cap", true]]);
+});
+
+test("a hard time limit retains completed speech with a revised prefix and drops the cut word", () => {
+  const audio = new ReadingAudio(RATE);
+  feed(audio, 7.2);
+  const slice = audio.snapshot();
+  assert.ok(slice.final);
+  assert.ok(slice.utterance.forced);
+  const answers = [];
+  const result = answer(["воротись", .36], ["рыбке", 1.26], ["домой", 6.98], ["за", 7.12]);
+  audio.accept(slice, { ...result, stablePrefix: 0 }, .08, (text, final) => answers.push([text, final]));
+  assert.deepEqual(answers, [["воротись рыбке", true]]);
+});
+
+test("a forced end never replays unmatched left context from a trimmed window", async () => {
+  const { CtcReading, ReadingPace } = await import("../src/lib/kazakhReadingPace.js");
+  const reading = new CtcReading(new ReadingPace());
+  reading.closed = [{ text: "cat", start: 2.3, end: 2.6 }];
+  const result = reading.read(answer(["fox", .2], ["ran", .9]), 2, 7.2, 0, true, true);
+  assert.deepEqual(result, { lostBoundary: true });
+});

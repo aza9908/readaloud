@@ -102,12 +102,23 @@ export class CtcReading {
     return next[0] && next[0].start < last.end - 0.05 ? null : next;
   }
 
-  read(result, offset, end, segmentStart, final) {
+  read(result, offset, end, segmentStart, final, forced = false) {
     const timed = timedWords(result, offset);
     const heard = timed.filter(word => word.start >= this.contextUntil - 0.02);
     // Never replay prepended context as a fresh attempt, even on an empty or revised final.
     const fallback = () => this.contextUntil ? heard.map(word => word.text).join(" ") : result.text.trim();
     const next = this.continuation(heard, offset);
+    // A full window can end in mid-word with no following decode of this
+    // audio. Treat it as an endpoint but exclude the trailing token and
+    // anything still inside the pronunciation guard. Never replay a trim.
+    if (final && forced) {
+      if (!next && offset) return {lostBoundary:true};
+      const guard = clamp(this.pace.secondsPerWord * 0.45, 0.18, 0.34);
+      const complete = (next ?? heard).slice(0, -1).filter(word => word.end <= end - guard);
+      const words = next ? [...this.closed, ...complete] : complete;
+      this.pace.observe(words, segmentStart, true);
+      return {text: words.map(word => word.text).join(" ")};
+    }
     if (!next) return final && !offset ? {lostBoundary:true, text:fallback()} : {lostBoundary:true};
     const words = [...this.closed, ...next];
     this.pace.observe(words, segmentStart, final);
@@ -115,8 +126,15 @@ export class CtcReading {
 
     // The last word can be unfinished, even when the decoder prints a complete-looking spelling.
     const guard = clamp(this.pace.secondsPerWord * 0.45, 0.18, 0.34);
+    // Server agreement is in raw-window coordinates. Left context and the
+    // already closed prefix must not be applied a second time to the tail.
+    const count = result.stablePrefix;
+    const agreed = count === undefined ? undefined :
+      Number.isInteger(count) && count >= 0 && count <= timed.length
+        ? clamp(count - (timed.length - next.length), 0, next.length) : 0;
+    const limit = agreed === undefined ? words.length : this.closed.length + agreed;
     let stable = this.closed.length;
-    while (stable < words.length - 1) {
+    while (stable < Math.min(words.length - 1, limit)) {
       const word = words[stable], next = words[stable + 1];
       const repeated = sameWord(this.previous[stable], word);
       const rightContext = next.start >= word.end - 0.04 && next.end - word.end >= Math.max(this.rightContext, guard);
@@ -132,11 +150,7 @@ export class CtcReading {
     // The tail is a suffix of this raw window. Context, overlap and already verified words
     // consume their own part of stablePrefix. A malformed count provides no evidence.
     const partial = {tail, tailTimes};
-    if (result.stablePrefix !== undefined) {
-      const count = result.stablePrefix;
-      partial.stableTail = Number.isInteger(count) && count <= timed.length
-        ? clamp(count - (timed.length - tail.length), 0, tail.length) : 0;
-    }
+    if (agreed !== undefined) partial.stableTail = limit - stable;
     if (stable <= this.closed.length) return partial;
 
     const verified = words.slice(0,stable);

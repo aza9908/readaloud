@@ -1,4 +1,4 @@
-import { normalizeWord, withinDistanceOne } from "./alignment";
+import { normalizeWord } from "./alignment";
 import { PredictiveFocus } from "./predictiveFocus";
 import type { Nucleus } from "./syllableTracker";
 import type { Language } from "./types";
@@ -20,18 +20,13 @@ export interface HeardTiming {
 }
 
 /**
- * The purple focus: where the child sees the reader standing. It moves on as soon as a partial
- * result hears a word (like Google Read Along), before the word is verified; credit and coins wait
- * for verification. Pure, so the app (useSpeechReader showHeard) and the evaluation harnesses
- * (speech/evaluation/cursor-latency.mjs, engine-sim.mjs) move it by the same rule.
+ * ReadingFocus keeps two separate indices. The internal forecast may revise
+ * on each sound, while motionTarget is the only input to the visible marker.
+ * Neither path awards credit. The verified cursor handles that separately.
  *
- * A single interim hypothesis may be rewritten. Let a repeated exact prefix carry the focus
- * further, but share one speculative allowance between the remaining text and the audio.
- * A shortened interim alone does not rewind the reader. A refusal or final can correct it.
- *
- * With the server engine a second, predictive layer (PredictiveFocus) moves the focus on the
- * syllables the device hears, ahead of the server's words, within a bounded window; the server's
- * answers anchor it, block it on a word heard wrong, and settle it on a final result.
+ * The server can correct a forecast without rewinding a painted word.
+ * Fluent audio can anticipate a boundary. During a pause, or when reading
+ * word by word, only a matching transcript can finish the current word.
  */
 export class ReadingFocus {
   /**
@@ -54,9 +49,13 @@ export class ReadingFocus {
     checkVoice: 1,        // support short tokens independently from a vowel peak
     hold: 1,              // tolerate one disputed step until another answer
   };
-  private continuation = 0;
-  private agreed = 0;
-  private interimLimit = Infinity;
+  // Text-only fallback during a pause and for untimed recognizers.
+  private fragmentEnd = -Infinity;
+  private untimedInterim = false;
+  private rejoin = 0;
+  private recent?: { cursor: number; tokens: string[]; ends: number[] };
+  private target = 0;
+  private heardThrough = 0;
   private aheadOf = 0;
   private previousExact = 0;
   private supported = 0;
@@ -79,19 +78,31 @@ export class ReadingFocus {
     return Math.max(this.regular, this.predict.timing?.index ?? 0);
   }
 
-  /** A conflict cancels any unpainted guesses. The display will hold its
-   * current word until the reader catches up or explicitly chooses a word. */
+  /** The last decision is cached. Polling the marker cannot spend a peak. */
   get motionTarget() {
+    return Math.max(this.cursor.cursor, this.target);
+  }
+
+  private nextTarget() {
+    const at = this.cursor.cursor;
     const clock = this.predict.timing;
-    const target = Math.min(this.focus, this.interimLimit);
-    if (clock && !clock.hasSpeechVariation(this.predict.now)) {
-      return Math.min(target, Math.max(this.cursor.cursor, this.agreed));
+    const supported = Math.max(at, this.supported);
+    if (!clock) {
+      if (this.untimedInterim) return this.heardThrough;
+      // Timed Kazakh uses its existing syllable mapping, without RU/EN trees.
+      return this.disputed >= 0 || this.predict.paused ? Math.min(this.regular, supported) : this.regular;
     }
-    const supported = Math.max(this.cursor.cursor, this.supported);
     if (this.disputed >= 0 || this.predict.paused) {
-      return Math.max(this.continuation, Math.min(target, supported));
+      const limit = this.disputed >= 0 ? Math.min(supported, this.disputed) : supported;
+      const joined = clock.waitingForVoice(this.predict.now, this.rejoin) ? at : this.rejoin;
+      return Math.max(at, joined, limit);
     }
-    return clock?.waitingForVoice(this.predict.now, target) ? Math.min(target, supported) : target;
+    const now = this.predict.now;
+    if (this.fragmentEnd > -Infinity && !clock.afterFragment(this.fragmentEnd, now)) return supported;
+    // Use only the current anchored prediction. The old high-water mark
+    // ("shown") may contain a suffix that has since been retracted.
+    const goal = Math.max(supported, this.predict.index, clock.index);
+    return clock.proposal(goal, Math.max(at, this.heardThrough), supported, now);
   }
 
   frame(db: number, zcr: number, share: number, time: number) {
@@ -113,9 +124,11 @@ export class ReadingFocus {
   }
 
   reset() {
-    this.interimLimit = Infinity;
-    this.agreed = this.cursor.cursor;
-    this.continuation = 0;
+    this.target = this.heardThrough = this.cursor.cursor;
+    this.rejoin = 0;
+    this.recent = undefined;
+    this.untimedInterim = false;
+    this.fragmentEnd = -Infinity;
     this.disputed = -1;
     this.previousExact = this.supported = this.aheadOf = this.cursor.cursor;
     this.predict.reset(this.cursor.cursor);
@@ -140,6 +153,7 @@ export class ReadingFocus {
       this.snaps++;
     }
     this.visible = next;
+    this.target = this.nextTarget();
     return next;
   }
 
@@ -147,19 +161,54 @@ export class ReadingFocus {
   heard(spoken: string[], settle = false, timing?: HeardTiming) {
     this.update(spoken, settle, timing);
     const clock = this.predict.timing;
-    this.continuation = clock && !settle && timing && (this.disputed >= 0 || this.predict.paused)
-      ? this.timedContinuation(spoken, timing) : 0;
+    this.rejoin = 0;
+    if (clock && !settle && timing?.starts && timing.ends && !timing.opening && !timing.refused &&
+        this.supportedTokens(spoken.length, timing) > 0) {
+      if ((this.disputed >= 0 || this.predict.paused) && clock.continuous(this.predict.now)) {
+        this.rejoin = this.repeatRun(spoken, timing.ends);
+      }
+      this.recent = { cursor: this.cursor.cursor, tokens: spoken, ends: timing.ends };
+    } else this.recent = undefined;
     if (clock) {
-      if (!timing) clock.reset(this.cursor.cursor, this.predict.now);
+      if (!timing) clock.reset(this.cursor.cursor, this.predict.now, true);
       else if (this.disputed >= 0 || this.predict.paused) clock.cancel();
     }
     return this.show();
   }
 
+  /** Recover only the visible position when the decoder keeps revising
+   * one word. Require three full, time-aligned page words after it on two
+   * different looks. No search ahead, credit, or new prediction anchor. */
+  private repeatRun(words: string[], ends: number[]) {
+    const previous = this.recent;
+    const start = this.cursor.cursor;
+    if (!previous || previous.cursor !== start ||
+        ends[ends.length - 1] <= previous.ends[previous.ends.length - 1]) return 0;
+    const clean = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    let run = 0, letters = 0, best = 0, missed = false;
+    for (let i = 0; i < Math.min(words.length, previous.tokens.length, this.cursor.length - start); i++) {
+      const target = clean(this.cursor.wordAt(start + i));
+      if (target && target === clean(words[i]) && target === clean(previous.tokens[i]) &&
+          Math.abs(ends[i] - previous.ends[i]) <= 0.12 && ends[i] < this.predict.now - 0.1) {
+        if (!missed) continue;
+        run++;
+        letters += target.length;
+        if (run >= 3 && letters >= 8) best = start + i + 1;
+      } else {
+        const stem = target.slice(0, 3);
+        if (missed || target.length < 4 || words[i] === UNKNOWN_WORD || previous.tokens[i] === UNKNOWN_WORD ||
+            !clean(words[i]).startsWith(stem) || !clean(previous.tokens[i]).startsWith(stem)) break;
+        missed = true;
+      }
+    }
+    return best;
+  }
+
   private update(spoken: string[], settle: boolean, timing?: HeardTiming) {
     const cursor = this.cursor;
-    this.interimLimit = Infinity;
-    this.agreed = cursor.cursor;
+    this.heardThrough = cursor.cursor;
+    this.fragmentEnd = -Infinity;
+    this.untimedInterim = !timing && !settle;
     if (settle) {
       this.disputed = -1;
       this.previousExact = this.supported = this.aheadOf = cursor.cursor;
@@ -196,19 +245,37 @@ export class ReadingFocus {
     // server path count only the exact mapped prefix (a page word can span several tokens).
     const exact = cursor.ahead(spoken);
     const n = timing?.stableTail;
-    const common = n === undefined ? this.previousExact : n > 0 ? cursor.ahead(spoken.slice(0, n)) : cursor.cursor;
+    const common = n === undefined ? this.previousExact :
+      Number.isInteger(n) && n > 0 && n <= spoken.length ? cursor.ahead(spoken.slice(0, n)) : cursor.cursor;
     const repeated = Math.max(cursor.cursor, Math.min(exact, common));
-    this.agreed = repeated;
-    // A browser may append several invented words to a correct interim and
-    // retract them on the next callback. Hold that burst for local agreement.
-    if (!timing) {
-      this.interimLimit = exact > repeated + 1 ? Math.max(cursor.cursor + 1, repeated) : exact;
-    }
+    const count = timing && exact > cursor.cursor ? this.supportedTokens(spoken.length, timing) : 0;
     this.supported = repeated;
     if (timing && exact > repeated) {
-      const count = this.supportedTokens(spoken.length, timing);
       const timed = count === spoken.length ? exact : count ? cursor.ahead(spoken.slice(0, count)) : cursor.cursor;
       this.supported = Math.max(repeated, Math.min(exact, timed));
+    }
+    if (timing && found > exact) this.fragmentEnd = timing.ends?.[spoken.length - 1] ?? Infinity;
+    // If speech stalls, a repeated or well-timed exact match can still
+    // finish the current word. Reject fuzzy spellings and disputed tails.
+    if (this.disputed < 0 && !this.predict.paused) {
+      if (!timing) {
+        // Browser recognition has no token timestamps or committed prefix.
+        // Only display the part that survived a second interim.
+        this.heardThrough = repeated;
+      } else if (exact > cursor.cursor && timing.starts && timing.ends &&
+          timing.starts[0] >= 0 && count > 0) {
+        const clock = this.predict.timing;
+        const agreed = repeated > cursor.cursor;
+        const pair = exact >= cursor.cursor + 2 && spoken.length > 1 &&
+          timing.starts[1] >= timing.ends[0] && timing.ends[1] - timing.ends[0] >= tuning.contextSeconds;
+        const complete = clock?.fast && timing.ends[0] - timing.starts[0] >= tuning.spanSeconds &&
+          timing.ends[0] <= this.predict.now && (clock.index === cursor.cursor + 1 ||
+            this.predict.now - timing.ends[0] >= tuning.contextSeconds);
+        // A timed burst by itself cannot queue several unverified steps.
+        if (agreed || (clock?.hasSpeechVariation(this.predict.now) && (pair || complete))) {
+          this.heardThrough = cursor.cursor + 1;
+        }
+      }
     }
     this.previousExact = exact;
     // A single revised answer may flicker between two spellings. Once contradicted, only
@@ -261,36 +328,6 @@ export class ReadingFocus {
     let count = 0;
     while (count < length && ends[count] <= ends[last] - tuning.contextSeconds) count++;
     return count;
-  }
-
-  /**
-   * A decoder can keep revising one difficult word long after the child has
-   * continued. Recover the display only after two timed, exact words in their
-   * original positions. No search ahead, new prediction anchor or credit.
-   */
-  private timedContinuation(spoken: string[], timing: HeardTiming) {
-    const { starts, ends } = timing;
-    if (!starts || !ends || timing.refused || timing.opening || spoken.length < 3) return 0;
-    const start = this.cursor.cursor;
-    const count = Math.min(this.supportedTokens(spoken.length, timing), this.cursor.length - start, 10);
-    if (count < 3 || starts[0] < 0) return 0;
-    const key = (word: string) => word.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    let mismatch = -1, letters = 0;
-    for (let j = 0; j < count; j++) {
-      const target = key(this.cursor.wordAt(start + j)), heard = key(spoken[j]);
-      if (!target || !heard || spoken[j] === UNKNOWN_WORD || ends[j] <= starts[j]) return 0;
-      if (target === heard) {
-        if (mismatch >= 0) letters += target.length;
-        continue;
-      }
-      if (mismatch >= 0 || target.length < 4 || heard.length < 3) return 0;
-      const fragment = target.length >= 6 && target.startsWith(heard) && heard.length * 2 >= target.length;
-      if (!fragment && !withinDistanceOne(target, heard)) return 0;
-      mismatch = j;
-    }
-    if (mismatch < 0 || count - mismatch < 3 || letters < 5 ||
-        ends[count - 1] - starts[mismatch] < 0.13 * (count - mismatch)) return 0;
-    return start + count;
   }
 
   /** Audio time advanced (one call per microphone block). Returns the focus index. */

@@ -53,6 +53,14 @@ export class WordBoundary {
   private silence = 0;
   private hasSpeech = false;
   private pauses: number[] = [];
+  // An ASR phrase boundary can reset the decoder several times during
+  // one microphone session. Keep the reader's recent rhythm across those
+  // boundaries, but never carry it to a new page, capture or seek.
+  private shortBreaks: number[] = [];
+  private changedAt = -Infinity;
+  private proposed = 0;
+  private proposedAt = -Infinity;
+  private proposedPeak = -Infinity;
   private movedAt = -Infinity;
   private leadAt = -Infinity;
   private leadFrom = 0;
@@ -62,7 +70,7 @@ export class WordBoundary {
   private leadPeak = -Infinity;
 
   constructor(words: readonly string[], language: Language, syllables: number[],
-    private readonly fast: boolean, private readonly ensemble: TimingModel = model) {
+    readonly fast: boolean, private readonly ensemble: TimingModel = model) {
     this.en = language === "en";
     this.page = words.map((word, i) => {
       const letters = word.replace(/[^\p{L}\p{N}]/gu, "").length;
@@ -75,7 +83,10 @@ export class WordBoundary {
     this.reset(0, 0);
   }
 
-  reset(index: number, time: number) {
+  reset(index: number, time: number, keepRhythm = false) {
+    if (!keepRhythm) this.shortBreaks = [];
+    this.changedAt = this.proposedAt = this.proposedPeak = -Infinity;
+    this.proposed = index;
     this.startIndex = index;
     this.speechFrames = this.slowdown = 0;
     this.lastVoice = this.quietAt = -Infinity;
@@ -117,6 +128,10 @@ export class WordBoundary {
     // from words. Also require a recent change in the spectrum of active speech.
     if (speech && (zcr >= 0.09 || share < 0.27)) this.textureAt = t;
     if (speech) {
+      const prev = this.frames[this.frames.length - 1];
+      if (prev?.speech && (Math.abs(zcr - prev.zcr) >= 0.04 || Math.abs(share - prev.share) >= 0.1)) {
+        this.changedAt = t;
+      }
       this.speechFrames++;
       this.lastVoice = t;
     } else if (t - this.lastVoice >= 0.12) {
@@ -130,9 +145,11 @@ export class WordBoundary {
     // Long pauses delimit phrases. Neither silence nor a timer is a word.
     if (db > Math.max(-71, this.loud - 32)) {
       if (this.hasSpeech && this.silence >= 6 && this.silence <= 23) this.pauses.push(t - (this.silence + 1) / 100);
+      if (this.hasSpeech && this.silence >= 5 && this.silence <= 25) this.shortBreaks.push(t);
       this.hasSpeech = true;
       this.silence = 0;
     } else this.silence++;
+    while (this.shortBreaks.length && this.shortBreaks[0] <= t - 6) this.shortBreaks.shift();
     while (this.pauses.length && this.pauses[0] <= t - 5) this.pauses.shift();
   }
 
@@ -148,6 +165,43 @@ export class WordBoundary {
    * recognizer agreement. Readers without microphone frames are unaffected. */
   hasSpeechVariation(now: number) {
     return !this.frames.length || now - this.textureAt <= 0.85;
+  }
+
+  continuous(now: number) {
+    return this.shortBreaks.length < 7 && now - this.changedAt <= 0.75;
+  }
+
+  /** A partial spelling is still being spoken. Wait for actual audio after
+   * its last token, even if the old acoustic prediction was very strong. */
+  afterFragment(end: number, now: number) {
+    return now - end > 0.08 && this.lastVoice > end;
+  }
+
+  /**
+   * Both the syllable counter and the trees pass through this one gate.
+   * Repeated breaks and a stationary spectrum disable both. Never queue a
+   * second estimate off the same rapid update. Text can still catch up.
+   */
+  proposal(goal: number, heard: number, supported: number, now: number) {
+    if (goal <= heard) return goal;
+    if (now - this.changedAt > 0.75 || !this.hasSpeechVariation(now)) return heard;
+    if (this.shortBreaks.length >= 7 || this.waitingForVoice(now, goal)) return Math.max(heard, supported);
+    const base = Math.max(this.proposed, supported, heard);
+    if (goal > base) {
+      // A new timed Russian prefix can take its first step immediately.
+      // A second projection always needs another distinct syllable.
+      const consecutive = base > supported;
+      const paced = consecutive || this.en || !this.fast;
+      if (paced && now - this.proposedAt < (this.fast ? 0.12 : 0.16)) return base;
+      if (consecutive && this.lastPeak <= this.proposedPeak) return base;
+      goal = base + 1;
+      this.proposedPeak = this.lastPeak;
+    }
+    if (goal > this.proposed) {
+      this.proposed = goal;
+      this.proposedAt = now;
+    }
+    return goal;
   }
 
   nucleus(n: Nucleus) {
@@ -276,8 +330,8 @@ export class WordBoundary {
     // proposal on long opening words. Each subsequent step needs a new peak.
     const opening = this.fast && this.page[this.origin].letters <= 8;
     const cap = this.initial ? (opening ? 3 : 1) : (this.fast ? 4 : 3);
-    if (n > 1 && this.lastPeak < this.movedAt - 0.085) return;
-    if (n > cap || (n > 2 && this.slowdown > (this.fast ? 0.005 : 0)) || !this.hasSpeechVariation(now) ||
+    if (n > 1 && this.lastPeak < this.movedAt - (this.en && this.fast ? 0.12 : 0.085)) return;
+    if (n > cap || (n > 2 && this.slowdown > (this.fast ? 0.01 : 0.004)) || !this.hasSpeechVariation(now) ||
         this.lastPeak <= Math.max(this.leadPeak, this.quietAt)) return;
     this.samples(now, (index, inputs) => {
       if (index !== visible) return;
@@ -293,8 +347,20 @@ export class WordBoundary {
       const confidence = this.fast ? (this.en ? 0.43 : 0.32) : 0.7;
       // English vowel groups are a less reliable syllable count on long words.
       const caution = this.en && difficult ? 0.12 : 0;
-      const threshold = Math.min(0.98, confidence + 0.1 * word.stop + caution);
+      const paceGuard = this.fast && this.slowdown > 0.005 ? 0.1 : 0;
+      const threshold = Math.min(0.98, confidence + 0.1 * word.stop + caution + paceGuard);
       if (logit(inputs, this.ensemble) < Math.log(threshold / (1 - threshold))) return;
+      // A fast pair can come from two peaks inside one long word. Before
+      // accepting the later boundary, re-score the PREVIOUS one against
+      // the audio available now. This is a display check only.
+      if (n > 1 && now - this.movedAt < (this.fast ? 0.22 : 0.32)) {
+        let confirmed = false;
+        const required = this.fast ? (this.en ? 0.9 : 0.93) : 0.97;
+        this.samples(now, (_, prior) => {
+          confirmed = logit(prior, this.ensemble) >= Math.log(required / (1 - required));
+        }, visible - 1);
+        if (!confirmed) return;
+      }
       this.lead = index + 1;
       this.leadAt = now;
       this.leadFrom = this.anchorIndex;

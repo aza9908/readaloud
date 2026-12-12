@@ -89,13 +89,13 @@ test("short English words stay strict, and a different word is still a miss", ()
   assert.equal(plural.confirm("cat").matched, 0, "a plural slip on a short word is never forgiven");
 });
 
-test("a plural slip on a long word is a near miss: refused first, credited on the second attempt", () => {
+test("repeating a plural slip cannot earn a word that was never pronounced", () => {
   const cursor = page("Rockets fly high.");
   const first = cursor.confirm("rocket");
   assert.equal(first.matched, 0);
   assert.equal(first.mismatch, "rocket");
   const second = cursor.confirm("rocket fly high");
-  assert.equal(second.matched, 3);
-  assert.deepEqual(second.skipped, []);
+  assert.equal(second.matched, 2);
+  assert.deepEqual(second.skipped, [0]);
   assert.equal(cursor.isPageComplete, true);
 });

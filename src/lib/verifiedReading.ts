@@ -1,5 +1,5 @@
 import { foldWord, isProfane } from "../../server/profanity.mjs";
-import { contractionCovers, englishWidth, isPluralSlip } from "./englishWords";
+import { contractionCovers, englishWidth } from "./englishWords";
 
 // The cursor and parent metrics commit only the uninterrupted, exact prefix of a final utterance.
 // ASR vocabularies often drop the dots over ё ("пошёл" comes back as "пошел", and server models
@@ -146,6 +146,7 @@ export class VerifiedReadingCursor {
   private unheard = false;
   /** The cursor word a partial result already charged a miss to (partialMiss), until the phrase ends. */
   private partialMissAt = -1;
+  private omission?: { index: number; through: number; depth: number; repeated: boolean };
   /** A Russian page (Cyrillic, no Kazakh letters): ruReadOn applies. */
   private russianPage = false;
   private phrase?: { start: number; matched: number; tokens: number };
@@ -177,10 +178,15 @@ export class VerifiedReadingCursor {
     this.passedWord = -1;
     this.unheard = false;
     this.partialMissAt = -1;
+    this.omission = undefined;
   }
 
   dropPendingSpeech() { if (this.pending) this.discardPending = true; }
-  beginRecognition() { this.pending = false; this.discardPending = false; this.phrase = undefined; this.partialMissAt = -1; }
+  beginRecognition() {
+    this.pending = this.discardPending = false;
+    this.phrase = this.omission = undefined;
+    this.partialMissAt = -1;
+  }
 
   private wordWidth(index: number, heard: string[], offset: number) {
     const parts = this.parts[index];
@@ -299,8 +305,9 @@ export class VerifiedReadingCursor {
         const following = this.nextWord(target + 1);
         const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
         const word = this.parts[target].join("");
-        // On a first attempt (past short words only) a lone word repeated a few words on is no evidence.
-        let unique = word.length >= 5 && !(!failed && VerifiedReadingCursor.rules.readOn && this.russianPage && this.repeatsSoon(target));
+        // Retrying a miss cannot disambiguate a later occurrence of the same
+        // word. Require its following word as well, even on a later attempt.
+        let unique = word.length >= 5 && !(this.russianPage && this.repeatsSoon(target));
         for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
         if (confirmed || unique) {
           const skipped: number[] = [];
@@ -385,10 +392,6 @@ export class VerifiedReadingCursor {
           continue;
         }
       }
-      // The second attempt at a long English word: a plural ending added or dropped ("rocket" for
-      // "rockets") is how the recogniser hears it, not a new mistake, so it is credited this time.
-      if (!width && next === this.index && this.misses >= 1 && this.parts[next].length === 1 &&
-          isPluralSlip(this.parts[next][0], heard[offset])) width = 1;
       if (!width) {
         // The focus (follow = false) never moves over a word that was not heard.
         const jump = follow ? this.resync(heard, offset, next) : undefined;
@@ -428,6 +431,27 @@ export class VerifiedReadingCursor {
           word.slice(0, said.length).join("") === said.join("")) next = this.nextWord(next + 1);
     }
     return next;
+  }
+
+  /**
+   * ASR sometimes inserts a missing article/preposition into a fluent final.
+   * Two growing windows with the same exact following words are stronger
+   * evidence of an omission than the late insertion. Scope it to this phrase.
+   */
+  private noteOmission(index: number, heard: string[], offset: number) {
+    const word = this.parts[index];
+    if (word?.length !== 1 || word[0].length > 3) return;
+    const next = this.nextWord(index + 1), width = this.wordWidth(next, heard, offset);
+    if (!width) return;
+    const second = this.nextWord(next + 1);
+    if (!this.wordWidth(second, heard, offset + width)) return;
+    const depth = heard.length - offset;
+    const previous = this.omission;
+    if (previous?.index === index) {
+      if (depth > previous.depth) previous.repeated = true;
+    } else {
+      this.omission = { index, through: this.nextWord(second + 1), depth, repeated: false };
+    }
   }
 
   /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
@@ -506,6 +530,10 @@ export class VerifiedReadingCursor {
       this.unheard = allowed === 1;
       mismatch = "";
     }
+    if (!final && !this.discardPending && r.heard && r.offset !== undefined && result.mismatch && result.next === this.index) {
+      this.noteOmission(this.index, r.heard, r.offset);
+    }
+    const gap = this.omission;
     if (final) this.beginRecognition();
     else {
       this.pending ||= !!text.trim();
@@ -516,6 +544,11 @@ export class VerifiedReadingCursor {
     }
     const total = this.index - before;
     const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
-    return {advanced: total, matched, mismatch, struggled, accepted, skipped, recovered};
+    // Keep cumulative token accounting intact. Only the newly awarded
+    // indices exclude the disputed word. A fresh reading may earn it later.
+    const inserted = gap?.repeated && gap.index >= before && result.next >= gap.through && !skipped.includes(gap.index);
+    if (inserted) skipped.push(gap.index);
+    const credited = inserted ? Math.max(0, matched - 1) : matched;
+    return {advanced: total, matched: credited, mismatch, struggled, accepted, skipped, recovered};
   }
 }

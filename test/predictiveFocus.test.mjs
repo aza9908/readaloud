@@ -360,7 +360,7 @@ test("visible marker walks a delayed phrase, drops corrections, and never catche
   assert.equal(marker.pending, false);
 });
 
-test("a conflicting result cancels unpainted steps, including the tail of a phrase", () => {
+test("a timed tail cannot queue a second unverified step, even across a correction", () => {
   const page = "кот пошёл в лес за грибами".split(" ");
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(page);
@@ -371,8 +371,10 @@ test("a conflicting result cancels unpainted steps, including the tail of a phra
   focus.heard(page.slice(0, 4), false, { starts: [0, .3, .7, .8], ends: [.2, .6, .74, 1.1], stableTail: 4 });
   marker.aim(focus.motionTarget, cursor.cursor, page.length);
   assert.equal(marker.step(0), 1);
-  assert.equal(marker.pending, true);
+  assert.equal(marker.pending, false, "the second word must wait for verification");
+  assert.equal(marker.step(250), 1);
   focus.heard([], false, { refused: true });
+  assert.equal(focus.motionTarget, 0);
   marker.aim(focus.motionTarget, cursor.cursor, page.length);
   assert.equal(marker.step(500), 1);
   assert.equal(marker.pending, false);
@@ -444,7 +446,7 @@ test("both RU and EN use the shipped trees before any answer without granting cr
   }
 });
 
-test("one difficult spelling can recover the marker only with two timed words in place", () => {
+test("two exact following words do not license a disputed difficult word", () => {
   for (const [language, text, heard] of [
     ["en", "Goldilocks woke up smiling", "goldiloks"],
     ["ru", "Курочка была дома одна", "курачка"],
@@ -473,7 +475,7 @@ test("one difficult spelling can recover the marker only with two timed words in
     }
     focus.reset();
     focus.heard(words, false, timing);
-    assert.equal(focus.motionTarget, 3);
+    assert.equal(focus.motionTarget, 0, "a near match cannot move the marker");
     assert.equal(focus.predict.paused, true, "no acoustic prediction from a disputed word");
     assert.equal(cursor.cursor, 0, "no credit");
     focus.heard([], false, { refused: true });
@@ -494,7 +496,7 @@ test("a pause freezes a pending syllable until fresh evidence, without blocking 
     focus.predict.setTiming("fast", [-99, []]);
     for (let i = 1; i <= 40; i++) focus.frame(i < 6 ? -94 : -22, .12, .54, i / 100);
     focus.nucleus(nucleus(.32));
-    assert.equal(focus.motionTarget, 1);
+    assert.equal(focus.motionTarget, 0, "sound alone cannot identify the word");
     for (let i = 41; i <= 130; i++) {
       focus.frame(-94, 0, 0, i / 100);
       focus.tick(i / 100);
@@ -525,12 +527,100 @@ test("an invented browser suffix cannot reappear after a shorter revision", () =
   const { focus, cursor } = reader("we saw a fox in the woods", "en");
   const opening = ["we", "saw"];
   focus.heard(opening);
-  assert.equal(focus.motionTarget, 1);
+  assert.equal(focus.motionTarget, 0, "an untimed guess must repeat");
   focus.heard([...opening, "a", "fox", "in", "the"]);
   assert.equal(focus.motionTarget, 2);
   focus.heard(opening);
   assert.equal(focus.motionTarget, 2);
   focus.heard([...opening, "a"]);
-  assert.equal(focus.motionTarget, 3, "a single fresh word is immediate");
+  assert.equal(focus.motionTarget, 2, "do not follow an isolated addition");
+  focus.heard([...opening, "a"]);
+  assert.equal(focus.motionTarget, 3, "the addition is now confirmed twice");
   assert.equal(cursor.cursor, 0);
+});
+
+test("no sound-only steps, unfinished words or double leads after a strong forecast", () => {
+  for (const [lang, text] of [["ru", "бабушка пошла по тропе"], ["en", "goldilocks walked into town"]]) {
+    for (const mode of ["steady", "fast"]) {
+      const { cursor, focus } = reader(text, lang);
+      const words = text.split(" ");
+      focus.predict.setTiming(mode, [99, []]);
+      for (let i = 1; i <= 160; i++) {
+        focus.frame(i < 5 ? -99 : -21, .13, .45, i / 100);
+        if (!(i % 20)) focus.nucleus(nucleus(i / 100 - .05));
+        focus.tick(i / 100);
+        assert.equal(focus.motionTarget, 0);
+      }
+      focus.heard([words[0].slice(0, -1)], false, { starts: [.1], ends: [.65], stableTail: 0 });
+      assert.equal(focus.motionTarget, 0, "even a long prefix is unfinished");
+      const times = { starts: [.1, .7, 1.12], ends: [.65, 1.1, 1.4], stableTail: 3 };
+      focus.heard(words.slice(0, 3), false, times);
+      assert.equal(focus.motionTarget, 1);
+      for (let t = 2; t < 5; t += .05) {
+        focus.tick(t);
+        assert.equal(focus.motionTarget, 1, "no queued step from the same input");
+      }
+      assert.equal(cursor.cursor, 0);
+      cursor.confirm(words[0], true);
+      focus.heard([], true, { base: 1.5 });
+      assert.equal(focus.motionTarget, 1, "late verification must not spend the word twice");
+    }
+  }
+});
+
+test("repeated short breaks survive phrase boundaries but a fresh capture forgets them", () => {
+  for (const language of ["ru", "en"]) {
+    const clock = new WordBoundary(["a", "b", "c"], language, [1, 1, 1], true, [99, []]);
+    for (let i = 0; i < 8; i++) {
+      clock.reset(0, i * .3, true);
+      for (let j = 1; j <= 30; j++) {
+        const off = j <= 2 || (j > 10 && j < 21);
+        clock.frame(off ? -94 : -18, j % 2 ? .1 : .22, .46, i * .3 + j * .01);
+      }
+    }
+    clock.nucleus(nucleus(2.32));
+    assert.equal(clock.proposal(2, 0, 0, 2.4), 0);
+    assert.equal(clock.proposal(2, 1, 1, 2.4), 1, "exact speech still moves the marker");
+    clock.reset(0, 0);
+    for (let i = 1; i <= 40; i++) clock.frame(i < 6 ? -94 : -18, i % 2 ? .1 : .22, .46, i / 100);
+    clock.nucleus(nucleus(.31));
+    assert.equal(clock.proposal(3, 0, 0, .4), 1, "one peak can propose only one step");
+    for (let i = 41; i <= 77; i++) clock.frame(-18, i % 2 ? .1 : .22, .46, i / 100);
+    assert.equal(clock.proposal(3, 0, 0, .77), 1, "waiting cannot spend the peak again");
+    clock.nucleus(nucleus(.71));
+    assert.equal(clock.proposal(3, 0, 0, .77), 2);
+  }
+});
+
+test("two peaks from one long word need a confident earlier boundary", () => {
+  // High score on word two, low on word one. Feature 1 counts words since the anchor.
+  const model = [0, [[[1, 1.5, 1, 2], [-6], [6]]]];
+  const clock = new WordBoundary(["one", "two", "three"], "en", [1, 1, 1], true, model);
+  for (let i = 1; i <= 58; i++) clock.frame(i < 5 ? -95 : -24, i % 2 ? .1 : .23, .47, i / 100);
+  clock.nucleus(nucleus(.18));
+  clock.shown(0, 1, .42);
+  clock.nucleus(nucleus(.51));
+  clock.advance(.58, 1, 0);
+  assert.equal(clock.index, 0);
+});
+
+test("a difficult spelling needs a growing, aligned repeat of three following words for visual recovery", () => {
+  for (const first of ["goldiloks", "rabbit", "[unk]"]) {
+    const { cursor, focus } = reader("goldilocks walked past home again today", "en");
+    focus.predict.setTiming("fast", [-99, []]);
+    for (let i = 1; i <= 215; i++) focus.frame(i < 6 ? -95 : -21, i % 2 ? .08 : .17, .5, i / 100);
+    focus.nucleus(nucleus(2.06));
+    focus.tick(2.15);
+    const words = [first, "walked", "past", "home"];
+    const times = { starts: [.1, .55, .9, 1.2], ends: [.5, .87, 1.14, 1.5], stableTail: 0 };
+    focus.heard(words, false, times);
+    assert.equal(focus.motionTarget, 0);
+    focus.heard(words, false, times);
+    assert.equal(focus.motionTarget, 0, "duplicate reply");
+    focus.heard([...words, "again"], false, { starts: [...times.starts, 1.6], ends: [...times.ends, 1.98], stableTail: 0 });
+    assert.equal(focus.motionTarget, first === "goldiloks" ? 4 : 0);
+    assert.equal(cursor.cursor, 0, "the transcript has not been verified");
+    focus.heard([], false, { refused: true });
+    assert.equal(focus.motionTarget, 0);
+  }
 });
