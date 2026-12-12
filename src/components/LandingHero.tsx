@@ -25,17 +25,30 @@ export function LandingHero({ language, onStart, appleMark }: { language: Langua
         </button>
       </div>
     </div>
-    {/* The callouts sit beside the phone where the figure has room and in a row under it where it
-        has not (a container query on the figure), never on the phone's screen. */}
+    {/* The callouts stand at the sides of the phone, staggered left, right, left. They may touch the
+        frame and a thin edge strip of the screen, never its text, buttons or Shyraq (test/layoutChecks.mjs).
+        The frame draws the status bar and home indicator around the screenshot, so the camera island
+        sits over the status bar and never over the app. */}
     <figure className="landing-phone">
       <div className="landing-stage">
         <div className="phone-frame">
-          <img src={readingPhone} width={390} height={844} alt={c.phone} decoding="async" />
+          <div className="phone-status" aria-hidden="true">
+            <span className="phone-time">9:41</span>
+            <svg className="phone-icons" viewBox="0 0 68 12" fill="currentColor">
+              <rect x="0" y="8" width="3" height="4" rx="1" /><rect x="4.5" y="6" width="3" height="6" rx="1" />
+              <rect x="9" y="3.5" width="3" height="8.5" rx="1" /><rect x="13.5" y="1" width="3" height="11" rx="1" />
+              <path d="M30 3.2a10 10 0 0 1 12.6 0l-1.5 1.6a7.8 7.8 0 0 0-9.6 0zm2.4 2.6a6.4 6.4 0 0 1 7.8 0l-1.5 1.6a4.2 4.2 0 0 0-4.8 0zm2.4 2.6a2.8 2.8 0 0 1 3 0L36.3 10z" />
+              <rect x="44.5" y=".75" width="20" height="10.5" rx="3" fill="none" stroke="currentColor" strokeWidth="1.2" opacity=".45" />
+              <rect x="46.3" y="2.5" width="14.5" height="7" rx="1.6" /><rect x="65.7" y="4" width="1.6" height="4" rx=".8" opacity=".45" />
+            </svg>
+          </div>
+          <img src={readingPhone} width={375} height={728} alt={c.phone} decoding="async" />
+          <div className="phone-home" aria-hidden="true" />
         </div>
         <ul className="landing-chips">
           {c.chips.map((chip, i) => {
             const Icon = chipIcons[i];
-            return <li key={chip} className="landing-chip" data-chip={i}><span aria-hidden="true"><Icon size={20} strokeWidth={2.4} /></span>{chip}</li>;
+            return <li key={chip} className="landing-chip" data-chip={i}><span aria-hidden="true"><Icon strokeWidth={2.4} /></span>{chip}</li>;
           })}
         </ul>
       </div>

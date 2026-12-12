@@ -1,6 +1,7 @@
 // Layout check (owner review 2026-12-12): nothing covers a control, the reader's stacked controls keep
-// at least 8 px between them (3D edge included) and the landing callouts never touch the phone screen,
-// in RU, KK and EN from a 360 px phone to a 1440 px desktop. The full screenshot sweep of every screen
+// at least 8 px between them (3D edge included) and the landing callouts stand at the sides of the phone,
+// covering at most its frame and a 12 px strip at the edge of the screen (never its text, buttons or
+// Shyraq), in RU, KK and EN from a 360 px phone to a 1440 px desktop. The full screenshot sweep of every screen
 // is scripts/ui-spacing-screens.mjs; this is its cheap subset for CI. Run after the local-data build:
 //   VITE_BOOKSER_LOCAL_DATA=1 npx vite build && node test/layout.browser.mjs [chromium|webkit]
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ async function check(page, label) {
 const toBottom = page => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
 try {
-  for (const [width, height] of [[360, 740], [430, 932], [768, 1024], [1440, 900]]) {
+  for (const [width, height] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1440, 900]]) {
     const touch = width < 1000;
     for (const language of ["ru", "kk", "en"]) {
       const label = `${language} ${width}`;
@@ -40,8 +41,8 @@ try {
       await check(landing, `landing ${label}`);
       await context.close();
 
-      // The reader, before reading and with the page done (the big button and its 3D edge).
-      if (width !== 768) {
+      // The reader (not at 390 and 768: the landing is what those sizes add), before reading and with the page done (the big button and its 3D edge).
+      if (width !== 768 && width !== 390) {
         const s = await h.open({ width, height, touch, scale: 1, prefs });
         await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
         const { page, speech } = s;
