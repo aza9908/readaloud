@@ -482,3 +482,24 @@ By band (library pages, all paces; 12–14 replayed on the control's answers): 6
 stuck over 1.5 s 45 → 11 %; 8–9 66 → 90 %, 36 → 9 %; 10–11 32 → 77 %, 64 → 11 %; 12–14 43 → 74 %,
 56 → 19 %. The visible lag p95 of the words passed rises (fluent 1.1–1.2 → 1.6–1.9 s) because words
 that were never passed before now are, late; the median is unchanged within 0.1 s.
+
+ASR scorecard, same-run control (`asr-scorecard.yml` dispatched with `candidate_ref` this branch and
+`control_env` `SIM_TUNE` with every new rule 0), control → candidate:
+
+| Metric | RU | KK | EN |
+| --- | --- | --- | --- |
+| accept (alone) / after a word | 58.0 → 58.8 / 69.2 → 69.2 % | unchanged rules | unchanged rules |
+| FA all / near / near after a word | 3.3 → 3.3 / 3.6 → 3.6 / 5.5 → 5.5 % | | |
+| reading credit, word by word | 65.0 → 70.0 % | 72.0 → 74.7 % | 63.2 → 65.5 % |
+| reading credit, fluent | 90.6 → 97.2 % | 94.5 → 94.5 % | 89.1 → 89.1 % |
+| pages finished, word by word / fluent | 75.0 → 79.2 / 87.5 → 95.8 % | 66.7 → 79.2 / 95.8 → 95.8 % | 54.2 → 58.3 / 83.3 → 83.3 % |
+| stalls per page, word by word / fluent | 1.96 → 1.38 / 0.04 → 0.04 | 2.04 → 1.96 / 0.04 → 0.04 | 1.83 → 1.79 / 0 → 0 |
+| credit lag p90, word by word / fluent | 3.34 → 2.66 / 1.38 → 1.42 s | 3.87 → 3.71 / 1.50 → 1.50 s | 3.51 → 3.48 / 1.06 → 1.06 s |
+| FA skipped / substituted / silent page | 4.2 / 0 / 0 → same | 0 / 0 / 0 → same | 4.2 / 4.2 / 0 → same |
+
+Kazakh and English change only through `phraseRetry` (a bug fix in every language). The cursor latency
+same-runner job (release code vs this branch, fluent 134–251 wpm) agrees: RU credit 78.2 → 94.4 % and
+61.5 → 89.8 %, KK 68.7 → 82.1 % and 75.0 → 80.0 %, EN 87.8 → 92.5 % and 84.5 → 90.7 %, false credit
+unchanged except one RU skip page where the cursor, now reaching it, credited a left-out «скорей»
+matched to the same word two words on; a lone word repeated within three words no longer passes
+anything (`repeatsSoon`, test in `cursorRules.test.mjs`).
