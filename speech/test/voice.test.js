@@ -36,7 +36,7 @@ function measure(mp3) {
 test("teaching speed: Multilingual v2 is asked for 0.75, eleven_v3 gets no speed setting", () => {
   assert.equal(voice.SLOW_SPEED, 0.75);
   assert.deepEqual(voice.elevenRequest("ru", "сло́во", true).voice_settings, { speed: 0.75 });
-  assert.equal(voice.elevenRequest("kk", "сөз", true).voice_settings, undefined);
+  assert.deepEqual(voice.elevenRequest("kk", "сөз", true).voice_settings, { stability: 1 });
   assert.equal(voice.elevenRequest("en", "word", true).voice_settings, undefined);
   assert.equal(voice.elevenRequest("ru", "слово", false).voice_settings, undefined);
 });
@@ -60,7 +60,7 @@ test("eleven_v3 slow audio is the normal line slowed by ffmpeg, then served from
   try {
     const slow = await voice.synthesizeVoice("kk", "бүркіт", true);
     assert.equal(bodies.length, 1);
-    assert.equal(bodies[0].voice_settings, undefined, "v3 is asked at normal speed");
+    assert.deepEqual(bodies[0].voice_settings, { stability: 1 }, "v3 is asked at normal speed");
     const ratio = measure(slow).voiced / measure(normal).voiced;
     assert.ok(ratio > 1.15 && ratio < 1.35, "atempo 0.8 makes the word 1.25x longer, got " + ratio.toFixed(2));
     await voice.synthesizeVoice("kk", "бүркіт", true);
@@ -161,7 +161,7 @@ test("Kazakh by syllables: native letters sent as written, pieces slowed by atem
   try {
     const audio = await voice.synthesizeSyllables("kk", ["қар", "лы", "ғаш"]);
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].text, "қарлығаш", "Kazakh letters are not respelled");
+    assert.equal(sent[0].text, "қарлығаш.", "Kazakh letters are not respelled");
     assert.equal(sent[0].language_code, "kk");
     const gaps = innerGaps(audio);
     assert.equal(gaps.length, 2, gaps.join(", "));
@@ -183,7 +183,8 @@ test("two seconds of quiet that eleven_v3 stretches over the last letter are tri
   globalThis.fetch = async (url, init) => {
     const response = await timedResponse(JSON.parse(init.body).text, ["ба", "ла", "пан"], padded, 0.1, 0.24).json();
     const ends = response.alignment.character_end_times_seconds;
-    ends[ends.length - 1] = 2.9;
+    ends[ends.length - 2] = 2.9; // Last letter before the full stop.
+    response.alignment.character_start_times_seconds[ends.length - 1] = ends[ends.length - 1] = 2.9;
     return new Response(JSON.stringify(response), { status: 200 });
   };
   process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
@@ -247,10 +248,64 @@ test("mood: v2 gets voice settings within the documented ranges, v3 one audio ta
   assert.deepEqual(voice.elevenRequest("ru", "Привет!", false), { text: "Привет!", model_id: "eleven_multilingual_v2" }, "no mood: as before");
   assert.equal(voice.elevenRequest("kk", "Сәлем!", false, "angry").text, "Сәлем!", "an unknown mood is ignored");
   assert.deepEqual(voice.elevenRequest("ru", "сло́во", true, "excited").voice_settings, { speed: voice.SLOW_SPEED }, "a taught word stays plain and slow");
-  assert.equal(voice.elevenRequest("kk", "сөз", true, "excited").text, "сөз");
+  assert.equal(voice.elevenRequest("kk", "сөз", true, "excited").text, "сөз.");
 });
 
 const createHashOf = parts => require("node:crypto").createHash("sha256").update(parts.join("\u0000")).digest("hex");
+
+test("Kazakh word practice keeps і and accents ре in жібереді, never the personal ending", () => {
+  for (const slow of [false, true]) {
+    for (const [word, expected] of [
+      ["жібереді", "жібере́ді."], ["Жібереді", "Жібере́ді."], ["жібермейді", "жіберме́йді."],
+      ["ойлайды", "ойла́йды."], ["ата-анасы", "ата-анасы."], ["балалар", "балалар."],
+      ["жіберді", "жіберді."], ["биді", "биді."], ["айды", "айды."],
+    ]) {
+      assert.deepEqual(voice.elevenRequest("kk", word, slow), {
+        text: expected, language_code: "kk", model_id: "eleven_v3", voice_settings: { stability: 1 },
+      });
+    }
+  }
+  assert.equal(voice.elevenRequest("kk", "Ол балықты суға жібереді.", false).text, "Ол балықты суға жібереді.");
+  assert.equal(voice.elevenRequest("kk", "жібереді", false, "curious").text, "[curious] жібереді");
+  assert.equal(voice.speakable("kk", "жібере́ді"), "жібереді");
+  const { voice: id, model } = voice.SHYRAQ_VOICES.kk;
+  for (const [mode, kind, word] of [
+    [false, "normal", "жібереді"], [true, "slow-atempo-" + voice.SLOW_TEMPO, "жібереді"],
+    ["syllables", `syllables-${voice.SYLLABLE_VERSION}-${voice.SYLLABLE_GAP}-${voice.SLOW_TEMPO}`, "жі·бе·ре·ді"],
+  ]) {
+    assert.notEqual(voice.cacheKey("kk", word, mode), createHashOf([id, model, "kk", kind, word]));
+  }
+});
+
+test("tap and timed playback request the same Kazakh voice, spelling and teaching stress", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const sent = [], charged = [];
+  const parts = ["жі", "бе", "ре", "ді"];
+  const word = toneMp3(0.96, 0.1);
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push({ url, body });
+    return url.includes("/with-timestamps") ? timedResponse(body.text, parts, word, 0.1, 0.24) : new Response(word);
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  const reserve = n => { charged.push(n); return true; };
+  try {
+    const slow = await voice.synthesizeVoice("kk", "жібереді", true, undefined, reserve);
+    assert.equal(innerGaps(slow).length, 0);
+    const cut = await voice.synthesizeSyllables("kk", parts, undefined, reserve);
+    assert.equal(innerGaps(cut).length, 3);
+    await voice.synthesizeVoice("kk", "жібереді", true, undefined, reserve);
+    await voice.synthesizeSyllables("kk", parts, undefined, reserve);
+    assert.equal(sent.length, 2);
+    assert.ok(sent.every(({ url }) => url.includes("/" + voice.SHYRAQ_VOICES.kk.voice)));
+    assert.deepEqual(sent[0].body, sent[1].body);
+    assert.equal(sent[0].body.text, "жібере́ді.");
+    assert.deepEqual(charged, sent.map(({ body }) => body.text.length));
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
 
 test("closing punctuation and non-spoken Russian context for word practice", () => {
   assert.equal(voice.elevenRequest("kk", "Сәлем, қалың қалай", false).text, "Сәлем, қалың қалай.");
@@ -266,7 +321,7 @@ test("closing punctuation and non-spoken Russian context for word practice", () 
   }
   for (const [language, text, slow, mood] of [
     ["ru", "Молодец", false, "proud"], ["ru", "Уже идём.", false],
-    ["ru", "Раз!", false], ["kk", "балалар", true], ["en", "yellow", true],
+    ["ru", "Раз!", false], ["kk", "Балалар келді.", true], ["en", "yellow", true],
   ]) {
     const body = voice.elevenRequest(language, text, slow, mood);
     assert.equal(body.text, text);
@@ -275,7 +330,7 @@ test("closing punctuation and non-spoken Russian context for word practice", () 
   assert.equal(voice.elevenRequest("en", "Read with me", false, "cheerful").text, "[cheerfully] Read with me.");
 });
 
-test("the mood is part of the cache key; no mood keeps the old key; syllable audio has a new key version", () => {
+test("the mood and practice version are part of the cache key; narration keeps its old key", () => {
   const keys = new Set(voice.MOODS.map(mood => voice.cacheKey("ru", "Привет!", false, mood)));
   assert.equal(keys.size, voice.MOODS.length);
   assert.ok(!keys.has(voice.cacheKey("ru", "Привет!", false)));
@@ -287,7 +342,7 @@ test("the mood is part of the cache key; no mood keeps the old key; syllable aud
   assert.notEqual(voice.cacheKey("ru", "корзи́нка", true),
     createHashOf([voice.SHYRAQ_VOICES.ru.voice, voice.SHYRAQ_VOICES.ru.model, "ru", `slow-${voice.SLOW_SPEED}`, "корзи́нка"]),
     "cached Russian words from before the pronunciation fix must expire");
-  for (const [language, text] of [["ru", "Жили дед да баба."], ["kk", "сөз"], ["en", "story"]]) {
+  for (const [language, text] of [["ru", "Жили дед да баба."], ["kk", "Сәлем, балалар."], ["en", "story"]]) {
     const { voice: id, model } = voice.SHYRAQ_VOICES[language];
     assert.equal(voice.cacheKey(language, text, false), createHashOf([id, model, language, "normal", text]));
   }

@@ -210,7 +210,15 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   c.translate(faceX, faceY - p.lift);
   c.rotate(p.tilt * Math.PI / 180);
   c.scale(1 - p.stretch * .52, 1 + p.stretch);
-  if (frame.flame && paint) talkingBody(c, frame.flame, paint);
+  if (frame.flame && paint) {
+    if (frame.flame.amount < 1) {
+      c.globalAlpha = 1 - frame.flame.amount;
+      c.drawImage(flame, -faceX, -faceY, 384, 384);
+      c.globalAlpha = frame.flame.amount;
+    }
+    talkingBody(c, frame.flame, paint);
+    c.globalAlpha = 1;
+  }
   else c.drawImage(flame, -faceX, -faceY, 384, 384);
   eyes(c, p, blink, paint);
   mouth(c, frame);

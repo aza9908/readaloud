@@ -35,7 +35,7 @@ function practiceStress(word: string, language: Language, overrides?: Overrides)
 }
 
 export function practicePronunciation(word: string, language: Language, overrides?: Overrides) {
-  const text = language === "ru" ? word.replace(/[‐‑]/gu, "-") : word;
+  const text = language !== "en" ? word.replace(/[‐‑]/gu, "-") : word;
   const stress = practiceStress(text, language, overrides);
   const spoken = spokenWord(text, language, stress);
   const plan = syllablePlan(text, language, stress);
@@ -44,14 +44,14 @@ export function practicePronunciation(word: string, language: Language, override
   let at = 0;
   const voiceSyllables = plan.map(part => {
     at += part.text.length;
-    if (language === "ru" && text[at] === "-") {
+    if (language !== "en" && text[at] === "-") {
       at++;
       return part.spoken + "-";
     }
     return part.spoken;
   });
   // A very long or irregular custom word can still be heard whole.
-  const canSplit = language !== "ru" || (voiceSyllables.length <= 12 &&
+  const canSplit = language === "en" || (voiceSyllables.length <= 12 &&
     voiceSyllables.every(part => /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)) &&
     voiceSyllables.join("") === spoken.toLowerCase());
   return { stress, spoken, plan, voiceSyllables: canSplit ? voiceSyllables : [] };
@@ -59,6 +59,7 @@ export function practicePronunciation(word: string, language: Language, override
 
 /** Tapping a practice word on the page should sound like its card. Keep other tokens intact. */
 export function tappedPronunciation(text: string, language: Language, overrides?: Overrides): string {
+  if (language === "kk") return text.replace(/[‐‑]/gu, "-");
   return language === "ru" && russianWord.test(text)
     ? practicePronunciation(text, language, overrides).spoken
     : narrationText(text, language, overrides);

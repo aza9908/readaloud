@@ -158,3 +158,41 @@ test("every Russian book's warm-up and expanded practice list use consistent str
     }
   }
 });
+
+test("Kazakh book taps, cards and syllables share the native spelling and reviewed verb stress", async () => {
+  const { default: { elevenRequest } } = await import("../speech/guide-voice.js");
+  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"))
+    .filter(book => book.language === "kk");
+  assert.ok(books.length >= 24);
+  const checked = new Set();
+  for (const book of books) {
+    for (const token of book.pages.join(" ").split(/\s+/u)) {
+      const word = token.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
+      if (!word || checked.has(word)) continue;
+      checked.add(word);
+      const label = book.title + " / " + word;
+      const { spoken, voiceSyllables, plan } = practicePronunciation(word, "kk");
+      assert.equal(spoken, tappedPronunciation(word, "kk"), label);
+      assert.equal(voiceSyllables.join(""), spoken.toLowerCase(), label);
+      assert.ok(voiceSyllables.length <= 12 && voiceSyllables.every(part => /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)), label);
+      assert.equal(plan.map(part => part.text).join(""), spoken.replaceAll("-", ""), label);
+      const body = elevenRequest("kk", spoken, true);
+      assert.equal(body.language_code, "kk", label);
+      assert.equal(body.text.replace(ACUTE, ""), spoken + ".", label);
+      if (body.text.includes(ACUTE)) {
+        const index = body.text.indexOf(ACUTE) - 1;
+        assert.deepEqual(stressOf(word, "kk").letters, [index], label);
+        assert.match(body.text, /[аеи]́й?д[ыі]\.$/iu, label);
+        assert.ok(plan.at(-2)?.stressed, label);
+      }
+    }
+  }
+  assert.equal(tappedPronunciation("ата‑анасы", "kk"), "ата-анасы");
+  assert.deepEqual(practicePronunciation("ата‑анасы", "kk").voiceSyllables, ["а", "та-", "а", "на", "сы"]);
+  assert.ok(checked.has("жібереді"));
+  const [verb] = practicePool("kk", ["Жібереді"], 0, 1);
+  assert.deepEqual(verb.voiceSyllables, ["жі", "бе", "ре", "ді"]);
+  assert.equal(verb.stressed, 2);
+  assert.deepEqual(stressOf("жіберді", "kk").letters, [6], "the past tense keeps its final stress");
+  assert.deepEqual(stressOf("айды", "kk").letters, [3], "the accusative keeps its final stress");
+});

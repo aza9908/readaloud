@@ -1,4 +1,4 @@
-import { ConversationFlame, flameCue, voicePitch } from "../src/lib/flameResponse.ts";
+import { ConversationFlame, flameCue, flameTone, laughDuration, tickleAt, voicePitch } from "../src/lib/flameResponse.ts";
 import { createMotion } from "../src/lib/shyraqMotion.ts";
 import { restingMouth } from "../src/lib/guideArticulation.ts";
 import { test } from "node:test";
@@ -289,4 +289,63 @@ test("flame colours blend, pauses settle, listening never drives the jaw and pra
   conversation.respond("Покажи злость");
   assert.equal(step(7, reduced).flame.heat, 1);
   assert.equal(step(8, { ...reduced, level: .64 }).jaw, .64);
+});
+
+test("surprise, pride and laughter have a matching voice direction in all three languages", () => {
+  for (const [cue, tone, phrases] of [
+    ["surprised", "excited", ["Покажи удивление", "Ух ты!", "I'm surprised", "Таң қалдым", "Таңғалдым"]],
+    ["proud", "proud", ["Я горжусь собой", "Покажи гордость", "I am proud of you", "Сені мақтан тұтамын"]],
+    ["laugh", "cheerful", ["Ха-ха-ха!", "Щекотно", "Посмейся", "Tickle", "Giggle!", "Қытық", "Күлші"]],
+  ]) {
+    for (const phrase of phrases) assert.equal(flameCue(phrase), cue, phrase);
+    assert.equal(flameTone(cue, "curious"), tone);
+    assert.equal(flameTone(cue, "calm"), "calm");
+  }
+  for (const phrase of ["Я не удивлён", "I'm not proud", "Don't laugh", "Мақтаныш емес"]) {
+    assert.equal(flameCue(phrase), "gold");
+  }
+  assert.equal(flameTone("gold", "curious"), "curious");
+  assert.equal(flameTone("cold", "excited"), "gentle");
+});
+
+test("touch reacts once, follows the chosen recording and restores the previous pose without changing the conversation", () => {
+  const tickle = tickleAt(undefined, 1, .3);
+  assert.equal(tickle, tickleAt(tickle, 1.5, .7));
+  const other = tickleAt(tickle, 3, .7);
+  assert.notEqual(other, tickle);
+  assert.equal(other.side, -tickle.side);
+  const conversation = new ConversationFlame();
+  conversation.respond("Удивись");
+  const step = createMotion(() => .2);
+  const render = (time, extras = {}) => step(time, { ...poseInput, conversation, tickle, ...extras });
+  assert.ok(render(.9).p.eyes > 1.25);
+  const first = render(1.15, { laughTime: .11 });
+  assert.equal(first.flame.beat, .65);
+  assert.equal(first.jaw, 0);
+  assert.ok(render(1.35).p.lids > .75);
+  const still = render(1.55, { reduce: true });
+  assert.equal(still.flame.beat, 0);
+  assert.equal(still.p.lids, 1);
+  assert.deepEqual(still, render(1.7, { reduce: true }));
+  assert.equal(render(2.7).p.round, 1);
+  assert.equal(conversation.cue, "surprised");
+  assert.equal(render(3.7, { tickle: other, laughTime: .64 }).flame.beat, 1);
+  assert.equal(render(4.7, { tickle: other, conversation: undefined }).flame, undefined);
+  conversation.respond("Покажи гордость");
+  const proud = render(6);
+  assert.equal(proud.p.thumb, 1);
+  assert.ok(proud.p.y < -4);
+});
+
+test("the Kazakh take breathes between its two chuckles and Қойшы", () => {
+  const tickle = tickleAt(undefined, 1, .3, "kk");
+  const step = createMotion(() => .2);
+  const frame = laughTime => step(1 + laughTime, { ...poseInput, tickle, laughTime }).flame;
+  assert.equal(frame(.29).beat, 1);
+  assert.equal(frame(.44).beat, .72);
+  assert.equal(frame(.65).beat, .23);
+  assert.equal(frame(1.04).beat, 0);
+  assert.equal(laughDuration("kk"), .89);
+  assert.equal(laughDuration("ru"), 1.2);
+  assert.equal(laughDuration("en"), 1.2);
 });

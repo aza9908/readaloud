@@ -10,14 +10,15 @@
  *    book words; else a few suffix rules that do not fail (-ание, -тель, -чик …); else unknown,
  *    and then nothing is shown and the voice places the stress itself. A wrong stress taught on
  *    purpose would be worse than none. Every starter word of the word game has an entry.
- *    Kazakh: the last syllable, the language's default, except loanwords that keep their own
- *    stress (KK_DICTIONARY: маши́на, авто́бус).
+ *    Kazakh: the last syllable, the language's default, except reviewed verbs with an unstressed
+ *    personal ending and loanwords that keep their own stress (маши́на, авто́бус).
  *    English: unknown (spelling does not tell).
  *  - spokenWord(): the text sent to the voice. Russian gets a combining acute (U+0301) after the
  *    stressed vowel, which ElevenLabs Multilingual v2 honours; Kazakh and English go as written.
  *
  * Pure and deterministic, covered by test/pronunciation.test.mjs.
  */
+import { kazakhVerbVowel } from "../../speech/kk-stress.mjs";
 import { syllables as schoolSyllables } from "./trickyWords";
 import { syllables as phoneticSyllables } from "./phonetics";
 import type { Language } from "./types";
@@ -52,7 +53,6 @@ const RU_DICTIONARY = [
 
 /**
  * Kazakh words whose stress is NOT on the last syllable: loanwords that keep their Russian stress.
- * Native words follow the rule and need no entry.
  */
 const KK_DICTIONARY = [
   "маши́на", "авто́бус", "компью́тер", "му́зыка", "ра́дио", "ро́бот", "до́ктор", "тра́ктор", "плане́та", "раке́та", "ка́мера",
@@ -124,6 +124,8 @@ function russianPart(part: string, offset: number): { letter: number; source: St
 export function stressOf(word: string, language: Language): Stress {
   if (language === "en") return { letters: [], source: "default" };
   if (language === "kk") {
+    const verb = kazakhVerbVowel(word);
+    if (verb !== undefined) return { letters: [verb], source: "dictionary" };
     const loan = fromDictionary(word, kkDictionary.get(word.toLowerCase().replace(/ё/gu, "е")));
     if (loan) return { letters: loan, source: "dictionary" };
     // Kazakh: the last syllable. Its vowel is the last vowel letter (у only after a consonant).

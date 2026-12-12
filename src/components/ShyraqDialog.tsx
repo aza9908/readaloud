@@ -1,3 +1,4 @@
+import { useGuidePreferences } from "./GuidePreferences";
 import { useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
@@ -6,9 +7,9 @@ import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
 import { CloseButton, RoomSheet } from "./RoomControls";
-import { ConversationFlame } from "@/lib/flameResponse";
+import { ConversationFlame, flameTone } from "@/lib/flameResponse";
 import { ShyraqAvatar } from "./ShyraqAvatar";
-import { scriptedReply } from "../../server/shyraq-talk.mjs";
+import { scriptedReply, scriptedTurn, voiceMood, type VoiceMood } from "../../server/shyraq-talk.mjs";
 import { shyraqCopy } from "@/lib/shyraqDialogCopy";
 
 export { shyraqCopy };
@@ -42,6 +43,7 @@ interface Props {
 }
 
 export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
+  const { effects, spoken } = useGuidePreferences();
   const c = shyraqCopy[language];
   const [flame] = useState(() => new ConversationFlame());
   const [answer, setAnswer] = useState(hello ?? c.hello);
@@ -79,14 +81,17 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
     setAnswer(c.wait);
     const turn = { language, question, title, page, word, scene };
     let text: string;
+    let mood: VoiceMood;
     try {
       if (!LOCAL_DATA) throw new Error("no server chat");
-      text = (await localRequest<{ answer: string }>("shyraq/chat", turn)).answer;
+      const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", turn);
+      text = reply.answer;
+      mood = voiceMood(reply.mood);
       if (!text) throw new Error("empty");
-    } catch { text = scriptedReply(turn); }
+    } catch { ({ text, mood } = scriptedTurn(turn)); }
     setThinking(false);
     setAnswer(text);
-    void play([{ language, text }]);
+    void play([{ language, text, mood: flameTone(flame.cue, mood) }]);
   }
 
   function recognize(text: string) {
@@ -126,7 +131,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   return <RoomSheet title={c.open} onClose={close} returnFocus=".shyraq-chat-trigger" className="shyraq-dialog story-explorer space-y-3">
     <div lang={language} className="space-y-3">
       <header className="sheet-heading"><h2>{c.open}</h2><CloseButton label={c.close} onClick={close} /></header>
-      <ShyraqAvatar conversation={flame} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
+      <ShyraqAvatar tickleSound={effects && spoken && clip.stage === "idle" && !thinking && language} conversation={flame} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
         mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" || thinking ? "think" : selected ? "encourage" : "hello"} />
       <p className="shyraq-reply" role="status">{answer}</p>
       {readPage && <div className="shyraq-options">

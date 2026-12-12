@@ -4,6 +4,7 @@ const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = requi
 const { createHash } = require("node:crypto");
 const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
+const { kazakhVerbVowel } = require("./kk-stress.mjs");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
 const voices = process.env.BOOKSER_GUIDE_VOICES ||
@@ -72,7 +73,7 @@ const SYLLABLE_GAP = 0.3;
  * last letter up to 0.8 s and ends with 250 ms of quiet (v2 clipped the last letter at 0.45 s); v4 slows
  * a syllable whose vowel sounds shorter than 120 ms and keeps the stressed syllable the longest and
  * loudest (vowelNuclei, syllableShaping: «при» of «прибежала» was a 40 ms slice heard as «пры»).
- * Russian word practice has its own additional cache version below.
+ * Russian and Kazakh word practice have additional cache versions below.
  */
 const SYLLABLE_VERSION = "aligned-v4";
 const speedSupported = model => model !== "eleven_v3";
@@ -107,9 +108,17 @@ const V3_STABILITY = 0.5;
 
 const knownMood = mood => MOODS.includes(mood) ? mood : undefined;
 
-// Only an isolated Russian word. Leave chat, full sentences and the other languages alone.
+// Only isolated practice words. Keep page narration and expressive chat unchanged.
 const russianWord = (language, text, mood) => language === "ru" && !knownMood(mood) &&
   /^[а-яё\u0301]+(?:[-‐‑][а-яё\u0301]+)*$/iu.test(text);
+
+const kazakhWord = (language, text, mood) => language === "kk" && !knownMood(mood) &&
+  /^[а-яёәғқңөұүһі]+(?:[-‐‑][а-яёәғқңөұүһі]+)*$/iu.test(text);
+
+function markedKazakhWord(text) {
+  const vowel = kazakhVerbVowel(text);
+  return vowel === undefined ? text : text.slice(0, vowel + 1) + "\u0301" + text.slice(vowel + 1);
+}
 
 /** Voice settings and the audio tag for a mood on a model. */
 function moodVoice(model, mood) {
@@ -130,6 +139,9 @@ function cacheKey(language, text, mode, mood) {
   const parts = [voice, model, language, kind, text];
   if (language === "ru" && (mode === "syllables" || russianWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
     parts.push("ru-practice-v1");
+  }
+  if (language === "kk" && (mode === "syllables" || kazakhWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
+    parts.push("kk-practice-v1");
   }
   if (knownMood(mood) && kind === "normal") parts.push("mood:" + mood);
   return createHash("sha256").update(parts.join("\u0000")).digest("hex");
@@ -154,6 +166,12 @@ function closed(text) {
  */
 function elevenRequest(language, text, slow, mood) {
   const { model } = SHYRAQ_VOICES[language];
+  // The same Azhar voice for taps, slow replay and timed syllables. Keep both
+  // Kazakh і in «жібереді», give the model a complete utterance and use its
+  // stable reading preset. v3 does not take v2's previous_text.
+  if (kazakhWord(language, text, slow ? undefined : mood)) {
+    return { text: closed(markedKazakhWord(text)), model_id: model, language_code: language, voice_settings: { stability: 1 } };
+  }
   const { tag, settings } = slow ? { tag: "", settings: undefined } : moodVoice(model, mood);
   const voice_settings = slow && speedSupported(model) ? { speed: SLOW_SPEED } : settings;
   // Multilingual v2 has very little language context in a single word. previous_text
@@ -268,8 +286,9 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   }
   // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
-  const body = elevenRequest(language, sayAs(language, clean), slow, mood);
-  if (reserve && !reserve(body.previous_text ? body.text.length : clean.length)) return undefined;
+  const spoken = sayAs(language, clean);
+  const body = elevenRequest(language, spoken, slow, mood);
+  if (reserve && !reserve(body.previous_text || kazakhWord(language, spoken, mood) ? body.text.length : clean.length)) return undefined;
   voiceStats.misses++;
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
@@ -294,7 +313,7 @@ async function elevenTimed(language, word, signal, reserve) {
   const key = process.env.ELEVENLABS_API_KEY;
   if (!key) return undefined;
   const body = elevenRequest(language, sayAs(language, word), true);
-  if (reserve && !reserve(body.previous_text ? body.text.length : word.length)) return undefined;
+  if (reserve && !reserve(body.previous_text || kazakhWord(language, word) ? body.text.length : word.length)) return undefined;
   voiceStats.misses++;
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}/with-timestamps?output_format=mp3_44100_64`, {
@@ -323,7 +342,7 @@ async function voiceWithSource(language, text, slow, signal, reserve, mood) {
     console.warn("Shyraq voice: ElevenLabs unavailable, using Piper:", error.message);
   }
   voiceStats.piper++;
-  return { audio: await piperVoice(voice, text, slow, signal), source: "piper" };
+  return { audio: await piperVoice(voice, text, slow, signal, mood), source: "piper" };
 }
 
 async function synthesizeVoice(language, text, slow, signal, reserve, mood) {
@@ -375,7 +394,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
   return synthesizeVoice(language, word, true, signal, reserve);
 }
 
-async function piperVoice(language, text, slow, signal) {
+async function piperVoice(language, text, slow, signal, mood) {
   signal?.throwIfAborted();
   const model = path.join(voices, language, "voice.onnx");
   const config = JSON.parse(readFileSync(model + ".json", "utf8"));
@@ -447,7 +466,8 @@ async function piperVoice(language, text, slow, signal) {
       if (code !== 0) unavailable();
       else finish();
     });
-    voice.stdin.end(speakable(language, text) + "\n");
+    const line = speakable(language, text);
+    voice.stdin.end((kazakhWord(language, line, slow ? undefined : mood) ? closed(line) : line) + "\n");
   });
 }
 

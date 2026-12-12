@@ -116,3 +116,21 @@ test("the browser may keep the reading preflight, so a look does not wait for on
   assert.equal(response.headers.get("access-control-max-age"), "600");
   server.close();
 });
+
+test("an exact-zero suffix skips the decoder only after every nonzero sample was trimmed", async t => {
+  const { server, post, calls } = await readingServer();
+  t.after(() => server.close());
+  const session = "cd".repeat(11);
+  const bytes = Buffer.alloc(8000 * 2);
+  bytes.writeInt16LE(-1, 4000 * 2);
+  const first = { language: "kk", session, id: 1, prevLength: 0, keep: 0, pcm: bytes.toString("base64") };
+  await post(first);
+  const second = { ...first, id: 2, prevId: 1, prevLength: 8000, keep: 4000, pcm: Buffer.alloc(8000).toString("base64") };
+  await post(second);
+  assert.equal(calls[1][0], -1, "quiet speech survives the exact left trim");
+  const reply = await post({ ...second, id: 3, prevId: 2 });
+  assert.deepEqual(await reply.json(), { text: "", tokens: [], timestamps: [], stablePrefix: 0 });
+  assert.equal(calls.length, 2);
+  await post({ ...second, id: 4, prevId: 3, pcm: pcm(1, 4000) });
+  assert.equal(calls.length, 3, "new speech starts decoding again");
+});

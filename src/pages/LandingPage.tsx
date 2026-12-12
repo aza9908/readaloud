@@ -68,7 +68,7 @@ function TelegramMark() {
 
 export default function LandingPage() {
   const { login, loginAsGuest, busy, error } = useAuth();
-  const { language, setLanguage } = useGuidePreferences();
+  const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
   const [intro, setIntro] = useState(() => {
     try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
@@ -144,7 +144,7 @@ export default function LandingPage() {
         </div>}
         <div className="guide-landing-art" aria-hidden="true">
           <Sparks />
-          <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
+          <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
         </div>
         <section className="guide-landing-copy">
           {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}

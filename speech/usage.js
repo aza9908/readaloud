@@ -28,7 +28,11 @@ function usageLedger(file, limits = {}, now = () => new Date()) {
   const { monthlySeconds: maxSeconds = monthlySeconds, monthlyVoiceChars: maxFamilyChars = monthlyVoiceChars,
     dailyVoiceChars: maxDailyChars = dailyVoiceChars } = limits;
   const db = new DatabaseSync(file);
-  db.exec(`CREATE TABLE IF NOT EXISTS speech_usage (
+  // Each live window reserves its allowance before recognition. Commit
+  // through the local WAL with full durability, avoiding journal creation
+  // and deletion on the Node event loop for every word.
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+  CREATE TABLE IF NOT EXISTS speech_usage (
     month TEXT NOT NULL, family TEXT NOT NULL, seconds INTEGER NOT NULL,
     PRIMARY KEY (month, family)
   ) STRICT;

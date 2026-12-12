@@ -1,4 +1,4 @@
-import { createFlameMotion, type ConversationFlame, type FlameFrame } from "./flameResponse";
+import { createFlameMotion, laughDuration, type ConversationFlame, type FlameFrame, type Tickle } from "./flameResponse";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import { restingMouth, type VoiceShape } from "./guideArticulation";
 
@@ -13,6 +13,8 @@ export interface ExpressionInput {
   /** Voice activity on the child's turn. Never drives the jaw. */
   listening: number;
   conversation?: ConversationFlame;
+  tickle?: Tickle;
+  laughTime?: number;
   hit: number;
   miss: number;
   reduce: boolean;
@@ -89,6 +91,38 @@ function express(p: Pose, flame: FlameFrame) {
     p.lift = Math.min(15, p.lift + joy * (2 + 3 * ripple));
     p.tilt += heat * 1.9 * ripple;
   }
+
+  // Blend *after* the base gesture, so an expressive reply still articulates
+  // vowels and a tickle can settle back into the very same conversation.
+  const { wonder, pride, laugh, beat } = flame;
+  function blend(target: Pose, weight: number) {
+    for (const key of keys) p[key] += (target[key] - p[key]) * weight;
+  }
+  if (wonder > .001) {
+    blend(poses.surprised, wonder);
+    p.eyes += .15 * wonder;
+    p.y -= 4 * wonder;
+    p.lift += wonder * (still ? 0 : 3 + 2 * Math.sin(phase * 1.9));
+    p.lx -= 7 * wonder;
+    p.rx -= 7 * wonder;
+  }
+  if (pride > .001) {
+    const wink = p.wink;
+    blend(poses.proud, pride);
+    p.wink = wink;
+    p.y -= 6 * pride;
+    p.ly -= 27 * pride;
+    p.lx -= 55 * pride;
+    p.ry -= pride * (still ? 16 : 18 + 6 * Math.sin(phase * 1.55));
+    p.tilt += 7 * pride;
+    p.glow += .36 * pride;
+  }
+  if (laugh > .001) {
+    const wobble = still ? 0 : Math.sin(phase * 3.2) * flame.side;
+    blend({ ...poses.celebrate, tilt: 5 * flame.side + wobble * 7, lift: 4 + 10 * beat,
+      stretch: -.044 - .061 * beat, grin: .56 + 1.04 * beat, smile: 1.34, curve: 1.3,
+      lx: 62 - 12 * wobble, ly: 51 - 14 * beat, rx: 62 + 12 * wobble, ry: 51 - 14 * beat }, laugh);
+  }
 }
 
 // One instance per avatar. Time is monotonic, in seconds. No React state or timers on the audio path.
@@ -140,10 +174,23 @@ export function createMotion(random = Math.random) {
       shape[key] = reset ? value : ease(shape[key], value, key === "seal" ? 52 : 35, dt);
     }
     const p = { ...pose };
-    const flame = input.conversation && animateFlame(input.conversation, jaw, dt, reduce, reset);
+    const ageOfTouch = input.laughTime ?? (input.tickle ? now - input.tickle.at : Infinity);
+    const duration = laughDuration(input.tickle?.language);
+    const tickled = ageOfTouch >= 0 && ageOfTouch < duration;
+    const reaction = mood === "proud" || mood === "surprised" ? mood : undefined;
+    // Preserve the original painted body outside conversation. Fade the animated
+    // contour in and out for brief, local gestures.
+    const replying = input.laughTime !== undefined && !tickled;
+    const transient = !input.conversation && !reaction && !replying;
+    const amount = transient ? (reduce ? Number(tickled) : clamp(Math.min(ageOfTouch * 10, (duration + .3 - ageOfTouch) * 4))) : 1;
+    const signal = input.conversation;
+    const cue = replying ? "happy" : signal && signal.cue !== "gold" ? signal.cue : reaction ?? "gold";
+    const flame = amount > 0 ? { ...animateFlame({
+      cue, energy: signal?.energy ?? 0, pitch: signal?.pitch ?? 0,
+    }, jaw, dt, reduce, reset, tickled ? input.tickle : undefined, ageOfTouch), amount } : undefined;
     if (reduce) {
       if (flame) express(p, flame);
-      return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep", flame };
+      return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep" && !tickled, flame };
     }
 
     // Glance away briefly, then return to eye contact. Listening stays focused.
@@ -215,7 +262,7 @@ export function createMotion(random = Math.random) {
       if (mood === "excited") p.lids = Math.max(p.lids, pulse(age - .47, .58));
     }
     if (flame) express(p, flame);
-    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep", flame };
+    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep" && !tickled, flame };
   };
 }
 export type ShyraqFrame = ReturnType<ReturnType<typeof createMotion>>;

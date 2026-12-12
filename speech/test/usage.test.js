@@ -49,3 +49,28 @@ test("a refused reservation is not charged against the day", () => {
     assert.equal(book.voice("family-c", 50), true, "the refused request did not eat the day's budget");
   } finally { book.dispose(); }
 });
+
+test("metering is shared and durable when a speech worker closes and reopens", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "bookser-usage-"));
+  const file = path.join(dir, "usage.sqlite");
+  const open = () => usageLedger(file, { monthlySeconds: 5 }, () => new Date("2026-12-01"));
+  const first = open();
+  const second = open();
+  try {
+    const refund = first.charge("reader", 5);
+    assert.throws(() => second.charge("reader", 1), { status: 429 });
+    refund();
+    second.charge("reader", 4);
+  } finally {
+    first.close();
+    second.close();
+  }
+  const reopened = open();
+  try {
+    reopened.charge("reader", 1);
+    assert.throws(() => reopened.charge("reader", 1), { status: 429 });
+  } finally {
+    reopened.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

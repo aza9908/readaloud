@@ -11,6 +11,7 @@ const { synthesizeVoice, synthesizeSyllables, MOODS } = require("./guide-voice")
 const { usageLedger } = require("./usage");
 const { cleanPhrase, cleanReading } = require("./clean-transcript");
 const { readingResult } = require("./reading-agreement");
+const { DecodeQueue } = require("./decode-queue");
 const { createMetrics, processMetrics, rateLimiter, clientAddress, createLogger, latencyWindow, gracefulShutdown, identityCache } = require("./ops");
 const { voiceStats, voiceCacheFile, voiceCacheDir } = require("./guide-voice");
 const { voiceLanguage } = require("./spoken-text");
@@ -75,7 +76,7 @@ async function readRequest(req, limit = maxBody) {
     if (size > limit) throw problem(413, "invalid-argument");
     chunks.push(chunk);
   }
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  try { return JSON.parse((chunks.length === 1 ? chunks[0] : Buffer.concat(chunks, size)).toString("utf8")); }
   catch { throw problem(400, "invalid-argument"); }
 }
 
@@ -106,11 +107,21 @@ function readingWindows() {
     if (data.prevLength > 0 && !previous) throw problem(409, "resend");
     const bytes = Buffer.from(data.pcm, "base64");
     if (bytes.length % 2) throw problem(400, "invalid-argument");
-    const kept = data.keep ? previous.samples.subarray(data.prevLength - data.keep) : new Float32Array(0);
-    const samples = new Float32Array(Math.min(maxSamples, kept.length + bytes.length / 2));
-    samples.set(kept.subarray(0, samples.length));
-    for (let i = kept.length; i < samples.length; i++) samples[i] = bytes.readInt16LE((i - kept.length) * 2) / 32768;
-    const current = { samples, id: data.id, language: data.language };
+    const samples = new Float32Array(Math.min(maxSamples, data.keep + bytes.length / 2));
+    // Track exact digital silence as we unpack only the new PCM. The last
+    // nonzero index also tells us if a left trim removed all earlier sound.
+    const dropped = data.prevLength - data.keep;
+    let lastSignal = -1;
+    if (data.keep) {
+      samples.set(previous.samples.subarray(dropped));
+      lastSignal = Math.max(-1, previous.lastSignal - dropped);
+    }
+    for (let i = data.keep; i < samples.length; i++) {
+      const value = bytes.readInt16LE((i - data.keep) * 2);
+      samples[i] = value / 32768;
+      if (value !== 0) lastSignal = i;
+    }
+    const current = { samples, lastSignal, id: data.id, language: data.language };
     windows.set(key, { recent: [current, ...recent].slice(0, KEPT_WINDOWS), at: now });
     // Length alone cannot identify an acoustic occurrence. Never treat a replay as a new look.
     // Keep the reference on this request only, so cached windows do not form a linked list.
@@ -172,7 +183,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     Math.ceil((waiting.length + 1) / maxConcurrent) * decodeEwma * 1000 > config.maxWaitMs;
 
   const families = new Map();
-  const waiting = [];
+  const waiting = new DecodeQueue();
   let running = 0;
   let pending = 0;
   const voiceFamilies = new Map();
@@ -321,9 +332,8 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       }
       // Live reading may send only the new audio of its window (see readingWindows).
       const joined = reading && typeof data.session === "string" ? joinWindow(uid, data) : undefined;
-      // Too short to hold a word (the app's warm-up look opens the connection with an empty one):
-      // answered at once, without waiting for a decoder behind other readers.
-      if (joined && joined.current.samples.length < SAMPLE_RATE / 4) {
+      // Warm-up, very short or entirely silent PCM needs no decoder slot.
+      if (joined && (joined.current.samples.length < SAMPLE_RATE / 4 || joined.current.lastSignal < 0)) {
         return send(res, 200, readingResult({ text: "", tokens: [], timestamps: [] }, joined));
       }
       const audio = joined ? undefined : readAudio(data);
@@ -331,8 +341,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (running < maxConcurrent) running++;
       else {
         if (waiting.length >= maxWaiting || tooLong()) throw shed();
-        await new Promise(resolve => waiting.push(resolve));
-        summary.queueMax = Math.max(summary.queueMax, waiting.length + 1);
+        const admitted = waiting.wait(uid, joined?.current.samples.length ?? 0, res);
+        summary.queueMax = Math.max(summary.queueMax, waiting.length);
+        if (!await admitted) return;
       }
       slot = true;
       queueTime.observe((performance.now() - queued) / 1000);
@@ -340,7 +351,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       decodeStarted = performance.now();
 
       const samples = joined?.current.samples ?? await decodeAudio(audio, sounds ? 5.5 : reading ? 7.5 : 9);
-      if (!sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
+      if (!joined && !sounds && (samples.length < SAMPLE_RATE / 4 || !samples.some(sample => sample !== 0))) {
         return send(res, 200, reading ? readingResult({ text: "", tokens: [], timestamps: [] }, joined) : { transcript: "" });
       }
       audioSeconds.inc({ route }, samples.length / SAMPLE_RATE);
@@ -392,11 +403,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         pending--;
         if (!family.reading && !family.clips) families.delete(uid);
       }
-      if (slot) {
-        const next = waiting.shift();
-        if (next) next();
-        else running--;
-      }
+      if (slot && !waiting.next()) running--;
     }
   });
   // One line a minute: load, answer times and refusals. Never audio, words or who read.
@@ -443,8 +450,9 @@ async function main() {
   const verifyToken = (token, cookie) => identities.resolve(token, cookie, checkToken);
   // A voice-only node (BOOKSER_SPEECH_ROLE=voice) never decodes, so it does not load the 800 MB model.
   if (process.env.BOOKSER_SPEECH_ROLE !== "voice") {
-    // Warm the model before making the HTTPS route available.
-    await recognize(new Float32Array(SAMPLE_RATE));
+    // Warm GigaAM through the real reading path, including the vocabulary
+    // and hotword graph. Never make the first reader load tokens.txt.
+    await recognizeReading(new Float32Array(SAMPLE_RATE), "kk", ["кітап", "книга", "book"]);
     // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
     if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
   }

@@ -19,3 +19,11 @@ export function guideClipName(language: Language, line: GuideLine) {
 export function guideLineAsText(language: Language, line: GuideLine) {
   return { language, text: GUIDE_LINES[language][line] };
 }
+
+/** A whole practice word only. Narration, expressive lines and syllable cuts keep their own audio. */
+export function practiceClipName(part: {
+  language: Language; text: string; patient?: boolean; syllables?: string[]; mood?: string;
+}) {
+  return part.language === "kk" && !part.patient && !part.mood && !part.syllables?.length &&
+    part.text.trim().toLowerCase() === "жібереді" ? "kk-zhiberedi" : null;
+}

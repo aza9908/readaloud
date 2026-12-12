@@ -167,3 +167,12 @@ test("Russian practice preserves both compound stresses and ё without an extra 
   assert.equal(practiceShaping("ru", ["ма́", "ма"], null, 1), null);
   assert.deepEqual(practiceShaping("kk", ["ба", "ла"], pair, 0.8), syllableShaping(pair, { base: 0.8 }));
 });
+
+test("Kazakh syllable replay follows жібере́ді and leaves the past tense alone", () => {
+  const { practiceShaping, syllableShaping } = require("../syllable-align");
+  const nuclei = Array.from({ length: 4 }, () => ({ seconds: 0.2, db: -13 }));
+  const replay = practiceShaping("kk", ["жі", "бе", "ре", "ді"], nuclei, 0.8);
+  assert.ok(replay[2].tempo < replay[3].tempo && replay[2].gain > replay[3].gain);
+  assert.deepEqual(practiceShaping("kk", ["жі", "бер", "ді"], nuclei.slice(1), 0.8),
+    syllableShaping(nuclei.slice(1), { base: 0.8 }));
+});

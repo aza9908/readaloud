@@ -9,7 +9,7 @@ import { kkPossessive, DONT_GIVE_UP, MISSION, TRY_AGAIN, WALLET, WARMUP_INTRO, W
 import { WARMUP_COPY } from "../src/lib/warmupCopy.ts";
 import { AWARD_EXPLANATION } from "../src/lib/coins.ts";
 import { BADGE_COPY } from "../src/lib/childCopy.ts";
-import { GUIDE_LINES, guideClipName, guideLineAsText } from "../src/lib/guideClips.ts";
+import { GUIDE_LINES, guideClipName, guideLineAsText, practiceClipName } from "../src/lib/guideClips.ts";
 
 const LANGUAGES = ["ru", "kk", "en"];
 const CYRILLIC = /[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]/u;
@@ -116,7 +116,7 @@ function code(file) {
 }
 
 test("reader components hold no hardcoded words: every string comes from a language table", () => {
-  const files = ["src/pages/ReadingPage.tsx", "src/components/ReadingGuide.tsx", "src/components/PageCoins.tsx",
+  const files = ["src/pages/ReadingPage.tsx", "src/components/ReaderHeader.tsx", "src/components/ReadingGuide.tsx", "src/components/PageCoins.tsx",
     "src/components/KaraokeText.tsx", "src/components/PronunciationSheet.tsx", "src/components/GuidePreferences.tsx",
     "src/components/CurrentWord.tsx", "src/components/CoinCounter.tsx", "src/components/FloatingGo.tsx", "src/components/GlossaryBubble.tsx"];
   for (const file of files) {
@@ -141,6 +141,18 @@ test("every recorded guide line exists in every language, and a missing one stay
   }
   const voice = readFileSync(new URL("../src/hooks/useGuideVoice.ts", import.meta.url), "utf8");
   assert.match(voice, /guideLineAsText\(part\.language, part\.line\)/u, "the fallback keeps the part's own language");
+});
+
+test("only a standalone Kazakh жібереді uses its practice recording", () => {
+  const word = { language: "kk", text: "жібереді" };
+  const clip = practiceClipName(word);
+  assert.equal(clip, "kk-zhiberedi");
+  assert.ok(existsSync(new URL(`../src/assets/guide/${clip}.mp3`, import.meta.url)));
+  assert.equal(practiceClipName({ ...word, text: "Жібереді", slow: true }), clip);
+  for (const change of [
+    { language: "ru" }, { language: "en" }, { patient: true }, { mood: "curious" },
+    { syllables: ["жі", "бе", "ре", "ді"] }, { text: "Суға жібереді." }, { text: "жіберді" },
+  ]) assert.equal(practiceClipName({ ...word, ...change }), null);
 });
 
 test("speech engine messages reach a Kazakh or English reader in its language", () => {

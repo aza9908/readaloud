@@ -1,3 +1,4 @@
+import { useGuidePreferences } from "./GuidePreferences";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Flame, MessageCircle, Pause, Volume2 } from "lucide-react";
 import { ShyraqAvatar, type ShyraqBeat, type ShyraqMood } from "./ShyraqAvatar";
@@ -36,6 +37,7 @@ export function ReadingGuide({ language, listening, playing, issue, hint, messag
   cheer?: number | null;
   combo?: ComboStore;
 }) {
+  const { effects, spoken } = useGuidePreferences();
   const labels = copy[language];
   // Only the heat bucket is read, so the panel re-renders at most at 5, 10 and 20 words.
   const heat = useSyncExternalStore(combo?.subscribe ?? noSubscribe, combo ? () => comboHeat(combo.get()) : noCombo, noCombo);
@@ -76,7 +78,7 @@ export function ReadingGuide({ language, listening, playing, issue, hint, messag
     <aside className="reader-guide" lang={language} aria-label={labels.title} data-speaking={playing} data-retry={!!issue && !spokenWord}
       data-heat={heat} data-cheer={cheering} data-mood={mood}>
       <span className="shyraq-says-art reader-guide-art">
-        <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} subscribeBeat={subscribeBeat} />
+        <ShyraqAvatar tickleSound={effects && spoken && !listening && !issue && language} subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} subscribeBeat={subscribeBeat} />
       </span>
       {/* His words sit in a speech bubble right next to him, like on the welcome screen. */}
       <div className="reader-guide-copy shyraq-says-bubble">

@@ -14,7 +14,7 @@
 .reader-controls .reader-live { gap: var(--stack); }
 .reader-controls .reader-paused > .reader-go { margin-bottom: var(--edge-primary); }
 .reader-controls .reader-paused > .warmup-offer { margin-bottom: var(--edge-paper); }
-.reader-controls .reader-paused-actions { gap: 8px; padding-bottom: var(--edge-paper); }
+.reader-controls .reader-paused-actions { gap: 12px 8px; padding-bottom: var(--edge-paper); }
 .reader-controls .reader-page-nav { gap: 8px; }
 /* The warm-up offer's invisible hit area stays inside the gap above and below it. */
 .reader-controls .warmup-offer::after { inset: calc(var(--stack) / -2) 0; }
@@ -37,10 +37,6 @@
 .guide-landing[data-step="sign-in"] .guide-welcome-buttons > :not(:last-child) { margin-bottom: 5px; }
 .tricky-actions { gap: 12px 8px; }
 .tricky-actions .tricky-syllables-play { margin-bottom: 4px; }
-@media (max-width: 39.99rem) {
-  /* Reader header on a phone: the A−/A+ row sits 12 px under the back and theme buttons. */
-  .reader-toolbar { row-gap: 12px; }
-}
 /* Shyraq's stop and chat buttons stacked beside his bubble keep 8 px below the paper edge. */
 .reader-guide-tools { gap: 12px; }
 

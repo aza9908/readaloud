@@ -1,12 +1,26 @@
-/** Conversation-only animation signals. No audio or transcript is kept on the avatar. */
-export type FlameCue = "gold" | "happy" | "angry" | "cold";
+import type { Language } from "./types";
+import type { VoiceMood } from "../../server/shyraq-talk.mjs";
+
+/** Conversation animation signals. No audio or transcript is kept on the avatar. */
+export type FlameCue = "gold" | "happy" | "angry" | "cold" | "surprised" | "proud" | "laugh";
 
 const unit = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (a: number, b: number, dt: number, rate: number) => a + (b - a) * (1 - Math.exp(-dt * rate));
 
-// Words direct the character, not the voice model. A shouted «Ура!» is still joyful.
+// Only conversation uses these inflections. Never add emotion tags to an isolated
+// word, a warm-up or the narration. Keep the safety response calm.
+const delivery = { happy: "cheerful", angry: "calm", cold: "gentle", surprised: "excited", proud: "proud", laugh: "cheerful" } as const;
+export function flameTone(cue: FlameCue, original: VoiceMood): VoiceMood {
+  if (original === "calm" || cue === "gold") return original;
+  return delivery[cue];
+}
+
+// A shouted «Ура!» is still joyful.
 // Match whole tokens so, for example, "mad" in "made" cannot trigger a flare.
 const cues: [FlameCue, RegExp][] = [
+  ["surprised", /^(?:ого+|вау+|таңғажайып|ухты|удив(?:и|л|ля)\p{L}*|изум(?:и|л)\p{L}*|ничегосебе|wow+|whoa+|surpris(?:e|ed|ing|es)|amaz(?:ed|ing)|таңғал\p{L}*|таңдан\p{L}*|мәссаған|апырмай)$/u],
+  ["proud", /^(?:горжусь|гордимся|горди(?:сь|тся|шься|тесь)|горд(?:ый|ая|ость|о|а|ы|ым|ишься)?|proud(?:ly)?|pride|мақтан(?:амын|ам|амыз|шы|сын|асың|ады|ған|ып)?|мақтаныш\p{L}*)$/u],
+  ["laugh", /^(?:посме[йю]\p{L}*|рассме[йю]\p{L}*|хаха\p{L}*|хихи\p{L}*|щекот\p{L}*|пощекоч\p{L}*|хохоч\p{L}*|хохот\p{L}*|laugh\p{L}*|giggl\p{L}*|tickl\p{L}*|haha\p{L}*|hehe\p{L}*|қытық\p{L}*|күлші|күлейік)$/u],
   ["happy", /^(?:ура+|рад(?:а|ы|ость|уюсь|уйся)?|весел\p{L}*|улыб\p{L}*|счастлив\p{L}*|смешно|сме[йю]\p{L}*|получилось|happy|happier|yay+|hooray|joy\p{L}*|smile|funny|excited|қуаны\p{L}*|көңілді|бақытты\p{L}*|күл\p{L}*)$/u],
   ["angry", /^(?:злюсь|зли\p{L}*|злой|злая|злость|зол|разозл\p{L}*|серди\p{L}*|сержусь|рассер\p{L}*|ярост\p{L}*|злюк\p{L}*|бешенств\p{L}*|angry|mad|furious|rage|angrier|ашу\p{L}*|ызал\p{L}*)$/u],
   ["cold", /^(?:разочар\p{L}*|огорч\p{L}*|грущу|груст\p{L}*|обидно|расстро\p{L}*|остынь|остыл\p{L}*|остыв\p{L}*|замерз\p{L}*|ледян\p{L}*|sad|upset|disappoint\p{L}*|icy|cold|freeze|downhearted|мұң\p{L}*|ренжі\p{L}*|өкін\p{L}*|суық|көңілсіз\p{L}*)$/u],
@@ -20,6 +34,10 @@ export function flameCue(text: string): FlameCue {
   for (let i = 0; i < words.length; i++) {
     const match = cues.find(([, re]) => re.test(words[i]));
     let effect = match?.[0];
+    if ((words[i - 1] === "ух" && words[i] === "ты") ||
+        (words[i - 1] === "ничего" && words[i] === "себе") ||
+        (words[i - 1] === "таң" && /^қал/u.test(words[i]))) effect = "surprised";
+    if (words[i] === words[i - 1] && /^(?:ха|хи|ha|he)$/u.test(words[i])) effect = "laugh";
     const command = colour.test(words[i - 1]) || colour.test(words[i + 1]) || words.length === 1;
     if (command && /^(?:красный|красным|red|қызыл)$/u.test(words[i])) effect = "angry";
     if (command && /^(?:синий|синим|голубым|blue|көк)$/u.test(words[i])) effect = "cold";
@@ -95,11 +113,36 @@ export class ConversationFlame {
   }
 }
 
-/** The body follows vowel energy. The plume follows a little later, like a rising flame.
- * Colour has a much slower envelope so it cannot blink with individual syllables. */
+// A gesture is local to the mounted avatar. It never writes to the conversation,
+// changes the turn or feeds sound into the voice meter.
+export const laughDuration = (language?: Language) => language === "kk" ? .89 : 1.2;
+export interface Tickle { at: number; side: number; language?: Language }
+export function tickleAt(previous: Tickle | undefined, seconds: number, x: number, language?: Language): Tickle {
+  if (previous && seconds - previous.at < 1.65) return previous;
+  return { at: seconds, language, side: x < .5 ? 1 : -1 };
+}
+
+// Measured vocal peaks in the selected recording. Decay into a smile
+// between the breaths. Never use the microphone level to animate laughter.
+const chuckles = [[.11, .16, .65], [.45, .14, .85], [.64, .17, 1], [.82, .11, .53], [.94, .095, .34]];
+// Azhar laughs twice, then takes a breath before saying «Қойшы!» in the same take.
+const kazakhChuckles = [[.29, .12, 1], [.44, .078, .72], [.65, .2, .23]];
+function laughBeat(seconds: number, language?: Language) {
+  let value = 0;
+  for (const [centre, radius, strength] of language === "kk" ? kazakhChuckles : chuckles) {
+    const d = (seconds - centre) / radius;
+    if (Math.abs(d) < 1) value = Math.max(value, strength * (.5 + .5 * Math.cos(Math.PI * d)));
+  }
+  return value;
+}
+
+/** The body follows vowel energy, the plume follows a little later.
+ * Colour changes more slowly so it cannot blink with individual syllables. */
 export function createFlameMotion() {
   let energy = 0, plume = 0, tilt = 0, heat = 0, frost = 0, joy = 0, phase = 0, strong = 0, soft = 0;
-  return (signal: ConversationFlame, jaw: number, dt: number, reduce: boolean, reset: boolean) => {
+  let wonder = 0, pride = 0, laugh = 0, giggleTime = 0;
+  return (signal: Pick<ConversationFlame, "energy" | "pitch" | "cue">, jaw: number, dt: number, reduce: boolean, reset: boolean,
+    tickle?: Tickle, elapsed = 0) => {
     const level = unit(signal.energy);
     const power = Math.max(level, jaw * .76);
     const fixed = reduce || reset;
@@ -108,15 +151,24 @@ export function createFlameMotion() {
     // a soft falling phrase cools it. Only an explicit cue gives a full red/blue face.
     strong = fixed ? 0 : smooth(strong, unit((level - .68) * 3.2), 3);
     soft = fixed ? 0 : smooth(soft, level > .08 && level < .43 ? unit(.56 - signal.pitch) : 0, 2.3);
-    const plain = signal.cue === "gold";
-    heat = smooth(heat, signal.cue === "angry" ? 1 : plain ? unit((strong - .43) * 1.25) : 0, 4);
-    frost = smooth(frost, signal.cue === "cold" ? 1 : plain ? unit((soft - .32) * .95) : 0, 3.5);
-    joy = smooth(joy, signal.cue === "happy" ? 1 : 0, 5);
+    const cue = tickle ? "laugh" : signal.cue;
+    const plain = cue === "gold";
+    heat = smooth(heat, cue === "angry" ? 1 : plain ? unit((strong - .43) * 1.25) : 0, 4);
+    frost = smooth(frost, cue === "cold" ? 1 : plain ? unit((soft - .32) * .95) : 0, 3.5);
+    joy = smooth(joy, cue === "happy" ? 1 : 0, 5);
+    wonder = smooth(wonder, cue === "surprised" ? 1 : 0, 9);
+    pride = smooth(pride, cue === "proud" ? 1 : 0, 6);
+    if (tickle) giggleTime = elapsed;
+    else if (cue !== "laugh" || reset) giggleTime = 0;
+    else if (!reduce) giggleTime += dt;
+    laugh = smooth(laugh, cue === "laugh" ? 1 : 0, 13);
+    const beat = reduce || cue !== "laugh" ? 0 : laughBeat(giggleTime, tickle?.language);
+    const side = tickle?.side ?? 1;
     energy = reduce ? 0 : smooth(energy, power, power > energy ? 13 : 5.5);
     plume = reduce ? 0 : smooth(plume, energy, 6);
     tilt = reduce ? 0 : smooth(tilt, signal.pitch * level, 6);
     if (!reduce) phase += dt * (2.55 + plume * 3.7 + heat * 2.8 - frost * 1.15);
-    return { heat, frost, joy, energy, plume, tilt, phase: reduce ? 0 : phase, still: reduce };
+    return { heat, frost, joy, wonder, pride, laugh, beat, side, energy, plume, tilt, phase: reduce ? 0 : phase, still: reduce };
   };
 }
 export type FlameFrame = ReturnType<ReturnType<typeof createFlameMotion>>;

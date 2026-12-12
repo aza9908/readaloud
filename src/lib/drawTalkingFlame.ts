@@ -35,25 +35,26 @@ function glint(c: Ctx, x: number, y: number, r: number, color: string) {
 /** The contour is attached at the cheeks. Two secondary flames and the main tip
  * travel at different speeds. Wider at the base on a beat, then taller above it. */
 export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
-  const { energy, plume, tilt, heat, frost, joy, phase: t, still } = f;
+  const { energy, plume, tilt, heat, frost, joy, wonder, pride, laugh, beat, phase: t, still } = f;
   const wave = (a: number) => still ? 0 : Math.sin(a);
   const active = .4 + .72 * plume + .43 * heat;
   const bend = active * (22 * wave(t) + 8 * wave(t * 1.8 - .8)) + tilt * 35;
-  const tipX = 5 + bend - frost * 42;
-  const tipY = Math.max(-211, -193 - plume * 22 - heat * 14 + frost * 40 - joy * 7 + 6 * wave(t + .9) - tilt * 10);
-  const sideX = -89 - heat * 13 + 13 * active * wave(t * 1.3 + 2);
-  const sideY = -111 - heat * 45 - plume * 23 + frost * 37 + 10 * wave(t * 1.5 + .9);
-  const right = Math.min(1, .09 + heat * .94 + plume * .53 + joy * .19);
+  const chuckle = laugh * wave(4 * t - .55);
+  const tipX = 5 + bend - frost * 42 - 21 * wonder - 23 * pride + 41 * chuckle;
+  const tipY = Math.max(-211 + wonder * 8 + 49 * pride, 14 * laugh + beat * 17 - 12 * wonder - 193 - plume * 22 - heat * 14 + frost * 40 - joy * 7 + 6 * wave(t + .9) - tilt * 10);
+  const sideX = -89 - wonder * 13 + 10 * chuckle - heat * 13 + 13 * active * wave(t * 1.3 + 2);
+  const sideY = -111 - 22 * pride - 14 * wonder - 36 * laugh + 26 * chuckle - heat * 45 - plume * 23 + frost * 37 + 10 * wave(t * 1.5 + .9);
+  const right = Math.min(1, .09 + heat * .94 + plume * .53 + joy * .19 + .68 * pride + .51 * wonder + .62 * laugh);
   const rx = 92 + 13 * right + 6 * wave(t * 1.6 - .7);
-  const ry = -65 - 76 * right + 5 * wave(t * 1.8);
+  const ry = -65 - 76 * right - 24 * chuckle + 5 * wave(t * 1.8);
   const arc = 6 * active * wave(t * 1.2 - .5);
-  const edge = paint([228, 69, 9], [182, 9, 44], [31, 85, 204]);
-  const skin = paint([255, 126, 15], [248, 24, 37], [36, 150, 255]);
-  const light = paint([255, 209, 32], [255, 50, 29], [72, 222, 255]);
+  const edge = paint([228 + 18 * laugh, 69 - 17 * laugh, 9 + 69 * laugh], [182, 9, 44], [31, 85, 204]);
+  const skin = paint([255, 126 + 27 * pride, 15 + 25 * laugh], [248, 24, 37], [36, 150, 255]);
+  const light = paint([255, 209 + 13 * pride, 32 + 38 * wonder], [255, 50, 29], [72, 222, 255]);
   const gleam = paint([255, 250, 177], [255, 222, 174], [224, 255, 255]);
   const core = paint([255, 247, 157], [255, 111, 95], [176, 249, 255]);
   c.save();
-  const inflate = 1 + energy * .117 + heat * .041 - frost * .048 + joy * .025 + .013 * wave(t - .38);
+  const inflate = 1 + energy * .117 + heat * .041 - frost * .048 + joy * .025 + .046 * wonder + .055 * pride + laugh * (.045 + .08 * beat) + .013 * wave(t - .38);
   c.scale(inflate, 1 - .056 * energy + .045 * plume - .047 * frost);
 
   // A rounded, asymmetric silhouette. Keep a curved return even at the tip,
@@ -166,9 +167,46 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
 
 /** Small rising embers, bright four-point glints, or drifting six-point crystals. */
 export function talkingSparks(c: Ctx, f: FlameFrame, paint: FlamePaint) {
-  const { heat, frost, joy, plume, phase } = f;
-  const strength = Math.min(1, .3 + Math.max(heat, frost, joy) * .68 + plume * .6);
+  const { heat, frost, joy, plume, phase, pride, wonder, laugh } = f;
+  const strength = Math.min(1, .3 + Math.max(heat, frost, joy, pride, wonder, laugh) * .68 + plume * .6);
   c.save();
+  // A small constellation of three gold stars for a proud moment.
+  if (pride > .01) {
+    c.globalAlpha = pride;
+    for (let i = -1; i <= 1; i++) {
+      c.save();
+      c.translate(192 + 76 * i, 30 + Math.abs(i) * 20 + 4 * Math.sin(phase * 1.7 + i));
+      c.rotate(i * .27 + .09 * Math.sin(phase * 1.1));
+      const r = i === 0 ? 23 : 17;
+      c.beginPath();
+      for (let j = 0; j < 10; j++) {
+        const a = j * Math.PI / 5, radius = j % 2 ? r * .54 : r;
+        c.lineTo(radius * Math.sin(a), -radius * Math.cos(a));
+      }
+      const fill = c.createLinearGradient(0, -r, 0, r);
+      fill.addColorStop(0, "#fff598"); fill.addColorStop(.53, "#ffce20"); fill.addColorStop(1, "#ff9324");
+      c.fillStyle = fill;
+      c.closePath(); c.fill(); c.strokeStyle = "#ec7b0e"; c.lineWidth = 3; c.stroke();
+      glint(c, -r * .18, -r * .26, r * .27, "#fffce6");
+      c.restore();
+    }
+  }
+  if (wonder > .01 || laugh > .01) {
+    c.globalAlpha = Math.max(wonder, laugh);
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(192 + side * (129 + 4 * Math.sin(phase * 2)), 102 + 78 * laugh);
+      c.scale(side, 1);
+      c.strokeStyle = laugh > wonder ? "#ff7341" : "#ec8120";
+      c.lineWidth = 8;
+      c.beginPath();
+      c.moveTo(0, 0); c.lineTo(8, -24);
+      c.moveTo(15, 10); c.lineTo(38, -5);
+      c.moveTo(21, 27); c.lineTo(36, 29);
+      c.stroke();
+      c.restore();
+    }
+  }
   for (let i = 0; i < 13; i++) {
     const age = (phase * (.085 + .012 * (i % 4)) + i * .38196) % 1;
     const a = Math.sin(age * Math.PI);
@@ -176,7 +214,7 @@ export function talkingSparks(c: Ctx, f: FlameFrame, paint: FlamePaint) {
     const x = 192 + side * (121 + i * 19 % 48 + 9 * Math.sin(i + age * 4) - 43 * age);
     const y = 207 - 187 * age + (i % 3) * 10;
     const r = (4.2 + (i * 7 % 6)) * (.56 + strength * .5) * a;
-    c.globalAlpha = strength * a * (1 - frost);
+    c.globalAlpha = strength * a * (1 - frost) * (1 - .73 * Math.max(pride, wonder, laugh));
     if (i % 3) {
       fleck(c, x, y, r * .63, r * 1.13, side * .37 * Math.sin(i + age * 6), paint([255, 172, 13], [255, 59, 32], [62, 187, 245]));
       fleck(c, x - .15 * r, y + .24 * r, r * .28, r * .55, 0, "#fff5a2");

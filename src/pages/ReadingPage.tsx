@@ -23,9 +23,8 @@ import { SPEECH_SERVICE_ENABLED, narrationChunks } from "@/lib/speechService";
 import { transferLink } from "@/lib/appAddress";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { ReaderHeader } from "@/components/ReaderHeader";
 import { useToast } from "@/components/Toast";
-import { CoinCounter } from "@/components/CoinCounter";
 import { CurrentWord } from "@/components/CurrentWord";
 import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
@@ -45,8 +44,8 @@ import guideLines from "@/lib/guideLines.json";
 import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
-import { BackButton, RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Minus, Plus, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA, Flag, Coins } from "lucide-react";
+import { RoomSheet } from "@/components/RoomControls";
+import { ChevronLeft, ChevronRight, Bookmark, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA, Flag, Coins } from "lucide-react";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { TrickyWordsSheet } from "@/components/TrickyWordsSheet";
 import { pickTrickyWords, plainWord } from "@/lib/trickyWords";
@@ -60,7 +59,7 @@ import { RetellDialog } from "@/components/RetellDialog";
 import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
-import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { readerTypeSize, saveReaderTypeSize, syllablesEnabled } from "@/lib/readerSettings";
 import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
 import { tappedPronunciation } from "@/lib/practicePronunciation";
@@ -153,7 +152,7 @@ function ReadingSessionPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const band = book ? bandForBook(book) : undefined;
-  // Bigger letters for the youngest bands; the child's A−/A+ choice is kept per band.
+  // Bigger letters for the youngest bands; the child's text size is kept per band.
   const [fontSizePx, setFontSizePx] = useState(() => readerTypeSize(deviceStore(), profileId, "8-9"));
   useEffect(() => { if (band) setFontSizePx(readerTypeSize(deviceStore(), profileId, band)); }, [profileId, band]);
   function adjustType(delta: number) {
@@ -1040,37 +1039,10 @@ function ReadingSessionPage() {
         Both flags change on start/stop only, never per speech event. */}
     <div className="reader-shell min-h-dvh flex flex-col" onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
       data-focus={reader.isListening ? "reading" : guidePlaying ? "guide" : undefined}>
-      {/* Header — updates ≤1×/sec, cheap */}
-      <header className="reader-toolbar sticky z-20 px-4 pt-3 pb-2.5">
-        <div className="reader-topline">
-          <BackButton onClick={stopAndExit} label={ui.back} />
-          <div className="reader-book">
-            <h1 lang={book.language}>{book.title}</h1>
-            <p>{book.readingCategory === "reference" && ui.reference + " · "}{ui.pageOf(pageIndex + 1, book.pages.length)}
-              {source && <> · <button type="button" className="reader-credit" onClick={() => setShowSource(true)}>{ui.source}</button></>}</p>
-          </div>
-          <div className="type-controls" role="group" aria-label={ui.typeSize}>
-            <button type="button" disabled={fontSizePx <= TYPE_MIN} onClick={() => adjustType(-2)} aria-label={ui.smaller} title={ui.smallerTitle}>
-              <span aria-hidden="true">A</span><Minus size={11} aria-hidden="true" />
-            </button>
-            <output aria-label={ui.fontSize} aria-live="polite">{fontSizePx}<span className="sr-only"> {ui.pixels}</span></output>
-            <button type="button" disabled={fontSizePx >= TYPE_MAX} onClick={() => adjustType(2)} aria-label={ui.larger} title={ui.largerTitle}>
-              <span aria-hidden="true">A</span><Plus size={12} aria-hidden="true" />
-            </button>
-          </div>
-          <ThemeToggle labels={ui.theme} />
-        </div>
-        <div className="reader-meter">
-          <div className="reader-meter-stats">
-            <span className="meter-caption"><strong>{progressPct}%</strong><span className="meter-qualifier"> {ui.percentRead}</span></span>
-            <span>{fmtClock(baseMsRef.current + reader.elapsedMs)} · {reader.wpm} {ui.wpm}</span>
-            <CoinCounter coins={coins} />
-          </div>
-          <div role="progressbar" aria-label={ui.progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct} aria-valuetext={ui.progressText(progressPct, pageIndex + 1, book.pages.length)} className="reader-progress">
-            <div data-empty={progressPct === 0} style={{ width: `${progressPct}%` }} />
-          </div>
-        </div>
-      </header>
+      <ReaderHeader book={book} page={pageIndex + 1} progress={progressPct} coins={coins}
+        elapsed={fmtClock(baseMsRef.current + reader.elapsedMs)} wpm={reader.wpm}
+        fontSize={fontSizePx} adjustType={adjustType} back={stopAndExit}
+        showSource={source ? () => setShowSource(true) : undefined} />
 
       <div className="reader-body">
       <main className="reader-page flex-1" id="reader-passage" tabIndex={-1}>

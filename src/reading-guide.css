@@ -145,6 +145,10 @@
   content: ""; position: absolute; z-index: -1; inset: 19% 3% 3%;
   background: radial-gradient(ellipse at 50% 64%, #ffaf4d66, #ffbe6c30 42%, transparent 72%);
 }
+.shyraq-tickle {
+  position: absolute; inset: 8% 14% 6%; pointer-events: auto; cursor: pointer;
+  clip-path: polygon(32% 0, 72% 0, 100% 44%, 100% 84%, 73% 100%, 25% 100%, 0 84%, 0 43%);
+}
 .shyraq-rig { display: block; position: relative; width: 100%; aspect-ratio: 1; }
 .shyraq-rig :is(img, canvas) { display: block; width: 100%; height: auto; }
 .shyraq-rig canvas { position: absolute; inset: 0; }
@@ -467,9 +471,28 @@
   .reader-body .reader-page-nav .reader-listen-page { white-space: nowrap; }
   .reader-body .reader-live-actions { margin-inline-start: auto; }
 }
+/* Keep the optional mission above both pages of the spread. */
+.reader-page > .mission-chip { grid-column: 1 / -1; }
 @media (min-width: 80rem) and (min-height: 32.01rem) {
-  .reader-body > .reader-page:has(> figure) { grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr); }
-  .reader-body > .reader-page > figure { position: sticky; top: var(--reader-rail-top); }
+  /* Two leaves, a shared binding and a double paper edge. The illustration remains sticky
+     on longer pages and the actual word elements keep their normal reading order. */
+  .reader-body > .reader-page:has(> figure) {
+    --leaf: #fffcf4;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0;
+    background: var(--leaf); border: 1px solid var(--edge); border-radius: 1.25rem;
+    box-shadow: 0 3px var(--leaf), 0 4px var(--line-deep), 0 7px var(--leaf),
+      0 8px var(--line-deep), 0 14px 24px -12px #24193155;
+  }
+  .dark .reader-body > .reader-page:has(> figure) { --leaf: #202d37; }
+  .reader-page:has(> figure) > .mission-chip { margin: 1rem auto 0; }
+  .reader-body > .reader-page:has(> figure) > .reading-canvas {
+    border: none; border-radius: 1.25rem 0 0 1.25rem; padding: clamp(1.5rem, 2.4vw, 2.5rem);
+    box-shadow: inset -1px 0 var(--line-deep), inset -22px 0 24px -25px #51371250;
+  }
+  .reader-body > .reader-page > figure {
+    position: sticky; top: var(--reader-rail-top);
+    width: calc(100% - 2.5rem); margin: 1.25rem;
+  }
 }
 
 /* Engagement: streak, Shyraq's glow, stars, a little pop on every verified word. */
@@ -619,12 +642,13 @@
 @keyframes bookser-warmup-glow { 50% { box-shadow: 0 3px 0 #e48a3a55, 0 0 0 5px #ffb56b33; } }
 @media (prefers-reduced-motion: reduce) { .warmup-offer { animation: none; } }
 
-/* Action tiles for young readers: a big icon, one short word, a colour per job. Four always fit. */
-.reader-paused-actions { grid-auto-columns: minmax(0, 1fr); gap: .45rem; }
+/* Give each action its full word before sharing spare space. The rail can be narrower
+   than a phone even on a wide display. */
+.reader-paused-actions { display: flex; flex-wrap: wrap; gap: .45rem; }
 .reader-paused-actions .reader-tile,
 .reader-paused-actions .guide-settings-button {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .18rem;
-  width: auto; height: auto; min-height: 62px; padding: .45rem .2rem; border-radius: 1.05rem;
+  flex: 1 0 auto; width: auto; height: auto; min-height: 62px; padding: .45rem .2rem; border-radius: 1.05rem;
   font-size: .8rem; font-weight: 750; line-height: 1.1; justify-self: stretch; white-space: nowrap;
 }
 .reader-paused-actions .guide-settings-label { font-size: .8rem; font-weight: 750; color: var(--accent-ink); }
@@ -936,7 +960,7 @@
 }
 .reader-dock .reader-paused-actions :is(.reader-tile, .guide-settings-button) {
   gap: .25rem; padding: .5rem .15rem; min-height: 64px;
-  font-size: .9375rem; opacity: 1; white-space: normal; overflow-wrap: anywhere;
+  font-size: .9375rem; opacity: 1; white-space: nowrap;
 }
 .reader-dock .reader-paused-actions .reader-tile span { overflow: visible; }
 .reader-dock .guide-settings-label { font-size: inherit; }
@@ -945,9 +969,6 @@
 }
 .reader-dock .reader-page-nav .reader-listen-page { white-space: normal; }
 .reader-dock .reader-paused-actions { scroll-margin-block-end: calc(6.5rem + env(safe-area-inset-bottom)); }
-.reader-shell .reader-book h1 { letter-spacing: 0; font-weight: 800; }
-.reader-shell .reader-credit { color: var(--accent-ink); font-weight: 650; }
-.reader-shell .reader-toolbar { background: var(--surface); }
 .reader-shell .word-audio-hint { font-size: .9375rem; line-height: 1.25; }
 .reader-shell .reader-page .reading-canvas { min-width: 0; }
 .reader-shell .reading-canvas .syl-split { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
@@ -973,14 +994,10 @@
   .reader-command .reader-jump:not(.reader-cancel) { display: none; }
 }
 @media (max-width: 39.99rem) {
-  .reader-shell .reader-meter-stats { grid-area: 2 / 6 / 3 / 13; flex-wrap: wrap; row-gap: .125rem; font-size: .8125rem; }
-  .reader-shell .reader-book p { font-size: .875rem; }
-  .reader-shell .reader-topline > .type-controls { grid-area: 2 / 1 / 3 / 6; }
-  .reader-shell .reader-toolbar { row-gap: .75rem; }
   .reader-dock .reader-guide-copy p { font-size: 1.0625rem; }
 }
 @media (max-width: 23rem) {
-  .reader-dock .reader-paused-actions:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .875rem; }
+  .reader-dock .reader-paused-actions:has(> :nth-child(4)) { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .875rem; }
   .reader-dock .reader-paused-actions:has(> :nth-child(4)) > button { flex-direction: row; gap: .375rem; min-height: 3.5rem; }
   .reader-command .reader-go { font-size: 1rem; padding-inline: .5rem; }
   .reader-command .reader-jump { min-width: 4rem; }

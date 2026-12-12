@@ -1,10 +1,11 @@
+import { useGuidePreferences } from "./GuidePreferences";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Hand, MessageCircle, Mic, Sparkles } from "lucide-react";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
-import { ConversationFlame } from "@/lib/flameResponse";
+import { ConversationFlame, flameTone } from "@/lib/flameResponse";
 import { VoiceCapture } from "@/lib/voiceCapture";
 import { CHAT_TIMEOUT_MS, LISTEN_LIMITS, reduceTalk, startSession, talkLines, talkQuestion, TRANSCRIBE_TIMEOUT_MS, type TalkEffect, type TalkEvent, type TalkSession, type TalkTurn } from "@/lib/talkSession";
 import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
@@ -77,6 +78,7 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  * timings go to anonymous telemetry (talkTelemetry.ts), never its audio or words.
  */
 export function ShyraqTalk({ language, voice, capture, context, bookStress, readPage, profileId, close }: Props) {
+  const { effects, spoken } = useGuidePreferences();
   const lines = talkLines[language];
   const practiceCopy = practiceLines[language];
   // Words for the game: the book's tricky words first, then starters in a fresh order each talk.
@@ -160,7 +162,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
         let offset = 0;
         // The word game voices its words slowly or by syllables (effect.parts); chat is plain speech
         // in the mood of the line. The first sentence plays while the next one is synthesised.
-        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text, mood: effect.mood }));
+        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text, mood: flameTone(flame.cue, effect.mood ?? "gentle") }));
         const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables, mood }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
@@ -368,7 +370,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
-        <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
+        <ShyraqAvatar tickleSound={effects && spoken && state === "idle" && !microphone.current && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
       </button>
       {status && <p className="shyraq-talk-status" role="status" data-state={state}>
         {state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}

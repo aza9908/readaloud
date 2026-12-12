@@ -1,3 +1,4 @@
+import { useGuidePreferences } from "./GuidePreferences";
 import type { MouseEvent, ReactNode } from "react";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
@@ -21,7 +22,8 @@ export function ShyraqSays({ id, title, mood = "hello", voice, talk, action, chi
   action?: ReactNode;
   children?: ReactNode;
 }) {
-  const avatar = <ShyraqAvatar subscribeVoiceLevel={voice?.subscribeVoiceLevel ?? quiet} playing={voice?.playing ?? false} mood={mood} />;
+  const { effects, spoken, language } = useGuidePreferences();
+  const avatar = <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={voice?.subscribeVoiceLevel ?? quiet} playing={voice?.playing ?? false} mood={mood} />;
   const tapBubble = talk && ((event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button, a, input, label")) return;
     talk.open();

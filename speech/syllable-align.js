@@ -15,6 +15,7 @@
  * Pure, covered by test/syllables.test.js.
  */
 
+const { kazakhVerbVowel } = require("./kk-stress.mjs");
 const MARK = /\p{M}/u;
 const LETTER = /\p{L}/u;
 /** Vowel letters of Russian, Kazakh and English, for the vowel of each syllable. */
@@ -184,6 +185,17 @@ function syllableShaping(nuclei, { base = 1, stressed = -1, minVowel = MIN_VOWEL
  * the first accent made the second half of «жи́ли-бы́ли» quieter and shorter.
  */
 function practiceShaping(language, parts, nuclei, base) {
+  if (language === "kk") {
+    const index = kazakhVerbVowel(parts.join(""));
+    if (index !== undefined) {
+      if (!Array.isArray(nuclei) || parts.length !== nuclei.length) return null;
+      // The component sends native letters, without an acute. Accentuate
+      // the same syllable as the card, gently, only in separated replay.
+      let end = 0;
+      const stressed = parts.findIndex(part => (end += part.length) > index);
+      return syllableShaping(nuclei, { base, stressed, stressShare: 0.88, stressLead: 1, maxCut: 3 });
+    }
+  }
   if (language !== "ru") {
     return syllableShaping(nuclei, { base, stressed: parts.findIndex(part => /\u0301/u.test(part)) });
   }
