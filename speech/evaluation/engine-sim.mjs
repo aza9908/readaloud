@@ -131,9 +131,20 @@ let SessionContext;
 try { ({ SessionContext } = require("../context.js")); } catch { SessionContext = undefined; }
 // A word the reader has finished but the cursor has not passed for this long is a stall.
 const STALL_S = 1.5;
+// Native GigaAM streaming (BOOKSER_STREAMING, speech/streaming.js): stream looks as ServerReading sends them,
+// one at a time, each costing its measured time × SIM_STREAM_SCALE (default 1); their words move the focus
+// only (ReadingAudio.acceptStream), so credit, false credit and stalls must not change.
+const streaming = process.env.BOOKSER_STREAMING ? require("../streaming.js").createStreaming() : undefined;
+const streamChunk = streaming?.chunkSeconds(language) ?? 0;
+if (streamChunk) await streaming.warm();
+console.log("SIM-STREAM " + JSON.stringify({ language, chunk: streamChunk }));
+let streamPages = 0;
 
 async function live(audio, reference, truth) {
   const engine = new ReadingAudio(RATE);
+  engine.streamChunk = streamChunk;
+  const streamKey = "sim:" + (++streamPages).toString(16).padStart(16, "0");
+  let streamFlight;
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(words(reference));
   const credited = [], focused = [], verifiedAt = [];
@@ -190,6 +201,21 @@ async function live(audio, reference, truth) {
         for (let w = before; w < cursor.cursor; w++) { credited[w] = now; if (focused[w] === undefined) focused[w] = now; }
         return accepted;
       });
+    }
+    if (streamFlight && now >= streamFlight.done) {
+      if (streamFlight.answer) engine.acceptStream(streamFlight.snapshot, streamFlight.answer);
+      streamFlight = undefined;
+    }
+    if (streamChunk && !streamFlight) {
+      const snapshot = engine.streamSnapshot();
+      if (snapshot) {
+        const started = performance.now();
+        let answer;
+        try { answer = await streaming.accept(streamKey, language, snapshot.id, snapshot.offset, snapshot.samples); }
+        catch { engine.streamFailed(snapshot); }
+        const seconds = (performance.now() - started) / 1000 * Number(process.env.SIM_STREAM_SCALE ?? 1);
+        streamFlight = { snapshot, answer, done: now + seconds + RTT };
+      }
     }
     if (!flight) {
       const snapshot = engine.snapshot();

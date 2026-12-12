@@ -38,5 +38,8 @@ async function install(modelDir, baseUrl, files) {
   }
 }
 
-const phones = require("./phones");
-install(modelDir, baseUrl, files).then(() => install(phones.directory, phones.url, phones.files)).catch((error) => { console.error(error.message); process.exitCode = 1; });
+module.exports = { install, verified };
+if (require.main === module) {
+  const phones = require("./phones");
+  install(modelDir, baseUrl, files).then(() => install(phones.directory, phones.url, phones.files)).catch((error) => { console.error(error.message); process.exitCode = 1; });
+}

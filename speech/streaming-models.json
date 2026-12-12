@@ -1,0 +1,56 @@
+{
+  "_comment": "Native GigaAM streaming models (int8 step graph) for speech/streaming.js, exported by .github/workflows/gigaam-streaming-export.yml (run 48953580048, GigaAM 323ca69, weights MD5-checked from Sber's CDN; MIT, model cards ai-sage/GigaAM-v4 rnnt 9fe3ebf5 and ai-sage/GigaAM-Multilingual-v2 rnnt c21483b5). node speech/install-streaming.js puts the languages of BOOKSER_STREAMING under BOOKSER_ASR_MODEL_DIR from BOOKSER_STREAM_MODEL_URL/<dir>/<file> and checks every SHA-256.",
+  "export_run": 48953580048,
+  "models": {
+    "gigaam-v4-stream": {
+      "model": "v4_rnnt",
+      "files": {
+        "bookser.json": [
+          88081,
+          "7cbd9acedb39b40a6a4a0d76c14dbb7db0ac9e958c9d2fcc085b2f9fa22bf3d1"
+        ],
+        "v4_rnnt_dynamic_raw_decoder.onnx": [
+          4599971,
+          "9bde40c902a603a75ec184a08ae174fe3e93e86c9d8fccba870c0d021cb08e35"
+        ],
+        "v4_rnnt_dynamic_raw_joint.onnx": [
+          2712939,
+          "ca51a14ca4d3cd632c1e621b0093c37d640f4cddc6e930e61de7af161f789db4"
+        ],
+        "v4_rnnt_dynamic_stream_frontend.onnx": [
+          3228803,
+          "5245eabc70ce868255bf58630775c0b0f3991d115c11f7b95f84fe3084c0a7f9"
+        ],
+        "v4_rnnt_dynamic_stream_step.int8.onnx": [
+          240164580,
+          "b688d002edd401abf8e33a6fd65bd8a64fd2708670807070d55705769cb156d0"
+        ]
+      }
+    },
+    "gigaam-mlv2-stream": {
+      "model": "multilingual_v2_rnnt",
+      "files": {
+        "bookser.json": [
+          105481,
+          "98bc9d0b63dfba632c0dbda3379307c7a77ffe9f593062c44e890e70b1fff1e3"
+        ],
+        "multilingual_v2_rnnt_dynamic_raw_decoder.onnx": [
+          5882533,
+          "563abc89c386eaf9087f7fcab5d53d0670e3a348971dd48bb1ef8d195b50a68d"
+        ],
+        "multilingual_v2_rnnt_dynamic_raw_joint.onnx": [
+          4327189,
+          "b20a51c80587cf33e2e4b7263bdb9313350691b7e3e54778096ef29cef6e6f6c"
+        ],
+        "multilingual_v2_rnnt_dynamic_stream_frontend.onnx": [
+          8688959,
+          "d50ffe1da77d34087a75f16eb864801daf7b8b11d5643f5e51952cc5753e2463"
+        ],
+        "multilingual_v2_rnnt_dynamic_stream_step.int8.onnx": [
+          777828672,
+          "3a700e41a7024be1ad1378d98d9ad2785687b7b12a469a28cf9989ad51c90d38"
+        ]
+      }
+    }
+  }
+}

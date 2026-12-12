@@ -46,6 +46,7 @@ on:
       - ".github/workflows/asr-scorecard.yml"
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.candidate_ref }}-${{ github.event.inputs.candidate_env }}
   cancel-in-progress: false
@@ -115,6 +116,28 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
           npm ci --no-audit --no-fund --prefix speech
+      # Native streaming (BOOKSER_STREAMING, on by default where its gate passed) needs the streaming models: the
+      # int8 export of gigaam-streaming-export.yml (run in speech/streaming-models.json), the files install-streaming.js
+      # checks. Without them (artifacts expire) a language does not stream; engine-sim logs SIM-STREAM with its chunk.
+      # A control that must not stream sets BOOKSER_STREAMING=0.
+      - name: Streaming models
+        id: streaming
+        run: echo "run=$(node -p 'require("./speech/streaming-models.json").export_run')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: stream-v4_rnnt-int8
+          path: speech/models/gigaam-v4-stream
+          run-id: ${{ steps.streaming.outputs.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: matrix.language == 'kk'
+        continue-on-error: true
+        with:
+          name: stream-multilingual_v2_rnnt-int8
+          path: speech/models/gigaam-mlv2-stream
+          run-id: ${{ steps.streaming.outputs.run }}
+          github-token: ${{ github.token }}
       - name: Install Piper and voices
         run: |
           curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz

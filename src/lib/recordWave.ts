@@ -107,6 +107,28 @@ export function toPcm16(buffer: Float32Array, sampleRate: number): Int16Array {
   return out;
 }
 
+/**
+ * 16 kHz PCM16 of capture-rate samples that start `offset` samples into a phrase, continuing a stream that
+ * already holds `sent` 16 kHz samples of it: the averaging resampler of toPcm16, indexed from the phrase
+ * start, so chunks join without a seam at any capture rate.
+ */
+export function streamPcm(samples: Float32Array, offset: number, sent: number, rate: number): { pcm: Int16Array; consumed: number } {
+  const ratio = rate / 16000;
+  const end = offset + samples.length;
+  const out: number[] = [];
+  for (let i = sent; ; i++) {
+    const first = Math.floor(i * ratio);
+    const last = Math.max(first + 1, Math.floor((i + 1) * ratio));
+    if (last > end || first < offset) break;
+    let sum = 0;
+    for (let j = first; j < last; j++) sum += samples[j - offset];
+    const sample = Math.max(-1, Math.min(1, sum / (last - first)));
+    out.push(Math.round(sample * (sample < 0 ? 32768 : 32767)));
+  }
+  // Capture samples used, from the phrase start: the next chunk starts exactly there.
+  return { pcm: Int16Array.from(out), consumed: Math.max(offset, Math.floor((sent + out.length) * ratio)) };
+}
+
 export function pcm16Base64(samples: Int16Array): string {
   const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
   let binary = "";
