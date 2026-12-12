@@ -22,7 +22,11 @@ const model = join(process.env.VOICES, voice + ".onnx");
 const config = JSON.parse(readFileSync(model + ".json", "utf8"));
 const source = config.audio.sample_rate;
 const PAGE = 3;
-const paces = { fast: { scale: 0.85, gap: [0.04, 0.1] }, faster: { scale: 0.7, gap: [0.02, 0.06] } };
+// FAST_PACES picks paces (default fast,faster); "normal" (Piper's own pace, gaps 0.1-0.25 s) is a
+// child reading at an ordinary speed. FAST_BANDS=1 takes the same number of sentences from every age
+// band (6-7, 8-9, 10-11, 12-14) and records the band of each page (stuck-words.mjs reports by band).
+const allPaces = { normal: { scale: 1.0, gap: [0.1, 0.25] }, fast: { scale: 0.85, gap: [0.04, 0.1] }, faster: { scale: 0.7, gap: [0.02, 0.06] } };
+const paces = Object.fromEntries((process.env.FAST_PACES ?? "fast,faster").split(",").map(pace => [pace, allPaces[pace]]).filter(([, value]) => value));
 mkdirSync(out, { recursive: true });
 const scratch = join(out, "scratch");
 
@@ -101,13 +105,24 @@ const distance = (a, b) => {
 
 const books = JSON.parse(readFileSync(new URL("../../seed/books.full.json", import.meta.url), "utf8")).filter(b => b.language === language);
 const sentences = [];
+const bandOf = new Map();
 for (const book of books) for (const sentence of book.text.split(/(?<=[.!?…])\s+/u)) {
   const words = sentence.split(/\s+/).filter(w => /[\p{L}]/u.test(w));
   // The page's own script only: a Latin word in a Russian sentence is not something its voice can say.
   const script = language === "en" ? /^[\p{Script=Latin}\s\p{P}]+$/u : /^[\p{Script=Cyrillic}\s\p{P}]+$/u;
-  if (words.length >= 6 && words.length <= 14 && script.test(sentence)) sentences.push(sentence.replace(/\s+/gu, " ").trim());
+  if (words.length >= 6 && words.length <= 14 && script.test(sentence)) {
+    const text = sentence.replace(/\s+/gu, " ").trim();
+    sentences.push(text);
+    if (!bandOf.has(text)) bandOf.set(text, book.band);
+  }
 }
-const picked = sentences.filter((_, i) => i % Math.max(1, Math.floor(sentences.length / count)) === 0).slice(0, count);
+const spread = (list, n) => list.filter((_, i) => i % Math.max(1, Math.floor(list.length / n)) === 0).slice(0, n);
+let picked = spread(sentences, count);
+if (process.env.FAST_BANDS === "1") {
+  // Whole pages of one band: count/4 sentences per band, rounded down to pages of three.
+  const per = Math.floor(count / 4 / PAGE) * PAGE;
+  picked = ["6-7", "8-9", "10-11", "12-14"].flatMap(band => spread(sentences.filter(text => bandOf.get(text) === band), per));
+}
 // A page is three sentences, as in the books: most words are then passed by the purple focus as
 // soon as they are heard, and only the page's last word waits for its credit (the page turns).
 const pages = [];
@@ -151,7 +166,8 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
     const name = `${pace}-${p}`;
     const clean = join();
     const seconds = save("joined-" + name, clean.parts);
-    manifest.push({ set: "joined-" + pace, path: "joined-" + name, reference, ends: clean.ends, wpm: Math.round(words.length / (seconds - 0.4) * 60) });
+    const band = bandOf.get(page[0]);
+    manifest.push({ set: "joined-" + pace, band, path: "joined-" + name, reference, ends: clean.ends, wpm: Math.round(words.length / (seconds - 0.4) * 60) });
     // Fluent: each sentence voiced whole; the harness finds the word ends by decoding each sentence.
     const sentences = page.map((_, s) => fluent[whole.findIndex(item => item.p === p && item.s === s)]);
     if (sentences.every(Boolean)) {
@@ -163,7 +179,7 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
         if (s + 1 < sentences.length) { const pause = silence(gaps[words.findLastIndex(item => item.s === s)]); parts.push(pause); at += pause.length; }
       });
       const total = save("fluent-" + name, parts);
-      manifest.push({ set: "fluent-" + pace, path: "fluent-" + name, reference, segments, wpm: Math.round(words.length / (total - 0.4) * 60) });
+      manifest.push({ set: "fluent-" + pace, band, path: "fluent-" + name, reference, segments, wpm: Math.round(words.length / (total - 0.4) * 60) });
     }
     if (pace !== "fast") return;
     // One word of 3+ letters in the middle sentence is replaced by a different book word, or left out;
@@ -180,11 +196,11 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
     if (other) {
       const swapped = join(new Map([[target, other.audio]]));
       save("substitute-" + p, swapped.parts);
-      manifest.push({ set: "substitute", path: "substitute-" + p, reference, ends: swapped.ends, target, said: other.item.text });
+      manifest.push({ set: "substitute", band, path: "substitute-" + p, reference, ends: swapped.ends, target, said: other.item.text });
     }
     const skipped = join(new Map([[target, null]]));
     save("skip-" + p, skipped.parts);
-    manifest.push({ set: "skip", path: "skip-" + p, reference, ends: skipped.ends, target });
+    manifest.push({ set: "skip", band, path: "skip-" + p, reference, ends: skipped.ends, target });
   });
 }
 rmSync(scratch, { recursive: true, force: true });

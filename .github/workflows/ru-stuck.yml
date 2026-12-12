@@ -1,0 +1,108 @@
+name: Russian stuck cursor
+# Where the Russian reading cursor gets stuck and why (speech/evaluation/stuck-words.mjs), on Russian
+# library pages of every age band read at a normal, fast and faster pace (fast-reading.mjs, Piper) and
+# on the scorecard's own Russian book sentences, word by word and fluent (tts-reading.mjs, engine-sim.mjs).
+# The control and the candidate reading rules (speech/evaluation/ru-stuck-variants.json) run side by
+# side on ONE runner, on the same audio: GigaAM's beam search can differ between runner CPU types.
+# Privacy: synthetic Piper speech only; logs and artifacts hold page text, server answers and numbers.
+on:
+  push:
+    branches: [eval/ru-stuck]
+permissions:
+  contents: read
+jobs:
+  audio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Piper and voices
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium; do
+            curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx"; curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx.json"
+          done
+          python3 - <<'PY'
+          import glob, json
+          for name in glob.glob("*.onnx.json"):
+              config = json.load(open(name, encoding="utf-8"))
+              table = config["phoneme_id_map"]
+              for key in [key for key in table if len(key) != 1]: del table[key]
+              json.dump(config, open(name, "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+      - name: Library pages of every band, normal / fast / faster
+        run: FAST_PACES=normal,fast,faster FAST_BANDS=1 node speech/evaluation/fast-reading.mjs ru /tmp/audio/pages 48 | tail -n 3
+      - name: The scorecard's Russian sentences, word by word and fluent
+        run: node speech/evaluation/tts-reading.mjs ru /tmp/audio/book 24 | tail -n 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ru-stuck-audio
+          path: /tmp/audio
+          retention-days: 3
+
+  measure:
+    needs: audio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [pages, book]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install app and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - uses: actions/download-artifact@v4
+        with:
+          name: ru-stuck-audio
+          path: /tmp/audio
+      - name: Control and candidate rules, side by side
+        run: |
+          nproc
+          v=speech/evaluation/ru-stuck-variants.json
+          for label in $(node -e 'console.log(Object.keys(require("./'$v'")).join(" "))'); do
+            tune=$(node -e 'console.log(JSON.stringify(require("./'$v'")["'$label'"]))')
+            if [ "${{ matrix.part }}" = pages ]; then
+              (LAT_LABEL=$label LAT_TUNE="$tune" LAT_DUMP=1 LAT_LIMIT=16 LAT_CHUNK=341 LAT_SETS=joined-normal,fluent-normal,joined-fast,fluent-fast,joined-faster,fluent-faster,substitute,skip \
+                node --import tsx speech/evaluation/cursor-latency.mjs ru /tmp/audio/pages > /tmp/run-$label.log 2>&1) &
+            else
+              (SIM_TUNE="$tune" SIM_DUMP=1 SIM_DECODE_FIXED=0.1,0.11 SIM_PACINGS=word,fluent,skip,substitute,silence \
+                node --import tsx speech/evaluation/engine-sim.mjs ru /tmp/audio/book 48 > /tmp/run-$label.log 2>&1) &
+            fi
+          done
+          wait
+          for f in /tmp/run-*.log; do echo "== $f"; grep -E '^(LATENCY|ENGINE) ' $f | grep -v DUMP || tail -n 20 $f; done
+      - name: Stuck words per variant (each replayed with its own rules)
+        run: |
+          v=speech/evaluation/ru-stuck-variants.json
+          for label in $(node -e 'console.log(Object.keys(require("./'$v'")).join(" "))'); do
+            tune=$(node -e 'console.log(JSON.stringify(require("./'$v'")["'$label'"]))')
+            grep '^DUMP ' /tmp/run-$label.log > /tmp/dump-$label.log || true
+            STUCK_LABEL="$label ${{ matrix.part }}" STUCK_TUNE="$tune" STUCK_LIST=1 node --import tsx speech/evaluation/stuck-words.mjs /tmp/dump-$label.log | tee /tmp/stuck-$label.log | grep -v STUCK-WORD
+          done
+      - name: Every stuck word
+        run: cat /tmp/stuck-*.log | grep STUCK-WORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ru-stuck-${{ matrix.part }}
+          path: |
+            /tmp/dump-*.log
+            /tmp/stuck-*.log
+            /tmp/run-*.log
+          retention-days: 7
