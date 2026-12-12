@@ -316,14 +316,15 @@ export class VerifiedReadingCursor {
    * server did not hear, or heard wrong), and one word passed per two misses never let it catch up:
    * the rest of the page was refused. After a failed attempt, three page words heard exactly in a row
    * (or the page's last two) further on, found once only in the next 40 words, show where the reader
-   * is: the cursor goes there. The run may start up to four heard words in. The words between are
+   * is: the cursor goes there. The run may start up to eight heard words in (a line read again in the same phrase). The words between are
    * passed over, never credited.
    */
   private catchUp(heard: string[], offset: number, next: number) {
     const found: { at: number; word: number }[] = [];
     // The run may start a few heard words in: the words before it were heard wrong too.
-    for (let at = offset; at <= offset + 4 && at < heard.length; at++) {
-      for (let target = this.nextWord(next + 1); target < this.parts.length && target - next <= 40; target = this.nextWord(target + 1)) {
+    for (let at = offset; at <= offset + 8 && at < heard.length; at++) {
+      // From the cursor word itself: a reader who starts the line again («… на заводе были») is matched there.
+      for (let target = next; target < this.parts.length && target - next <= 40; target = this.nextWord(target + 1)) {
         let i = target, o = at, run = 0;
         while (run < 3 && i < this.parts.length && o < heard.length) {
           const width = this.wordWidth(i, heard, o);

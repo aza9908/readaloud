@@ -472,3 +472,15 @@ test("a lone word that comes again a few words on passes nothing («Ну ско�
   d.confirm("мне думалось");
   assert.equal(d.confirm("мне думалось скорей же").matched, 2, "with the word after it, it is clear");
 });
+
+test("catchUp: a line read again from the cursor word in the same phrase credits that word", () => {
+  // deviceReading.browser.mjs (WebKit): one stream held the omission and the retry,
+  // «вот и были обнаружены [unk] на заводе были обнаружены»; «На» must be credited, not passed.
+  const c = page("На заводе были обнаружены следы.");
+  c.confirm("вот и были", false);
+  c.confirm("вот и были обнаружены", false);
+  const r = c.confirm("вот и были обнаружены [unk] на заводе были обнаружены", false);
+  assert.deepEqual(r.skipped, []);
+  assert.equal(r.matched, 4);
+  assert.equal(c.wordAt(c.cursor), "следы.");
+});
