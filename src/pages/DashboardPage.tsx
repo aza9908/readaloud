@@ -218,7 +218,7 @@ export default function DashboardPage() {
       <DeleteAccountCard user={user} />
       {/* Ссылки видны и на сайте, и в приложении; кабинет уже за родительским кодом,
           так что внешние страницы открывает взрослый (правила App Store для детских приложений). */}
-      <nav className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-ink-faint" aria-label="Правовая информация">
+      <nav className="mt-6 flex flex-wrap justify-center gap-x-4 text-sm text-ink-faint legal-links" aria-label="Правовая информация">
         <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
         <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
         <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">Поддержка</a>

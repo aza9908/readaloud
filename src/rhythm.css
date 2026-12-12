@@ -1,0 +1,61 @@
+/* ── Vertical rhythm of the reader's control panel ─────────────────────────────────────────────
+   Owner review 2026-12-12: the big button's 3D edge almost touched the tile row and the warm-up row.
+   On the 8-pt grid every control in the panel is 12 px from the next one, measured from the bottom
+   of its 3D edge: a lifted control reserves the depth of its edge below itself, so the edge and
+   the press (the button sinks into the edge) never eat the gap. Loaded last, after motion.css. */
+.reader-controls {
+  --stack: 12px;
+  --edge-primary: 6px; /* .reader-go: 0 6px 0 var(--ember) */
+  --edge-paper: 4px;   /* --lift on paper tiles and the warm-up offer */
+  display: flex; flex-direction: column; gap: var(--stack);
+}
+.reader-controls > :is(.reader-guide, .reader-page-rewards, .reader-page-nav, .reader-paused, .reader-live, .reader-compatibility) { margin-block: 0; }
+.reader-controls .reader-paused { row-gap: var(--stack); column-gap: 8px; }
+.reader-controls .reader-live { gap: var(--stack); }
+.reader-controls .reader-paused > .reader-go { margin-bottom: var(--edge-primary); }
+.reader-controls .reader-paused > .warmup-offer { margin-bottom: var(--edge-paper); }
+.reader-controls .reader-paused-actions { gap: 8px; padding-bottom: var(--edge-paper); }
+.reader-controls .reader-page-nav { gap: 8px; }
+/* The warm-up offer's invisible hit area stays inside the gap above and below it. */
+.reader-controls .warmup-offer::after { inset: calc(var(--stack) / -2) 0; }
+/* The finish sheet's button has the same edge. */
+.finish-sheet .reader-go { margin-bottom: 6px; }
+
+/* Parent dashboard: the legal links are 48 px tall targets (they were 16 px lines of 12 px type). */
+.legal-links > :is(a, button) { display: inline-flex; align-items: center; min-height: 48px; padding-inline: .25rem; }
+
+/* Talking with Shyraq: the flame button and the paper button under it, 12 px apart below the edge. */
+.shyraq-talk-actions { gap: 12px; }
+.shyraq-talk-actions > :not(:last-child) { margin-bottom: 6px; }
+
+/* The same rule everywhere a flame or paper button stands above another control:
+   12 px below the 3D edge (5-6 px ember, 4 px paper). */
+.landing-actions { align-items: flex-start; gap: 12px 8px; }
+.landing-cta { margin-bottom: 5px; }
+.shyraq-listen-hero { margin-bottom: 6px; }
+.guide-welcome-buttons { gap: 12px; }
+.guide-landing[data-step="sign-in"] .guide-welcome-buttons > :not(:last-child) { margin-bottom: 5px; }
+.tricky-actions { gap: 12px 8px; }
+.tricky-actions .tricky-syllables-play { margin-bottom: 4px; }
+@media (max-width: 39.99rem) {
+  /* Reader header on a phone: the A−/A+ row sits 12 px under the back and theme buttons. */
+  .reader-toolbar { row-gap: 12px; }
+}
+/* Shyraq's stop and chat buttons stacked beside his bubble keep 8 px below the paper edge. */
+.reader-guide-tools { gap: 12px; }
+
+/* Retelling: the flame and paper buttons stacked in the sheet, 12 px below each 3D edge. */
+.retell-actions { display: grid; gap: 12px; }
+.retell-actions > :is(.btn-primary, .btn-ghost):not(:last-child) { margin-bottom: 5px; }
+
+/* Grids of lifted cards and chips: 12 px of air under each 4 px paper edge, 8 px between chips. */
+.shop-collection { gap: 16px 12px; }
+.place-cards { gap: 16px; }
+.hero-filters { gap: 8px; }
+.shelf-more { gap: 16px; }
+.age-choices { gap: 10px; padding: 6px; } /* the chosen age has a 2 px edge */
+.companion-choices { gap: 8px; }
+.legal-links { row-gap: 8px; }
+/* Place cards on a tablet (three in a row): a long Kazakh word fits beside the picture. */
+.place-card { gap: 12px; }
+.place-card .kid-card-meta { overflow-wrap: break-word; }
