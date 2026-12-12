@@ -2,17 +2,20 @@
    the reward sheet and skeletons. Tokens from kids-theme.css; rules in DESIGN.md. */
 
 /* ── Shell ─────────────────────────────────────────────────────────────── */
-.child-shell { padding-bottom: calc(var(--tabbar-h) + var(--s4) + env(safe-area-inset-bottom)); }
+/* The body already reserves the home indicator. Leave room here for the tabs themselves. */
+.child-shell { padding-bottom: calc(var(--tabbar-h) + var(--s4)); }
 :is(.home-shell, .progress-shell, .heroes-shell) > * + * { margin-top: var(--s3); }
 :is(.home-shell, .progress-shell, .heroes-shell) > .world-bar + * { margin-top: var(--s1); }
 :is(.home-shell, .progress-shell, .heroes-shell) > .home-today { margin-top: var(--s2); }
-.child-shell .library-dock { position: static; transform: none; box-shadow: var(--card-soft); }
-html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3)); scroll-padding-top: 5rem; }
+html:has(.child-tabs) {
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
+  scroll-padding-bottom: calc(var(--tabbar-h) + var(--s2) + env(safe-area-inset-bottom));
+}
 
 /* ── Header: one button family ─────────────────────────────────────────── */
 /* Back, streak and settings share one shape: 44 px tall, hairline border, soft shadow, no heavy
    bottom edge (that edge belongs to the big actions of a screen). */
-.child-bar { gap: var(--s1); min-height: 4rem; }
+.child-bar { gap: var(--s1); min-height: calc(4rem + env(safe-area-inset-top)); }
 .child-bar :is(.library-back, .round-control, .bar-streak) {
   box-sizing: border-box; height: 2.75rem; min-height: 2.75rem; border: 1.5px solid var(--line); background: var(--paper-raised); color: var(--text);
   box-shadow: 0 1px 2px rgb(44 29 82 / .08), 0 4px 10px -6px rgb(44 29 82 / .28);
@@ -32,10 +35,13 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
   color: var(--flame); font: 800 1.125rem/1 var(--font-display); font-variant-numeric: tabular-nums;
 }
 .bar-streak b { color: var(--flame-text); font-weight: 800; }
-.child-bar .library-reader { gap: .5rem; }
+.child-bar .library-reader { gap: .5rem; max-width: 100%; }
+.child-bar .library-reader > :first-child { flex: none; }
 .child-bar .bar-streak { color: var(--flame); }
 @media (max-width: 30rem) {
   .child-bar > .library-back { width: 2.75rem; padding: 0; }
+  .child-bar .bar-streak { gap: .2rem; padding-inline: .45rem; }
+  .child-bar, .child-bar .library-reader, .child-bar .bar-actions { gap: .35rem; }
 }
 @media (hover: hover) { .child-bar :is(.library-back, .round-control):hover { background: var(--lilac); } }
 
@@ -58,13 +64,66 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
   display: grid; place-items: center; width: 3.25rem; height: 2.25rem; border-radius: var(--radius-pill);
   transition: background-color 160ms ease, transform 200ms var(--spring);
 }
-.child-tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.child-tab-label { max-width: 100%; font-size: clamp(.875rem, 4.2vw, .975rem); white-space: nowrap; }
 .child-tab:active { transform: scale(.92); }
 .child-tab[aria-current="page"] { color: var(--text); }
 .child-tab[aria-current="page"] .child-tab-icon { background: var(--flame-fill); color: var(--on-flame); box-shadow: 0 3px 0 var(--ember); transform: translateY(-1px); }
 .child-tab:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 2px; }
 @media (hover: hover) { .child-tab:hover:not([aria-current]) .child-tab-icon { background: var(--lilac); } }
-@media (max-height: 32rem) and (orientation: landscape) { .child-tabs { position: sticky; } }
+@media (max-width: 28rem) {
+  .child-tab-label { font-size: clamp(14px, 4.25vw, 1rem); }
+  .child-tab-icon { max-width: 100%; }
+}
+@media (max-height: 32rem) and (orientation: landscape) {
+  html:has(.child-tabs) { --tabbar-h: 3.75rem; }
+  .child-tabs { padding-top: .25rem; }
+  .child-tabs ul { width: min(100%, 42rem); }
+  .child-tab { flex-direction: row; min-height: 44px; gap: .25rem; }
+  .child-tab-icon { width: 2.2rem; height: 2rem; }
+  .child-tab-label { font-size: clamp(14px, 2.4vw, 1rem); }
+}
+@media (max-height: 32rem) and (orientation: landscape) and (max-width: 36rem) {
+  html:has(.child-tabs) { --tabbar-h: 4.75rem; }
+  .child-tab { flex-direction: column; }
+}
+
+/* The two rows fit on a phone and sit side by side when both have enough space. */
+.library-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); align-items: center; gap: .75rem; }
+.child-shell .library-dock, .library-tools .language-choices {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem;
+  position: static; transform: none; width: 100%; max-width: none; border-radius: var(--radius-m);
+}
+.child-shell .library-dock { box-shadow: var(--card-soft); }
+.child-shell .library-dock > :is(a,button), .library-tools .language-choices button {
+  min-width: 0; min-height: 48px; padding: .35rem .15rem; font: 750 clamp(14px, 4.2vw, 1rem)/1.1 var(--font-display);
+  border-radius: calc(var(--radius-m) - .25rem); touch-action: manipulation;
+}
+.child-shell .library-dock svg { flex: none; width: 20px; height: 20px; stroke-width: 2.3; }
+.library-tools .language-choices button[aria-pressed="true"] { color: var(--accent-ink); }
+.library-tools :is(button,a):focus-visible, .feed-arrows button:focus-visible { outline: 3px solid var(--accent-ink); outline-offset: 1px; }
+.library-shell .shelf-topics button { min-height: max(48px, 3rem); }
+.library-shell .shelf-more > button { min-height: 48px; }
+@media (max-width: 30rem) {
+  .child-shell .library-dock > :is(a,button) { flex-direction: column; gap: .2rem; }
+}
+@media (min-width: 48rem) {
+  .library-shell .shelf-topics button { white-space: normal; padding-inline: .45rem; overflow-wrap: anywhere; text-wrap: balance; }
+}
+.feed-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.feed-top .book-feed-heading { margin: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.feed-arrows { display: flex; flex: none; gap: .5rem; }
+.feed-arrows button {
+  display: grid; place-items: center; width: max(44px, 2.75rem); height: max(44px, 2.75rem); border: 1.5px solid var(--line);
+  border-radius: 50%; background: var(--paper-raised); color: var(--accent-ink); box-shadow: 0 2px 0 var(--line-deep); touch-action: manipulation;
+}
+.feed-arrows button:disabled { opacity: .45; box-shadow: none; }
+.feed-arrows button:active:enabled { background: var(--lilac); box-shadow: none; }
+/* Account for both side insets in landscape and keep a peek of the next cover with large type. */
+.library-shell .book-feed {
+  --feed-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+  --feed-card: min(34rem, var(--feed-width) * .78);
+  --feed-inset: max(var(--feed-gutter), calc((var(--feed-width) - var(--feed-card)) / 2));
+}
 
 /* ── Cards, tags, meters ───────────────────────────────────────────────── */
 .kid-card {
@@ -327,4 +386,13 @@ html:has(.child-tabs) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--s3))
   .reward-rain { display: none; }
   .reward-sheet { animation: none; }
   .skeleton { animation: none; }
+}
+
+@media (max-width: 22rem) {
+  .library-shell .shyraq-says { column-gap: .5rem; }
+  .library-shell .shyraq-says-art { width: 4rem; margin-inline: .25rem; }
+  .library-shell .shyraq-says-art .shyraq-avatar { width: 5.25rem; }
+  .library-shell .shyraq-says-bubble { padding: .625rem; }
+  .library-shell .shyraq-says h1 { font-size: clamp(1rem, 5.8vw, 1.25rem); }
+  .library-shell .shyraq-says .shelf-stats dd { padding-inline: .4rem; font-size: .9375rem; }
 }

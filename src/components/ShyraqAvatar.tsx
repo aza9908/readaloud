@@ -1,9 +1,10 @@
-import { useEffect, useRef, type PointerEvent } from "react";
+import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from "react";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { restingMouth } from "@/lib/guideArticulation";
 import { createMotion, type ShyraqBeat, type ShyraqMood } from "@/lib/shyraqMotion";
 import { tickleAt, laughDuration, type Tickle, type ConversationFlame, type FlameCue } from "@/lib/flameResponse";
 import { drawShyraq } from "@/lib/drawShyraq";
+import { playTickle } from "@/lib/ticklePlayback";
 import { tickleClips, tickleReply } from "@/lib/shyraqTickle";
 import type { Language } from "@/lib/types";
 import flame from "@/assets/companions/shyraq-flame.webp";
@@ -11,34 +12,41 @@ import flame from "@/assets/companions/shyraq-flame.webp";
 export type { ShyraqBeat, ShyraqMood } from "@/lib/shyraqMotion";
 export type SubscribeBeat = (listener: (beat: ShyraqBeat) => void) => () => void;
 
-export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false }: {
+export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, paintedBody = false }: {
   subscribeVoiceLevel: SubscribeVoiceLevel;
   playing: boolean;
   mood?: ShyraqMood;
   subscribeBeat?: SubscribeBeat;
   listeningLevel?: { readonly current: number };
   conversation?: ConversationFlame;
-  /** Opt in only on a quiet surface. The animation works even with the microphone open. */
+  /** Keep the illustrated gold body on greeting cards, even when the face changes. */
+  paintedBody?: boolean;
+  /** The talk button owns taps and keyboard activation. Only pause an empty turn. */
+  listeningTickle?: { tap: Ref<() => void>; pause: () => false | ((played: boolean) => void) };
   tickleSound?: Language | false;
 }) {
   const rig = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const image = useRef<HTMLImageElement>(null);
   const voice = useRef({ level: 0, shape: restingMouth, tone: undefined as ShyraqMood | undefined });
-  const state = useRef({ playing, mood, listeningLevel, conversation });
-  state.current = { playing, mood, listeningLevel, conversation };
+  const canLaugh = !playing && tickleSound;
+  const state = useRef({ playing, mood, listeningLevel, conversation, canLaugh, paintedBody });
+  state.current = { playing, mood, listeningLevel, conversation, canLaugh, paintedBody };
   const tickle = useRef<Tickle>();
   const laugh = useRef<HTMLAudioElement>();
   const blocked = useRef(false);
-  const canLaugh = !playing && tickleSound;
+  const cancelLaugh = useRef<() => void>();
+  const talkButton = !!listeningTickle;
   useEffect(() => {
     const stop = () => {
+      cancelLaugh.current?.();
       blocked.current = false;
-      laugh.current?.pause();
     };
     // A click that starts a conversation or reading takes priority over the joke.
     const interrupt = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest("button, input, a")) stop();
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest("button, input, a");
+      if (button && !(talkButton && button.contains(rig.current))) stop();
     };
     document.addEventListener("click", interrupt, true);
     document.addEventListener("visibilitychange", stop);
@@ -47,24 +55,47 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
       document.removeEventListener("visibilitychange", stop);
       stop();
     };
-  }, [canLaugh]);
+  }, [canLaugh, talkButton]);
+
+  function tickleAtPosition(x: number, tap: boolean) {
+    if (document.hidden) return;
+    if (laugh.current) {
+      // A click often follows mouse entry. Let the same gesture finish starting
+      // the clip, but a later tap can interrupt it, like any spoken reply.
+      if (tap && talkButton && laugh.current.currentTime > .35) cancelLaugh.current?.();
+      return;
+    }
+    const next = tickleAt(tickle.current, performance.now() / 1000, x, canLaugh || undefined);
+    if (next === tickle.current && !(tap && blocked.current)) return;
+    if (!canLaugh) {
+      if (!playing) tickle.current = next;
+      return;
+    }
+    const clip = new Audio(tickleClips[canLaugh]);
+    const resume = listeningTickle?.pause();
+    if (resume === false) return;
+    tickle.current = next;
+    blocked.current = false;
+    laugh.current = clip;
+    cancelLaugh.current = playTickle(clip, (played, retry) => {
+      if (played && !clip.ended) tickle.current = undefined;
+      laugh.current = undefined;
+      cancelLaugh.current = undefined;
+      blocked.current = retry;
+      resume?.(played);
+    });
+  }
+
+  // The parent button also handles VoiceOver activation. Outside the listening
+  // state, preserve its original action (start talking or interrupt a reply).
+  useImperativeHandle(listeningTickle?.tap, () => () => tickleAtPosition(.5, true));
 
   function touch(event: PointerEvent<HTMLSpanElement>) {
-    if (!event.isPrimary || document.hidden || (laugh.current && !laugh.current.paused)) return;
+    if (!event.isPrimary) return;
+    const tap = event.type === "pointerup";
+    if (tap && event.currentTarget.closest("button")) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const next = tickleAt(tickle.current, performance.now() / 1000, (event.clientX - rect.left) / rect.width, canLaugh || undefined);
-    if (next === tickle.current && !(blocked.current && event.type === "pointerup")) return;
-    tickle.current = next;
-    if (!canLaugh || (event.type === "pointerup" && event.currentTarget.closest("button"))) return;
-    // Pre-recorded laugh and reply. No TTS request, and no interruption of
-    // the guide queue. A tap can retry a hover blocked by autoplay policy.
-    blocked.current = false;
-    laugh.current?.pause();
-    const clip = new Audio(tickleClips[canLaugh]);
-    laugh.current = clip;
-    void clip.play().catch(error => {
-      if (clip === laugh.current && error?.name === "NotAllowedError") blocked.current = true;
-    });
+    tickleAtPosition((event.clientX - rect.left) / rect.width, tap);
   }
 
   const beats = useRef({ hit: -10, miss: -10 });
@@ -91,7 +122,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
-      const { playing, mood, listeningLevel, conversation } = state.current;
+      const { playing, mood, listeningLevel, conversation, canLaugh, paintedBody } = state.current;
       if ((!conversation && !texture.naturalWidth) || !visible || document.hidden || now - lastDraw < 14) return;
       const reduce = preference.matches;
       const { level, shape, tone } = voice.current;
@@ -112,7 +143,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
         mood: reply ? "cheerful" : shown, level: playing ? level : reply?.level ?? 0, shape: reply?.shape ?? shape, listening: listeningLevel?.current ?? 0,
         hit: beats.current.hit, miss: beats.current.miss, reduce, conversation, tickle: tickle.current, laughTime,
       });
-      drawShyraq(ctx, texture, pose);
+      drawShyraq(ctx, texture, paintedBody && pose.flame ? { ...pose, flame: undefined } : pose);
       const expression = touched ? "laugh" : reply ? "cheerful" : conversation && conversation.cue !== "gold" ? conversation.cue : shown;
       if (element.dataset.expression !== expression) element.dataset.expression = expression;
       if (!element.dataset.ready) element.dataset.ready = "true";

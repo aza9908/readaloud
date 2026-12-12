@@ -270,7 +270,12 @@ async function check(screen) {
     // WebKit never loads a lazy image that stays off screen, and the shelf is longer now: bring it into view first.
     await cover("atlas").scrollIntoViewIfNeeded();
     await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
-    await page.locator(".shelf-books").evaluate(el => el.scrollIntoView({ block: "start" }));
+    await page.getByRole("link", { name: "К полке", exact: true }).click();
+    await page.waitForFunction(() => {
+      const shelf = document.querySelector(".shelf-books").getBoundingClientRect();
+      return shelf.top >= document.querySelector(".child-bar").getBoundingClientRect().bottom - 1 &&
+        shelf.top < document.querySelector(".child-tabs").getBoundingClientRect().top;
+    });
     await inspect("jackets");
     assert.equal(await page.getByRole("group", { name: "Возраст читателя" }).count(), 0);
     const topics = page.getByRole("group", { name: "Темы книг" });
@@ -278,8 +283,8 @@ async function check(screen) {
     await page.getByText("Ракета и воздушный шар", { exact: true }).waitFor();
     assert.equal(await page.getByText("Как спутник остаётся на орбите", { exact: true }).count(), 0);
     await topics.getByRole("button", { name: "Моя полка", exact: true }).click();
-    const progress = page.getByRole("dialog", { name: "Мои успехи" });
-    await button("Успехи").click();
+    const progress = page.getByRole("dialog", { name: "Награды", exact: true });
+    await button("Награды").click();
     await progress.waitFor();
     await progress.locator(".achievement-badge").last().waitFor();
     assert.equal(await progress.locator(".achievement-badge").count(), 8);

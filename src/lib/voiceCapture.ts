@@ -100,6 +100,11 @@ export class VoiceCapture {
     for (const track of stream.getAudioTracks()) track.onended = () => this.finish("silent", true);
   }
 
+  /** A completed turn can already be on its way to transcription. */
+  get waitingQuietly() {
+    return this.turn?.end.waitingQuietly === true;
+  }
+
   get isOpen() {
     return !this.closed && !!this.node;
   }

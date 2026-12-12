@@ -116,6 +116,8 @@ export function installTapSounds() {
   document.addEventListener("pointerdown", event => {
     const target = (event.target as Element | null)?.closest?.("button, [role='button'], a[href], [role='tab'], summary");
     if (!target || (target as HTMLButtonElement).disabled || target.getAttribute("aria-disabled") === "true") return;
+    // A synthetic pop just before the giggle can start the voice detector.
+    if (target.matches(".shyraq-talk-art")) return;
     if (event.timeStamp - last < 60 || !effectsOn()) return;
     last = event.timeStamp;
     try {

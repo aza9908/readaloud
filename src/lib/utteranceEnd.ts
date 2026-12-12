@@ -80,6 +80,15 @@ export class UtteranceEnd {
     return Math.max(MIN_START, this.floor * START_OVER_FLOOR);
   }
 
+  /** Do not let a playful sound interrupt even the first few frames of a word. */
+  get waitingQuietly() {
+    if (this.state !== "waiting" || this.recent.includes(true)) return false;
+    // A tap before the first block is safe. During calibration the most recent
+    // level alone cannot tell us whether the preceding frames contained speech.
+    if (this.frames < FLOOR_FRAMES) return this.level <= MIN_START && !this.levels.some(v => v > MIN_START);
+    return this.level <= this.startThreshold && !this.previous.some(v => v > this.startThreshold);
+  }
+
   /** True once the turn is over; further samples are ignored. */
   get over() {
     return this.state === "ended" || this.state === "silent" || this.state === "full";

@@ -1,5 +1,7 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { BookOpen, ChartNoAxesColumnIncreasing, ChevronRight, LayoutGrid, X, type LucideIcon } from "lucide-react";
+import { BookOpen, Medal, ChevronRight, LayoutGrid, X, type LucideIcon } from "lucide-react";
+import { CHILD_NAV } from "@/lib/childCopy";
+import { useGuidePreferences } from "./GuidePreferences";
 
 interface Activity {
   label: string;
@@ -8,17 +10,19 @@ interface Activity {
 }
 
 export function LibraryDock({ activities, onProgress }: { activities: Activity[]; onProgress: () => void }) {
+  const { language } = useGuidePreferences();
+  const labels = CHILD_NAV[language];
   return (
-    <nav className="library-dock" aria-label="Библиотека читателя">
-      <a href="#bookshelf" className="dock-current" aria-current="location"><BookOpen aria-hidden="true" />Книги</a>
+    <nav className="library-dock" lang={language} aria-label={labels.library}>
+      <a href="#bookshelf" className="dock-current"><BookOpen aria-hidden="true" />{labels.books}</a>
       <Dialog.Root>
-        <Dialog.Trigger asChild><button className="dock-activities"><LayoutGrid aria-hidden="true" />Занятия</button></Dialog.Trigger>
+        <Dialog.Trigger asChild><button className="dock-activities"><LayoutGrid aria-hidden="true" />{labels.activities}</button></Dialog.Trigger>
         <Dialog.Portal>
           <Dialog.Overlay className="room-scrim" />
           <Dialog.Content className="room-sheet" aria-describedby={undefined}>
             <div className="sheet-heading">
-              <Dialog.Title>Занятия и награды</Dialog.Title>
-              <Dialog.Close className="round-control" aria-label="Закрыть"><X size={18} /></Dialog.Close>
+              <Dialog.Title>{labels.rewards}</Dialog.Title>
+              <Dialog.Close className="round-control" aria-label={labels.close}><X size={18} /></Dialog.Close>
             </div>
             <div className="library-activities">{activities.map(({ label, icon: Icon, open }) => (
               <Dialog.Close asChild key={label}><button onClick={open}><Icon size={19} aria-hidden="true" />{label}<ChevronRight size={15} aria-hidden="true" /></button></Dialog.Close>
@@ -26,7 +30,7 @@ export function LibraryDock({ activities, onProgress }: { activities: Activity[]
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <button className="dock-progress" onClick={onProgress}><ChartNoAxesColumnIncreasing aria-hidden="true" />Успехи</button>
+      <button className="dock-progress" aria-haspopup="dialog" onClick={onProgress}><Medal aria-hidden="true" />{labels.progress}</button>
     </nav>
   );
 }

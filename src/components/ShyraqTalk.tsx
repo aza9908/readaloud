@@ -53,6 +53,12 @@ const PAGE_COMMAND: Record<Language, RegExp> = {
   en: /read( me)? (this |the )?page/u,
 };
 
+const tickleCopy = {
+  ru: { action: "Пощекотать Шырақа", hint: "Давай поболтаем! Коснись меня, и я засмеюсь.", reply: "Хи-хи! Перестань!" },
+  kk: { action: "Шырақты қытықтау", hint: "Сөйлесейік! Мені түртсең, күлемін.", reply: "Хи-хи! Қойшы!" },
+  en: { action: "Tickle Shyraq", hint: "Let’s talk! Tap me to make me giggle.", reply: "Hee hee! Stop it!" },
+};
+
 const moods: Record<TalkSession["state"], ShyraqMood> = {
   idle: "hello", greeting: "hello", listening: "listen", thinking: "think", speaking: "cheerful", goodbye: "gentle", ended: "hello",
 };
@@ -100,6 +106,9 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   const live = useRef<TalkSession>(session);
   const microphone = useRef<VoiceCapture | null>(capture ?? null);
   const listening = useRef<AbortController>();
+  const tapToTickle = useRef<() => void>(null);
+  const [tickling, setTickling] = useState(false);
+  const resumeTimer = useRef<number>();
   const speaking = useRef(0);
   const alive = useRef(true);
   /** When the child's last turn ended, to measure the wait until Shyraq's answer is heard. */
@@ -154,6 +163,8 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   }, [session.facts, profileId]);
 
   runEffect.current = (effect: TalkEffect) => {
+    window.clearTimeout(resumeTimer.current);
+    setTickling(false);
     switch (effect.kind) {
       case "speak": {
         listening.current?.abort();
@@ -199,6 +210,26 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
         return;
     }
   };
+
+  // Keep the audio session open, but discard the empty turn before the first
+  // audible sample. No clip, empty answer or timeout reaches speech recognition.
+  function pauseForLaugh() {
+    const mic = microphone.current;
+    const stop = listening.current;
+    if (!mic?.waitingQuietly || !stop || stop.signal.aborted || live.current.state !== "listening" || live.current.practice) return false;
+    stop.abort();
+    flame.quiet();
+    setTickling(true);
+    return (played: boolean) => {
+      const current = () => alive.current && microphone.current === mic && listening.current === stop &&
+        live.current.state === "listening" && !live.current.practice;
+      if (!current()) return;
+      const resume = () => { if (current()) runEffect.current({ kind: "listen" }); };
+      // Let the last audio output buffer drain. A blocked hover can retry on tap immediately.
+      if (played) resumeTimer.current = window.setTimeout(resume, 180);
+      else resume();
+    };
+  }
 
   /** One listen: wait for speech, cut at the pause, transcribe at once. */
   async function hear(stop: AbortController) {
@@ -334,6 +365,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive.current = false;
+      window.clearTimeout(resumeTimer.current);
       useForRecording(false, "talk");
       document.removeEventListener("visibilitychange", onVisibility);
       speaking.current++;
@@ -348,10 +380,15 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   useEffect(() => { exit.current?.focus({ preventScroll: true }); }, []);
 
   const state = session.state === "listening" && transcribing ? "thinking" : session.state;
-  const status = state === "listening" ? lines.listening : state === "thinking" ? lines.thinking
+  const playful = state === "listening" && !session.practice && effects && spoken;
+  const showLaugh = playful && tickling;
+  const status = showLaugh ? lines.speaking : state === "listening" ? lines.listening : state === "thinking" ? lines.thinking
     : state === "greeting" || state === "speaking" || state === "goodbye" ? lines.speaking : "";
+  const prompt = playful && session.heard === undefined ? tickleCopy[language].hint
+    : state === "listening" ? lines.listening + "…" : state === "thinking" ? lines.thinking + "…" : lines.title;
   const words = session.saying.join(" ").split(/\s+/u).filter(Boolean);
   const onShyraq = () => {
+    if (playful) { tapToTickle.current?.(); return; }
     if (state === "idle" && !microphone.current) {
       const mic = VoiceCapture.begin();
       if (!mic) { setNotice(lines.noMicrophone); return; }
@@ -366,14 +403,16 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   const canPractise = !practice && pool.length > 0 && ["greeting", "listening", "thinking", "speaking"].includes(session.state);
 
   return <div ref={root} className="shyraq-talk" role="dialog" aria-modal="true" aria-label={lines.title} lang={language}
-    data-state={state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
+    data-state={showLaugh ? "speaking" : state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
-      <button type="button" className="shyraq-talk-art" aria-label={state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
-        <ShyraqAvatar tickleSound={effects && spoken && state === "idle" && !microphone.current && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
+      <button type="button" className="shyraq-talk-art" aria-label={showLaugh ? lines.tapHint : playful ? tickleCopy[language].action : state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
+        <ShyraqAvatar tickleSound={(playful || (effects && spoken && state === "idle" && !microphone.current)) && language}
+          listeningTickle={playful ? { tap: tapToTickle, pause: pauseForLaugh } : undefined}
+          subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
       </button>
-      {status && <p className="shyraq-talk-status" role="status" data-state={state}>
-        {state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}
+      {status && <p className="shyraq-talk-status" role="status" data-state={showLaugh ? "speaking" : state}>
+        {!showLaugh && state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}
         {status}
       </p>}
     </div>
@@ -392,9 +431,9 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
         ? <p ref={bubble} key={session.turn + ":" + session.saying.join("|")} className="guide-karaoke" aria-live="polite">
           {words.map((word, index) => <span key={index} data-k={index}>{word} </span>)}
         </p>
-        : <p role="status">{notice || (state === "listening" ? lines.listening + "…" : state === "thinking" ? lines.thinking + "…" : lines.title)}</p>}
+        : <p role="status">{showLaugh ? tickleCopy[language].reply : notice || prompt}</p>}
     </div>
-    {session.heard !== undefined && <p className="shyraq-talk-heard" data-heard={session.heard ? "words" : "nothing"}>
+    {!showLaugh && session.heard !== undefined && <p className="shyraq-talk-heard" data-heard={session.heard ? "words" : "nothing"}>
       {session.heard ? lines.heardCaption(session.heard) : lines.heardNothing}</p>}
     {session.trouble && <p className="shyraq-talk-trouble" role="status" data-trouble={session.trouble}>{lines.troubleCopy[session.trouble]}</p>}
     {(state === "greeting" || state === "speaking") && <p className="shyraq-talk-hint">{lines.tapHint}</p>}

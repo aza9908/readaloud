@@ -10,14 +10,14 @@ import { BookOpen, ChevronLeft, Flame, House, Medal, Sparkles } from "lucide-rea
 import { useAuth } from "@/hooks/useAuth";
 import { getAchievements, getProfile, getSessions } from "@/lib/firestore";
 import { childTabs, liveStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
-import { dayCount } from "@/lib/childCopy";
+import { CHILD_NAV, HOME, dayCount } from "@/lib/childCopy";
+import { prefersReducedMotion } from "@/lib/motion";
 import type { Achievement, ChildProfile, ReadingSession } from "@/lib/types";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "./GuidePreferences";
 import { ShyraqSays } from "./ShyraqSays";
 
 const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, heroes: Sparkles, progress: Medal };
-const NAV_LABEL = { ru: "Разделы", kk: "Бөлімдер", en: "Sections" };
 
 /**
  * The header of every child screen: back to the readers, who is reading, the streak and settings.
@@ -28,10 +28,10 @@ export function ChildBar({ profile }: { profile: ChildProfile }) {
   const [, navigate] = useLocation();
   const { language } = useGuidePreferences();
   const streak = liveStreak(profile, new Date());
-  const streakLabel = { ru: "Серия", kk: "Серия", en: "Streak" }[language] + ": " + dayCount(language, streak);
-  return <header className="world-bar library-bar child-bar">
-    <button className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={22} aria-hidden="true" /><span>Читатели</span></button>
-    <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={34} /><span>{profile.name}</span></div>
+  const streakLabel = HOME[language].streakDays(dayCount(language, streak));
+  return <header className="world-bar library-bar child-bar" lang={language}>
+    <button type="button" className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={22} aria-hidden="true" /><span>{CHILD_NAV[language].readers}</span></button>
+    <div className="library-reader"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={34} language={language} /><span>{profile.name}</span></div>
     <div className="bar-actions">
       {streak > 0 && <span className="bar-streak" role="img" aria-label={streakLabel} title={streakLabel}>
         <Flame size={20} strokeWidth={2.4} fill="currentColor" aria-hidden="true" /><b aria-hidden="true">{streak}</b>
@@ -43,18 +43,23 @@ export function ChildBar({ profile }: { profile: ChildProfile }) {
 
 /**
  * Bottom tabs. Links, not buttons: each tab is a place with its own address, and the library
- * keeps its own «Успехи» and «Герои» buttons for the quick sheets the browser tests drive.
+ * also offers quick access to rewards and activities without leaving the shelf.
  */
 export function ChildTabBar({ profileId, current }: { profileId: string; current: ChildTab }) {
   const { language } = useGuidePreferences();
   const labels = TAB_LABEL[language] ?? TAB_LABEL.ru;
-  return <nav className="child-tabs" aria-label={NAV_LABEL[language] ?? NAV_LABEL.ru}>
+  return <nav className="child-tabs" lang={language} aria-label={CHILD_NAV[language].sections}>
     <ul>
       {childTabs.map(tab => {
         const Icon = ICONS[tab];
         return <li key={tab}>
           <Link href={`${TAB_PATH[tab]}?profile=${encodeURIComponent(profileId)}`} className="child-tab" data-tab={tab}
-            aria-current={tab === current ? "page" : undefined}>
+            aria-current={tab === current ? "page" : undefined}
+            onClick={event => {
+              // A second tap on the current tab brings its controls back without adding a history entry.
+              if (tab === current) event.preventDefault();
+              window.scrollTo({ top: 0, behavior: tab === current && !prefersReducedMotion() ? "smooth" : "auto" });
+            }}>
             <span className="child-tab-icon" aria-hidden="true"><Icon size={24} strokeWidth={2.4} /></span>
             <span className="child-tab-label">{labels[tab]}</span>
           </Link>
@@ -101,16 +106,19 @@ export function useReader(profileId: string): ReaderData {
 /** A child screen whose reader could not be opened: say so and offer the way back. */
 export function ReaderUnavailable() {
   const [, navigate] = useLocation();
+  const { language } = useGuidePreferences();
+  const labels = CHILD_NAV[language];
   return <main className="world-shell child-shell">
-    <ShyraqSays id="reader-missing" title="Не удалось открыть профиль." mood="encourage">
-      <button className="world-secondary" onClick={() => navigate("/profiles")}>К читателям</button>
+    <ShyraqSays id="reader-missing" title={labels.unavailable} mood="encourage">
+      <button className="world-secondary" onClick={() => navigate("/profiles")}>{labels.back}</button>
     </ShyraqSays>
   </main>;
 }
 
 /** Skeleton of a child screen: the header, Shyraq's bubble and two cards, shaped like the real thing. */
 export function ChildSkeleton({ cards = 2, children }: { cards?: number; children?: ReactNode }) {
-  return <div className="world-shell child-shell" role="status" aria-label="Загрузка">
+  const { language } = useGuidePreferences();
+  return <div className="world-shell child-shell" role="status" aria-label={CHILD_NAV[language].loading}>
     <div className="skeleton-bar"><span className="skeleton skeleton-pill" /><span className="skeleton skeleton-round" /><span className="skeleton skeleton-round" /></div>
     <div className="skeleton-says"><span className="skeleton skeleton-sun" /><span className="skeleton skeleton-bubble" /></div>
     {Array.from({ length: cards }).map((_, i) => <span key={i} className="skeleton skeleton-card" />)}

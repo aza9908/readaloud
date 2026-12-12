@@ -1,5 +1,6 @@
+import { useGuidePreferences } from "./GuidePreferences";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Bookmark, BookmarkCheck, BookOpen, Check, ChevronLeft, ChevronRight, Moon, Sparkles, Square, Sun, Volume2, X } from "lucide-react";
+import { AudioLines, Bookmark, BookmarkCheck, BookOpen, Check, ChevronLeft, ChevronRight, Moon, Sparkles, Square, Sun, Volume2, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { Language } from "@/lib/types";
 import books from "@/lib/libraryBooks.json";
 import { LANDING } from "@/lib/landingCopy";
@@ -7,6 +8,7 @@ import { GUIDE_PANEL_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy"
 import { prepareSyllables, shownWithHyphens } from "@/lib/syllableDisplay";
 import { sampleVoice } from "@/lib/sampleVoice";
 import { wordAt } from "@/lib/karaokeTiming";
+import { ReaderTitle } from "./ReaderTitle";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 
 const illustrations = import.meta.glob<string>("/src/assets/library/{kurochka,camel-horns,henny-penny}-*.webp", { eager: true, import: "default" });
@@ -42,6 +44,7 @@ function readSaved(language: Language, count: number) {
 
 /** Public, untimed practice. No speech service, child profile, microphone, scoring or coin writes. */
 export default function SampleReader({ language, onClose }: { language: Language; onClose: () => void }) {
+  const { effects, spoken } = useGuidePreferences();
   const r = READER_COPY[language], c = copy[language], guide = GUIDE_PANEL_COPY[language];
   const story = books.find(b => b.language === language && b.title === LANDING[language].sample.title)!;
   const [voice] = useState(() => sampleVoice(language));
@@ -163,7 +166,7 @@ export default function SampleReader({ language, onClose }: { language: Language
       <div className="sample-top">
         <button onClick={onClose} aria-label={r.close}><X /></button>
         {mode === "story" ? <details className="sample-source">
-          <summary><strong>{label}</strong><small>{r.pageOf(page + 1, story.pages.length)} · <u>{r.source}</u></small></summary>
+          <summary><strong className="reader-title"><ReaderTitle title={label} /></strong><small>{r.pageOf(page + 1, story.pages.length)} · <u>{r.source}</u></small></summary>
           <small>{story.source.author} · {story.source.title}</small>
         </details> : <div><strong>{label}</strong><small>{guide.title}</small></div>}
         <button onClick={() => setDark(!dark)} aria-label={dark ? r.theme.light : r.theme.dark}>{dark ? <Sun /> : <Moon />}</button>
@@ -171,8 +174,8 @@ export default function SampleReader({ language, onClose }: { language: Language
       <div className="sample-scroll" ref={track}>
         {(mode === "story" || mode === "listen") && <>
           <div className="sample-scale">
-            <button onClick={() => setFont(font - 3)} disabled={font <= 17} aria-label={r.smallerTitle}>A−</button>
-            <button onClick={() => setFont(font + 3)} disabled={font >= 35} aria-label={r.largerTitle}>A+</button>
+            <button onClick={() => setFont(font - 3)} disabled={font <= 17} aria-label={r.smallerTitle}><ZoomOut aria-hidden="true" /></button>
+            <button onClick={() => setFont(font + 3)} disabled={font >= 35} aria-label={r.largerTitle}><ZoomIn aria-hidden="true" /></button>
             {mode === "story" ? <button onClick={() => {
               if (store(words)) setMessage(c.bookmark); else setMessage(r.bookmarkError(r.stop));
             }}>{message === c.bookmark ? <BookmarkCheck /> : <Bookmark />}{message === c.bookmark ? c.bookmark : r.stop}</button> : <button onClick={() => go("story")}><BookOpen />{story.title}</button>}
@@ -212,7 +215,7 @@ export default function SampleReader({ language, onClose }: { language: Language
           </div>)}
         </div>}
         <div className="sample-coach">
-          <ShyraqAvatar subscribeVoiceLevel={idle} playing={playing} mood={won ? "celebrate" : "encourage"} />
+          <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={idle} playing={playing} mood={won ? "celebrate" : "encourage"} />
           <div role="status"><b>{guide.title}</b>{message || (mode === "game" ? (won ? r.wellDone + "!" : guess != null ? c.again : c.find) :
             mode === "story" ? (entry ? c.practice : guide.ready) : mode === "words" ? r.practise : c.hint)}</div>
         </div>

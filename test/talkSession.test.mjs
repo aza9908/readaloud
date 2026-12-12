@@ -1,3 +1,4 @@
+import { playTickle } from "../src/lib/ticklePlayback.ts";
 import { ConversationFlame, flameCue, flameTone, laughDuration, tickleAt, voicePitch } from "../src/lib/flameResponse.ts";
 import { createMotion } from "../src/lib/shyraqMotion.ts";
 import { restingMouth } from "../src/lib/guideArticulation.ts";
@@ -348,4 +349,24 @@ test("the Kazakh take breathes between its two chuckles and Қойшы", () => {
   assert.equal(laughDuration("kk"), .89);
   assert.equal(laughDuration("ru"), 1.2);
   assert.equal(laughDuration("en"), 1.2);
+});
+
+test("a giggle releases the listening turn exactly once, including interruption and denied autoplay", async () => {
+  for (const reason of ["ended", "pause", "error", "close", "blocked"]) {
+    const events = [];
+    const clip = {
+      play: async () => {
+        if (reason === "blocked") throw Object.assign(new Error(), { name: "NotAllowedError" });
+        if (reason !== "error") clip.onplaying();
+      },
+      pause: () => clip.onpause?.(),
+    };
+    const cancel = playTickle(clip, (played, blocked) => events.push([played, blocked]));
+    if (reason === "blocked") await Promise.resolve();
+    else if (reason !== "close") clip["on" + reason]();
+    cancel();
+    cancel();
+    assert.deepEqual(events, [[reason !== "error" && reason !== "blocked", reason === "blocked"]], reason);
+    assert.equal(clip.onended, null);
+  }
 });

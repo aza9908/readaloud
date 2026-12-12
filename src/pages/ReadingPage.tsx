@@ -1096,7 +1096,7 @@ function ReadingSessionPage() {
         </nav>
         {guideError && <p role="status" className="reader-compatibility">{ui.voiceDown}</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
-          {reader.isListening ? (
+          {reader.isListening && (
             <div className="reader-live-row">
               <div className="reader-live-prompt">
                 <span className="reader-live-dot" aria-hidden="true" />
@@ -1111,37 +1111,16 @@ function ReadingSessionPage() {
                   {ui.skip} <SkipForward size={16} strokeWidth={2.2} aria-hidden="true" />
                 </button>
                 <button className="reader-pause" aria-label={ui.pause} title={ui.pause} onClick={reader.pause}>
-                  <Pause size={18} strokeWidth={2.3} aria-hidden="true" />
+                  <Pause size={18} strokeWidth={2.3} aria-hidden="true" /><span>{ui.pause}</span>
                 </button>
               </div>
             </div>
-          ) : !pageDone ? (
-            pageIndex === 0 && trickyWords.length >= 2 && <button type="button" className="warmup-offer"
-              onClick={() => { openTricky("warmup"); }}>
-              <Flame size={18} aria-hidden="true" />
-              <span><strong>{ui.warmup}</strong>: {ui.warmupWords(Math.min(3, trickyWords.length))}</span>
-            </button>
-          ) : null}
+          )}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>{ui.deviceSwitch}</button>}
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             {ui.deviceDownload(reader.deviceDownloadMB)}
           </p>}
-          {!reader.isStarting && !reader.isListening && <div className="reader-paused-actions" id="reader-tools" role="group" aria-label={ui.controls} tabIndex={-1}>
-            {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
-              onClick={() => { openTricky("glossary"); }}>
-              <BookA size={24} aria-hidden="true" /><span>{ui.words}</span>
-            </button>}
-            {canRecordClips && !pageDone && <button className="reader-bookmark reader-tile" data-tone="sounds" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
-              <Ear size={24} aria-hidden="true" /><span>{ui.sounds}</span>
-            </button>}
-            <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
-              <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
-            </button>
-            <GuideSettingsButton language={guideLanguage}
-              allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
-          </div>}
-
           {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{engineText(guideLanguage, reader.listeningHint)}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{engineText(guideLanguage, reader.speechError)}</p>}
           {!reader.isSupported && (
@@ -1152,18 +1131,38 @@ function ReadingSessionPage() {
           )}
         </div>
       </footer>
-      {!reader.isListening && <FloatingGo key={pageIndex} ui={ui} cancel={reader.isStarting ? reader.pause : undefined}>
-        {pageDone ? (
-          <button type="button" className="btn-primary reader-go" onClick={forward}>
-            {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
+      {!reader.isListening && <div className="reader-command-group">
+        <FloatingGo key={pageIndex} ui={ui} cancel={reader.isStarting ? reader.pause : undefined}>
+          {pageDone ? (
+            <button type="button" className="btn-primary reader-go" onClick={forward}>
+              {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="button" className="btn-primary reader-go" onClick={startReading}
+              disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
+              <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
+            </button>
+          )}
+        </FloatingGo>
+        {!reader.isStarting && <div className="reader-paused-actions" id="reader-tools" role="group" aria-label={ui.controls} tabIndex={-1}>
+          {trickyWords.length >= 2 && !pageDone && <button type="button" className="reader-bookmark reader-tile" data-tone="warmup"
+            aria-label={ui.warmup + " · " + ui.warmupWords(Math.min(3, trickyWords.length))} onClick={() => openTricky("warmup")}>
+            <Flame size={24} aria-hidden="true" /><span>{ui.warmup}</span>
+          </button>}
+          {trickyWords.length > 0 && <button className="reader-bookmark reader-tile" data-tone="words" aria-label={ui.wordsTitle} title={ui.wordsTitle}
+            onClick={() => { openTricky("glossary"); }}>
+            <BookA size={24} aria-hidden="true" /><span>{ui.words}</span>
+          </button>}
+          {canRecordClips && !pageDone && <button className="reader-bookmark reader-tile" data-tone="sounds" disabled={guidePlaying} aria-label={practiceLabel} title={practiceLabel} onClick={openPractice}>
+            <Ear size={24} aria-hidden="true" /><span>{ui.sounds}</span>
+          </button>}
+          <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
+            <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
           </button>
-        ) : (
-          <button type="button" className="btn-primary reader-go" onClick={startReading}
-            disabled={!reader.isSupported || reader.isStarting || guidePlaying}>
-            <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
-          </button>
-        )}
-      </FloatingGo>}
+          <GuideSettingsButton language={guideLanguage}
+            allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
+        </div>}
+      </div>}
       </div>}
       </div>
 

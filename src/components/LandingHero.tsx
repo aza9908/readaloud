@@ -3,18 +3,22 @@
  * showing a sample from the child's bookshelf and three benefits, then features and parents' questions.
  */
 import { Fragment, lazy, Suspense, useState, type ReactNode } from "react";
-import { ArrowDown, BookOpen, ChevronDown, AudioLines, Bookmark, ChevronLeft, MessageCircle, Mic, Moon, Sparkles, Volume2, Languages, FileBarChart2 } from "lucide-react";
+import { ArrowDown, BookA, Bookmark, ChevronDown, ChevronLeft, Coins, Ear, Flame, MessageCircle, Mic, Moon, Settings2, Sun, Volume2, Languages, FileBarChart2, ZoomIn, ZoomOut } from "lucide-react";
 import { LANDING } from "@/lib/landingCopy";
-import { GUIDE_PANEL_COPY, PAGE_REWARDS_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
-import { shownWithHyphens } from "@/lib/syllableDisplay";
+import { GUIDE_PANEL_COPY, GUIDE_SETTINGS_COPY, PAGE_REWARDS_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
+import { ReaderTitle } from "./ReaderTitle";
+import { separatorBefore, syllablePieces } from "@/lib/syllableDisplay";
 import type { Language } from "@/lib/types";
 import { BookserIcon } from "./BookserIcon";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import hen from "@/assets/library/kurochka-01.webp";
 import camel from "@/assets/library/camel-horns-01.webp";
 import henny from "@/assets/library/henny-penny-01.webp";
+import sprigs from "@/assets/page-ornaments/6-7--1.webp";
+import scallops from "@/assets/page-ornaments/6-7--3.webp";
 
-const pageArt = { ru: hen, kk: camel, en: henny };
+// Same first pages and printed borders as the 6–7 edition. Keep the full library in the lazy sample.
+const pageArt = { ru: [hen, sprigs], kk: [camel, scallops], en: [henny, scallops] };
 const silentPreview = () => () => undefined;
 const SampleReader = lazy(() => import("./SampleReader"));
 
@@ -23,37 +27,59 @@ function ReadingSample({ language }: { language: Language }) {
   const sample = LANDING[language].sample;
   const c = READER_COPY[language], guide = GUIDE_PANEL_COPY[language];
   const words = sample.text.split(" ");
+  const [illustration, border] = pageArt[language];
+  const rewards = PAGE_REWARDS_COPY[language];
   return <div className="phone-screen" aria-hidden="true">
     <div className="phone-book">
       <span className="phone-round"><ChevronLeft /></span>
-      <div><strong>{sample.title}</strong><small>{sample.page} · <u>{c.source}</u></small></div>
-      <span className="phone-round"><Moon /></span>
+      <div>
+        <strong className="reader-title"><ReaderTitle title={sample.title} /></strong>
+        <small>{sample.page} · <u>{c.source}</u></small>
+      </div>
+      <span className="phone-round"><Moon /><Sun /></span>
     </div>
     <div className="phone-options">
-      <span className="phone-size"><b>A−</b><b>A+</b></span>
-      <span>0%　0:00 · 0 {c.wpm}</span>
-      <span className="phone-coins"><BookserIcon value="coins" />12</span>
-    </div>
-    <div className="phone-progress" />
-    <div className="phone-page">
-      <div className="phone-leaf">
-        <small><Volume2 />{WORD_HELP_COPY[language].tap}</small>
-        <p className="phone-passage">{words.map((word, i) => <Fragment key={i}>
-          {i > 0 && " "}<span data-state={!i ? "current" : undefined}>{shownWithHyphens(word, language)}</span>
-        </Fragment>)}</p>
+      <span className="phone-size"><b><ZoomOut /></b><b><ZoomIn /></b></span>
+      <div className="phone-meter">
+        <span><b>0%</b>0:00 · 0 {c.wpm}</span>
+        <div className="phone-progress" />
       </div>
-      <img className="phone-art" src={pageArt[language]} width={960} height={640} alt="" decoding="async" />
+      <span className="phone-coins"><Coins />12</span>
+    </div>
+    <div className="phone-page">
+      <div className="phone-leaf reading-canvas">
+        <small><Volume2 />{WORD_HELP_COPY[language].tap}</small>
+        <p className="phone-passage">{words.map((word, i) => {
+          const pieces = syllablePieces(word, language);
+          return <Fragment key={i}>{i > 0 && " "}
+            <span className={(pieces ? "syl-split" : "") + (i === 0 ? " word-current" : "")}>
+              {pieces?.map((piece, j) => <span key={j} className={separatorBefore(pieces, j) ? "syl syl-sep" : "syl"}>{piece}</span>) ?? word}
+            </span>
+          </Fragment>;
+        })}</p>
+      </div>
+      <div className="phone-art" style={{ backgroundImage: `url(${border})` }}>
+        <img src={illustration} width={960} height={640} alt="" decoding="async" />
+      </div>
     </div>
     <div className="phone-guide">
-      <ShyraqAvatar subscribeVoiceLevel={silentPreview} mood="encourage" playing={false} />
+      <span className="phone-flame"><ShyraqAvatar subscribeVoiceLevel={silentPreview} mood="encourage" playing={false} /></span>
       <p><strong>{guide.title}</strong>{guide.ready}</p>
       <span className="phone-round"><MessageCircle /></span>
     </div>
-    <div className="phone-reward"><BookserIcon value="coins" />{PAGE_REWARDS_COPY[language].title}<b>0 / {words.length}</b></div>
+    <div className="phone-reward">
+      <span><Coins /></span>
+      <div>
+        <strong>{rewards.title}<b>0 / {words.length}</b></strong>
+        <div className="phone-progress" />
+        <small>{rewards.tip}</small>
+      </div>
+    </div>
     <div className="phone-activity"><Mic />{c.read}</div>
     <div className="phone-tools">
-      <span><Sparkles />{c.warmup}</span><span><BookOpen />{c.words}</span>
-      <span><AudioLines />{c.sounds}</span><span><Bookmark />{c.stop}</span>
+      <span><Flame />{c.warmup}</span><span><BookA />{c.words}</span>
+      <span><Ear />{c.sounds}</span><span><Bookmark />{c.stop}</span>
+      <span><Settings2 />{GUIDE_SETTINGS_COPY[language].short}</span>
     </div>
   </div>;
 }

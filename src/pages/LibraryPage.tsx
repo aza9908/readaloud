@@ -20,6 +20,7 @@ import { badgeById } from "@/lib/achievements";
 import {
   LANGUAGES, type Achievement, type Book, type ChildProfile, type Language, type ReadingSession,
 } from "@/lib/types";
+import { CHILD_NAV, HOME, PROGRESS } from "@/lib/childCopy";
 import { LibraryDock } from "@/components/LibraryDock";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { useShyraqChat } from "@/components/ShyraqChat";
@@ -53,10 +54,10 @@ import { arrangeByAge } from "@/lib/shelfAges";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 
 const shelfTopics = [
-  { id: "science", label: "Наука", icon: FlaskConical },
-  { id: "adventure", label: "Приключения", icon: Compass },
-  { id: "games", label: "Книги-игры", icon: Gamepad2 },
-  { id: "tales", label: "Сказки", icon: BookOpen },
+  { id: "science", icon: FlaskConical },
+  { id: "adventure", icon: Compass },
+  { id: "games", icon: Gamepad2 },
+  { id: "tales", icon: BookOpen },
 ] as const;
 
 function fmtDuration(ms: number): string {
@@ -99,6 +100,8 @@ export default function LibraryPage() {
   const guideVoice = useGuideVoice();
   const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel, playing: voicePlaying } = guideVoice;
   const guide = useGuidePreferences();
+  const nav = CHILD_NAV[guide.language];
+  const topics = feedLabels[guide.language];
   /** First run: the mission card, and what Shyraq says by himself after a quiet moment. */
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
   const idle = useSpokenLine(guideVoice);
@@ -304,44 +307,44 @@ export default function LibraryPage() {
     <main className="world-shell library-shell child-shell">
       <ChildBar profile={profile} />
 
-      <ShyraqSays id="library-title" title="Что будем читать?" voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
+      <ShyraqSays id="library-title" title={nav.choose} voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
         action={<button type="button" className="talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
           <Mic size={20} aria-hidden="true" />{chat.label}
         </button>}>
         {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         <dl className="shelf-stats">
-          <div><dt>Прочитано книг</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
-          <div data-stat="coins"><dt>Монет</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString("ru")}</dd></div>
+          <div><dt>{PROGRESS[guide.language].books}</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
+          <div data-stat="coins"><dt>{HOME[guide.language].coins}</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString(guide.language)}</dd></div>
         </dl>
       </ShyraqSays>
       {chat.sheet}
 
-      <section className="library-shelf" aria-labelledby="bookshelf">
-        <div className="collection-heading">
-          <h2 id="bookshelf" tabIndex={-1} className="sr-only">Книжная полка</h2>
+      <section className="library-shelf" aria-labelledby="shelf-heading">
+        <div className="library-tools">
           <LibraryDock onProgress={() => setShowProgress(true)} activities={[
-            { label: "Рейтинг", icon: Trophy, open: () => setShowRating(true) },
-            { label: "Хотелки", icon: Gift, open: () => setShowRewards(true) },
-            { label: "Герои", icon: Shirt, open: () => setShowShop(true) },
-            { label: "Карточки", icon: Layers, open: () => setShowCards(true) },
-            { label: "Отчёт для родителя", icon: LockKeyhole, open: () => navigate("/dashboard?profile="+encodeURIComponent(profile.id)) },
+            { label: nav.ranking, icon: Trophy, open: () => setShowRating(true) },
+            { label: nav.wishlist, icon: Gift, open: () => setShowRewards(true) },
+            { label: nav.heroes, icon: Shirt, open: () => setShowShop(true) },
+            { label: nav.cards, icon: Layers, open: () => setShowCards(true) },
+            { label: nav.report, icon: LockKeyhole, open: () => navigate("/dashboard?profile="+encodeURIComponent(profile.id)) },
           ]} />
-        </div>
-          <div className="shelf-filter language-choices" role="group" aria-label="Язык книг">
+          <div className="shelf-filter language-choices" role="group" aria-label={nav.language}>
             {LANGUAGES.map((l) => (
               <button key={l.value} type="button" lang={l.value} aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>
                 {l.label}
               </button>
             ))}
           </div>
+        </div>
 
-          <div className="shelf-topics" role="group" aria-label="Темы книг" ref={topicsRow}>
-            <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>Моя полка</button>
-            {shelfTopics.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-topic={id}
-              aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{label}</button>)}
+          <div className="shelf-topics" lang={guide.language} role="group" aria-label={nav.topics} ref={topicsRow}>
+            <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
+            {shelfTopics.map(({ id, icon: Icon }) => <button key={id} type="button" data-topic={id}
+              aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{topics[id]}</button>)}
           </div>
 
-          <div className="shelf-books" data-layout={wide ? "grid" : "feed"}>
+          <h2 id="shelf-heading" className="sr-only">{nav.shelf}</h2>
+          <div className="shelf-books" id="bookshelf" role="group" aria-labelledby="shelf-heading" tabIndex={-1} data-layout={wide ? "grid" : "feed"}>
             {booksUnavailable && <div className="card p-5" role="status">
               Не удалось загрузить книги. <button className="bar-link underline" onClick={() => void reload()}>Повторить</button>
             </div>}
@@ -412,10 +415,10 @@ export default function LibraryPage() {
             </button>}
           </div>
 
-          <div className="shelf-more">
-            <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />Подобрать книгу</button>
-            <button className="btn-ghost add-book" onClick={startUpload}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />Добавить свою книгу</button>
-            {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />Свои книги: управление</button>}
+          <div className="shelf-more" lang={guide.language}>
+            <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />{nav.pick}</button>
+            <button className="btn-ghost add-book" onClick={startUpload}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />{nav.add}</button>
+            {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />{nav.manage}</button>}
           </div>
       </section>
       <ChildTabBar profileId={profile.id} current="library" />
@@ -512,12 +515,12 @@ export default function LibraryPage() {
       )}
 
       {showProgress && (
-        <RoomSheet returnFocus=".dock-progress" title="Мои успехи" onClose={() => setShowProgress(false)} className="progress-sheet space-y-5">
+        <RoomSheet returnFocus=".dock-progress" title={nav.progress} onClose={() => setShowProgress(false)} className="progress-sheet space-y-5">
             <div className="sheet-toolbar">
               <div className="flex items-center gap-2">
                 <ProfileAvatar profileId={profile.id} value={profile.avatar} size={38} />
                 <div>
-                  <h2 className="font-display font-extrabold text-xl text-ink dark:text-white leading-none">Мои успехи</h2>
+                  <h2 className="font-display font-extrabold text-xl text-ink dark:text-white leading-none">{nav.progress}</h2>
                   <p className="text-sm text-ink-faint">{profile.name}</p>
                 </div>
               </div>
@@ -526,10 +529,10 @@ export default function LibraryPage() {
 
             <ReadingMetrics books={profile.booksCompleted} time={fmtDuration(profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
 
-            <RewardsPanel language={language} coins={profile.coins ?? 0} />
+            <RewardsPanel language={guide.language} coins={profile.coins ?? 0} />
 
             <div>
-              <p className="font-display font-bold text-ink dark:text-white mb-2">Книги по языкам</p>
+              <p className="font-display font-bold text-ink dark:text-white mb-2">{nav.languages}</p>
               <div className="grid grid-cols-3 gap-3 text-center">
                 {LANGUAGES.map((l) => (
                   <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
@@ -542,9 +545,9 @@ export default function LibraryPage() {
             </div>
 
             <div>
-              <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="cup" line size={17} /> Награды</p>
+              <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="cup" line size={17} /> {PROGRESS[guide.language].badges}</p>
               {achievements.length === 0
-                ? <p className="text-sm text-ink-faint">Пока нет наград. Начни читать!</p>
+                ? <p className="text-sm text-ink-faint">{nav.empty}</p>
                 : (
                   <div className="grid sm:grid-cols-2 gap-2">
                     {achievements.sort((a, b) => b.earnedAt - a.earnedAt).map((a) => {
@@ -557,7 +560,7 @@ export default function LibraryPage() {
 
             {completedSessions.length > 0 && (
               <div>
-                <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="book" line size={17} /> Прочитано</p>
+                <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="book" line size={17} /> {nav.finished}</p>
                 <div className="space-y-2">
                   {completedSessions.map((s) => (
                     <div key={s.id} className="rounded-2xl border border-black/5 dark:border-white/5 p-3 flex items-center justify-between">

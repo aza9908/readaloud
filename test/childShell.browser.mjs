@@ -17,7 +17,7 @@ export function dismissRewards(page) {
 
 /**
  * Nothing in a child screen's cards may be cut off on a small Android phone, also with the large
- * system font (root font 130%): no element inside a card, the header, Shyraq's bubble or the tabs is
+ * system font (root font 130%): no element inside a card, the header, Shyraq's bubble, library tools or the tabs is
  * wider than its box, and the page never scrolls sideways. Returns the offenders for the message.
  */
 export async function clippedOnSmallPhone(page, ready = ".child-tabs") {
@@ -37,8 +37,12 @@ export async function clippedOnSmallPhone(page, ready = ".child-tabs") {
       offenders.push(...await probe.evaluate(zoom => {
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`${zoom || "100%"} page ${document.documentElement.scrollWidth}px wide`);
-        const roots = document.querySelectorAll(".child-shell :is(.kid-card, .child-bar, .shyraq-says, .child-tabs)");
+        const roots = document.querySelectorAll(".child-shell :is(.kid-card, .child-bar, .shyraq-says, .child-tabs, .library-tools, .feed-top)");
         for (const root of roots) {
+          for (const control of root.querySelectorAll(".child-tab, .library-tools :is(button,a), .feed-arrows button")) {
+            const { width, height } = control.getBoundingClientRect();
+            if (Math.min(width, height) < 44) found.push(`${zoom || "100%"} ${control.outerHTML.slice(0, 48)} under 44px`);
+          }
           for (const el of [root, ...root.querySelectorAll("*")]) {
             // Screen-reader-only text (1 px boxes), drawings and decorative art that is meant to
             // stick out of its circle (Shyraq's flame, the streak count) are not text being cut.

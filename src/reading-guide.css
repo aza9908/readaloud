@@ -935,10 +935,8 @@
 .reader-settings-row span { display: grid; gap: .2rem; }
 .reader-settings-row small { color: var(--muted); font-size: .86rem; line-height: 1.35; }
 
-/* A single primary action in normal flow. On a phone the two transparent wrappers
-   make the entire book its sticky containing block. On wide screens it sticks to the
-   bottom of the side rail. Its full height, including the ember edge and safe area, is
-   always reserved after the tools so even the last row can be scrolled into view. */
+/* Keep the primary action and its shortcuts within reach, with real space
+   reserved in the scroll flow even when Safari's toolbars expand. */
 .reader-command {
   position: sticky; bottom: 0; z-index: 20; flex: none;
   display: flex; align-items: stretch; gap: .625rem;
@@ -979,7 +977,7 @@
     position: sticky; bottom: 0; max-height: 42dvh; overflow-y: auto;
     margin-bottom: 0; background: var(--surface);
   }
-  .reader-dock .reader-live { order: -1; }
+  .reader-dock .reader-live { order: -1; position: sticky; top: 0; z-index: 2; background: var(--surface); }
   .reader-dock .reader-live-actions { gap: .5rem; margin-left: auto; }
   .reader-dock .reader-live-row { flex-wrap: wrap; }
   .reader-dock .reader-live-prompt { flex: 1 1 6rem; }
@@ -997,8 +995,69 @@
   .reader-dock .reader-guide-copy p { font-size: 1.0625rem; }
 }
 @media (max-width: 23rem) {
-  .reader-dock .reader-paused-actions:has(> :nth-child(4)) { display: grid; grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .875rem; }
-  .reader-dock .reader-paused-actions:has(> :nth-child(4)) > button { flex-direction: row; gap: .375rem; min-height: 3.5rem; }
   .reader-command .reader-go { font-size: 1rem; padding-inline: .5rem; }
   .reader-command .reader-jump { min-width: 4rem; }
+}
+
+
+/* Reading on a phone. Use the same actions and handlers as the side rail. */
+.reader-controls .reader-paused:empty { display: none; }
+.reader-dock .reader-live-actions .reader-pause {
+  gap: .2rem; flex-direction: column; width: auto; min-width: 3.625rem; min-height: 3.25rem;
+  font-size: .8125rem; font-weight: 750; line-height: 1.05;
+}
+.reader-dock .reader-paused-actions [data-tone="warmup"] svg { color: #bc4d17; }
+.dark .reader-dock .reader-paused-actions [data-tone="warmup"] svg { color: #ffb660; }
+@media (max-width: 59.99rem), (max-height: 32rem) {
+  .reader-command-group {
+    position: sticky; z-index: 21; bottom: 0; flex: none; width: min(100%, 42.5rem); margin-inline: auto;
+    background: var(--surface); border-top: 1px solid var(--edge);
+    padding: .5rem max(.5rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left));
+    box-shadow: 0 -6px 16px -10px rgb(36 25 63 / .24);
+  }
+  .reader-command-group .reader-command {
+    position: static; width: 100%; padding: 0 .25rem .625rem; border: 0; box-shadow: none;
+  }
+  .reader-command-group .reader-paused-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+  .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button) {
+    flex: 1 0 auto; min-width: 44px; width: auto; min-height: 54px; padding: .3125rem .125rem; gap: .24rem;
+    background: transparent; border: 0; border-radius: .875rem; box-shadow: none;
+    color: var(--accent-ink); font: 730 clamp(.75rem, 3.45vw, .9rem)/1.16 var(--font-display);
+    touch-action: manipulation;
+  }
+  .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button):active {
+    background: var(--guide-lilac); transform: translateY(1px);
+  }
+  .reader-command-group .reader-paused-actions svg { width: 1.4rem; height: 1.4rem; stroke-width: 2.2; }
+  .reader-dock .reader-controls[data-stay-visible="true"] {
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom));
+    padding-left: max(.625rem, env(safe-area-inset-left)); padding-right: max(.625rem, env(safe-area-inset-right));
+  }
+  .reader-controls[data-stay-visible="true"] .reader-page-rewards { padding-block: .35rem; }
+  .reader-controls[data-stay-visible="true"] .reader-reward-caption { display: none; }
+  .reader-controls[data-stay-visible="true"] .reader-reward-medal { width: 2rem; }
+  .reader-dock .reader-live-row { gap: .375rem; }
+  .reader-dock .reader-live-actions .reader-skip { min-height: 48px; padding-inline: .375rem; }
+  .reader-dock .reader-live-prompt { padding-inline-start: 0; flex-basis: 5rem; }
+}
+@media (min-width: 60rem) and (min-height: 32.01rem) {
+  .reader-command-group { display: flex; flex-direction: column-reverse; }
+  .reader-command-group .reader-paused-actions { gap: .5rem; padding: 0 .75rem .625rem; }
+  .reader-command-group .reader-paused-actions [data-tone="warmup"] {
+    flex-basis: 100%; flex-direction: row; min-height: 48px; gap: .5rem;
+  }
+}
+@media (max-width: 22rem) {
+  .reader-command-group { padding-inline: 6px; }
+  .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button) {
+    padding-inline: 1px; font-size: clamp(12px, 3.85vw, .85rem);
+  }
+}
+@media (max-height: 32rem) and (min-width: 34rem) {
+  .reader-command-group { display: flex; align-items: center; gap: .5rem; width: 100%; }
+  .reader-command-group .reader-command:has(+ .reader-paused-actions) { flex: 1; min-width: 0; padding-bottom: .375rem; }
+  .reader-command-group .reader-command .reader-go { min-height: 48px; font-size: 1rem; padding-inline: .375rem; }
+  .reader-command-group .reader-paused-actions { flex: 1.55; }
+  .reader-command-group .reader-jump:not(.reader-cancel) { min-width: 3rem; padding-inline: .25rem; font-size: .75rem; }
+  .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button) { font-size: .75rem; }
 }

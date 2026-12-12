@@ -40,6 +40,22 @@ try {
       await landing.locator(".phone-screen img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
       await landing.locator(".landing-phone").evaluate(el => el.scrollIntoView({ block: "center" }));
       await check(landing, `landing ${label}`);
+      if (width === 390) {
+        // One accessible target on the miniature opens real, touch-sized magnifiers.
+        const title = await landing.locator(".phone-book .reader-title").textContent();
+        assert.equal(await landing.locator(".phone-size svg").count(), 2);
+        assert.equal(await landing.locator(".phone-meter .phone-progress").isVisible(), true);
+        assert.equal(await landing.locator(".phone-coins").isVisible(), true);
+        await landing.locator(".phone-open").click();
+        const sample = landing.locator("dialog.sample-reader[open]");
+        assert.equal(await sample.locator(".sample-source .reader-title").textContent(), title);
+        const size = () => sample.locator(".sample-text > div").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+        const initial = await size();
+        await sample.locator(".sample-scale button").nth(1).click();
+        assert.ok(await size() > initial);
+        await sample.locator(".sample-scale button").first().click();
+        assert.equal(await size(), initial);
+      }
       await context.close();
 
       // The reader (not at 390 and 768: the landing is what those sizes add), before reading and with the page done (the big button and its 3D edge).

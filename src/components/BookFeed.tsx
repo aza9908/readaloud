@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Play } from "lucide-react";
+import { prefersReducedMotion } from "@/lib/motion";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import { BookJacket } from "./BookJacket";
 import { BookserIcon } from "./BookserIcon";
 import { useRubberBand } from "@/hooks/useRubberBand";
@@ -31,6 +32,7 @@ export const feedLabels: Record<Language, {
   read: string; resume: string; again: string; mission: string; done: string; fresh: string; challenge: string; mine: string;
   reference: string; locked: string; pages: (n: number) => string; ages: (band: AgeBand) => string;
   shelf: string; tales: string; adventure: string; science: string; games: string; position: (i: number, n: number) => string;
+  previous: string; next: string;
   otherAges: string; allAges: (hidden: number) => string; fewerAges: string;
 }> = {
   ru: {
@@ -39,6 +41,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} стр.`, ages: band => `${band.replace("-", "–")} лет`,
     shelf: "Моя полка", tales: "Сказки", adventure: "Приключения", science: "Наука", games: "Книги-игры",
     position: (i, n) => `Книга ${i} из ${n}`,
+    previous: "Предыдущая книга", next: "Следующая книга",
     otherAges: "Для другого возраста", allAges: n => `Показать книги для всех возрастов (ещё ${n})`, fewerAges: "Скрыть книги для старших и младших",
   },
   kk: {
@@ -47,6 +50,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} бет`, ages: band => `${band.replace("-", "–")} жас`,
     shelf: "Менің сөрем", tales: "Ертегілер", adventure: "Шытырман оқиғалар", science: "Ғылым", games: "Ойын-кітаптар",
     position: (i, n) => `${n} кітаптың ${kkPossessive(i)}`,
+    previous: "Алдыңғы кітап", next: "Келесі кітап",
     otherAges: "Басқа жасқа арналған", allAges: n => `Барлық жасқа арналған кітаптарды көрсету (тағы ${n})`, fewerAges: "Үлкендер мен кішілерге арналғанын жасыру",
   },
   en: {
@@ -55,6 +59,7 @@ export const feedLabels: Record<Language, {
     pages: n => `${n} ${n === 1 ? "page" : "pages"}`, ages: band => `ages ${band.replace("-", "–")}`,
     shelf: "My shelf", tales: "Tales", adventure: "Adventures", science: "Science", games: "Game books",
     position: (i, n) => `Book ${i} of ${n}`,
+    previous: "Previous book", next: "Next book",
     otherAges: "For other ages", allAges: n => `Show books for all ages (${n} more)`, fewerAges: "Hide books for much older or younger readers",
   },
 };
@@ -134,6 +139,8 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
   onOpen: (entry: FeedEntry, from?: HTMLElement) => void; children?: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const previous = useRef<HTMLButtonElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
   const dots = useRef<HTMLOListElement>(null);
   const counter = useRef<HTMLOutputElement>(null);
   const t = feedLabels[language] ?? feedLabels.ru;
@@ -141,12 +148,35 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
   // Past the first or the last book the row stretches and springs back instead of stopping dead.
   useRubberBand(scroller);
 
+  // Scroll only this shelf. scrollIntoView would also move the page on iOS.
+  const step = (direction: -1 | 1) => {
+    const row = scroller.current;
+    if (!row) return;
+    const [first, second] = row.querySelectorAll<HTMLElement>(".feed-card");
+    if (!second) return;
+    const stride = second.offsetLeft - first.offsetLeft;
+    if (stride <= 0) return;
+    const target = Math.max(0, Math.min(count - 1, Math.round(row.scrollLeft / stride) + direction));
+    row.scrollTo({ left: target * stride, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  };
+
   // The card in the middle is marked on the DOM; no React state changes while the child swipes.
   useEffect(() => {
     const root = scroller.current;
     if (!root || typeof IntersectionObserver === "undefined") return;
     const cards = Array.from(root.querySelectorAll<HTMLElement>(".feed-card"));
     if (cards.length === 0) return;
+    // Several cards can be visible at once on a tablet. Use the scroll
+    // limits, not the last card reported by IntersectionObserver, for arrows.
+    const updateArrows = () => {
+      if (previous.current) previous.current.disabled = root.scrollLeft <= 1;
+      if (next.current) next.current.disabled = root.scrollLeft + root.clientWidth >= root.scrollWidth - 1;
+    };
+    updateArrows();
+    root.addEventListener("scroll", updateArrows, { passive: true });
+    const size = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(updateArrows);
+    size?.observe(root);
+    size?.observe(cards[0]);
     const observer = new IntersectionObserver(items => {
       for (const item of items) {
         const card = item.target as HTMLElement;
@@ -155,17 +185,33 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
         if (active) card.dataset.active = "true"; else delete card.dataset.active;
         const dot = dots.current?.children[index] as HTMLElement | undefined;
         if (dot) { if (active) dot.dataset.active = "true"; else delete dot.dataset.active; }
-        if (active && counter.current) counter.current.textContent = t.position(index + 1, cards.length);
+        if (active) {
+          if (counter.current) counter.current.textContent = t.position(index + 1, cards.length);
+        }
       }
     }, { root, threshold: [0.6] });
     cards.forEach(card => observer.observe(card));
-    return () => observer.disconnect();
-  }, [count, t]);
+    return () => {
+      observer.disconnect();
+      size?.disconnect();
+      root.removeEventListener("scroll", updateArrows);
+    };
+  }, [entries, t]);
 
   return (
     <section className="book-feed-section" aria-labelledby={id}>
-      <h3 id={id} className="book-feed-heading">{heading}</h3>
-      <div className="book-feed" ref={scroller} role="list">
+      <div className="feed-top" lang={language}>
+        <h3 id={id} className="book-feed-heading">{heading}</h3>
+        {count > 1 && <div className="feed-arrows" role="group" aria-labelledby={id}>
+          <button type="button" ref={previous} aria-label={t.previous} aria-controls={id + "-row"} onClick={() => step(-1)}>
+            <ChevronLeft size={24} aria-hidden="true" />
+          </button>
+          <button type="button" ref={next} aria-label={t.next} aria-controls={id + "-row"} onClick={() => step(1)}>
+            <ChevronRight size={24} aria-hidden="true" />
+          </button>
+        </div>}
+      </div>
+      <div className="book-feed" id={id + "-row"} ref={scroller} role="list">
         {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen}
           fresh={entry.book.id === highlightId} sizes="(min-width: 64rem) 22rem, (min-width: 44rem) 34rem, 76vw" />)}
         {children}

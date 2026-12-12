@@ -124,3 +124,25 @@ test("a room that slowly gets louder does not start a turn on its own", () => {
   for (let i = 0; i < samples.length; i++) samples[i] = random() * (0.002 + 0.02 * i / samples.length);
   assert.equal(hear(samples).state, "silent");
 });
+
+test("a tickle may pause a quiet turn but never a voice onset or a thinking pause", () => {
+  const turn = new UtteranceEnd(RATE, limits);
+  turn.push(audio([[.5, 0]]));
+  assert.equal(turn.waitingQuietly, true);
+  turn.push(audio([[.02, .09]]));
+  assert.equal(turn.state, "waiting");
+  assert.equal(turn.waitingQuietly, false);
+  turn.push(audio([[.04, 0]]));
+  assert.equal(turn.waitingQuietly, false);
+  turn.push(audio([[.5, .09], [.4, 0]]));
+  assert.equal(turn.state, "speaking");
+  assert.equal(turn.waitingQuietly, false);
+  turn.push(audio([[1, 0]]));
+  assert.equal(turn.waitingQuietly, false);
+});
+
+test("a quiet frame in the middle of microphone calibration does not release a voice onset", () => {
+  const turn = new UtteranceEnd(RATE, limits);
+  turn.push(audio([[.1, .1], [.02, 0]], 0));
+  assert.equal(turn.waitingQuietly, false);
+});
