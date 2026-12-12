@@ -184,11 +184,10 @@ jobs:
           LAT_LABEL=control LAT_TUNE='{"enabled":0}' LAT_RECORD=/tmp/replay-$l.json LAT_DUMP=1 node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-control.log 2>&1 &
           wait
           run() { LAT_LABEL=$1 LAT_TUNE="$2" LAT_REPLAY=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-$1.log 2>&1; }
-          run after '{}'
-          run ahead3 '{"maxAhead":3}'
-          run ahead3lead24 '{"maxAhead":3,"maxLead":2.4}'
-          run guard0 '{"guard":0}'
-          run forward '{"snapOnAnchor":0}'
+          run predictive '{"enabled":1}'
+          run predictive-ahead3 '{"enabled":1,"maxAhead":3}'
+          run predictive-twice '{"enabled":1,"block":3}'
+          run predictive-nodelay '{"enabled":1,"passDelay":0}'
           cat /tmp/sr-*.log | grep 'LATENCY ' > /tmp/same-runner-$l.jsonl
           grep '^DUMP ' /tmp/sr-control.log > /tmp/dump-$l.log || true
           tail -n 3 /tmp/sr-*.log
@@ -197,7 +196,7 @@ jobs:
         run: cat /tmp/dump-${{ matrix.language }}.log
       - name: Results
         run: |
-          for v in before control after ahead3 ahead3lead24 guard0 forward; do
+          for v in before control predictive predictive-ahead3 predictive-twice predictive-nodelay; do
             grep "\"label\":\"$v\"" /tmp/same-runner-${{ matrix.language }}.jsonl | grep -E '"set":"(fluent-fast|fluent-faster|substitute|skip)"' | sed "s/%/%25/g; s/^/::notice title=same runner $v ${{ matrix.language }}::/"
           done
       - uses: actions/upload-artifact@v4

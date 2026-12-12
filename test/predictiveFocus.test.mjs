@@ -1,7 +1,7 @@
 // The predictive focus (src/lib/predictiveFocus.ts): syllable nuclei heard on the device are mapped
 // to the expected syllables of the page words after the server's anchor. It moves the purple focus
 // only: never credit, never past its bounds, never past a word the server heard wrong.
-import { test, afterEach } from "node:test";
+import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { PredictiveFocus, expectedSyllables } from "../src/lib/predictiveFocus.ts";
 import { SyllableTracker } from "../src/lib/syllableTracker.ts";
@@ -9,6 +9,8 @@ import { ReadingFocus } from "../src/lib/readingFocus.ts";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 
 const tuning = { ...PredictiveFocus.tuning };
+// The mapping rules under test, independent of the shipped defaults (the layer ships switched off).
+beforeEach(() => Object.assign(PredictiveFocus.tuning, { enabled: 1, maxAhead: 2, maxLead: 1.6, guard: 0.06, snapOnAnchor: 1, block: 1, passDelay: 0, settleKeeps: 1 }));
 afterEach(() => Object.assign(PredictiveFocus.tuning, tuning));
 const nucleus = peak => ({ peak, at: peak + 0.04, strength: 20 });
 
@@ -177,4 +179,30 @@ test("the tracker hears one nucleus per synthetic syllable", () => {
   for (let i = 0; i < audio.length; i += 341) tracker.push(audio.subarray(i, i + 341));
   assert.equal(peaks.length, 3);
   assert.ok(peaks.every((p, i) => i === 0 || p - peaks[i - 1] > 0.1));
+});
+
+test("passDelay: a word is passed only once its last vowel has faded for that long", () => {
+  PredictiveFocus.tuning.passDelay = 0.1;
+  const focus = new PredictiveFocus();
+  focus.setPage(["кот", "спит"], "ru");
+  focus.anchorAt(0, 0);
+  assert.equal(focus.nucleus(nucleus(0.2)), 0, "confirmed at 0.24 s: not yet");
+  assert.equal(focus.tick(0.3), 0);
+  assert.equal(focus.tick(0.35), 1, "0.1 s after the confirmation");
+});
+
+test("settle keeps the syllables read after the phrase", () => {
+  PredictiveFocus.tuning.maxAhead = 9;
+  const focus = new PredictiveFocus();
+  focus.setPage(["раз", "два", "три", "четыре"], "ru");
+  focus.anchorAt(0, 0);
+  for (const t of [0.1, 0.3, 0.9]) focus.nucleus(nucleus(t));
+  assert.equal(focus.index, 3);
+  assert.equal(focus.settle(2, 0.6), 3, "«три» was read after the phrase ended at 0.6 s");
+  PredictiveFocus.tuning.settleKeeps = 0;
+  assert.equal(focus.settle(2, 0.6), 2);
+});
+
+test("shipped switched off: the focus is the server's alone", () => {
+  assert.equal(tuning.enabled, 0);
 });
