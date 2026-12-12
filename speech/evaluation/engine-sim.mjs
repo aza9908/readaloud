@@ -35,17 +35,23 @@ let DEBUG = process.env.SIM_DEBUG === "1";
 // SIM_TUNE='{"firstProbe":0.6}' tries other engine timings without changing the app. Keys of
 // VerifiedReadingCursor.rules and ReadingFocus.tuning go there, so the release reading rules can be
 // scored as a same-run control: {"passContext":0,"lateCredit":0,"falseStart":0,"focusStrict":0}.
-let ReadingFocus;
+// Keys of PredictiveFocus.tuning / SyllableTracker.tuning switch the predictive focus ({"enabled":0} = off);
+// it moves the focus only, never credit.
+let ReadingFocus, PredictiveFocus, SyllableTracker;
 try { ({ ReadingFocus } = await import("../../src/lib/readingFocus.ts")); } catch { ReadingFocus = undefined; }
+try { ({ PredictiveFocus } = await import("../../src/lib/predictiveFocus.ts")); } catch { PredictiveFocus = undefined; }
+try { ({ SyllableTracker } = await import("../../src/lib/syllableTracker.ts")); } catch { SyllableTracker = undefined; }
 for (const [key, value] of Object.entries(JSON.parse(process.env.SIM_TUNE || "{}"))) {
   if (ReadingFocus && key in ReadingFocus.tuning) ReadingFocus.tuning[key] = value;
+  else if (PredictiveFocus && key in PredictiveFocus.tuning) PredictiveFocus.tuning[key] = value;
+  else if (SyllableTracker && key in SyllableTracker.tuning) SyllableTracker.tuning[key] = value;
   else if (VerifiedReadingCursor.rules && key in VerifiedReadingCursor.rules) VerifiedReadingCursor.rules[key] = value;
   else ReadingAudio.tuning[key] = value;
 }
 // SIM_TUNE {"simDebug":1}: the per-recording trace of SIM_DEBUG, for a scorecard run (which passes only SIM_TUNE).
 if (ReadingAudio.tuning.simDebug === 1) DEBUG = true;
 console.log("TUNING " + JSON.stringify({ ...ReadingAudio.tuning, textAware, hotwordScore, beamPaths: process.env.BOOKSER_BEAM_PATHS ?? 4,
-  rules: VerifiedReadingCursor.rules ?? "release", focus: ReadingFocus?.tuning ?? "release" }));
+  rules: VerifiedReadingCursor.rules ?? "release", focus: ReadingFocus?.tuning ?? "release", predictive: PredictiveFocus?.tuning ?? "none" }));
 const words = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 
 let seed = 7;
@@ -137,10 +143,16 @@ async function live(audio, reference, truth) {
   // What the child sees: the purple focus moves past a word as soon as a partial result hears it
   // (same rule as showHeard in useSpeechReader).
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
-  engine.onTentative = (spoken, settle = false) => {
+  focus?.setPage?.(page, language);
+  const moved = to => { for (let w = cursor.cursor; w < to; w++) if (focused[w] === undefined) focused[w] = simNow; };
+  // The predictive focus (useSpeechReader showNucleus / showTick).
+  if (focus?.nucleus && engine.tracker) {
+    engine.tracker.onNucleus = nucleus => moved(focus.nucleus(nucleus));
+    engine.onBlock = time => moved(focus.tick(time));
+  }
+  engine.onTentative = (spoken, settle = false, timing) => {
     if (focus) {
-      const from = cursor.cursor, to = focus.heard(spoken, settle);
-      for (let w = from; w < to; w++) if (focused[w] === undefined) focused[w] = simNow;
+      moved(focus.heard(spoken, settle, timing));
       return;
     }
     let index = cursor.cursor;
@@ -160,9 +172,9 @@ async function live(audio, reference, truth) {
   for (let pos = 0; pos < total; pos += CHUNK) {
     const chunk = new Float32Array(CHUNK);
     for (let i = 0; i < CHUNK; i++) chunk[i] = (pos + i < audio.length ? audio[pos + i] : 0) + noise();
-    engine.push(chunk);
     const now = (pos + CHUNK) / RATE;
     simNow = now;
+    engine.push(chunk);
     if (flight && now >= flight.done) {
       const { snapshot, result, seconds } = flight;
       flight = undefined;

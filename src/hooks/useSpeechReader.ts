@@ -218,6 +218,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     const index = focusRef.current.nucleus(nucleus);
     if (index !== shownFocusRef.current) paintFocus(index);
   }, [paintFocus]);
+  // Each microphone block (~21 ms): a word whose last syllable has faded may be passed now.
+  const showTick = useCallback((time: number) => {
+    if (!PredictiveFocus.tuning.passDelay) return;
+    const index = focusRef.current.tick(time);
+    if (index !== shownFocusRef.current) paintFocus(index);
+  }, [paintFocus]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
@@ -563,6 +569,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
         nucleus: nucleus => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showNucleus(nucleus); },
+        tick: time => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showTick(time); },
         level: showLevel,
         // Text-aware decoding: the server is told which page words to expect. The word before the
         // cursor is included because its audio is prepended as context for a word read alone.
@@ -755,7 +762,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showNucleus, showLevel]);
+  }, [lang, language, supportsDevice, device, server, followCursor, showHeard, showNucleus, showTick, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);

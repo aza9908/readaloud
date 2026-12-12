@@ -215,7 +215,7 @@ async function live(audio, reference, truth, family) {
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
   focus?.setPage?.(page, language);
   // Predictive focus bookkeeping: words given back (per word, once), wrong-focus episodes.
-  const givenBack = new Set(), wrongEpisodes = [];
+  const givenBack = new Set(), aheadOfVoice = new Set(), wrongEpisodes = [];
   let wrongSince = -1, wrongTime = 0, snaps = 0, predicted = 0, shownBefore = 0;
   let sent, mover, looks = 0;
   const flights = [];
@@ -227,7 +227,12 @@ async function live(audio, reference, truth, family) {
   // The visible focus went from `shownBefore` to `index`: words between them given back.
   const shownLog = [[0, 0]];
   const noteShown = index => {
-    for (let w = index; w < shownBefore; w++) givenBack.add(w);
+    for (let w = index; w < shownBefore; w++) {
+      givenBack.add(w);
+      // Given back before the reader had finished it: the focus ran ahead of the voice. Otherwise the
+      // word was read and the server disagreed (a word heard wrong or not yet verified).
+      if (truth[w] === undefined || truth[w] === null || truth[w] > now) aheadOfVoice.add(w);
+    }
     if (index < shownBefore) snaps++;
     if (index !== shownBefore) shownLog.push([now, index]);
     shownBefore = index;
@@ -236,6 +241,17 @@ async function live(audio, reference, truth, family) {
   if (focus?.nucleus && engine.tracker) engine.tracker.onNucleus = nucleus => {
     const [rolled, moved] = [focus.rolledBack, focus.moved];
     const index = focus.nucleus(nucleus);
+    rollbacks += focus.rolledBack - rolled;
+    focusMoved += focus.moved - moved;
+    const shown = Math.min(index, page.length - 1);
+    if (shown > visible) { for (let w = 0; w < shown; w++) if (passedAt[w] === undefined) predicted++; pass(shown, PREDICT, true); }
+    visible = Math.max(cursor.cursor, shown);
+    noteShown(index);
+  };
+  // useSpeechReader showTick: after each block a delayed predictive pass may be due.
+  if (focus?.tick && engine.tracker) engine.onBlock = time => {
+    const [rolled, moved] = [focus.rolledBack, focus.moved];
+    const index = focus.tick(time);
     rollbacks += focus.rolledBack - rolled;
     focusMoved += focus.moved - moved;
     const shown = Math.min(index, page.length - 1);
@@ -366,7 +382,7 @@ async function live(audio, reference, truth, family) {
   }
   if (wrongSince >= 0) wrongEpisodes.push(total / RATE - wrongSince);
   return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
-    givenBack, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
+    givenBack, aheadOfVoice, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
 
@@ -385,7 +401,7 @@ for (const set of SETS) {
   const lags = [], creditLags = [], parts = [], wpm = [], lastLags = [], innerLags = [];
   let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
-  let givenBack = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
+  let givenBack = 0, aheadOfVoice = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
   const wrongEpisodes = [], snapBacks = [];
   for (const row of rows) {
     const audio = load(row.path);
@@ -423,7 +439,7 @@ for (const set of SETS) {
       }
       continue;
     }
-    givenBack += run.givenBack.size; wrongTime += run.wrongTime; wrongEpisodes.push(...run.wrongEpisodes);
+    givenBack += run.givenBack.size; aheadOfVoice += run.aheadOfVoice.size; wrongTime += run.wrongTime; wrongEpisodes.push(...run.wrongEpisodes);
     run.page.forEach((_, w) => {
       if (truth[w] === undefined) return;
       words++;
@@ -466,7 +482,8 @@ for (const set of SETS) {
       // Predictive focus: words it passed first, words given back (wrong ahead), passes > EARLY s before the end,
       // wrong focus on screen (episodes and share of reading time).
       predictedShare: (100 * predicted / Math.max(1, passed)).toFixed(1) + "%",
-      wrongAhead: (100 * givenBack / Math.max(1, words)).toFixed(1) + "%", early: (100 * early / Math.max(1, words)).toFixed(1) + "%",
+      wrongAhead: (100 * givenBack / Math.max(1, words)).toFixed(1) + "%", aheadOfVoice: (100 * aheadOfVoice / Math.max(1, words)).toFixed(1) + "%",
+      early: (100 * early / Math.max(1, words)).toFixed(1) + "%",
       wrongEpisodes: wrongEpisodes.length, wrongShownP50ms: ms(quantile(wrongEpisodes, .5)), wrongShownP95ms: ms(quantile(wrongEpisodes, .95)),
       wrongShare: (100 * wrongTime / Math.max(1e-9, seconds)).toFixed(1) + "%", snaps,
       meanSplitMs: split(timed), slowestTenthSplitMs: split(worst),

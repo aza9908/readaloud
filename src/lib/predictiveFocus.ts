@@ -67,15 +67,24 @@ export class PredictiveFocus {
    *    last letter fall a little before its vowel fades).
    *  - snapOnAnchor: 1 = a new anchor recomputes the prediction (it may move back); 0 = forward only
    *    until a block or a final result.
+   *  - block: 1 = a word the server heard wrong stops the prediction there and the focus snaps back
+   *    to it; 2 = the prediction only stops where it stands (a final result then settles it); 3 = stops
+   *    on the first refusal, snaps back when the next answer refuses the same word again; 0 = ignored.
+   *  - settleKeeps: 1 = at a final result the syllables heard after the phrase still count from the
+   *    verified cursor; 0 = the focus goes back to the cursor.
+   *  - passDelay: seconds after a word's last nucleus is confirmed before the word is passed (the
+   *    consonants after the vowel); needs `tick` calls (one per microphone block).
    */
-  static tuning = { enabled: 1, maxAhead: 2, maxLead: 1.6, guard: 0.06, snapOnAnchor: 1 };
+  static tuning = { enabled: 1, maxAhead: 2, maxLead: 1.6, guard: 0.06, snapOnAnchor: 1, block: 1, passDelay: 0, settleKeeps: 1 };
 
   private syllables: number[] = [];
   private words: string[] = [];
   private language: Language = "ru";
   private anchor: Anchor = { index: 0, time: 0 };
-  private nuclei: number[] = [];
+  private nuclei: { peak: number; at: number }[] = [];
   private blocked = -1;
+  private refusedAt = -1;
+  private refusals = 0;
   private predicted = 0;
   /** Latest tracker time seen (nucleus, voice event or answer timing). */
   now = 0;
@@ -94,6 +103,7 @@ export class PredictiveFocus {
   reset(index: number, time = this.now) {
     this.anchor = { index, time };
     this.blocked = -1;
+    this.refusedAt = -1;
     this.predicted = index;
   }
 
@@ -112,30 +122,48 @@ export class PredictiveFocus {
     this.now = Math.max(this.now, time);
     this.anchor = { index, time };
     if (this.blocked >= 0 && index > this.blocked) this.blocked = -1;
+    if (index > this.refusedAt) this.refusedAt = -1;
     return this.update(!!PredictiveFocus.tuning.snapOnAnchor);
   }
 
   /** The server heard something else at this word: the prediction may not pass it. */
   block(index: number) {
-    this.blocked = index;
+    const mode = PredictiveFocus.tuning.block;
+    if (!mode) return this.predicted;
+    // The same word refused by two answers in a row (partial results are often revised once).
+    this.refusals = this.refusedAt === index ? this.refusals + 1 : 1;
+    this.refusedAt = index;
+    const snap = mode === 1 || (mode === 3 && this.refusals >= 2);
+    this.blocked = snap ? index : Math.max(index, this.blocked, this.predicted);
     return this.update(true);
   }
 
-  /** A final result: the verified cursor is the truth; nothing pending. */
+  /**
+   * A final result: the verified cursor is the truth for the phrase that ended at `time`. Syllables
+   * heard after it (the child already reads on) still count from the cursor, so a word read while the
+   * phrase was being decoded is not taken back.
+   */
   settle(index: number, time: number) {
     this.now = Math.max(this.now, time);
     this.anchor = { index, time };
     this.blocked = -1;
-    this.predicted = index;
-    return index;
+    this.refusedAt = -1;
+    if (!PredictiveFocus.tuning.settleKeeps) { this.predicted = index; return index; }
+    return this.update(true);
   }
 
   nucleus(nucleus: Nucleus) {
     this.now = Math.max(this.now, nucleus.at);
-    this.nuclei.push(nucleus.peak);
+    this.nuclei.push({ peak: nucleus.peak, at: nucleus.at });
     // Keep the last few seconds only.
-    while (this.nuclei.length && this.nuclei[0] < nucleus.peak - 6) this.nuclei.shift();
+    while (this.nuclei.length && this.nuclei[0].peak < nucleus.peak - 6) this.nuclei.shift();
     return this.update(false);
+  }
+
+  /** Audio time advanced (one call per microphone block): a delayed pass may be due. */
+  tick(time: number) {
+    this.now = Math.max(this.now, time);
+    return PredictiveFocus.tuning.passDelay > 0 ? this.update(false) : this.predicted;
   }
 
   private next(index: number) {
@@ -150,7 +178,8 @@ export class PredictiveFocus {
     let limit = Math.min(this.syllables.length, index + tuning.maxAhead);
     if (this.blocked >= 0) limit = Math.min(limit, this.blocked);
     let heard = 0;
-    for (const peak of this.nuclei) if (peak > time + tuning.guard && peak <= time + tuning.maxLead) heard++;
+    const due = this.now - tuning.passDelay;
+    for (const { peak, at } of this.nuclei) if (peak > time + tuning.guard && peak <= time + tuning.maxLead && at <= due + 1e-9) heard++;
     let at = this.next(index);
     while (at < limit && heard >= this.syllables[at]) {
       heard -= this.syllables[at];

@@ -123,6 +123,7 @@ export class ReadingAudio {
   push(samples: Float32Array) {
     // The tracker sees each block as it arrives (not per 20 ms frame): a nucleus is never held back.
     this.tracker.push(samples);
+    this.onBlock?.(this.tracker.clock);
     for (let offset = 0; offset < samples.length;) {
       const count = Math.min(this.frameSize - this.filled, samples.length - offset);
       this.frame.set(samples.subarray(offset, offset + count), this.filled);
@@ -206,6 +207,8 @@ export class ReadingAudio {
    * times on the tracker clock (the predictive focus anchors on them).
    */
   onTentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
+  /** After each microphone block, with the tracker clock (seconds): delayed predictive passes. */
+  onBlock?: (time: number) => void;
   /** Microphone level per 20 ms frame, for the on-screen meter. */
   onLevel?: (rms: number, speech: boolean) => void;
   /** True once any frame has been loud enough to be speech. */

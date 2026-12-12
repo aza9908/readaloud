@@ -109,6 +109,12 @@ export class ReadingFocus {
     return this.show();
   }
 
+  /** Audio time advanced (one call per microphone block). Returns the focus index. */
+  tick(time: number) {
+    this.predict.tick(time);
+    return this.show();
+  }
+
   /** A syllable nucleus heard on the device. Returns the focus index. */
   nucleus(nucleus: Nucleus) {
     this.predict.nucleus(nucleus);

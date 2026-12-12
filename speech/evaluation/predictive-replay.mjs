@@ -21,6 +21,7 @@ const defaults = { tracker: { ...SyllableTracker.tuning }, predict: { ...Predict
 const pageWords = text => text.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 const quantile = (values, q) => values.length ? [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))] : NaN;
 const ms = value => Number.isFinite(value) ? Math.round(value * 1000) : null;
+const whyCount = {};
 
 function replay(dump) {
   const { language, reference, truth, chunk, rate, seconds } = dump;
@@ -32,12 +33,20 @@ function replay(dump) {
   const tracker = new SyllableTracker(rate);
   const bytes = Buffer.from(dump.hops, "base64");
   const hopSize = Math.round(rate * 0.01), hops = bytes.length / 4;
-  const passedAt = [], cursorAt = [], heardPass = [];
+  const passedAt = [], cursorAt = [], heardPass = [], creditedWord = [];
   let visible = 0, shownBefore = 0, now = 0, wrongTime = 0, wrongSince = -1, snaps = 0, predicted = 0;
-  const givenBack = new Set(), wrongEpisodes = [], shownLog = [[0, 0]];
+  const givenBack = new Set(), aheadOfVoice = new Set(), wrongEpisodes = [], shownLog = [[0, 0]];
   const pass = (to, heard) => { for (let w = 0; w < to; w++) if (passedAt[w] === undefined) { passedAt[w] = now; heardPass[w] = heard; } };
+  let cause = "";
+  const causes = {};
   const noteShown = index => {
-    for (let w = index; w < shownBefore; w++) givenBack.add(w);
+    for (let w = index; w < shownBefore; w++) {
+      givenBack.add(w);
+      const read = truth[w] !== undefined && truth[w] !== null && truth[w] <= now;
+      if (!read) aheadOfVoice.add(w);
+      const key = cause + (read ? ":read" : ":unread");
+      causes[key] = (causes[key] ?? 0) + 1;
+    }
     if (index < shownBefore) snaps++;
     if (index !== shownBefore) shownLog.push([now, index]);
     shownBefore = index;
@@ -48,22 +57,36 @@ function replay(dump) {
     visible = Math.max(cursor.cursor, shown);
     noteShown(index);
   };
-  tracker.onNucleus = nucleus => show(focus.nucleus(nucleus), true);
+  tracker.onNucleus = nucleus => { cause = "nucleus"; show(focus.nucleus(nucleus), true); };
   let hop = 0, event = 0;
+  const why = [];
   const total = Math.ceil((seconds + 2.5) * rate / chunk) * chunk;
   for (let end = chunk; end <= total; end += chunk) {
     now = end / rate;
     for (; hop < hops && (hop + 1) * hopSize <= end; hop++) {
       tracker.hop(bytes.readInt16LE(4 * hop) / 8, bytes.readUInt8(4 * hop + 2) / 250, bytes.readUInt8(4 * hop + 3) / 255, (hop + 1) * hopSize / rate);
     }
+    cause = "tick"; show(focus.tick(now), true);
     for (; event < dump.events.length && dump.events[event][1] <= now + 1e-9; event++) {
       const [kind, , a, b, c] = dump.events[event];
       if (kind === "d") {
         const before = cursor.cursor;
-        cursor.confirm(a, b);
-        for (let w = before; w < cursor.cursor; w++) cursorAt[w] = now;
+        const result = cursor.confirm(a, b);
+        for (let w = before; w < cursor.cursor; w++) { cursorAt[w] = now; if (!result.skipped?.includes(w)) creditedWord[w] = true; }
         if (cursor.cursor > before) { pass(cursor.cursor, false); visible = Math.max(visible, cursor.cursor); }
-      } else show(focus.heard(a, b, c ?? undefined), false);
+      } else { cause = b ? "settle" : c?.refused ? "refused" : c ? "anchor" : "untimed"; show(focus.heard(a, b, c ?? undefined), false); }
+    }
+    if (process.env.REPLAY_WHY) {
+      // Why is a word not passed 0.3 s after its end: the state of the prediction then.
+      for (let w = 0; w < page.length - 1; w++) {
+        const end = truth[w];
+        if (end == null || passedAt[w] !== undefined || why[w] || now < end + 0.3) continue;
+        const p = focus.predict, t = PredictiveFocus.tuning;
+        const since = p.nuclei.filter(n => n.peak > p.anchor.time + t.guard && n.peak <= p.anchor.time + t.maxLead).length;
+        why[w] = p.blocked >= 0 && p.blocked <= w ? "blocked" : p.anchor.index + t.maxAhead <= w ? "capped" :
+          now - p.anchor.time > t.maxLead ? "stale-anchor" : p.anchor.index > w ? "anchor-past?" : "few-nuclei";
+        whyCount[why[w]] = (whyCount[why[w]] ?? 0) + 1;
+      }
     }
     const shownIndex = Math.min(focus.focus, page.length);
     let done = 0;
@@ -73,7 +96,7 @@ function replay(dump) {
     else if (wrongSince >= 0) { wrongEpisodes.push(now - step - wrongSince); wrongSince = -1; }
   }
   if (wrongSince >= 0) wrongEpisodes.push(total / rate - wrongSince);
-  return { page, passedAt, heardPass, cursorAt, givenBack, wrongEpisodes, wrongTime, snaps, predicted, shownLog, seconds };
+  return { page, passedAt, heardPass, cursorAt, creditedWord, givenBack, aheadOfVoice, wrongEpisodes, wrongTime, snaps, predicted, shownLog, seconds, causes };
 }
 
 for (const [label, tune] of Object.entries(variants)) {
@@ -92,8 +115,9 @@ for (const [label, tune] of Object.entries(variants)) {
   }
   for (const [key, list] of sets) {
     const [language, set] = key.split(" ");
-    const lags = [], inner = [], wrongEpisodes = [], snapBacks = [];
-    let words = 0, passed = 0, early = 0, givenBack = 0, wrongTime = 0, seconds = 0, predicted = 0, past = 0;
+    const lags = [], inner = [], innerCredited = [], wrongEpisodes = [], snapBacks = [];
+    let words = 0, passed = 0, early = 0, givenBack = 0, aheadOfVoice = 0, wrongTime = 0, seconds = 0, predicted = 0, past = 0;
+    const causes = {};
     for (const dump of list) {
       const run = replay(dump);
       seconds += run.seconds;
@@ -106,7 +130,8 @@ for (const [label, tune] of Object.entries(variants)) {
         }
         continue;
       }
-      givenBack += run.givenBack.size; wrongTime += run.wrongTime; wrongEpisodes.push(...run.wrongEpisodes); predicted += run.predicted;
+      for (const [k, v] of Object.entries(run.causes)) causes[k] = (causes[k] ?? 0) + v;
+      givenBack += run.givenBack.size; aheadOfVoice += run.aheadOfVoice.size; wrongTime += run.wrongTime; wrongEpisodes.push(...run.wrongEpisodes); predicted += run.predicted;
       run.page.forEach((_, w) => {
         const end = dump.truth[w];
         if (end === undefined || end === null) return;
@@ -116,6 +141,7 @@ for (const [label, tune] of Object.entries(variants)) {
         const lag = run.passedAt[w] - end;
         lags.push(lag);
         if (w < run.page.length - 1) inner.push(lag);
+        if (w < run.page.length - 1 && run.creditedWord[w]) innerCredited.push(lag);
         if (lag < -EARLY) early++;
       });
     }
@@ -123,8 +149,11 @@ for (const [label, tune] of Object.entries(variants)) {
     const report = { label, language, set, recordings: list.length };
     if (set === "substitute" || set === "skip") Object.assign(report, { pastWrongWord: pct(past, list.length), snapBackP50ms: ms(quantile(snapBacks, .5)), snapBackP95ms: ms(quantile(snapBacks, .95)) });
     else Object.assign(report, { lagP50ms: ms(quantile(lags, .5)), lagP95ms: ms(quantile(lags, .95)), innerP50ms: ms(quantile(inner, .5)), innerP95ms: ms(quantile(inner, .95)),
-      neverPassed: pct(words - passed, words), predictedShare: pct(predicted, passed), wrongAhead: pct(givenBack, words), early: pct(early, words),
-      wrongShownP50ms: ms(quantile(wrongEpisodes, .5)), wrongShownP95ms: ms(quantile(wrongEpisodes, .95)), wrongShare: pct(wrongTime, seconds) });
+      creditedP50ms: ms(quantile(innerCredited, .5)), creditedP95ms: ms(quantile(innerCredited, .95)),
+      neverPassed: pct(words - passed, words), predictedShare: pct(predicted, passed), wrongAhead: pct(givenBack, words), aheadOfVoice: pct(aheadOfVoice, words), early: pct(early, words),
+      wrongShownP50ms: ms(quantile(wrongEpisodes, .5)), wrongShownP95ms: ms(quantile(wrongEpisodes, .95)), wrongShare: pct(wrongTime, seconds),
+      ...(process.env.REPLAY_CAUSES ? { causes } : {}) });
+    if (process.env.REPLAY_WHY) { report.why = { ...whyCount }; for (const k in whyCount) delete whyCount[k]; }
     console.log("REPLAY " + JSON.stringify(report));
   }
 }

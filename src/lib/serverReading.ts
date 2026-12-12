@@ -16,6 +16,8 @@ interface ReadingEvents {
   tentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
   /** A syllable nucleus of the reader's voice, heard on the device: moves the predictive focus only. */
   nucleus?: (nucleus: Nucleus) => void;
+  /** Audio time after each microphone block (seconds on the tracker clock). */
+  tick?: (time: number) => void;
   /** The microphone has picked up a voice at least once. */
   voice?: () => void;
   /** Live microphone level (0..1), for the on-screen meter. */
@@ -67,6 +69,7 @@ export class ServerReading {
       session: Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("") };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     run.audio.tracker.onNucleus = nucleus => { if (this.capture === run && !run.inputPaused) events.nucleus?.(nucleus); };
+    run.audio.onBlock = time => { if (this.capture === run && !run.inputPaused) events.tick?.(time); };
     run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
     let voiceReported = false;
     this.capture = run;

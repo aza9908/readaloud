@@ -67,8 +67,18 @@ try {
   const resume = page.getByRole("dialog", { name: "Оқуды жалғастырамыз ба?" });
   await resume.getByRole("button", { name: "Жалғастыру", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "2");
+  // The gliding highlight (one overlay moved by a transform) sits exactly on the one current word.
+  const glideOn = () => page.waitForFunction(() => {
+    const words = document.querySelectorAll(".reading-canvas .word-current"), glide = document.querySelector(".reading-canvas .focus-glide");
+    if (words.length !== 1 || !glide || getComputedStyle(glide).opacity !== "1") return false;
+    const a = words[0].getBoundingClientRect(), b = glide.getBoundingClientRect();
+    return Math.abs(a.left - b.left) < 1.5 && Math.abs(a.top - b.top) < 1.5 && Math.abs(a.width - b.width) < 1.5 && Math.abs(a.height - b.height) < 1.5;
+  });
+  await glideOn();
+  assert.equal(await page.locator(".reading-canvas .focus-glide").count(), 1, "one gliding highlight per page");
   await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
   await page.getByText("2 беттің 2-беті", { exact: true }).waitFor();
+  await glideOn();
   await page.goto(base + "/profiles");
   // A hard navigation can cancel ordinary requests in WebKit. The pagehide save
   // sends the checkpoint and the report counters together.

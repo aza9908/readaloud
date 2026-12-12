@@ -12,7 +12,7 @@ for (const row of rows) {
   if (!byLabel.has(key)) byLabel.set(key, {});
   byLabel.get(key)[row.set] = row;
 }
-const reading = (r, name) => r ? `${name} ${r.lagP50ms}/${r.lagP95ms} in95 ${r.innerP95ms} wa ${r.wrongAhead ?? "-"} early ${r.early ?? "-"} wrong ${r.wrongShare ?? "-"} p95 ${r.wrongShownP95ms ?? "-"} cr ${r.wordCredit}` : "";
+const reading = (r, name) => r ? `${name} ${r.lagP50ms}/${r.lagP95ms} in95 ${r.innerP95ms} wa ${r.wrongAhead ?? "-"} aov ${r.aheadOfVoice ?? "-"} early ${r.early ?? "-"} wrong ${r.wrongShare ?? "-"} p95 ${r.wrongShownP95ms ?? "-"} cr ${r.wordCredit}` : "";
 const mistake = (r, name) => r ? `${name} past ${r.pastWrongWord ?? "-"} snap95 ${r.snapBackP95ms ?? "-"} fc ${r.falseCredit}` : "";
 for (const [key, sets] of byLabel) {
   console.log([key, reading(sets["fluent-fast"], "ff"), reading(sets["fluent-faster"], "fF"), reading(sets["joined-fast"], "jf"),
