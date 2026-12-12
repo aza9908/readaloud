@@ -6,6 +6,7 @@ import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
 import { CloseButton, RoomSheet } from "./RoomControls";
+import { ConversationFlame } from "@/lib/flameResponse";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import { scriptedReply } from "../../server/shyraq-talk.mjs";
 import { shyraqCopy } from "@/lib/shyraqDialogCopy";
@@ -42,12 +43,14 @@ interface Props {
 
 export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
   const c = shyraqCopy[language];
+  const [flame] = useState(() => new ConversationFlame());
   const [answer, setAnswer] = useState(hello ?? c.hello);
   const [question, setQuestion] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Intent>();
 
   function reply(intent?: Intent) {
+    flame.respond("");
     setNotice("");
     setSelected(intent);
     if (intent === "page") { readPage?.(); return; }
@@ -88,6 +91,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
 
   function recognize(text: string) {
     const question = text.trim();
+    flame.respond(question);
     if (!question) {
       // Nothing heard: a hint in Shyraq's voice, never a silent failure.
       const unheard = scriptedReply({ language, question: "" });
@@ -107,7 +111,10 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   const clip = useRecordedPhrase(!!profileId, profileId, language, 6,
     (segment, signal) => transcribePhrase(language, segment, signal), recognize,
     message => setNotice(message),
-    { endSilence: 0.9, onLevel: level => micButton.current?.style.setProperty("--voice-level", level.toFixed(2)) });
+    { endSilence: 0.9, observe: flame.listen, onLevel: (level, speaking) => {
+      if (!speaking) flame.respond("");
+      micButton.current?.style.setProperty("--voice-level", level.toFixed(2));
+    } });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,7 +126,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   return <RoomSheet title={c.open} onClose={close} returnFocus=".shyraq-chat-trigger" className="shyraq-dialog story-explorer space-y-3">
     <div lang={language} className="space-y-3">
       <header className="sheet-heading"><h2>{c.open}</h2><CloseButton label={c.close} onClick={close} /></header>
-      <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
+      <ShyraqAvatar conversation={flame} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
         mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" || thinking ? "think" : selected ? "encourage" : "hello"} />
       <p className="shyraq-reply" role="status">{answer}</p>
       {readPage && <div className="shyraq-options">

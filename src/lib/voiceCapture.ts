@@ -30,7 +30,11 @@ export class VoiceCaptureError extends Error {
   constructor(readonly reason: "denied" | "microphone" | "audio") { super(reason); }
 }
 
+/** Optional local observer for the talking avatar. Uses the existing microphone block. */
+export type VoiceObserver = (block: Float32Array, rate: number, rms: number) => void;
+
 interface Turn {
+  observe?: VoiceObserver;
   end: UtteranceEnd;
   chunks: Float32Array[];
   length: number;
@@ -105,12 +109,12 @@ export class VoiceCapture {
    * `stop` is aborted (the recording so far is still returned, as for a "done" tap).
    * `onLevel` gets the live loudness 0..1 for a meter: set a style with it, never React state.
    */
-  listen(limits: UtteranceLimits, stop?: AbortSignal, onLevel?: (level: number, speaking: boolean) => void): Promise<HeardTurn> {
+  listen(limits: UtteranceLimits, stop?: AbortSignal, onLevel?: (level: number, speaking: boolean) => void, observe?: VoiceObserver): Promise<HeardTurn> {
     this.finish("stopped");
     if (!this.isOpen || stop?.aborted) return Promise.resolve({ segment: null, end: "stopped" });
     return new Promise(resolve => {
       const turn: Turn = {
-        end: new UtteranceEnd(this.context.sampleRate, limits), chunks: [], length: 0, resolve, onLevel, stop,
+        end: new UtteranceEnd(this.context.sampleRate, limits), chunks: [], length: 0, resolve, onLevel, observe, stop,
         abort: () => this.finish("stopped"), timers: [],
       };
       stop?.addEventListener("abort", turn.abort, { once: true });
@@ -131,6 +135,7 @@ export class VoiceCapture {
     turn.length += samples.length;
     const state = turn.end.push(samples);
     turn.onLevel?.(Math.min(1, Math.sqrt(turn.end.level) * 6), state === "speaking");
+    if (state === "speaking") turn.observe?.(samples, this.context.sampleRate, turn.end.level);
     if (state === "ended" || state === "silent" || state === "full") this.finish(state);
   }
 

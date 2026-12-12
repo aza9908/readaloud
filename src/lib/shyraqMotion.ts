@@ -1,3 +1,4 @@
+import { createFlameMotion, type ConversationFlame, type FlameFrame } from "./flameResponse";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import { restingMouth, type VoiceShape } from "./guideArticulation";
 
@@ -11,6 +12,7 @@ export interface ExpressionInput {
   shape: VoiceShape;
   /** Voice activity on the child's turn. Never drives the jaw. */
   listening: number;
+  conversation?: ConversationFlame;
   hit: number;
   miss: number;
   reduce: boolean;
@@ -52,9 +54,47 @@ function pulse(age: number, duration: number) {
   return age < 0 || age >= duration ? 0 : Math.sin(Math.PI * age / duration) ** 2;
 }
 
+/** Blend expressions into the existing blink, gesture and articulation rig. */
+function express(p: Pose, flame: FlameFrame) {
+  const { heat, frost, joy, tilt, energy, phase, still } = flame;
+  const angry = heat * heat;
+  const cold = frost * frost;
+  const move = (value: number, hot: number, ice: number) => value + angry * (hot - value) + cold * (ice - value);
+  p.brows = move(p.brows, .64, .83);
+  p.slope = move(p.slope, -1.34, 1.1);
+  p.arch = move(p.arch, .09, -.12);
+  p.eyes = move(p.eyes, .88, 1.12);
+  p.y = move(p.y, 1, 4);
+  p.x = move(p.x, 0, 0);
+  p.wink *= 1 - (angry + cold);
+  p.lids *= 1 - (angry + cold);
+  p.smile = move(p.smile, -.78, -.57) + joy * .35;
+  p.round = move(p.round, .05, .11);
+  p.grin = move(p.grin, 0, 0) + joy * .33;
+  p.skew = move(p.skew, -.15, .17);
+  p.blush = move(p.blush, .93, .14);
+  p.lx = move(p.lx, 139, 19);
+  p.rx = move(p.rx, 139, 19);
+  p.ly = move(p.ly, 13, 58);
+  p.ry = move(p.ry, 13, 58);
+  p.palm *= 1 - (angry + cold);
+  p.thumb *= 1 - (angry + cold);
+  p.tilt = move(p.tilt, -2, -6) + 4 * tilt;
+  p.lift = move(p.lift, 6, -6) + energy * 4;
+  p.glow = Math.min(1, p.glow + .18 + heat * .3 + energy * .32);
+  if (!still) {
+    const ripple = Math.sin(phase * 1.3);
+    p.ly -= energy * 10 + joy * (28 + 11 * ripple) + heat * ripple * 5;
+    p.ry -= energy * 10 + joy * (28 - 11 * ripple) - heat * ripple * 5;
+    p.lift = Math.min(15, p.lift + joy * (2 + 3 * ripple));
+    p.tilt += heat * 1.9 * ripple;
+  }
+}
+
 // One instance per avatar. Time is monotonic, in seconds. No React state or timers on the audio path.
 export function createMotion(random = Math.random) {
   const pose = { ...rest };
+  const animateFlame = createFlameMotion();
   const shape = { ...restingMouth };
   let previous: ShyraqMood | undefined;
   let last = -1, entered = 0, nextBlink = 0, nextLook = 0, nextNod = 0;
@@ -100,7 +140,11 @@ export function createMotion(random = Math.random) {
       shape[key] = reset ? value : ease(shape[key], value, key === "seal" ? 52 : 35, dt);
     }
     const p = { ...pose };
-    if (reduce) return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep" };
+    const flame = input.conversation && animateFlame(input.conversation, jaw, dt, reduce, reset);
+    if (reduce) {
+      if (flame) express(p, flame);
+      return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep", flame };
+    }
 
     // Glance away briefly, then return to eye contact. Listening stays focused.
     if (now >= nextLook) {
@@ -170,7 +214,8 @@ export function createMotion(random = Math.random) {
       p.ry -= 8 * bounce;
       if (mood === "excited") p.lids = Math.max(p.lids, pulse(age - .47, .58));
     }
-    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep" };
+    if (flame) express(p, flame);
+    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep", flame };
   };
 }
 export type ShyraqFrame = ReturnType<ReturnType<typeof createMotion>>;

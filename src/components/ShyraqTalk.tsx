@@ -4,6 +4,7 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
+import { ConversationFlame } from "@/lib/flameResponse";
 import { VoiceCapture } from "@/lib/voiceCapture";
 import { CHAT_TIMEOUT_MS, LISTEN_LIMITS, reduceTalk, startSession, talkLines, talkQuestion, TRANSCRIBE_TIMEOUT_MS, type TalkEffect, type TalkEvent, type TalkSession, type TalkTurn } from "@/lib/talkSession";
 import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
@@ -107,6 +108,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   readPageRef.current = readPage;
 
   // The child's voice level for Shyraq's listening nods (read on his animation frame, never React state).
+  const [flame] = useState(() => new ConversationFlame());
   const childLevel = useRef(0);
   const setLevel = useCallback((level: number) => {
     childLevel.current = level;
@@ -135,10 +137,13 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     if (!alive.current) return;
     const step = reduceTalk(live.current, event, { language, title: context?.title, pool, facts: remembered });
     if (step.session === live.current && !step.effects.length) return;
+    // Colour belongs to a single conversational turn. No feedback on reading errors.
+    if (event.type === "heard" && step.session.state === "thinking") flame.respond(event.text);
+    else if (step.session.state === "listening" || step.session.state === "goodbye" || step.session.practice) flame.respond("");
     live.current = step.session;
     setSession(step.session);
     for (const effect of step.effects) runEffect.current(effect);
-  }, [language, context?.title, pool, remembered]);
+  }, [language, context?.title, pool, remembered, flame]);
 
   // New facts from this talk are kept for the next one.
   useEffect(() => {
@@ -198,8 +203,11 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     const mic = microphone.current;
     if (!mic?.isOpen) { reportTalkTurn({ cause: "no-input", language }); dispatch({ type: "fault", cause: "no-input" }); return; }
     const listenStarted = performance.now();
-    const turn = await mic.listen(LISTEN_LIMITS, stop.signal, (level, speaking) => setLevel(speaking ? Math.max(.2, level) : level));
+    const turn = await mic.listen(LISTEN_LIMITS, stop.signal,
+      (level, speaking) => setLevel(speaking ? Math.max(.2, level) : level),
+      live.current.practice ? undefined : flame.listen);
     if (stop.signal.aborted || listening.current !== stop) return;
+    flame.quiet();
     heardAt.current = performance.now();
     timing.current = { listenMs: heardAt.current - listenStarted, speechMs: turn.segment ? turn.segment.durationSec * 1000 : undefined };
     if (turn.noInput) {
@@ -360,7 +368,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
-        <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} />
+        <ShyraqAvatar subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
       </button>
       {status && <p className="shyraq-talk-status" role="status" data-state={state}>
         {state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}

@@ -1,3 +1,6 @@
+import { ConversationFlame, flameCue, voicePitch } from "../src/lib/flameResponse.ts";
+import { createMotion } from "../src/lib/shyraqMotion.ts";
+import { restingMouth } from "../src/lib/guideArticulation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HISTORY_TURNS, capHistory, reduceTalk, splitReply, startSession, talkLines } from "../src/lib/talkSession.ts";
@@ -218,4 +221,72 @@ test("facts are kept per profile in local storage only, and a broken value is dr
   assert.equal(store.has(aboutMeKey("p1")), false);
   assert.deepEqual(loadFacts(undefined, "p1"), []);
   assert.deepEqual(loadFacts(storage, ""), []);
+});
+
+test("the conversational flame follows positive, angry and disappointed cues in all three languages", () => {
+  for (const phrase of ["Ура, у меня получилось!", "Покажи радость", "I'm happy", "Көңілді болшы", "Қуаныштымын"]) {
+    assert.equal(flameCue(phrase), "happy", phrase);
+  }
+  for (const phrase of ["Я злюсь", "Ты злишься?", "Разозлись!", "I'm angry!", "Ашуланшы", "Стань красным"]) {
+    assert.equal(flameCue(phrase), "angry", phrase);
+  }
+  for (const phrase of ["Мне грустно", "Я разочарован", "I'm disappointed", "Мен ренжідім", "Turn blue"]) {
+    assert.equal(flameCue(phrase), "cold", phrase);
+  }
+  for (const phrase of ["Я не злюсь", "Не грусти!", "I'm not angry", "Don't be mad", "Ашулы емеспін", "I made a cake", "Красная шапочка", "The blue sky", ""]) {
+    assert.equal(flameCue(phrase), "gold", phrase);
+  }
+});
+
+const tone = (rate, hz, amplitude) => Float32Array.from({ length: 2048 }, (_, i) => amplitude * Math.sin(2 * Math.PI * i * hz / rate));
+const poseInput = { mood: "listen", level: 0, listening: 0, shape: restingMouth, hit: -1, miss: -1, reduce: false };
+test("pitch tracking is local and relative, a single click cannot turn the flame angry", () => {
+  for (const rate of [16000, 44100, 48000]) {
+    for (const hz of [120, 220, 335, 455]) {
+      const estimated = voicePitch(tone(rate, hz, .1), rate);
+      assert.ok(Math.abs(estimated - hz) / hz < .05, [rate, hz, estimated].join(" "));
+    }
+  }
+  const click = new Float32Array(2048);
+  click[100] = 1;
+  assert.equal(voicePitch(click, 48000), 0);
+  const signal = new ConversationFlame();
+  signal.listen(click, 48000, .03);
+  assert.equal(signal.energy, 0);
+  for (let i = 0; i < 5; i++) signal.listen(tone(48000, 180, .05), 48000, .035);
+  signal.listen(tone(48000, 260, .1), 48000, .07);
+  assert.ok(signal.pitch > 0 && signal.energy > .5);
+  signal.listen(tone(48000, 140, .03), 48000, .02);
+  assert.ok(signal.pitch < 0);
+  signal.quiet();
+  assert.equal(signal.energy, 0);
+  assert.equal(signal.pitch, 0);
+});
+
+test("flame colours blend, pauses settle, listening never drives the jaw and practice keeps the original art", () => {
+  const conversation = new ConversationFlame();
+  const step = createMotion(() => .3);
+  const pose = t => step(t, { ...poseInput, conversation });
+  assert.equal(pose(0).flame.heat, 0);
+  conversation.energy = 1;
+  assert.equal(pose(.05).flame.heat, 0);
+  assert.equal(pose(.10).jaw, 0);
+  conversation.respond("Злюсь");
+  const onset = pose(.15);
+  assert.ok(onset.flame.heat > 0 && onset.flame.heat < .25);
+  let frame;
+  for (let i = 4; i <= 26; i++) frame = pose(i / 20);
+  assert.ok(frame.flame.heat > .95 && frame.p.slope < -1 && frame.flame.energy < .01);
+  conversation.respond("Грустно");
+  for (let i = 27; i <= 54; i++) frame = pose(i / 20);
+  assert.ok(frame.flame.frost > .95 && frame.flame.heat < .02 && frame.p.slope > .9);
+  conversation.respond("Ура!");
+  for (let i = 55; i <= 80; i++) frame = pose(i / 20);
+  assert.ok(frame.flame.joy > .95 && frame.p.smile > .8);
+  assert.equal(step(4.1, poseInput).flame, undefined);
+  const reduced = { ...poseInput, conversation, reduce: true };
+  assert.deepEqual(step(5, reduced), step(6, reduced));
+  conversation.respond("Покажи злость");
+  assert.equal(step(7, reduced).flame.heat, 1);
+  assert.equal(step(8, { ...reduced, level: .64 }).jaw, .64);
 });

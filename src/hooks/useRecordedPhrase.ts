@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useForRecording } from "@/lib/audioSession";
 import { recordSegment, recordingFormat, type RecordedSegment } from "@/lib/recordSegment";
 import { canRecordWave, prepareWaveRecorder, recordWave } from "@/lib/recordWave";
-import { VoiceCapture, VoiceCaptureError } from "@/lib/voiceCapture";
+import { VoiceCapture, VoiceCaptureError, type VoiceObserver } from "@/lib/voiceCapture";
 
 type Stage = "idle" | "requesting" | "recording" | "transcribing";
 interface Capture {
@@ -36,6 +36,7 @@ export interface RecordingOptions {
   endSilence?: number;
   /** Live microphone level 0..1 while the microphone hears on its own. Set a style with it, never React state. */
   onLevel?: (level: number, speaking: boolean) => void;
+  observe?: VoiceObserver;
 }
 
 export const phraseRecordingAvailable = () => Boolean(recordingFormat() || canRecordWave());
@@ -89,7 +90,7 @@ export function useRecordedPhrase<T>(enabled: boolean, profileId: string, pageKe
         await voice.open();
         if (active.current !== capture) return;
         setStage("recording");
-        const turn = await voice.listen({ waitForSpeech: maxSeconds, endSilence: options.endSilence!, maxSeconds }, capture.stop.signal, options.onLevel);
+        const turn = await voice.listen({ waitForSpeech: maxSeconds, endSilence: options.endSilence!, maxSeconds }, capture.stop.signal, options.onLevel, options.observe);
         voice.close();
         if (active.current !== capture) return;
         if (turn.noInput) plainOnly.current = true;

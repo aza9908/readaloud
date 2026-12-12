@@ -1,3 +1,4 @@
+import { flamePaint, talkingBody, talkingSparks, type FlamePaint } from "./drawTalkingFlame";
 import type { Pose, ShyraqFrame } from "./shyraqMotion";
 
 type Ctx = CanvasRenderingContext2D;
@@ -13,7 +14,7 @@ function oval(c: Ctx, x: number, y: number, rx: number, ry: number, fill: string
   c.fill();
 }
 
-function eyes(c: Ctx, p: Pose, blink: number) {
+function eyes(c: Ctx, p: Pose, blink: number, paint?: FlamePaint) {
   for (const side of [-1, 1]) {
     const shut = Math.max(p.lids, blink, side > 0 ? p.wink : 0);
     const half = Math.min(1, shut);
@@ -24,8 +25,8 @@ function eyes(c: Ctx, p: Pose, blink: number) {
     c.translate(cheekX, cheekY);
     c.scale(1, .59);
     const blush = c.createRadialGradient(0, 0, 2, 0, 0, 23);
-    blush.addColorStop(0, "#ff6751");
-    blush.addColorStop(.57, "#ff704baf");
+    blush.addColorStop(0, paint?.([255, 103, 81], [255, 48, 46], [132, 127, 250]) ?? "#ff6751");
+    blush.addColorStop(.57, paint?.([255, 112, 75], [254, 43, 55], [136, 145, 251], .65) ?? "#ff704baf");
     blush.addColorStop(1, "#ff7c3900");
     c.globalAlpha = .42 + .49 * p.blush;
     oval(c, 0, 0, 23, 23, blush);
@@ -44,7 +45,7 @@ function eyes(c: Ctx, p: Pose, blink: number) {
       const iris = c.createLinearGradient(0, -h, 0, h);
       iris.addColorStop(0, "#2b1621");
       iris.addColorStop(.58, "#48202a");
-      iris.addColorStop(1, "#aa471e");
+      iris.addColorStop(1, paint?.([170, 71, 30], [194, 41, 56], [56, 98, 183]) ?? "#aa471e");
       oval(c, 0, 0, w, h, iris);
       c.strokeStyle = "#492124";
       c.lineWidth = 2.25;
@@ -73,7 +74,7 @@ function eyes(c: Ctx, p: Pose, blink: number) {
     c.scale(side, 1);
     c.rotate(.09 + p.slope * .57);
     c.globalAlpha = Math.min(1, p.brows + .23);
-    c.fillStyle = "#73301a";
+    c.fillStyle = paint?.([115, 48, 26], [94, 15, 36], [19, 57, 112]) ?? "#73301a";
     c.beginPath();
     c.moveTo(-13, 1);
     c.bezierCurveTo(-9, -8, 6, -9, 14, 1);
@@ -121,20 +122,21 @@ function mouth(c: Ctx, { p, jaw, shape }: ShyraqFrame) {
   c.restore();
 }
 
-function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: number) {
+function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: number, paint?: FlamePaint) {
   c.save();
   c.scale(side, 1);
   const raised = Math.max(0, Math.min(1, (54 - y) / 70));
   const elbowX = Math.max(88, (95 + x) * .5 + 24 - 7 * raised);
   const elbowY = 74 - 44 * raised;
   const skin = c.createLinearGradient(95, 30, x, y);
-  skin.addColorStop(0, "#ff9f24");
-  skin.addColorStop(1, "#ffcb4c");
+  const outlineColor = paint?.([200, 82, 25], [173, 16, 45], [25, 101, 185]) ?? "#c85219";
+  skin.addColorStop(0, paint?.([255, 159, 36], [243, 43, 36], [60, 163, 249]) ?? "#ff9f24");
+  skin.addColorStop(1, paint?.([255, 203, 76], [255, 91, 62], [97, 226, 255]) ?? "#ffcb4c");
   c.beginPath();
   c.moveTo(96, 32);
   c.quadraticCurveTo(elbowX, elbowY, x, y);
   c.lineWidth = 21;
-  c.strokeStyle = "#c85219";
+  c.strokeStyle = outlineColor;
   c.stroke();
   c.lineWidth = 15.5;
   c.strokeStyle = skin;
@@ -143,13 +145,13 @@ function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: nu
   c.translate(x, y);
   c.rotate((x - 132) * .023 * raised);
   const glove = c.createLinearGradient(-4, -20, 6, 14);
-  glove.addColorStop(0, "#ffed86");
-  glove.addColorStop(.55, "#ffd553");
-  glove.addColorStop(1, gold);
+  glove.addColorStop(0, paint?.([255, 237, 134], [255, 163, 112], [214, 254, 255]) ?? "#ffed86");
+  glove.addColorStop(.55, paint?.([255, 213, 83], [255, 89, 65], [111, 226, 255]) ?? "#ffd553");
+  glove.addColorStop(1, paint?.([255, 187, 56], [244, 47, 45], [55, 172, 254]) ?? gold);
   // Draw the contours together so the thumb flows into a single soft mitten.
   for (const outline of [true, false]) {
     c.fillStyle = glove;
-    c.strokeStyle = "#c85219";
+    c.strokeStyle = outlineColor;
     c.lineWidth = 5.2;
     if (thumb > .03 || palm > .03) {
       const dx = -9 - 6 * palm;
@@ -188,6 +190,7 @@ function sparkles(c: Ctx, time: number, amount: number) {
 
 export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame) {
   const { p, time, blink } = frame;
+  const paint = frame.flame && flamePaint(frame.flame);
   c.save();
   c.scale(c.canvas.width / 384, c.canvas.height / 384);
   c.clearRect(0, 0, 384, 384);
@@ -196,23 +199,25 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   const height = Math.max(0, p.lift);
   oval(c, faceX, 367, 74 - height * 1.5, 10 - height * .25, "#45182722");
   const glow = c.createRadialGradient(faceX, 198, 40, faceX, 198, 183);
-  glow.addColorStop(0, "#ffac36b0");
-  glow.addColorStop(.65, "#ffb83363");
+  glow.addColorStop(0, paint?.([255, 172, 54], [253, 45, 34], [86, 201, 255], .69) ?? "#ffac36b0");
+  glow.addColorStop(.65, paint?.([255, 184, 51], [255, 79, 45], [71, 178, 255], .39) ?? "#ffb83363");
   glow.addColorStop(1, "#ff942300");
   c.globalAlpha = Math.min(1, p.glow);
   oval(c, faceX, 198, 183, 183, glow);
   c.globalAlpha = 1;
+  if (frame.flame && paint) talkingSparks(c, frame.flame, paint);
   c.save();
   c.translate(faceX, faceY - p.lift);
   c.rotate(p.tilt * Math.PI / 180);
   c.scale(1 - p.stretch * .52, 1 + p.stretch);
-  c.drawImage(flame, -faceX, -faceY, 384, 384);
-  eyes(c, p, blink);
+  if (frame.flame && paint) talkingBody(c, frame.flame, paint);
+  else c.drawImage(flame, -faceX, -faceY, 384, 384);
+  eyes(c, p, blink, paint);
   mouth(c, frame);
-  arm(c, -1, p.lx, p.ly, 0, 0);
-  arm(c, 1, p.rx, p.ry, p.palm, p.thumb);
+  arm(c, -1, p.lx, p.ly, 0, 0, paint);
+  arm(c, 1, p.rx, p.ry, p.palm, p.thumb, paint);
   c.restore();
-  sparkles(c, time, p.sparks);
+  if (!frame.flame) sparkles(c, time, p.sparks);
   if (frame.sleep) {
     c.fillStyle = "#9c88c5";
     for (let i = 0; i < 2; i++) {
