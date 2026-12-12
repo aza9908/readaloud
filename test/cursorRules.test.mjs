@@ -461,3 +461,14 @@ test("an omitted «на» before «заводе» still holds the page once (on-
   c.confirm("на заводе были", true);
   assert.equal(c.wordAt(c.cursor), "обнаружены");
 });
+
+test("a lone word that comes again a few words on passes nothing («Ну скорей же, скорей!»)", () => {
+  // Cursor latency run, skip page: «Ну [скорей left out] же, скорей!» heard as «скорей» credited the
+  // first «скорей», which the reader had left out.
+  const c = page("Мне думалось: «Ну скорей же, скорей! Нахохлились оба».");
+  c.confirm("мне думалось");
+  assert.equal(c.confirm("мне думалось скорей").advanced, 0, "which «скорей»? not followed");
+  const d = page("Мне думалось: «Ну скорей же, скорей! Нахохлились оба».");
+  d.confirm("мне думалось");
+  assert.equal(d.confirm("мне думалось скорей же").matched, 2, "with the word after it, it is clear");
+});

@@ -221,6 +221,18 @@ export class VerifiedReadingCursor {
     return said.length < letters.length && said.slice(0, 2).join("") === letters.slice(0, Math.min(2, said.length)).join("");
   }
 
+  /**
+   * The same word again within the next three page words («Ну скорей же, скорей!»): a lone heard
+   * token cannot tell which one was read, so it is no evidence to pass the words before it.
+   */
+  private repeatsSoon(index: number) {
+    const word = this.parts[index]?.join("");
+    for (let i = this.nextWord(index + 1), n = 0; i < this.parts.length && n < 3; i = this.nextWord(i + 1), n++) {
+      if (this.parts[i].join("") === word) return true;
+    }
+    return false;
+  }
+
   /** Russian and Kazakh only: there the recogniser drops (or mishears) short words said alone. */
   private tiny(index: number) {
     const word = this.parts[index]?.join("") ?? "";
@@ -269,7 +281,7 @@ export class VerifiedReadingCursor {
           if (before === word) continue;
           const following = this.nextWord(target + 1);
           const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
-          if ([...word].length >= 3 || confirmed) return { offset: at, word: target, skipped: [next] };
+          if (confirmed || ([...word].length >= 3 && !this.repeatsSoon(target))) return { offset: at, word: target, skipped: [next] };
         }
       }
     }
@@ -287,7 +299,7 @@ export class VerifiedReadingCursor {
         const following = this.nextWord(target + 1);
         const confirmed = following < this.parts.length && this.wordWidth(following, heard, at + width) > 0;
         const word = this.parts[target].join("");
-        let unique = word.length >= 5;
+        let unique = word.length >= 5 && !(VerifiedReadingCursor.rules.readOn && this.russianPage && this.repeatsSoon(target));
         for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
         if (confirmed || unique) {
           const skipped: number[] = [];
