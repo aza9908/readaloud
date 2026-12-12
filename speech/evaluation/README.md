@@ -484,17 +484,17 @@ stuck over 1.5 s 45 → 11 %; 8–9 66 → 90 %, 36 → 9 %; 10–11 32 → 77 %
 that were never passed before now are, late; the median is unchanged within 0.1 s.
 
 ASR scorecard, same-run control (`asr-scorecard.yml` dispatched with `candidate_ref` this branch and
-`control_env` `SIM_TUNE` with every new rule 0), control → candidate:
+`control_env` `SIM_TUNE` with every new rule 0), control → candidate, gate **PASS** (run 48975551527):
 
 | Metric | RU | KK | EN |
 | --- | --- | --- | --- |
-| accept (alone) / after a word | 58.0 → 58.8 / 69.2 → 69.2 % | unchanged rules | unchanged rules |
-| FA all / near / near after a word | 3.3 → 3.3 / 3.6 → 3.6 / 5.5 → 5.5 % | | |
-| reading credit, word by word | 65.0 → 70.0 % | 72.0 → 74.7 % | 63.2 → 65.5 % |
+| accept (alone) / after a word | 58.3 → 59.1 / 69.2 → 69.2 % | 66.8 → 66.8 % (rules unchanged) | 64.7 → 64.7 % (rules unchanged) |
+| FA all / near / near after a word | 3.2 → 3.2 / 3.6 → 3.6 / 5.4 → 5.4 % | 2.4 → 2.4 % | 3.1 → 3.1 % |
+| reading credit, word by word | 65.0 → 70.6 % | 70.9 → 72.5 % | 63.2 → 65.5 % |
 | reading credit, fluent | 90.6 → 97.2 % | 94.5 → 94.5 % | 89.1 → 89.1 % |
-| pages finished, word by word / fluent | 75.0 → 79.2 / 87.5 → 95.8 % | 66.7 → 79.2 / 95.8 → 95.8 % | 54.2 → 58.3 / 83.3 → 83.3 % |
-| stalls per page, word by word / fluent | 1.96 → 1.38 / 0.04 → 0.04 | 2.04 → 1.96 / 0.04 → 0.04 | 1.83 → 1.79 / 0 → 0 |
-| credit lag p90, word by word / fluent | 3.34 → 2.66 / 1.38 → 1.42 s | 3.87 → 3.71 / 1.50 → 1.50 s | 3.51 → 3.48 / 1.06 → 1.06 s |
+| pages finished, word by word / fluent / after a skip | 75.0 → 83.3 / 87.5 → 95.8 / 62.5 → 66.7 % | 66.7 → 75.0 / 95.8 → 95.8 / 54.2 → 54.2 % | 54.2 → 58.3 / 83.3 → 83.3 / 25 → 25 % |
+| stalls per page, word by word / fluent | 1.96 → 1.33 / 0.04 → 0.04 | 2.08 → 2.04 / 0.04 → 0.04 | 1.83 → 1.79 / 0 → 0 |
+| credit lag p90, word by word / fluent | 3.34 → 2.81 / 1.38 → 1.42 s | 3.84 → 3.71 / 1.50 → 1.50 s | 3.51 → 3.48 / 1.06 → 1.06 s |
 | FA skipped / substituted / silent page | 4.2 / 0 / 0 → same | 0 / 0 / 0 → same | 4.2 / 4.2 / 0 → same |
 
 Kazakh and English change only through `phraseRetry` (a bug fix in every language). The cursor latency
