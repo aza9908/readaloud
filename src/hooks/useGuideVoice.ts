@@ -4,7 +4,7 @@ import { useForPlayback } from "@/lib/audioSession";
 import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, nextCaptionWord, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
-import { synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
+import { dialoguePadMs, synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
 import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
@@ -30,7 +30,7 @@ export type VoiceOutcome = "played" | "stopped" | "unavailable";
  * It never cuts the current line: it waits for it to finish, and is dropped by stop().
  * onStart: called when the line really begins (after any wait), to show its words.
  */
-export interface SpeakOptions { introduction?: boolean; automatic?: boolean; onStart?: () => void }
+export interface SpeakOptions { introduction?: boolean; conversation?: boolean; automatic?: boolean; onStart?: () => void }
 export type { VoiceShape } from "@/lib/guideArticulation";
 /** tone: the mood of the line being heard (talk lines), so Shyraq's face matches his voice. */
 type VoiceListener = (level: number, shape?: VoiceShape, tone?: VoiceMood) => void;
@@ -171,9 +171,9 @@ export function useGuideVoice() {
       const limit = new AbortController();
       const timer = setTimeout(() => limit.abort(), synthesisTimeoutMs(part, following));
       signal.addEventListener("abort", () => limit.abort(), { once: true });
-      const bytes = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables, part.mood).finally(() => clearTimeout(timer));
+      const { bytes, cacheable } = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables, part.mood).finally(() => clearTimeout(timer));
       const decoded = withTail(audio, await audio.decodeAudioData(bytes));
-      if (key && !signal.aborted) {
+      if (key && cacheable && !signal.aborted) {
         if (wordCache.current.size >= 40) {
           const oldest = wordCache.current.keys().next().value;
           if (oldest) wordCache.current.delete(oldest);
@@ -378,7 +378,13 @@ export function useGuideVoice() {
           source.onended = () => done(true);
           // Give the audio route time to open before the very first syllable.
           startsAt = audio.currentTime + (options.introduction && !index ? 0.08 : 0);
-          source.start(startsAt);
+          // Only remove a portion of the silence added by withTail, never the
+          // recording. The final sentence keeps all of it before we listen.
+          if (options.conversation && next && "text" in part && !part.slow && !part.syllables) {
+            const skipMs = TAIL_PAD_MS - dialoguePadMs(part.text, part.mood);
+            const skippedFrames = Math.floor(skipMs * buffer.sampleRate / 1000);
+            source.start(startsAt, 0, (buffer.length - skippedFrames) / buffer.sampleRate);
+          } else source.start(startsAt);
         });
         if (!completed && options.introduction) return signal.aborted ? "stopped" : "unavailable";
       }

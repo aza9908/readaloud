@@ -69,7 +69,8 @@ async function requestSpeech<T>(route: "transcribe" | "pronunciation" | "reading
 export async function speakBookText(language: Language, text: string, slow: boolean, signal: AbortSignal, syllables?: string[], mood?: string) {
   const response = await postSpeech("speak", { language, text, slow, ...(syllables?.length && { syllables }), ...(mood && !slow && !syllables?.length && { mood }) }, signal);
   if (!/^audio\/(?:mpeg|wav)/i.test(response.headers.get("Content-Type") || "")) throw new Error("Guide audio unavailable");
-  return response.arrayBuffer();
+  // A temporary delivery must not outlive an outage in the decoded audio cache.
+  return { bytes: await response.arrayBuffer(), cacheable: response.headers.get("X-Bookser-Voice-Temporary") !== "1" };
 }
 
 /**

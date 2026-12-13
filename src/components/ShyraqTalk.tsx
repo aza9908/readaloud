@@ -5,7 +5,7 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { LOCAL_DATA, localRequest } from "@/lib/localData";
-import { ConversationFlame, flameTone } from "@/lib/flameResponse";
+import { ConversationFlame, conversationTones, flameTone } from "@/lib/flameResponse";
 import { VoiceCapture } from "@/lib/voiceCapture";
 import { CHAT_TIMEOUT_MS, LISTEN_LIMITS, reduceTalk, startSession, talkLines, talkQuestion, TRANSCRIBE_TIMEOUT_MS, type TalkEffect, type TalkEvent, type TalkSession, type TalkTurn } from "@/lib/talkSession";
 import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
@@ -18,7 +18,7 @@ import { loadFacts, saveFacts, type ChildFact } from "@/lib/aboutMe";
 /** The voice Shyraq speaks with: the page's guide voice, shared so he never talks over himself. */
 export interface TalkVoice {
   activate: () => void;
-  speak: (parts: GuideAudio[], options?: { introduction?: boolean }) => Promise<VoiceOutcome>;
+  speak: (parts: GuideAudio[], options?: { introduction?: boolean; conversation?: boolean }) => Promise<VoiceOutcome>;
   prepare: (parts: GuideAudio[]) => Promise<void>;
   stop: () => void;
   subscribeVoiceLevel: SubscribeVoiceLevel;
@@ -172,9 +172,11 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
         const id = ++speaking.current;
         const measure = heardAt.current;
         let offset = 0;
-        // The word game voices its words slowly or by syllables (effect.parts); chat is plain speech
-        // in the mood of the line. The first sentence plays while the next one is synthesised.
-        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map(text => ({ text, mood: flameTone(flame.cue, effect.mood ?? "gentle") }));
+        // Preserve the single greeting and the word game's exact syllable and stress plan.
+        const conversation = !effect.parts && live.current.state === "speaking" && (language === "ru" || language === "kk");
+        const mood = effect.mood ?? "gentle";
+        const tones = conversation ? conversationTones(effect.sentences, flame.cue, mood) : [];
+        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map((text, i) => ({ text, mood: tones[i] ?? flameTone(flame.cue, mood) }));
         const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables, mood }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
@@ -189,7 +191,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
           } };
         });
         const introduction = live.current.state === "greeting";
-        void voice.speak(parts, { introduction }).then(outcome => {
+        void voice.speak(parts, { introduction, conversation }).then(outcome => {
           if (speaking.current === id) dispatch({ type: "spoken", played: outcome === "played" });
         });
         return;

@@ -23,6 +23,14 @@ const ONSET_MS = 350;
 /** Quiet added after every spoken part, so its last sound is never lost (see useGuideVoice). */
 export const TAIL_PAD_MS = 250;
 
+/** Only the artificial silence between sentences in a single reply.
+ * Always keep the full iPhone audio-route guard before the microphone opens. */
+export function dialoguePadMs(text: string, mood?: string) {
+  if (mood === "calm" || /[?…][!?.…»”"')]*$/u.test(text)) return TAIL_PAD_MS;
+  if (mood === "gentle") return 210;
+  return /![!.…»”"')]*$/u.test(text) ? 140 : 180;
+}
+
 /** Estimated time Shyraq needs to say `text`, in milliseconds, including the tail pad. */
 export function spokenMs(text: string, language: Language, slow = false) {
   const letters = [...String(text ?? "").replace(/\s+/gu, " ").trim()].length;

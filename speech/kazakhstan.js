@@ -17,6 +17,7 @@ const { createMetrics, processMetrics, rateLimiter, clientAddress, createLogger,
 const { voiceStats, voiceCacheFile, voiceCacheDir } = require("./guide-voice");
 const { voiceLanguage } = require("./spoken-text");
 const { readFile } = require("node:fs/promises");
+const { existsSync } = require("node:fs");
 const path = require("node:path");
 
 const origins = new Set(["https://bookser.airl.kz", "https://readai-4f87b.web.app", "capacitor://localhost"]);
@@ -236,6 +237,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (!origins.has(origin)) return send(res, 403, { code: "permission-denied" });
       res.setHeader("Access-Control-Allow-Origin", origin);
       if (reading) res.setHeader("Access-Control-Expose-Headers", "Server-Timing, Retry-After");
+      if (speak) res.setHeader("Access-Control-Expose-Headers", "X-Bookser-Voice-Temporary");
     }
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "POST");
@@ -300,17 +302,20 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         const controller = new AbortController();
         res.once("close", () => controller.abort());
         const reserve = chars => reserveVoice(uid, chars);
-        const audio = syllables ? await synthesizeParts(data.language, syllables, controller.signal, reserve)
-          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve, data.mood);
+        let temporary = false;
+        const onTemporary = () => { temporary = true; };
+        const audio = syllables ? await synthesizeParts(data.language, syllables, controller.signal, reserve, onTemporary)
+          : await synthesize(data.language, text, data.slow === true, controller.signal, reserve, data.mood, onTemporary);
         if (!res.destroyed) {
           res.setHeader("Content-Type", "audio/mpeg");
           res.setHeader("Cache-Control", "no-store");
           res.setHeader("X-Content-Type-Options", "nosniff");
           // A whole line kept in the voice cache also has a content-hash address a CDN can serve.
-          if (config.voicePublic && !syllables) {
+          if (temporary) res.setHeader("X-Bookser-Voice-Temporary", "1");
+          else if (config.voicePublic && !syllables) {
             const voice = voiceLanguage(data.language, text);
             const file = voiceCacheFile(voice, text, data.slow === true, data.mood);
-            res.setHeader("X-Bookser-Voice", `/api/speech/voice/${voice}/${path.basename(file)}`);
+            if (existsSync(file)) res.setHeader("X-Bookser-Voice", `/api/speech/voice/${voice}/${path.basename(file)}`);
           }
           voiceBytes.inc({ source: "post" }, audio.length);
           res.end(audio);

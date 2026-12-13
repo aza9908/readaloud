@@ -5,6 +5,21 @@ const { existsSync, readFileSync } = require("node:fs");
 const path = require("node:path");
 
 const AZHAR = "biokABXKofsvZPlKbROC";
+// Keep the first Azhar recording whenever it was pronounced correctly.
+// These are individual vowel, stress or ending corrections, never a blanket
+// rule for a suffix or a change to the narrator of a page.
+const pronunciationFixes = new Set([
+  "бастырыпты", "бақа", "білетіндерің", "білмейтіндеріңе", "бөліседі", "велосипед",
+  "дәулердің", "ержетіңкірегенде", "жалағанын", "жарқырапты", "желмаясына", "жылқы",
+  "жібермейді", "кеме", "кемпіріне", "кілем", "кіргізші", "күл-талқанын", "күншығысқа",
+  "көбелек", "көршілерімен", "мүйізіне", "мүйізіңді", "орындағанын", "оқығанды", "пісіріп", "пісіріпті",
+  "секіреді", "секіріпті", "табылыпты", "тапқандарын", "тапқырлығы", "тапқырлығына",
+  "таңғаларлығы", "таңғалыпты", "түсініпті", "ірімшіктен", "істеуі", "қайтармапты",
+  "қалжыңдағанын", "қолғаптан", "қонақжайлығына", "қоршаудың", "қуыршақтардың", "құлақтарыңды",
+  "үшіншісінің", "ұсталыпты", "ұтылғанын", "білетініне", "терезе",
+]);
+// In these two recordings an unstressed vowel gets lost at normal practice speed.
+const shortVowels = new Set(["пісіріп", "қонақжайлығына"]);
 const installed = path.join(__dirname, "kk-practice");
 const folder = existsSync(installed) ? installed : path.join(__dirname, "../server/deploy/kk-practice");
 
@@ -24,7 +39,10 @@ function loadPractice(directory) {
     const segments = ends.map((end, i) => ({ start: (ends[i - 1] ?? 0) / 1000, end: end / 1000 }));
     // Invalidate only this word when either the take or its cuts change.
     const version = createHash("sha256").update(audio).update(JSON.stringify([split, ends])).digest("hex");
-    takes.set(word, { split, audio, segments, version });
+    takes.set(word, {
+      split, audio, segments, version, pronunciationFix: pronunciationFixes.has(word),
+      practiceTempo: shortVowels.has(word) ? 0.78 : undefined,
+    });
   }
   return takes;
 }

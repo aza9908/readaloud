@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_TURN_AFTER_LINE_MS, HINT_TIMEOUT_MS, LINE_TIMEOUT_MS, PATIENT_TIMEOUT_MS, spokenMs, synthesisMs, synthesisTimeoutMs, TAIL_PAD_MS } from "../src/lib/spokenTiming.ts";
+import { dialoguePadMs, AUTO_TURN_AFTER_LINE_MS, HINT_TIMEOUT_MS, LINE_TIMEOUT_MS, PATIENT_TIMEOUT_MS, spokenMs, synthesisMs, synthesisTimeoutMs, TAIL_PAD_MS } from "../src/lib/spokenTiming.ts";
 import { idleLine, spokenTitle } from "../src/lib/shyraqLines.ts";
 
 test("a short hint keeps the 5 s leash; a longer line gets time in proportion, never past 12 s", () => {
@@ -31,4 +31,12 @@ test("a long book title is left out of a spoken line, never cut in the middle of
     assert.ok(resume.length < 60, resume);
     assert.match(idleLine({ screen: "library", mission: false, streak: 0, resumeTitle: "Репка" }, language), /Репка/u);
   }
+});
+
+test("only between conversational phrases, a lively acknowledgement has a shorter pause", () => {
+  const quick = dialoguePadMs("Ого!", "excited");
+  assert.ok(quick > 0 && quick < dialoguePadMs("Я рядом.", "gentle"));
+  assert.equal(dialoguePadMs("Ал сен ше?", "curious"), TAIL_PAD_MS);
+  assert.equal(dialoguePadMs("Не торопись.", "calm"), TAIL_PAD_MS);
+  assert.equal(dialoguePadMs("Думаю…", "gentle"), TAIL_PAD_MS);
 });

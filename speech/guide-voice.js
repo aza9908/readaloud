@@ -69,7 +69,8 @@ const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/v
 // Respellings so the voice says names the way we say them.
 // «Бу́ксер»: stress on the first syllable and a soft «е» (a plain «Буксер» came out as «Буксиор»,
 // «Буксэр» sounded hard).
-const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
+const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"],
+  [/(?<!\p{L})те́?мно(?=-си́?н)/giu, part => part.replace(/е́?/iu, "ё")]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
 
 /**
  * Teaching speed. Pilot testers found warm-up words too fast. Where the model takes a speed
@@ -78,9 +79,6 @@ const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu,
  */
 const SLOW_SPEED = 0.75;
 const SLOW_TEMPO = 0.8;
-// These takes are read continuously in a list. Allow a little more time
-// for the short syllables on auto-play, without changing the pitch.
-const KK_PRACTICE_TEMPO = 0.78;
 /** Quiet between syllables when a word is said syllable by syllable. */
 const SYLLABLE_GAP = 0.3;
 /**
@@ -150,7 +148,11 @@ function kazakhTone(sentence, mood) {
 
 function kazakhLine(text, mood) {
   const cadence = knownMood(mood);
-  const words = kazakhLetter(text).replace(/[\p{L}\p{M}]+/gu, word => /ң/iu.test(word) ? markedKazakhWord(word) : word);
+  // A conversational question can contain a verb without ң (e.g. «Ол не дейді?»).
+  // Retain the same reviewed stress as on the card. Leave the page narrator alone.
+  const dialogue = cadence && /\s/u.test(text);
+  const words = kazakhLetter(text).replace(/[\p{L}\p{M}]+/gu, word =>
+    dialogue || /ң/iu.test(word) ? markedKazakhWord(word) : word);
   if (mood && !cadence) return { text: words };
   let previous, changes = 0;
   const line = words.split(/(?<=[.!?…])(\s+)/u).map(sentence => {
@@ -188,9 +190,9 @@ function cacheKey(language, text, mode, mood) {
   if (language === "kk") {
     const spoken = sayAs(language, text);
     const take = !knownMood(mood) && kazakhTake(voice, text, mode === "syllables");
-    if (take) {
+    if (take?.pronunciationFix) {
       parts.push("kk-reviewed-v1", take.version);
-      if (mode === true || mode === "slow") parts.push(String(KK_PRACTICE_TEMPO));
+      if (mode === true || mode === "slow") parts.push(String(take.practiceTempo ?? SLOW_TEMPO));
     }
     if (mode === "syllables" || kazakhWord(language, spoken, kind === "normal" ? mood : undefined)) parts.push("kk-practice-v1");
     if ((mode === true || mode === "slow") && kazakhWord(language, spoken)) parts.push("kk-word-end-v1");
@@ -254,6 +256,18 @@ const voiceStats = { hits: 0, misses: 0, piper: 0 };
 function voiceCacheFile(language, text, slow, mood) {
   const clean = String(text ?? "").replace(/\s+/gu, " ").trim();
   return path.join(voiceCache, language, cacheKey(language, clean, slow, mood) + ".mp3");
+}
+
+// Cache keys include the voice, model, stress marks, language and delivery.
+// Losing the provider key must not make the original recordings disappear.
+function recorded(file) {
+  try {
+    const audio = readFileSync(file);
+    if (audio.length) {
+      voiceStats.hits++;
+      return audio;
+    }
+  } catch { /* No recording yet. */ }
 }
 
 function remember(file, audio) {
@@ -346,20 +360,36 @@ function sayAs(language, text) {
   return spellNumbers(language, SAY_AS[language].reduce((line, [pattern, spoken]) => line.replace(pattern, spoken), text));
 }
 
+function practiceForms(language, text, mood) {
+  if (!russianWord(language, text, mood) && !kazakhWord(language, text, mood)) return [];
+  const lower = text.toLowerCase();
+  const title = lower[0].toUpperCase() + lower.slice(1);
+  if (lower === title || (text !== lower && text !== title)) return [];
+  return [text === lower ? title : lower];
+}
+
 async function elevenVoice(language, text, slow, signal, reserve, mood) {
   const key = process.env.ELEVENLABS_API_KEY;
   const clean = text.replace(/\s+/gu, " ").trim();
   if (!clean || clean.length > 1200) return undefined;
   const take = language === "kk" && !knownMood(mood) && kazakhTake(SHYRAQ_VOICES.kk.voice, clean);
-  if (!take && !key) return undefined;
   const file = voiceCacheFile(language, clean, slow, mood);
-  try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
-  if (take) {
+  const cached = recorded(file);
+  if (cached) return cached;
+  // The original words can be stored under their book's initial capital.
+  // Never fold accents, distinct Kazakh letters or the case of a sentence.
+  const wordForms = practiceForms(language, clean, mood);
+  for (const form of wordForms) {
+    const original = recorded(voiceCacheFile(language, form, slow));
+    if (original) return original;
+  }
+  if (take && (take.pronunciationFix || !slow)) {
     // Already trimmed and faded. Running the exhalation detector again could
     // remove a quiet final vowel or ң. Leave atempo enough trailing samples.
     const audio = slow ? await ffmpeg(["-i", "pipe:0", "-af",
-      `apad=pad_dur=0.04,atempo=${KK_PRACTICE_TEMPO},${PAD_END}`, ...MP3_OUT], take.audio, signal) : take.audio;
-    remember(file, audio);
+      `apad=pad_dur=0.04,atempo=${take.practiceTempo ?? SLOW_TEMPO},${PAD_END}`, ...MP3_OUT], take.audio, signal) : take.audio;
+    // An offline copy must never occupy the original recording's key.
+    if (take.pronunciationFix) remember(file, audio);
     voiceStats.hits++;
     return audio;
   }
@@ -371,9 +401,10 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
     const slowed = kazakhWord(language, word)
       ? await slowKazakhWord(normal, word, signal)
       : await slowDown(normal, signal, SLOW_TEMPO, language === "kk" && /ң$/iu.test(clean));
-    remember(file, slowed);
+    if (!take || existsSync(voiceCacheFile(language, clean, false))) remember(file, slowed);
     return slowed;
   }
+  if (!key) return undefined;
   // A cache miss costs ElevenLabs characters. The caller's ledger decides whether this family may
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
   const spoken = sayAs(language, clean);
@@ -419,7 +450,29 @@ async function elevenTimed(language, word, signal, reserve) {
   return { audio, alignment: data.alignment ?? data.normalized_alignment };
 }
 
-/** One line, and whether it came from ElevenLabs (cacheable as Shyraq's voice) or Piper. */
+// If live synthesis fails, a different delivery of the very same line in
+// the original voice is preferable to a sudden change of speaker. Do not
+// save this as the requested mood or speed, even in the browser.
+async function originalDelivery(language, text, slow, signal, mood) {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  if (!clean || clean.length > 1200 || (language !== "kk" && language !== "ru")) return;
+  if (!slow) {
+    for (const tone of [undefined, ...MOODS]) {
+      if (tone === knownMood(mood)) continue;
+      const sameLine = recorded(voiceCacheFile(language, clean, false, tone));
+      if (sameLine) return sameLine;
+    }
+  }
+  if (!russianWord(language, clean) && !kazakhWord(language, clean)) return;
+  for (const word of [clean, ...practiceForms(language, clean)]) {
+    const otherSpeed = recorded(voiceCacheFile(language, word, !slow));
+    if (!otherSpeed) continue;
+    if (!slow) return otherSpeed;
+    return language === "ru" ? slowDown(otherSpeed, signal, SLOW_SPEED) : slowKazakhWord(otherSpeed, word, signal);
+  }
+}
+
+/** One line, and whether it is safe to remember as the requested recording. */
 async function voiceWithSource(language, text, slow, signal, reserve, mood) {
   if (!["ru", "kk", "en"].includes(language)) throw new Error("Unknown voice");
   // A Russian or Kazakh line never goes through the English voice.
@@ -429,14 +482,19 @@ async function voiceWithSource(language, text, slow, signal, reserve, mood) {
     if (audio) return { audio, source: "eleven" };
   } catch (error) {
     if (signal?.aborted) throw error;
-    console.warn("Shyraq voice: ElevenLabs unavailable, using Piper:", error.message);
+    console.warn("Shyraq voice: live synthesis unavailable:", error.message);
   }
+  signal?.throwIfAborted();
+  const original = await originalDelivery(voice, text, slow, signal, mood);
+  if (original) return { audio: original, source: "alternate" };
   voiceStats.piper++;
   return { audio: await piperVoice(voice, text, slow, signal, mood), source: "piper" };
 }
 
-async function synthesizeVoice(language, text, slow, signal, reserve, mood) {
-  return (await voiceWithSource(language, text, slow, signal, reserve, mood)).audio;
+async function synthesizeVoice(language, text, slow, signal, reserve, mood, onTemporary) {
+  const { audio, source } = await voiceWithSource(language, text, slow, signal, reserve, mood);
+  if (source !== "eleven") onTemporary?.();
+  return audio;
 }
 
 /**
@@ -447,7 +505,7 @@ async function synthesizeVoice(language, text, slow, signal, reserve, mood) {
  * the syllables, or there are none (Piper), the whole slow word is played without a split rather
  * than syllables synthesised one by one. Kept on disk under SYLLABLE_VERSION.
  */
-async function synthesizeSyllables(language, syllables, signal, reserve) {
+async function synthesizeSyllables(language, syllables, signal, reserve, onTemporary) {
   if (!["ru", "kk", "en"].includes(language)) throw new Error("Unknown voice");
   const parts = syllables.map(part => String(part).replace(/\s+/gu, "").trim()).filter(Boolean);
   if (!parts.length || parts.length > 12) throw new Error("Invalid syllables");
@@ -455,7 +513,8 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
   const split = parts.join("·");
   const take = language === "kk" && kazakhTake(SHYRAQ_VOICES.kk.voice, split, true);
   const file = path.join(voiceCache, language, cacheKey(language, split, "syllables") + ".mp3");
-  if (take || process.env.ELEVENLABS_API_KEY) try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
+  const cached = recorded(file);
+  if (cached) return cached;
   const { model } = SHYRAQ_VOICES[language];
   try {
     if (take) {
@@ -467,7 +526,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       }));
       if (/ң$/iu.test(word)) segments.at(-1).nasalEnd = true;
       const audio = await cutSyllables(take.audio, segments, signal, SYLLABLE_GAP, SLOW_TEMPO);
-      remember(file, audio);
+      if (take.pronunciationFix) remember(file, audio);
       voiceStats.hits++;
       return audio;
     }
@@ -500,6 +559,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
     if (signal?.aborted) throw error;
     console.warn("Shyraq voice: syllable timings unavailable, whole slow word instead:", error.message);
   }
+  onTemporary?.();
   return synthesizeVoice(language, word, true, signal, reserve);
 }
 

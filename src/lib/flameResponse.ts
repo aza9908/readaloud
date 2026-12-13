@@ -15,6 +15,31 @@ export function flameTone(cue: FlameCue, original: VoiceMood): VoiceMood {
   return delivery[cue];
 }
 
+/** Use the child's reaction as context, then let each sentence have its own inflection.
+ * The text and sentence boundaries also drive the captions and must stay intact. */
+export function conversationTones(sentences: string[], cue: FlameCue, mood: VoiceMood): VoiceMood[] {
+  const base = flameTone(cue, mood);
+  const lines = sentences.map(text => text.trim().toLowerCase().replace(/\u0301/gu, ""));
+  const reassuring = cue === "cold" || lines.some(line =>
+    /^(?:я рядом|не переживай|мне жаль|ничего страшного|не бойся|не спеши|я тебя понимаю|уайымдама|қорықпа|асықпа|мен жаныңдамын|сені түсінемін|ештеңе етпейді)(?!\p{L})/u.test(line));
+
+  return lines.map((line, i): VoiceMood => {
+    if (base === "calm") return "calm";
+    const question = /\?[!?.…»”"')]*$/u.test(line);
+    if (reassuring) return question ? "calm" : "gentle";
+    if (question) return "curious";
+    if (/![!.…»”"')]*$/u.test(line)) {
+      if (/^(?:ого|ух ты|вот это да|мәссаған|апырмай|керемет екен)(?!\p{L})/u.test(line)) return "excited";
+      if (/^(?:молодец|умница|горжусь|у тебя получилось|жарайсың|мақтанамын|сенің қолыңнан келді)(?!\p{L})/u.test(line)) return "proud";
+      if (/^(?:здорово|класс|спасибо|ура|керемет|тамаша|рақмет|алақай)(?!\p{L})/u.test(line)) return "cheerful";
+    }
+    // Acknowledgement before a question, or an explanation after an exclamation.
+    if (base === "curious" && lines.length > 1) return "gentle";
+    if (i && /![»”"')]*$/u.test(lines[i - 1])) return "gentle";
+    return base;
+  });
+}
+
 // A shouted «Ура!» is still joyful.
 // Match whole tokens so, for example, "mad" in "made" cannot trigger a flare.
 const cues: [FlameCue, RegExp][] = [

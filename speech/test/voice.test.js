@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
-const { mkdtempSync, rmSync, readdirSync } = require("node:fs");
+const { mkdtempSync, rmSync, readdirSync, mkdirSync, writeFileSync, existsSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
@@ -544,6 +544,76 @@ test("пісіріпті uses the reviewed Azhar take without a key, a second sy
     assert.deepEqual(await voice.synthesizeSyllables("kk", syllables, undefined, reserve), split);
     assert.notEqual(voice.cacheKey("kk", word, false, "gentle"), voice.cacheKey("kk", word, false));
   } finally {
+    if (key === undefined) delete process.env.ELEVENLABS_API_KEY;
+    else process.env.ELEVENLABS_API_KEY = key;
+  }
+});
+
+test("Shyraq retains the original voices and keeps inflection separate from pronunciation", () => {
+  if (!process.env.BOOKSER_ELEVEN_VOICE_RU)
+    assert.deepEqual(voice.SHYRAQ_VOICES.ru, { voice: "GN4wbsbejSnGSa1AzjH5", model: "eleven_multilingual_v2" });
+  if (!process.env.BOOKSER_ELEVEN_VOICE_KK)
+    assert.deepEqual(voice.SHYRAQ_VOICES.kk, { voice: "biokABXKofsvZPlKbROC", model: "eleven_v3" });
+  const ru = voice.elevenRequest("ru", "Как ты догадался?", false, "curious");
+  assert.equal(ru.text, "Как ты догадался?");
+  assert.notDeepEqual(ru.voice_settings, voice.elevenRequest("ru", "Как ты догадался?", false, "calm").voice_settings);
+  assert.equal(voice.sayAs("ru", "Те́мно-си́няя туча"), "Тёмно-си́няя туча");
+  assert.equal(voice.sayAs("ru", "Уже темно."), "Уже темно.");
+  assert.equal(voice.elevenRequest("kk", "Ол не дейді?", false, "curious").text, "[curious] Ол не де́йді?");
+  assert.equal(voice.elevenRequest("kk", "Ол не де́йді?", false, "curious").text, "[curious] Ол не де́йді?");
+  assert.equal(voice.elevenRequest("kk", "Ол балықты суға жібереді.", false, "gentle").text, "[warmly] Ол балықты суға жібере́ді.");
+  assert.equal(voice.elevenRequest("kk", "Ол балықты суға жібереді.", false).text, "Ол балықты суға жібереді.");
+});
+
+test("unedited Kazakh words keep their original keys and recordings, including syllables and capitals", async () => {
+  const { AZHAR, kazakhTake } = require("../kk-practice");
+  const word = "Ағайындылар";
+  const take = kazakhTake(AZHAR, word);
+  assert.equal(take.pronunciationFix, false);
+  mkdirSync(path.join(cache, "kk"), { recursive: true });
+  for (const slow of [false, true]) {
+    const kind = slow ? "slow-atempo-0.8" : "normal";
+    const fields = [AZHAR, "eleven_v3", "kk", kind, word, "kk-practice-v1"];
+    if (slow) fields.push("kk-word-end-v1");
+    const original = Buffer.from("original " + kind);
+    assert.equal(voice.cacheKey("kk", word, slow), createHashOf(fields));
+    writeFileSync(voice.voiceCacheFile("kk", word, slow), original);
+    assert.deepEqual(await voice.synthesizeVoice("kk", word, slow), original);
+    assert.deepEqual(await voice.synthesizeVoice("kk", word.toLowerCase(), slow), original);
+  }
+  const split = take.split;
+  const original = Buffer.from("syllables");
+  writeFileSync(path.join(cache, "kk", voice.cacheKey("kk", split, "syllables") + ".mp3"), original);
+  assert.deepEqual(await voice.synthesizeSyllables("kk", split.split("·")), original);
+});
+
+test("an outage uses the exact line in the same voice without poisoning the requested delivery", async () => {
+  const key = process.env.ELEVENLABS_API_KEY;
+  const saved = globalThis.fetch;
+  const initial = voice.voiceStats.piper;
+  try {
+    for (const [language, text] of [["kk", "Сенің сүйікті түсің қандай?"], ["ru", "Какой цвет тебе нравится?"]]) {
+      const old = Buffer.alloc(800, 7), fresh = Buffer.alloc(800, 9);
+      mkdirSync(path.join(cache, language), { recursive: true });
+      writeFileSync(voice.voiceCacheFile(language, text, false, "cheerful"), old);
+      delete process.env.ELEVENLABS_API_KEY;
+      const reserve = () => assert.fail("cache hit must not charge");
+      assert.deepEqual(await voice.synthesizeVoice(language, text, false, undefined, reserve, "cheerful"), old);
+      let temporary = 0;
+      const play = () => voice.synthesizeVoice(language, text, false, undefined, undefined, "curious", () => temporary++);
+      assert.deepEqual(await play(), old);
+      process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+      globalThis.fetch = async () => new Response("{}", { status: 401 });
+      assert.deepEqual(await play(), old);
+      assert.equal(temporary, 2);
+      assert.equal(existsSync(voice.voiceCacheFile(language, text, false, "curious")), false);
+      globalThis.fetch = async () => new Response(fresh);
+      assert.deepEqual(await play(), fresh);
+      assert.equal(temporary, 2);
+    }
+    assert.equal(voice.voiceStats.piper, initial);
+  } finally {
+    globalThis.fetch = saved;
     if (key === undefined) delete process.env.ELEVENLABS_API_KEY;
     else process.env.ELEVENLABS_API_KEY = key;
   }

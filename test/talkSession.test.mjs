@@ -1,5 +1,5 @@
 import { playTickle } from "../src/lib/ticklePlayback.ts";
-import { ConversationFlame, flameCue, flameTone, laughDuration, tickleAt, voicePitch } from "../src/lib/flameResponse.ts";
+import { ConversationFlame, conversationTones, flameCue, flameTone, laughDuration, tickleAt, voicePitch } from "../src/lib/flameResponse.ts";
 import { createMotion } from "../src/lib/shyraqMotion.ts";
 import { restingMouth } from "../src/lib/guideArticulation.ts";
 import { test } from "node:test";
@@ -421,4 +421,17 @@ test("only a completed one-piece greeting supplies the first question, in and ou
       assert.deepEqual(result.effects.at(-1).history, previous);
     }
   }
+});
+
+test("Russian and Kazakh replies follow the sentence and the child without changing what is said", () => {
+  const tones = (reply, cue, mood) => conversationTones(splitReply(reply), cue, mood);
+  assert.deepEqual(tones("Ого! Ты нашёл след. Куда он ведёт?", "happy", "cheerful"), ["excited", "gentle", "curious"]);
+  assert.deepEqual(tones("Жарайсың! Қалай таптың?", "happy", "cheerful"), ["proud", "curious"]);
+  assert.deepEqual(tones("Мәссаған! Қандай әдемі.", "surprised", "excited"), ["excited", "gentle"]);
+  assert.deepEqual(tones("Я рядом. Хочешь рассказать?", "gold", "curious"), ["gentle", "calm"]);
+  assert.deepEqual(tones("Қорықпа! Бірге оқимыз ба?", "cold", "cheerful"), ["gentle", "calm"]);
+  assert.deepEqual(tones("Молодец! Повторим?", "happy", "calm"), ["calm", "calm"]);
+  assert.deepEqual(tones("Не спеши. Я подожду.", "angry", "excited"), ["calm", "calm"]);
+  assert.deepEqual(tones("Это правда?!", "proud", "gentle"), ["curious"]);
+  assert.deepEqual(tones("Огород большой!", "gold", "gentle"), ["gentle"]);
 });
