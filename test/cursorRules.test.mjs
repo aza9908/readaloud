@@ -771,3 +771,33 @@ test("an uncertain Russian name can only rejoin on three literal words with agre
   assert.equal(run("речка", 0), 0);
   assert.equal(run("речку", -0.25), 0);
 });
+
+test("the streaming retry can confirm an extra clipped token but never a different suffix or book word", () => {
+  const c = page("Лиса сидела тихо.");
+  c.confirm("мышка вы");
+  assert.ok(c.sameRetry("мышка", ""));
+  assert.ok(c.sameRetry("мышка вы", ""));
+  assert.ok(!c.sameRetry("мышка вышла", ""));
+  assert.ok(!c.sameRetry("мышка сидела", ""));
+  assert.ok(!c.sameRetry("мышка вы здесь", ""));
+  assert.equal(c.cursor, 0);
+  assert.deepEqual(c.confirm("мышка вы").skipped, [0]);
+  assert.equal(c.cursor, 1);
+  assert.ok(!c.sameRetry("мышка вы", ""));
+  const echo = page("Книга лежала на столе.");
+  echo.confirm("столе вы");
+  assert.ok(!echo.sameRetry("столе", ""));
+});
+
+test("a split Russian retry needs both parts, with no guessed or appended book words", () => {
+  const c = page("Лиса сидела тихо.");
+  c.confirm("жили были два");
+  assert.ok(!c.sameRetry("жили", ""));
+  assert.ok(c.sameRetry("жили были", ""));
+  assert.ok(c.sameRetry("жили были два", ""));
+  assert.ok(!c.sameRetry("жили были три", ""));
+  assert.ok(!c.sameRetry("жили были два друга", ""));
+  assert.equal(c.cursor, 0);
+  assert.deepEqual(c.confirm(UNKNOWN_WORD, true, false, { voicedUnknown: true }).skipped, [0]);
+  assert.equal(c.cursor, 1);
+});

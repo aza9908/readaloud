@@ -142,7 +142,7 @@ export class VerifiedReadingCursor {
   private pending = false;
   private discardPending = false;
   private misses = 0;
-  private missedToken = "";
+  private missedPhrase: string[] = [];
   /** The word passed over after two misses, while the cursor still waits right after it. */
   private passedWord = -1;
   /** Something was said at the cursor word that the recogniser could not write ([unk]): not a miss,
@@ -162,11 +162,16 @@ export class VerifiedReadingCursor {
    * previous line, a filler, a fragment or a token elsewhere on this page. */
   sameRetry(text: string, first: string) {
     if (!this.russianPage || (!this.awaitingRetry && !first)) return false;
-    const words = text.trim().split(/\s+/u, 3);
-    if (words.length > 2) return false;
+    const words = text.trim().split(/\s+/u, 4);
+    if (words.length > 3) return false;
     const tokens = this.heardTokens(words);
-    if (this.awaitingRetry) return !!this.missedToken && tokens.length === 1 && tokens[0] === this.missedToken &&
-      !this.pageWords.has(foldWord(this.missedToken));
+    if (this.awaitingRetry) {
+      // A word may be split and the decoder may add a clipped ending
+      // ("мышка вы", "жили были два"). Only the last token may be absent.
+      const previous = this.missedPhrase;
+      return tokens.length >= Math.max(1, previous.length - 1) &&
+        tokens.every((token, i) => token === previous[i] && token !== UNKNOWN_WORD && !this.pageWords.has(foldWord(token)));
+    }
     // For two attempts inside one utterance the primary partial must
     // already have heard the first and the stream must hear both.
     return tokens.length === 2 && tokens[0] === tokens[1] && tokens[0] === first &&
@@ -194,7 +199,7 @@ export class VerifiedReadingCursor {
     this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
     this.verifiedSince = this.index;
     this.misses = 0;
-    this.missedToken = "";
+    this.missedPhrase = [];
     this.passedWord = -1;
     this.unheard = false;
     this.partialMissAt = -1;
@@ -288,7 +293,7 @@ export class VerifiedReadingCursor {
     const ru = this.russianPage;
     // The same sound on the retry cannot be evidence for a distant
     // occurrence on the page. A following anchor can disambiguate it.
-    if (ru && failed && this.missedToken && heard.length === offset + 1 && heard[offset] === this.missedToken) return;
+    if (ru && failed && this.missedPhrase.length === 1 && heard.length === offset + 1 && heard[offset] === this.missedPhrase[0]) return;
     const readOn = !ru ? 0 : rules.readOn && rules.ruReadOn ? 2 : rules.readOn;
     const tried = failed || (atCursor && this.unheard);
     // misreadOn: a word of 3+ letters heard in place of the cursor word, then the next page word: the
@@ -596,8 +601,10 @@ export class VerifiedReadingCursor {
       mismatch === UNKNOWN_WORD && !advanced && r.heard?.length === 1;
     if (mismatch && (mismatch !== UNKNOWN_WORD || voicedUnknown)) {
       this.misses++;
-      this.missedToken = this.russianPage && mismatch !== UNKNOWN_WORD && alone && !isStray(mismatch) &&
-        !this.parts[this.index]?.join("").startsWith(mismatch) ? mismatch : "";
+      const short = final && r.offset === 0 && r.heard && r.heard.length <= 3 ? r.heard : undefined;
+      const token = this.russianPage && mismatch !== UNKNOWN_WORD && !isStray(mismatch) &&
+        !this.parts[this.index]?.join("").startsWith(mismatch);
+      this.missedPhrase = token ? short ?? (alone ? [mismatch] : []) : [];
     }
     if (this.misses >= allowed) {
       // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
