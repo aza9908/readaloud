@@ -1,22 +1,33 @@
 # Sourced by both deployment paths. Keep this file in the server archive.
 # Only ever write optional secrets on the VPS. Empty inputs keep the installed values.
 install_bookser_keys() {
-  local env_file=$1 name value tmp
-  touch "$env_file" && chmod 600 "$env_file" && chown root:root "$env_file" || return 1
+  local env_file=$1 name value tmp names=""
+  local -a assignments=()
   for name in TELEGRAM_BOT_TOKEN GEMINI_API_KEY REVENUECAT_SECRET_API_KEY REVENUECAT_WEBHOOK_AUTH; do
     value="${!name:-}"
     [ -n "$value" ] || continue
-    # A systemd EnvironmentFile has one key per line. Never print its contents.
-    if [[ "$value" == *$'\r'* || "$value" == *$'\n'* || "$value" == *"'"* ]]; then
+    if [[ "$name" == REVENUECAT_* ]]; then
+      # Clipboard copies of openssl output commonly include its terminal LF.
+      # Trim only the outside. A space within e.g. "Bearer token" is significant.
+      value="${value#"${value%%[![:space:]]*}"}"
+      value="${value%"${value##*[![:space:]]}"}"
+    fi
+    if [[ -z "$value" || "$value" == *$'\r'* || "$value" == *$'\n'* || "$value" == *"'"* ]]; then
       echo "Invalid format for $name" >&2
       return 1
     fi
-    tmp=$(mktemp "$env_file.XXXXXX") || return 1
-    awk -v name="$name" 'index($0, name "=") != 1' "$env_file" > "$tmp" &&
-      printf "%s='%s'\n" "$name" "$value" >> "$tmp" &&
-      mv "$tmp" "$env_file" || { rm -f "$tmp"; return 1; }
-    echo "Set $name"
+    assignments+=("$name='$value'")
+    names="$names $name"
   done
+  touch "$env_file" && chmod 600 "$env_file" && chown root:root "$env_file" || return 1
+  [ -n "$names" ] || return 0
+  # Validate all inputs first, then rotate both RevenueCat values in one rename.
+  tmp=$(mktemp "$env_file.XXXXXX") || return 1
+  awk -v names="$names" 'BEGIN { n=split(names, keys, " "); for(i=1;i<=n;i++) drop[keys[i]]=1 }
+    { key=$0; sub(/=.*/, "", key); if (!(key in drop)) print }' "$env_file" > "$tmp" &&
+    printf '%s\n' "${assignments[@]}" >> "$tmp" &&
+    mv "$tmp" "$env_file" || { rm -f "$tmp"; return 1; }
+  for name in $names; do echo "Set $name"; done
 }
 
 # Earlier installs have only /assets/. A longer prefix keeps CORS scoped to speech
