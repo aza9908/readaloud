@@ -118,3 +118,53 @@ test("a live suffix is held during a second attempt, successful or missed", () =
     assert.deepEqual(result.skipped, attempt === "лиса" ? [] : [0]);
   }
 });
+
+test("a complete two-token verse spelling can finish a phrase without credit for a fragment", () => {
+  const text = "А всё-таки Квартет нейдёт на лад.";
+  for (const reading of ["а все таки квартет не идёт на лад", "а всё-таки квартет нейдёт на лад"]) {
+    const { cursor } = reader(text);
+    assert.equal(cursor.confirm(reading).matched, 6);
+    assert.ok(cursor.isPageComplete);
+  }
+  for (const [word, speech] of [
+    ["всё-таки", "все"], ["всё", "все"], ["нейдёт", "не"], ["нейдёт", "идёт"],
+    ["нейдёт", "не пойдёт"], ["нейдёт", "не [unk]"], ["нейдёт", "не стоит"],
+  ]) {
+    const { cursor } = reader(word);
+    assert.equal(cursor.confirm(speech).matched, 0, speech);
+  }
+});
+
+test("a final may retain a literal ending after multiple inflection errors, with no invented credit", () => {
+  const page = "На сметане мешён в печку сажён на окошке стужён Колобок прыгнул лисе на носок и запел";
+  const prefix = "на сметане мешом в печку";
+  const transcript = prefix + " сажём на окошке стужом колобок прыгнул лисе на носок и";
+  for (const partial of [false, true]) {
+    const { cursor } = reader(page);
+    cursor.confirm(prefix, false);
+    assert.equal(cursor.cursor, 2);
+    const first = partial ? cursor.confirm(prefix, false) : undefined;
+    const last = cursor.confirm(transcript);
+    assert.deepEqual([...(first?.skipped ?? []), ...last.skipped], [2, 5, 8]);
+    assert.equal(last.matched + (first?.matched ?? 0), 10);
+    assert.equal(cursor.wordAt(cursor.cursor), "запел");
+    assert.ok(!cursor.isPageComplete, "do not infer the last word from context");
+    assert.equal(cursor.confirm("запел").matched, 1);
+  }
+});
+
+test("no wider matching on a fresh utterance, unknown sound, omission or short tail", () => {
+  const text = "На сметане мешён в печку сажён Колобок прыгнул лисе на носок";
+  const prefix = "на сметане мешом в печку";
+  const fresh = reader(text).cursor;
+  fresh.confirm(prefix + " сажём колобок прыгнул лисе на носок");
+  assert.equal(fresh.cursor, 2);
+  for (const suffix of ["сажём колобок прыгнул", "[unk] колобок прыгнул лисе на носок",
+    "колобок прыгнул лисе на носок", "ветер колобок прыгнул лисе на носок", "сажём колобок лисе на носок"]) {
+    const { cursor } = reader(text);
+    cursor.confirm(prefix, false);
+    const result = cursor.confirm(prefix + " " + suffix);
+    assert.equal(cursor.cursor, 5, suffix);
+    assert.deepEqual(result.skipped, [2]);
+  }
+});

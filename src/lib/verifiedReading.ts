@@ -153,7 +153,7 @@ export class VerifiedReadingCursor {
   private omission?: { index: number; through: number; depth: number; repeated: boolean; insertion?: string[] };
   /** The book language takes precedence over script detection on short pages. */
   private russianPage = false;
-  private phrase?: { start: number; matched: number; tokens: number };
+  private phrase?: { start: number; matched: number; tokens: number; resumed?: boolean };
 
   get cursor() { return this.index; }
   get length() { return this.words.length; }
@@ -217,6 +217,17 @@ export class VerifiedReadingCursor {
     const parts = this.parts[index];
     if (!parts?.length) return 0;
     if (parts.join("") === heard[offset]) return 1;
+    if (this.russianPage) {
+      // Russian ASR modernizes the verse spelling «нейдёт» into two
+      // tokens. Both sounds are required, never «не» or «идёт» alone.
+      if (parts.length === 1 && parts[0] === "нейдет" && heard[offset] === "не" && heard[offset + 1] === "идет") return 2;
+      // The hyphen disambiguates the particle. Standalone все/всё
+      // remain distinct, including before unrelated words.
+      if (parts.length === 2 && parts[0] === "всё" && parts[1] === "таки") {
+        if (heard[offset] === "всетаки") return 1;
+        if (heard[offset] === "все" && heard[offset + 1] === "таки") return 2;
+      }
+    }
     if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
     if (parts.every((part,i) => part === heard[offset+i])) return parts.length;
     if (VerifiedReadingCursor.rules.ruSounds && parts.length === 1 && heard[offset] && russianSounds(parts[0], heard[offset])) return 1;
@@ -530,6 +541,32 @@ export class VerifiedReadingCursor {
     if (this.omission) this.omission.insertion = inserted;
   }
 
+  /**
+   * After resuming inside a long phrase, another misheard inflection
+   * (e.g. «сажём» for «сажён») used to discard the entire final tail.
+   * Only accept a one-to-one suffix between literal anchors. There is
+   * no forward search and the disputed words are always skipped.
+   */
+  private alignedEnding(heard: string[], start: number, offset: number) {
+    const literal = (index: number, token: string) =>
+      this.parts[index]?.length === 1 && this.parts[index][0] === token;
+    if (offset < 2 || !literal(start - 2, heard[offset - 2]) || !literal(start - 1, heard[offset - 1])) return;
+    const skipped: number[] = [];
+    let run = 0, next = start;
+    for (let i = offset; i < heard.length; i++, next++) {
+      const said = heard[i];
+      if (literal(next, said)) { run++; continue; }
+      const parts = this.parts[next];
+      if (parts?.length !== 1 || skipped.length >= 2 || (skipped.length && run < 2)) return;
+      const word = parts[0];
+      if (word.length < 5 || word.length !== said.length || !said.startsWith(word.slice(0, -2)) ||
+          this.pageWords.has(foldWord(said)) || !/^[а-яё]+$/u.test(said)) return;
+      skipped.push(next);
+      run = 0;
+    }
+    if (skipped.length && run >= 3 && new Set(heard.slice(-3)).size === 3) return { next, skipped };
+  }
+
   /** stablePartial is only for the server's two-window agreement, never for live hints. */
   confirm(text: string, final = true, stablePartial = false, attempt?: ReadingAttempt) {
     const before = this.index;
@@ -547,6 +584,19 @@ export class VerifiedReadingCursor {
       const rest = this.heardTokens(text).slice(phrase.tokens);
       const retry = this.compare(rest, before);
       if (retry.next >= before) { result = { ...retry, matched: retry.matched + phrase.matched }; tokens = phrase.tokens + retry.offset; }
+    }
+    // A first mismatch, a fragment or a new attempt still waits. Only
+    // the primary final may continue a phrase that has already resumed.
+    const resumed = !!phrase.resumed || (this.misses > 0 && result.skipped.includes(before));
+    if (final && this.phrase && this.russianPage && resumed && !this.discardPending &&
+        VerifiedReadingCursor.rules.catchUp && result.mismatch && result.next >= before) {
+      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens);
+      if (tail) {
+        result.matched += tail.next - result.next - tail.skipped.length;
+        result.skipped.push(...tail.skipped);
+        result.next = tail.next;
+        result.mismatch = "";
+      }
     }
     const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
@@ -635,7 +685,7 @@ export class VerifiedReadingCursor {
       this.pending ||= !!text.trim();
       // A pass on a partial result: the wrong word heard there was the attempt; the phrase goes on after it.
       const passedHere = passed.length > 0 && passed[0] === missedAt;
-      this.phrase = {start: phrase.start, matched: phrase.matched + matched, tokens: passedHere ? tokens + 1 : advanced ? tokens : phrase.tokens};
+      this.phrase = {start: phrase.start, matched: phrase.matched + matched, resumed, tokens: passedHere ? tokens + 1 : advanced ? tokens : phrase.tokens};
       if (passedHere) this.partialMissAt = -1;
     }
     const total = this.index - before;
