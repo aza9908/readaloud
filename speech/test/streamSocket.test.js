@@ -134,15 +134,17 @@ test("Russian, Kazakh and English use distinct IDs, exact PCM and private metric
 });
 
 test("silence gives no word, identical partials count once, profanity is filtered before sending", { timeout: 5000 }, async t => {
-  const results = ["", "күн", "күн", "күн fuck"];
+  const results = ["", "күн", "күн", "", "күн fuck"];
   const { start } = await fixture(t, { audio: () => ({ text: results.shift(), final: !results.length }) });
   const ws = await start(hello("kk"));
   const final = new Promise(resolve => ws.on("message", event => {
     if (JSON.parse(event.data).final) resolve();
   }));
-  for (let i = 0; i < 4; i++) ws.send(Buffer.alloc(frame.length));
+  for (let i = 0; i < 5; i++) ws.send(Buffer.alloc(frame.length));
   await final;
-  assert.deepEqual(ws.messages.map(r => [r.seq, r.text, r.final]), [[1, "", false], [2, "күн", false], [4, "күн [unk]", true]]);
+  assert.deepEqual(ws.messages.map(r => [r.seq, r.text, r.final]), [[1, "", false], [2, "күн", false], [4, "", false], [5, "күн [unk]", true]]);
+  assert.equal(ws.messages[0].retracted, undefined);
+  assert.equal(ws.messages[2].retracted, true);
   ws.close();
   await ws.closed;
 });

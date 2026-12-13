@@ -15,8 +15,10 @@ export class StreamFocus {
   private goal = 0;
   private matchedAt = -Infinity;
   private blocked = false;
+  private conflict = Infinity;
 
   reset(at: number) {
+    this.conflict = Infinity;
     this.matchedAt = -Infinity;
     this.origin = at;
     this.goal = at;
@@ -24,24 +26,30 @@ export class StreamFocus {
     this.blocked = false;
   }
 
-  cancel() { this.goal = 0; this.matchedAt = -Infinity; }
+  cancel() { this.conflict = Infinity; this.goal = 0; this.matchedAt = -Infinity; }
 
   fluent(now: number) { return now - this.matchedAt <= 1.2; }
+
+  limit(now: number) {
+    return now - this.last <= 0.42 ? this.conflict : Infinity;
+  }
 
   target(now: number) {
     return now - this.last <= 0.48 ? this.goal : 0;
   }
 
   observe(page: Pick<VerifiedReadingCursor, "wordAt" | "cursor" | "length">,
-    text: string, final: boolean, time: number, voiced: boolean) {
+    text: string, final: boolean, time: number, voiced: boolean, supported = page.cursor) {
     if (!Number.isFinite(time) || time <= this.last) return;
     this.last = time;
+    this.conflict = Infinity;
     this.matchedAt = -Infinity;
     this.goal = 0;
     const words = text.trim() ? text.trim().split(/\s+/u).map(clean) : [];
-    const at = page.cursor;
-    // After a disputed endpoint, wait for a verified anchor. A different
-    // segmentation can only be rejoined behind the cursor, never ahead.
+    // The verifier can already have acoustic support for several words
+    // while it waits for a second look. Rejoin only inside that prefix,
+    // never by searching the upcoming page for a similar word.
+    const at = this.blocked ? page.cursor : Math.max(page.cursor, supported);
     let index = this.origin, used = 0;
     const word = (i: number) => clean(page.wordAt(i));
     if (this.blocked || index < at) {
@@ -74,16 +82,24 @@ export class StreamFocus {
         words[used - 1] !== words[used - 2] && words[used - 1].length + words[used - 2].length > 5) {
       this.matchedAt = time;
     }
+    // In «старик ко старухе» the recognizer can drop «ко». Do not
+    // spend another acoustic step on «старухе» using that same sound.
+    if (!complete && index >= at && index < page.length && word(index).length <= 2 && used >= 2 &&
+        words[used - 1].length + words[used - 2].length > 5 &&
+        words[used] && !word(index).startsWith(words[used])) {
+      this.conflict = index + 1;
+    }
     let through = index;
     if ((!final || !complete) && used > 0) {
       // One short word may be part of a longer sound. Wait for another
       // token, an endpoint, or the independent verifier in that case.
       const last = words[used - 1];
-      if (!complete || !voiced || last.length < 3 || last === word(index - 2)) through--;
+      if (!complete || !voiced || last.length < (at > page.cursor ? 4 : 3) || last === word(index - 2)) through--;
     }
     // Even a clear run has bounded debt. ReadingMotion paints one word per
     // step and only the verifier can finish the last word of a page.
-    if (through > at && used) this.goal = Math.min(through, at + 3, page.length - 1);
+    const clearRun = complete && voiced && used >= 4 && words[used - 1].length >= 4;
+    if (through > at && used) this.goal = Math.min(through, at + (clearRun ? 5 : 3), page.length - 1);
     this.finish(final, Math.max(index, at), complete);
   }
 

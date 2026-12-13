@@ -91,3 +91,29 @@ test("after an incorrect endpoint, rejoin only behind two distinct verified word
   assert.equal(hear("мама мыла раму"), 3);
   assert.equal(cursor.cursor, 2);
 });
+
+test("a slow verifier can support an exact rejoin, but a missing or repeated anchor cannot", () => {
+  const { live, cursor } = reader("Мышка открыла дверь тихонько утром");
+  live.observe(cursor, "мыши открыла дверь тихонько", false, 1, true, 1);
+  assert.equal(live.target(1), 0);
+  live.observe(cursor, "мыши открыла дверь тихонько", false, 1.1, true, 3);
+  assert.equal(live.target(1.1), 4);
+  live.observe(cursor, "мыши открыла дверь открыла дверь тихонько", false, 1.2, true, 3);
+  assert.equal(live.target(1.2), 0);
+  assert.equal(cursor.cursor, 0);
+});
+
+test("a missing short Russian preposition holds the next acoustic step until fresh evidence", () => {
+  const { live, hear, at } = reader("Воротился старик ко старухе домой");
+  hear("воротился старик старухи");
+  assert.equal(live.limit(at()), 3);
+  assert.equal(live.limit(at() + 0.5), Infinity);
+  hear("воротился старик ко старухе");
+  assert.equal(live.limit(at()), Infinity);
+});
+
+test("a long exact live phrase can catch up one step at a time without finishing or scoring", () => {
+  const { hear, cursor } = reader("Летом дети пошли гулять после обеда");
+  assert.equal(hear("летом дети пошли гулять после обеда"), 5);
+  assert.equal(cursor.cursor, 0);
+});

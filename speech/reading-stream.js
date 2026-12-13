@@ -182,7 +182,9 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
       if (changed || current === 1 || current % 25 === 0) {
         // A heartbeat reports the true packet cost even during silence. Do
         // not present a duplicate hypothesis as independent recognition.
-        ws.send(JSON.stringify({ seq: current, text: changed ? text : "", final: result.final, ms: +ms.toFixed(2) }));
+        const retracted = changed && !text && !result.final;
+        ws.send(JSON.stringify({ seq: current, text: changed ? text : "", final: result.final,
+          ...(retracted && { retracted: true }), ms: +ms.toFixed(2) }));
       }
       last = result.final ? "" : text;
     };

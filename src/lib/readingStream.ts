@@ -78,7 +78,9 @@ export class ReadingStream {
               seq < 1 || seq < this.lastSeq || (seq === this.lastSeq && (!final || this.lastFinal))) return;
           const frame = this.skipped + seq;
           if (frame > this.captured || this.expired(frame)) return;
-          if (!final && !text.trim()) return;
+          // Silence heartbeats do not repeat evidence. A withdrawn partial
+          // explicitly clears the remaining unpainted steps.
+          if (!final && !text.trim() && message.retracted !== true) return;
           this.lastSeq = seq;
           this.lastFinal = final;
           this.onResult(text.trim(), final, frame * FRAME_MS / 1000);

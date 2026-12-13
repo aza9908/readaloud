@@ -154,3 +154,15 @@ test("late credentials, socket failure, timeout and backpressure cannot replay a
     assert.equal(socket.sent.length, reason === "missing token" ? 0 : 1);
   }
 });
+
+test("a withdrawn partial clears the hint but a heartbeat does not", async () => {
+  const { socket, feed, results, client } = stream();
+  await socket.open();
+  socket.message({ ready: true });
+  feed(3);
+  socket.message({ seq: 1, text: "күн", final: false });
+  socket.message({ seq: 2, text: "", final: false });
+  socket.message({ seq: 3, text: "", final: false, retracted: true });
+  assert.deepEqual(results, [["күн", false, 0.04], ["", false, 0.12]]);
+  client.stop();
+});

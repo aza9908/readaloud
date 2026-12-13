@@ -98,7 +98,8 @@ export class ReadingFocus {
    * primary phrase, or give a projection a new acoustic anchor here. */
   streamHint(text: string, final: boolean, seconds: number) {
     if (seconds < this.predict.now - 0.45) return;
-    this.stream.observe(this.cursor, text, final, seconds, this.predict.voicedNear(seconds - 0.65, seconds, 0));
+    this.stream.observe(this.cursor, text, final, seconds, this.predict.voicedNear(seconds - 0.65, seconds, 0),
+      this.disputed < 0 && !this.predict.paused ? this.supported : this.cursor.cursor);
   }
 
   private nextTarget() {
@@ -123,7 +124,8 @@ export class ReadingFocus {
     // A short particle cannot be a third acoustic step beyond the
     // latest recognized words. It must wait for fresh evidence.
     const limit = goal > evidence + 2 && this.cursor.wordAt(evidence + 2).length <= 3 ? 2 : 3;
-    return clock.proposal(Math.min(goal, evidence + limit), Math.max(at, this.heardThrough), supported, now);
+    const ceiling = Math.min(evidence + limit, Math.max(evidence, this.stream.limit(now)));
+    return clock.proposal(Math.min(goal, ceiling), Math.max(at, this.heardThrough), supported, now);
   }
 
   frame(db: number, zcr: number, share: number, time: number) {
