@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { StreamFocus } from "../src/lib/streamFocus.ts";
+import { ReadingFocus } from "../src/lib/readingFocus.ts";
+import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
+
+function reader(text) {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(text.split(" "));
+  const live = new StreamFocus();
+  live.reset(0);
+  let time = 0;
+  return { cursor, live, at: () => time, hear(value, final = false, voiced = true) {
+    time += 0.08;
+    live.observe(cursor, value, final, time, voiced);
+    return live.target(time);
+  } };
+}
+
+test("literal live words can follow a page but never complete it or enter verified progress", () => {
+  for (const [language, page, phrase] of [
+    ["ru", "Мама мыла раму.", "мама мыла раму"],
+    ["en", "Don't stop here!", "don’t stop here"],
+    ["kk", "Қоңыр қаз ұшты.", "қоңыр қаз ұшты"],
+  ]) {
+    const { cursor } = reader(page);
+    const focus = new ReadingFocus(cursor);
+    focus.setPage(page.split(" "), language);
+    focus.tick(0.2);
+    focus.streamHint(phrase, true, 0.2);
+    assert.equal(focus.motionTarget, 2);
+    assert.equal(cursor.cursor, 0);
+    focus.restart();
+    focus.tick(1);
+    focus.streamHint(phrase, true, 0.1);
+    assert.equal(focus.motionTarget, 0, "ignore late words");
+    assert.equal(cursor.cursor, 0);
+  }
+});
+
+test("a single unstable vowel, unknown token or repeated word does not earn another step", () => {
+  const { cursor, hear } = reader("Да да ещё друг");
+  assert.equal(hear("да"), 0);
+  assert.equal(hear("да [unk]", false, false), 0);
+  assert.equal(hear("да да [unk]", false, false), 1);
+  assert.equal(hear("да да"), 1);
+  cursor.confirm("да");
+  assert.equal(hear("да"), 0, "same prefix after verification must not pay for the next да");
+  assert.equal(hear("да да ещё"), 3);
+  assert.equal(cursor.cursor, 1);
+});
+
+test("never bridge an unspoken word or fold Kazakh consonants", () => {
+  for (const [page, phrase] of [
+    ["Қоңыр қаз ұшты", "қоныр қаз ұшты"],
+    ["Длинная дорога домой", "длин дорога домой"],
+    ["A little red hen", "a red hen"],
+    ["Села на землю птица", "села землю птица"],
+  ]) {
+    const { hear, cursor } = reader(page);
+    assert.equal(hear(phrase, true), 0);
+    assert.equal(cursor.cursor, 0);
+  }
+});
+
+test("an exact voiced pair permits faster timing only until a revision, expiry or pause", () => {
+  const { hear, live, at, cursor } = reader("Солнце светит ярко над лесом");
+  assert.equal(hear("солнце", false, false), 0);
+  assert.equal(hear("солнце светит"), 2);
+  assert.equal(live.fluent(at()), true);
+  assert.equal(live.target(at() + 0.5), 0);
+  assert.equal(live.fluent(at() + 1.3), false);
+  assert.equal(hear("солнце садится"), 0);
+  assert.equal(live.fluent(at()), false);
+  live.observe(cursor, "солнце светит", true, 0.1, true);
+  assert.equal(live.target(at()), 0);
+  assert.equal(hear("солнце светит", true), 2);
+  assert.equal(live.fluent(at()), false);
+  assert.equal(hear("ярко над лесом"), 3);
+  live.cancel();
+  assert.equal(live.target(at()), 0);
+  assert.equal(live.fluent(at()), false);
+});
+
+test("after an incorrect endpoint, rejoin only behind two distinct verified words", () => {
+  const { hear, cursor } = reader("Мама мыла раму рано утром");
+  assert.equal(hear("рама", true), 0);
+  assert.equal(hear("раму рано"), 0);
+  cursor.confirm("мама мыла");
+  assert.equal(hear("мама мыла мама мыла раму"), 0);
+  assert.equal(hear("мама мыла раму"), 3);
+  assert.equal(cursor.cursor, 2);
+});

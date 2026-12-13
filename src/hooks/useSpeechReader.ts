@@ -536,7 +536,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   // ── Speech events ──
   const handleTranscript = useCallback(
-    (text: string, final: boolean, streaming = false) => {
+    (text: string, final: boolean, streaming = false, stablePartial = false) => {
       if (guideSpeakingRef.current) return false;
       const cursor = alignerRef.current;
       if (!final && !streaming) {
@@ -547,7 +547,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         return;
       }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final);
+      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final, stablePartial);
       rememberStruggles([...struggled, ...skipped]);
       if (recovered.length) creditLate(recovered);
       if (advanced) {
@@ -687,8 +687,14 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           const from = Math.max(0, cursor - 1);
           return Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => alignerRef.current.wordAt(from + i));
         },
-        transcript: (text, final) => {
-          if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true);
+        resetHint: () => focusRef.current.resetStream(),
+        hint: (text, final, time) => {
+          if (!active || !wantListeningRef.current || !listeningRef.current || guideSpeakingRef.current) return;
+          focusRef.current.streamHint(text, final, time);
+          aimFocus(focusRef.current.motionTarget);
+        },
+        transcript: (text, final, stablePartial) => {
+          if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true, stablePartial);
         },
         failed: (message, canFallback) => {
           if (!active || !wantListeningRef.current) return;

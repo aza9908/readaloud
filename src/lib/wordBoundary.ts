@@ -321,7 +321,8 @@ export class WordBoundary {
    * proposal immediately so a corrected hypothesis cannot revive it. */
   cancel() { this.lead = 0; }
 
-  advance(now: number, visible: number, cursor: number) {
+  advance(now: number, visible: number, cursor: number, live = false) {
+    const fluent = live && !this.en && this.shortBreaks.length < 4 && !this.initial && this.slowdown < 0.01;
     if (now - this.movedAt < (this.fast ? 0.06 : 0.08) || this.pauses.length >= 4 ||
         visible < this.anchorIndex || visible >= this.page.length - 1 ||
         visible >= cursor + (this.fast ? 8 : 5) || this.waitingForVoice(now, visible + 1)) return;
@@ -344,7 +345,10 @@ export class WordBoundary {
       if (difficult &&
           (peaks < word.syllables - 1 || active < Math.min(0.3, 0.06 * word.syllables))) return;
       if (n > 1 && now - this.movedAt < 0.04 + Math.min(0.35, 0.07 * word.syllables)) return;
-      const confidence = this.fast ? (this.en ? 0.43 : 0.32) : 0.7;
+      // Use the lower threshold only close to a recognized Russian
+      // anchor. Keep the prior-word recheck below, even at this pace.
+      const nearby = fluent && n <= 2 && (n === 1 || word.letters >= 3);
+      const confidence = this.fast ? (this.en ? 0.43 : 0.32) : nearby ? 0.36 : 0.7;
       // English vowel groups are a less reliable syllable count on long words.
       const caution = this.en && difficult ? 0.12 : 0;
       const paceGuard = this.fast && this.slowdown > 0.005 ? 0.1 : 0;

@@ -11,6 +11,7 @@ const { synthesizeVoice, synthesizeSyllables, MOODS } = require("./guide-voice")
 const { usageLedger } = require("./usage");
 const { cleanPhrase, cleanReading } = require("./clean-transcript");
 const { readingResult } = require("./reading-agreement");
+const { createStreamDecoder, attachReadingStream } = require("./reading-stream");
 const { DecodeQueue } = require("./decode-queue");
 const { createMetrics, processMetrics, rateLimiter, clientAddress, createLogger, latencyWindow, gracefulShutdown, identityCache } = require("./ops");
 const { voiceStats, voiceCacheFile, voiceCacheDir } = require("./guide-voice");
@@ -142,9 +143,9 @@ const VOICE_PATH = /^\/api\/speech\/voice\/(kk|ru|en)\/([a-f0-9]{64})\.mp3$/;
 
 function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pronounce = checkSounds, readAloud = recognizeReading,
     synthesize = synthesizeVoice, synthesizeParts = synthesizeSyllables, config = speechConfig(), log = createLogger("speech"),
-    metrics = createMetrics() }) {
+    streamDecoder, metrics = createMetrics() }) {
   const { maxConcurrent, maxWaiting } = config;
-  const { charge, voice: reserveVoice } = usageLedger(usageFile);
+  const { charge, voice: reserveVoice, mayRead } = usageLedger(usageFile);
   const joinWindow = readingWindows();
   const byAddress = rateLimiter({ rate: config.ipRate, burst: config.ipBurst || Math.max(1, config.ipRate * 4) });
   const byFamily = rateLimiter({ rate: config.userRate, burst: config.userBurst || Math.max(1, config.userRate * 4) });
@@ -367,6 +368,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
           answer = cleanReading(await readAloud(samples, data.language, expect), expect);
           asrEnd = performance.now();
           answer = readingResult(answer, joined);
+          noteReading?.(uid);
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
       } catch (error) {
@@ -421,6 +423,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       if (slot && !waiting.next()) running--;
     }
   });
+  const noteReading = attachReadingStream(server, { decoder: streamDecoder, verifyToken, mayRead, origins, config, metrics, state });
   // One line a minute: load, answer times and refusals. Never audio, words or who read.
   const summaryTimer = config.summaryS > 0 ? setInterval(() => {
     if (!summary.requests) return;
@@ -471,7 +474,20 @@ async function main() {
     // Live Russian reading may still be on the small streaming model (BOOKSER_RU_READING=zipformer).
     if (hasRussianModel) await recognizeReading(new Float32Array(SAMPLE_RATE), "ru");
   }
-  const server = createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE, config, log });
+  const streamDecoder = process.env.BOOKSER_SPEECH_ROLE === "voice" || process.env.BOOKSER_STREAM === "0"
+    ? null : createStreamDecoder();
+  // Load the shared models in order, off the HTTP readiness path. Otherwise
+  // a first reader can lose the opening of the page to a cold model load.
+  if (streamDecoder) {
+    void (async () => {
+      for (const language of ["ru", "kk", "en"]) {
+        const id = "warm-" + language;
+        await streamDecoder.send(id, "start", { language });
+        await streamDecoder.send(id, "end");
+      }
+    })().catch(() => log("speech.stream.warmup_failed", {}));
+  }
+  const server = createSpeechServer({ verifyToken, usageFile: process.env.BOOKSER_SPEECH_USAGE_FILE, config, log, streamDecoder });
   const host = process.env.BOOKSER_SPEECH_HOST || "127.0.0.1";
   const port = Number(process.env.BOOKSER_SPEECH_PORT || 8797);
   server.listen(port, host, () => {

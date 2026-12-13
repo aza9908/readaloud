@@ -88,6 +88,7 @@ async function liveReader(t, frame, platform = {}) {
     "./readerMicrophone.worklet.js?worker&url": "", "./expectedWords": { expectedWords }, "./readingAudio": { ReadingAudio },
     "./recordWave": { pcm16Base64, toPcm16, prepareWaveRecorder }, "./speechService": { transcribeReading },
     "./audioSession": { useForRecording() {} },
+    "./readingStream": { ReadingStream: platform.Stream },
   };
   const module = { exports: {} };
   runInNewContext(code, {
@@ -102,7 +103,7 @@ async function liveReader(t, frame, platform = {}) {
   const client = new module.exports.ServerReading("ru");
   t.after(() => client.stop());
   await client.start({
-    frame, ready() {}, failed: message => failures.push(message),
+    frame, hint: platform.hint, resetHint: platform.resetHint, ready() {}, failed: message => failures.push(message),
     transcript: text => heard.push(text), tentative: words => heard.push(words.join(" ")),
   });
   const speak = seconds => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds);
@@ -591,4 +592,49 @@ test("long decodes or late windows never lose the adaptive hold even on an empty
     assert.equal(audio.snapshot(), undefined);
     assert.ok(nextLook(audio).waited >= elapsed * .15 - .02);
   }
+});
+
+test("a page, guide pause and stop isolate live mic hints from credit and from later sessions", async t => {
+  const streams = [], hints = [];
+  let resets = 0;
+  class Stream {
+    blocks = 0;
+    constructor(language, rate, receive) {
+      assert.equal(language, "ru");
+      assert.equal(rate, RATE);
+      this.receive = receive;
+    }
+    start() { streams.push(this); }
+    push(block) { assert.ok(!this.stopped && block.length); this.blocks++; }
+    stop() { this.stopped = true; }
+  }
+  const { client, failures, heard, speak } = await liveReader(t, undefined, {
+    Stream, hint: (...args) => hints.push(args), resetHint: () => resets++,
+  });
+  speak(0.1);
+  assert.equal(streams[0].blocks, 5);
+  streams[0].receive("мама", false, 0.08);
+  client.resetReading();
+  assert.ok(streams[0].stopped);
+  streams[0].receive("прошлая страница", true, 0.12);
+  speak(0.1);
+  streams[1].receive("папа", true, 0.08);
+  client.pauseInput(true);
+  speak(0.1);
+  assert.equal(streams[1].blocks, 5);
+  assert.ok(streams[1].stopped);
+  assert.equal(streams.length, 2);
+  client.pauseInput(false);
+  streams[1].receive("подсказка", false, 0.12);
+  assert.equal(streams[2].blocks, 0);
+  speak(0.04);
+  streams[2].receive("кот", false, 0.04);
+  client.stop();
+  streams[2].receive("лишнее", true, 0.08);
+  assert.equal(resets, 3);
+  assert.ok(streams[2].stopped);
+  assert.deepEqual(hints.map(([text, final]) => [text, final]), [["мама", false], ["папа", true], ["кот", false]]);
+  assert.ok(hints[2][2] > hints[0][2], "use the full microphone clock after a pause");
+  assert.deepEqual(heard, []);
+  assert.deepEqual(failures, []);
 });

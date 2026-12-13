@@ -28,7 +28,7 @@ prune 2 /opt/bookser-speech/kazakhstan.js.backup-* /opt/bookser-speech/code-back
 
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
-(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts)
+(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts ./*.py)
 # The site is rebuilt from git; only index.html decides which assets load, so back up just that.
 [ -d "$WORK/web" ] && cp -a "$WEB/index.html" "/var/www/readaloud-index.html.backup"
 
@@ -119,6 +119,11 @@ if [ -d "$VOICES/ru.backup" ] && grep -q ruslan "$RU/voice.onnx.json" 2>/dev/nul
 fi
 
 configure_bookser_models || restore
+# The companion is optional. An install failure must never interrupt verification.
+if [ -f "$WORK/server/deploy/install-reading-stream.sh" ]; then
+  [ -f "$SPEECH/node_modules/faye-websocket/package.json" ] || echo "Bookser reading stream: check faye-websocket installation" >&2
+  bash "$WORK/server/deploy/install-reading-stream.sh" "$WORK" "$SPEECH" || echo "Using the original reading API" >&2
+fi
 systemctl daemon-reload
 systemctl restart bookser-data
 systemctl restart bookser-speech

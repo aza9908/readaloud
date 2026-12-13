@@ -1,5 +1,6 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { expectedWords } from "./expectedWords";
+import { ReadingStream } from "./readingStream";
 import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
@@ -10,7 +11,10 @@ import type { Language } from "./types";
 
 interface ReadingEvents {
   ready: () => void;
-  transcript: (text: string, final: boolean) => boolean | void;
+  /** Unverified streaming words never enter transcript(). */
+  hint?: (text: string, final: boolean, time: number) => void;
+  resetHint?: () => void;
+  transcript: (text: string, final: boolean, stablePartial?: boolean) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
   /** Words just heard, not yet verified: shown instantly, never credited (with their audio times). */
   tentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
@@ -46,6 +50,8 @@ interface Capture {
   session: ReadingSession;
   context: AudioContext;
   audio: ReadingAudio;
+  events: ReadingEvents;
+  hints?: ReadingStream;
   stream?: MediaStream;
   source?: MediaStreamAudioSourceNode;
   node?: AudioWorkletNode | ScriptProcessorNode;
@@ -69,26 +75,43 @@ export class ServerReading {
   private capture?: Capture;
   constructor(private readonly language: Language) {}
 
+  private beginHints(run: Capture) {
+    const { events } = run;
+    if (!events.hint || run.inputPaused || !run.stream) return;
+    events.resetHint?.();
+    const start = run.audio.tracker.clock;
+    const hints = new ReadingStream(this.language, run.context.sampleRate, (text, final, time) => {
+      if (this.capture === run && run.hints === hints && !run.inputPaused)
+        events.hint?.(text, final, start + time);
+    });
+    run.hints = hints;
+    hints.start();
+  }
+
   resetReading() {
     if (!this.capture) return false;
     // A new page/seek gets its own PCM chain and decoder slot. Keep Retry-After
     // on the capture so resetting cannot bypass a server's backpressure.
     this.capture.session = freshSession();
     this.capture.audio.reset();
+    this.capture.hints?.stop();
+    this.capture.hints = undefined;
+    this.beginHints(this.capture);
     return true;
   }
 
   pauseInput(paused: boolean) {
-    if (!this.capture) return;
+    if (!this.capture || !!this.capture.inputPaused === paused) return;
     this.capture.inputPaused = paused;
     if (paused) this.resetReading();
+    else this.beginHints(this.capture);
   }
 
   async start(events: ReadingEvents) {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, audio: new ReadingAudio(context.sampleRate), requests: new Set(), retryAt: 0, session: freshSession() };
+    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate), requests: new Set(), retryAt: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
       if (this.capture === run && !run.inputPaused) events.frame?.(db, Math.min(1, zcr * context.sampleRate / 16000), share, time);
@@ -119,6 +142,8 @@ export class ServerReading {
       const stream = await permission;
       if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
       run.stream = stream;
+      // A long permission prompt must not consume the socket idle timeout.
+      this.beginHints(run);
       for (const track of stream.getAudioTracks()) {
         track.onended = () => fail("Микрофон отключился. Подключи его и продолжи чтение.");
       }
@@ -146,6 +171,7 @@ export class ServerReading {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
         }
+        run.hints?.push(samples);
         if (!voiceReported && run.audio.heardVoice) { voiceReported = true; events.voice?.(); }
         this.sendReady(run, events);
       };
@@ -283,6 +309,7 @@ export class ServerReading {
     const run = this.capture;
     this.capture = undefined;
     if (!run) return;
+    run.hints?.stop();
     for (const request of run.requests) request.abort();
     run.audio.reset();
     run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });

@@ -40,6 +40,10 @@ function usageLedger(file, limits = {}, now = () => new Date()) {
     period TEXT NOT NULL, family TEXT NOT NULL, chars INTEGER NOT NULL,
     PRIMARY KEY (period, family)
   ) STRICT`);
+  // Streamed hints and the ordinary decoder share the microphone and budget.
+  // Only the ordinary /reading requests reserve seconds for that same audio.
+  const usage = db.prepare("SELECT seconds FROM speech_usage WHERE month = ? AND family = ?");
+  const mayRead = uid => (usage.get(now().toISOString().slice(0, 7), familyKey(uid))?.seconds ?? 0) < maxSeconds;
   const prune = db.prepare("DELETE FROM speech_usage WHERE month < ?");
   const reserve = db.prepare(`INSERT INTO speech_usage VALUES (?, ?, ?) ON CONFLICT (month, family)
     DO UPDATE SET seconds = speech_usage.seconds + excluded.seconds
@@ -83,7 +87,7 @@ function usageLedger(file, limits = {}, now = () => new Date()) {
     return true;
   };
 
-  return { charge, voice, close: () => db.close() };
+  return { charge, voice, mayRead, close: () => db.close() };
 }
 
 module.exports = { usageLedger, monthlySeconds, monthlyVoiceChars, dailyVoiceChars };

@@ -288,7 +288,7 @@ export class ReadingAudio {
   }
 
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
-    deliver: (text: string, final: boolean) => boolean | void) {
+    deliver: (text: string, final: boolean, stablePartial?: boolean) => boolean | void) {
     const { utterance: item, end, final } = snapshot;
     if (this.pending[0] !== item) return;
     // Looks can overlap: an answer older than one already used would move the phrase backwards.
@@ -328,7 +328,7 @@ export class ReadingAudio {
     if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
         update.tail?.length && update.stableTail === update.tail.length) {
       const said = [...(update.verified ?? item.reading.closed).map(word => word.text), ...update.tail].join(" ");
-      if (deliver(said, false) && this.pending[0] === item) {
+      if (deliver(said, false, true) && this.pending[0] === item) {
         deliver(said, true);
         this.pending.shift();
         if (this.current === item) this.current = undefined;
@@ -351,7 +351,7 @@ export class ReadingAudio {
     const spacing = seconds * (ready ? 1 : this.timing().decodeShare);
     item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), spacing));
     // Verified words go to the cursor first, then the words heard after them light up.
-    const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
+    const accepted = !!update.verified && !!update.text && !!deliver(update.text, false, update.stableTail !== undefined) && this.pending[0] === item;
     if (this.pending[0] !== item) return;
     const start = item.start / this.rate;
     const verifiedWords = accepted ? update.verified! : item.reading.closed;

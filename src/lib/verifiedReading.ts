@@ -74,6 +74,7 @@ const functionWords = new Set([
   "ба", "бе", "па", "пе", "үшін", "деп", "еді", "екен", "ғой", "қой", "жоқ", "бар", "әлі", "тек",
 ]);
 const isFunctionWord = (word: string) => functionWords.has(word) && [...word].length <= 5;
+const shortEnglishFunctionWords = new Set("a an the of to at in on by as for and but or was is are be has had did not".split(" "));
 
 /**
  * Russian homophone spellings (ruSounds): the recogniser writes a word as it sounds. `said` is the
@@ -146,7 +147,7 @@ export class VerifiedReadingCursor {
   private unheard = false;
   /** The cursor word a partial result already charged a miss to (partialMiss), until the phrase ends. */
   private partialMissAt = -1;
-  private omission?: { index: number; through: number; depth: number; repeated: boolean };
+  private omission?: { index: number; through: number; depth: number; repeated: boolean; insertion?: string[] };
   /** A Russian page (Cyrillic, no Kazakh letters): ruReadOn applies. */
   private russianPage = false;
   private phrase?: { start: number; matched: number; tokens: number };
@@ -438,7 +439,7 @@ export class VerifiedReadingCursor {
    * Two growing windows with the same exact following words are stronger
    * evidence of an omission than the late insertion. Scope it to this phrase.
    */
-  private noteOmission(index: number, heard: string[], offset: number) {
+  private noteOmission(index: number, heard: string[], offset: number, stableStart?: number) {
     const word = this.parts[index];
     if (word?.length !== 1 || word[0].length > 3) return;
     const next = this.nextWord(index + 1), width = this.wordWidth(next, heard, offset);
@@ -452,10 +453,24 @@ export class VerifiedReadingCursor {
     } else {
       this.omission = { index, through: this.nextWord(second + 1), depth, repeated: false };
     }
+
+    // A GigaAM prefix agreed across two windows already supplies two observations.
+    // Require an exact left anchor in this phrase and two distinct literal words
+    // after the gap. Do not infer omissions from repeats, aliases or prepended context.
+    if (stableStart === undefined || !offset || stableStart + offset !== index ||
+        !(isFunctionWord(word[0]) || shortEnglishFunctionWords.has(word[0])) ||
+        this.repeatsSoon(index) || this.repeatsSoon(next) || this.repeatsSoon(second)) return;
+    const inserted = [...heard.slice(0, offset), word[0], ...heard.slice(offset)];
+    if (new Set(inserted.slice(offset - 1, offset + 3)).size !== 4) return;
+    if (!inserted.every((token, i) => {
+      const parts = this.parts[stableStart + i];
+      return parts?.length === 1 && token === parts[0];
+    })) return;
+    if (this.omission) this.omission.insertion = inserted;
   }
 
-  /** Streaming decoders send the cumulative closed words of one utterance, followed by its endpoint. */
-  confirm(text: string, final = true) {
+  /** stablePartial is only for the server's two-window agreement, never for live hints. */
+  confirm(text: string, final = true, stablePartial = false) {
     const before = this.index;
     const phrase = this.phrase ?? {start: before, matched: 0, tokens: 0};
     let result = this.discardPending ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], repeatedFrom: -1, offset: 0} : this.compare(text, phrase.start);
@@ -530,8 +545,10 @@ export class VerifiedReadingCursor {
       this.unheard = allowed === 1;
       mismatch = "";
     }
+    if (!final && this.omission) this.omission.insertion = undefined;
     if (!final && !this.discardPending && r.heard && r.offset !== undefined && result.mismatch && result.next === this.index) {
-      this.noteOmission(this.index, r.heard, r.offset);
+      const stableStart = stablePartial && result.repeatedFrom < 0 && !result.skipped.length ? phrase.start : undefined;
+      this.noteOmission(this.index, r.heard, r.offset, stableStart);
     }
     const gap = this.omission;
     if (final) this.beginRecognition();
@@ -546,7 +563,10 @@ export class VerifiedReadingCursor {
     const skipped = total ? [...result.skipped.filter(index => index >= before && index < this.index), ...passed] : [];
     // Keep cumulative token accounting intact. Only the newly awarded
     // indices exclude the disputed word. A fresh reading may earn it later.
-    const inserted = gap?.repeated && gap.index >= before && result.next >= gap.through && !skipped.includes(gap.index);
+    // A changed prefix or an explicit restart is a correction, not just an insertion.
+    const lateInsertion = final && result.repeatedFrom < 0 && gap?.insertion?.every((token, i) => r.heard?.[i] === token);
+    const inserted = gap && (gap.repeated || lateInsertion) && gap.index >= before &&
+      result.next >= gap.through && !skipped.includes(gap.index);
     if (inserted) skipped.push(gap.index);
     const credited = inserted ? Math.max(0, matched - 1) : matched;
     return {advanced: total, matched: credited, mismatch, struggled, accepted, skipped, recovered};

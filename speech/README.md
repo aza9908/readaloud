@@ -2,6 +2,34 @@
 
 Bookser uses the raw-text RNN-T head of GigaAM Multilingual v2 for reading aloud and retelling. The quantized model and its verified weights run on the Bookser VPS in Astana. [Model card](https://huggingface.co/ai-sage/GigaAM-Multilingual-v2) · [Pinned CPU export](https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/tree/d6293841e698179f1a714584d3c6690f230a6fe3)
 
+### Live word hints on the VPS
+
+The same microphone also sends 40 ms, 16 kHz mono signed PCM16LE frames over
+`wss://bookser.airl.kz/api/speech/stream` after microphone permission. Authenticate
+with an allowed Origin and the existing session cookie or a token inside the first
+JSON message with `language` (`ru`, `en` or `kk`). Wait for `ready` before sending
+binary frames. The worker holds one stateful Vosk decoder per session. A changed
+hypothesis carries the cumulative text for this utterance, endpoint flag, frame
+number and server processing time. Frames and transcript text stay out of logs.
+Guest and signed-in sessions use the same quota check and the ordinary reading
+windows continue to account for the microphone time. Reconnecting does not
+reset the separate allowance for unpaired audio.
+
+The optional stream can only adjust the display. The primary reading service
+checks credit and completes the page. The browser discards stale hints and
+closes the decoder on pause, page change or overload. If the socket cannot open,
+the regular reading path continues. `BOOKSER_STREAM=0` disables the companion
+at service startup. The release installer in `server/deploy` verifies the pinned
+Linux x86-64 library, checks all three models from the web build and installs the
+exact nginx upgrade location. A fresh speech installation needs the dependencies
+from `speech/package-lock.json` and Python 3.
+
+To check a rollout, run the speech tests and verify one authenticated, changing
+hypothesis per language over the public WebSocket. HTTP health checks only cover
+the primary service. The histogram `bookser_stream_frame_seconds` includes the
+worker queue. Compare it with the primary response's `Server-Timing` and with word
+end to visible marker time on a recorded replay. These measure different delays.
+
 ### Inside the reader
 
 With `VITE_KAZAKH_ASR=1`, **Читать вслух** opens one microphone stream. Web Audio sends overlapping samples while the child continues reading. The reader uses acoustic timings to confirm stable words in order and avoid counting the overlap twice. It adapts to the pace of the reader and finalizes an utterance during a natural pause. A mismatched or missing word holds the cursor. Manual skips count separately.

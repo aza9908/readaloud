@@ -1,3 +1,4 @@
+import { StreamFocus } from "./streamFocus";
 import { normalizeWord } from "./alignment";
 import { PredictiveFocus } from "./predictiveFocus";
 import type { Nucleus } from "./syllableTracker";
@@ -69,6 +70,7 @@ export class ReadingFocus {
   private shown = 0;
   private visible = 0;
   readonly predict = new PredictiveFocus();
+  private readonly stream = new StreamFocus();
   /** Words the focus had passed that the verified cursor then had not: wrong optimistic highlights. */
   rolledBack = 0;
   /** Words the focus moved past before they were verified. */
@@ -84,7 +86,19 @@ export class ReadingFocus {
 
   /** The last decision is cached. Polling the marker cannot spend a peak. */
   get motionTarget() {
-    return Math.max(this.cursor.cursor, this.target);
+    const hinted = this.disputed < 0 && !this.predict.paused ? this.stream.target(this.predict.now) : 0;
+    return Math.max(this.cursor.cursor, this.target, hinted);
+  }
+
+  resetStream() {
+    this.stream.reset(this.cursor.cursor);
+  }
+
+  /** Independent display evidence. Never call heard/confirm, reset the
+   * primary phrase, or give a projection a new acoustic anchor here. */
+  streamHint(text: string, final: boolean, seconds: number) {
+    if (seconds < this.predict.now - 0.45) return;
+    this.stream.observe(this.cursor, text, final, seconds, this.predict.voicedNear(seconds - 0.65, seconds, 0));
   }
 
   private nextTarget() {
@@ -105,7 +119,11 @@ export class ReadingFocus {
     // Use only the current anchored prediction. The old high-water mark
     // ("shown") may contain a suffix that has since been retracted.
     const goal = this.requireText ? supported : Math.max(supported, this.predict.index, clock.index);
-    return clock.proposal(goal, Math.max(at, this.heardThrough), supported, now);
+    const evidence = Math.max(supported, this.heardThrough, this.stream.target(now));
+    // A short particle cannot be a third acoustic step beyond the
+    // latest recognized words. It must wait for fresh evidence.
+    const limit = goal > evidence + 2 && this.cursor.wordAt(evidence + 2).length <= 3 ? 2 : 3;
+    return clock.proposal(Math.min(goal, evidence + limit), Math.max(at, this.heardThrough), supported, now);
   }
 
   frame(db: number, zcr: number, share: number, time: number) {
@@ -128,6 +146,7 @@ export class ReadingFocus {
   }
 
   reset() {
+    this.resetStream();
     this.target = this.heardThrough = this.cursor.cursor;
     this.rejoin = 0;
     this.recent = undefined;
@@ -220,6 +239,7 @@ export class ReadingFocus {
       return;
     }
     if (timing?.refused) {
+      this.stream.cancel();
       this.disputed = cursor.cursor;
       // This tail belongs AFTER a rejected phrase. Even an exact match here may be a
       // different occurrence of a repeated word. Discard the old optimistic anchor too.
@@ -362,7 +382,9 @@ export class ReadingFocus {
   tick(time: number) {
     this.predict.tick(time);
     if (this.predict.timing && PredictiveFocus.tuning.enabled && this.disputed < 0 && !this.predict.paused) {
-      this.predict.timing.advance(time, this.focus, this.cursor.cursor);
+      const recognized = this.stream.fluent(time) ||
+        (this.supported > this.cursor.cursor && this.fragmentEnd === -Infinity);
+      this.predict.timing.advance(time, this.focus, this.cursor.cursor, recognized);
     }
     return this.show();
   }
