@@ -186,6 +186,21 @@ export class WordBoundary {
     return this.shortBreaks.length < 7 && now - this.changedAt <= 0.75;
   }
 
+  // Rejoining a phrase requires several recent syllables and speech
+  // texture. A stationary sound or an ASR correction during silence fails.
+  flowing(now: number) {
+    return this.continuous(now) && this.hasSpeechVariation(now) && now - this.lastVoice <= 0.4 &&
+      this.peaks.length >= 2 && now - this.peaks[this.peaks.length - 2] <= 1.4;
+  }
+
+  // Count time since the last painted word, not since the server replied.
+  // A short particle is particularly easy to mistake for the preceding vowel.
+  projectionInterval(index: number) {
+    const word = this.page[index];
+    if (word?.letters <= 3) return 260;
+    return word?.syllables >= 3 ? 140 : 120;
+  }
+
   /** A partial spelling is still being spoken. Wait for actual audio after
    * its last token, even if the old acoustic prediction was very strong. */
   afterFragment(end: number, now: number) {
@@ -206,8 +221,9 @@ export class WordBoundary {
       // A new timed Russian prefix can take its first step immediately.
       // A second projection always needs another distinct syllable.
       const consecutive = base > supported;
-      const paced = consecutive || this.en || !this.fast;
-      if (paced && now - this.proposedAt < (this.fast ? 0.12 : 0.16)) return base;
+      const quick = this.en ? this.fast : this.page[base]?.letters > 3;
+      const paced = consecutive || this.en || !quick;
+      if (paced && now - this.proposedAt < (quick ? 0.12 : 0.16)) return base;
       if (consecutive && this.lastPeak <= this.proposedPeak) return base;
       goal = base + 1;
       this.proposedPeak = this.lastPeak;
@@ -337,10 +353,10 @@ export class WordBoundary {
   cancel() { this.lead = 0; }
 
   advance(now: number, visible: number, cursor: number, live = false) {
-    const fluent = live && !this.en && this.shortBreaks.length < 4 && !this.initial && this.slowdown < 0.01;
-    // On an established Russian phrase with live word support, use
-    // the fast cadence. Retain the normal previous-word recheck.
-    const quick = this.fast || (fluent && this.shortBreaks.length < 3 && this.slowdown < 0.005);
+    // Use the fast cadence only once a Russian phrase has a text anchor.
+    // The previous-word recheck and fresh-peak requirement still apply.
+    const fluent = !this.en && !this.initial && this.continuous(now) && (live || this.anchorIndex > this.origin);
+    const quick = this.fast || fluent;
     if (now - this.movedAt < (quick ? 0.06 : 0.08) || this.pauses.length >= 4 ||
         visible < this.anchorIndex || visible >= this.page.length - 1 ||
         visible >= cursor + (quick ? 8 : 5) || this.waitingForVoice(now, visible + 1)) return;
@@ -363,22 +379,22 @@ export class WordBoundary {
       if (difficult &&
           (peaks < word.syllables - 1 || active < Math.min(0.3, 0.06 * word.syllables))) return;
       if (n > 1 && now - this.movedAt < 0.04 + Math.min(0.35, 0.07 * word.syllables)) return;
-      // Use the lower threshold only close to a recognized Russian
-      // anchor. Keep the prior-word recheck below, even at this pace.
-      const nearby = fluent && n <= 2 && (n === 1 || word.letters >= 3);
-      const confidence = quick ? (this.en ? 0.43 : 0.32) : nearby ? 0.36 : 0.7;
+      // A second boundary inferred from the same anchor needs more
+      // confidence. Keep the conservative threshold at the far edge.
+      const russian = n === 1 ? 0.32 : n <= 3 ? 0.4 : 0.7;
+      const confidence = quick ? (this.en ? 0.43 : russian) : 0.7;
       // English vowel groups are a less reliable syllable count on long words.
       const caution = this.en && difficult ? 0.12 : 0;
-      const paceGuard = this.fast && this.slowdown > 0.005 ? 0.1 : 0;
+      const paceGuard = quick && this.slowdown > 0.005 ? 0.1 : 0;
       const threshold = Math.min(0.98, confidence + 0.1 * word.stop + caution + paceGuard);
       if (logit(inputs, this.ensemble) < Math.log(threshold / (1 - threshold))) return;
       // A fast pair can come from two peaks inside one long word. Before
       // accepting the later boundary, re-score the PREVIOUS one against
       // the audio available now. This is a display check only.
-      if (n > 1 && (now - this.movedAt < (this.fast ? 0.22 : 0.32) ||
+      if (n > 1 && (now - this.movedAt < (quick ? 0.22 : 0.32) ||
           n >= 3 || this.page[visible - 1].syllables >= 3)) {
         let confirmed = false;
-        const required = this.fast ? (this.en ? 0.9 : 0.93) : 0.97;
+        const required = quick ? (this.en ? 0.9 : 0.93) : 0.97;
         this.samples(now, (_, prior) => {
           confirmed = logit(prior, this.ensemble) >= Math.log(required / (1 - required));
         }, visible - 1);

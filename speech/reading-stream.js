@@ -11,7 +11,7 @@ const { createInterface } = require("node:readline");
 const { isProfane } = require("./profanity.mjs");
 const { rateLimiter, clientAddress } = require("./ops");
 
-const FRAME = 1280; // 40 ms mono 16 kHz signed little-endian PCM
+const BYTES_PER_MS = 32; // mono 16 kHz signed little-endian PCM
 const MAX_STREAMS = 8;
 const failure = () => new Error("stream unavailable");
 
@@ -94,7 +94,7 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
   const activeReading = new Map();
   const admission = rateLimiter({ rate: 2, burst: 12 });
   const starts = rateLimiter({ rate: 1, burst: 6 });
-  const work = metrics.histogram("bookser_stream_frame_seconds", "40 ms frame to streaming result including the worker queue.",
+  const work = metrics.histogram("bookser_stream_frame_seconds", "Audio frame to streaming result including the worker queue.",
     [.005, .01, .02, .04, .06, .1, .2, .5, 1]);
   metrics.gauge("bookser_stream_sessions", "Open streaming connections.", () => [[{}, sockets.size]]);
   server.once("close", () => decoder.stop());
@@ -111,7 +111,7 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
     const sid = randomUUID();
     let stage = "hello", family, token, seq = 0, inFlight = 0, last = "", validating = false;
     let lastFrame = Date.now(), lastCheck = lastFrame;
-    const frames = rateLimiter({ rate: 26, burst: 9 });
+    let frameMs = 40, frames;
     sockets.add(ws);
     function close() {
       if (stage === "closed") return;
@@ -161,15 +161,19 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         families.set(uid, (families.get(uid) || 0) + 1);
         await decoder.send(sid, "start", { language: hello.language });
         if (stage !== "starting") return;
+        // Negotiate only after authentication. A cached app still sends
+        // 40 ms. Keep quotas and silence heartbeats in units of audio time.
+        if (hello.language === "ru" && hello.frameMs === 20) frameMs = 20;
+        frames = rateLimiter({ rate: 1040 / frameMs, burst: 360 / frameMs });
         stage = "live";
         lastFrame = Date.now();
-        ws.send(JSON.stringify({ ready: true }));
+        ws.send(JSON.stringify({ ready: true, ...(frameMs === 20 && { frameMs }) }));
         return;
       }
       if (stage !== "live" || state.draining || !Buffer.isBuffer(data) ||
-          data.length !== FRAME || frames.take(sid) || inFlight >= 8) return close();
+          data.length !== frameMs * BYTES_PER_MS || frames.take(sid) || inFlight * frameMs >= 320) return close();
       lastFrame = Date.now();
-      if (seq % 25 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close();
+      if ((seq * frameMs) % 1000 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close();
       const current = ++seq, started = performance.now();
       inFlight++;
       const result = await decoder.send(sid, "audio", { pcm: data.toString("base64") });
@@ -179,7 +183,7 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
       work.observe(ms / 1000, {});
       const text = result.text.split(/\s+/u).map(w => isProfane(w) ? "[unk]" : w).join(" ");
       const changed = text !== last || result.final;
-      if (changed || current === 1 || current % 25 === 0) {
+      if (changed || current === 1 || (current * frameMs) % 1000 === 0) {
         // A heartbeat reports the true packet cost even during silence. Do
         // not present a duplicate hypothesis as independent recognition.
         const retracted = changed && !text && !result.final;

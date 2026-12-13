@@ -264,3 +264,25 @@ test("only the same family's metered reading extends a stream beyond the opening
   }
   assert.equal((await ws.closed).code, 4000);
 });
+
+test("only negotiated Russian sessions send 20 ms PCM, with no in-session size changes", { timeout: 5000 }, async t => {
+  const { calls, connect } = await fixture(t);
+  for (const language of ["ru", "en", "kk"]) {
+    const ws = connect();
+    await once(ws, "open");
+    const ready = once(ws, "message");
+    ws.send(JSON.stringify({ language, token: "fixture-token", frameMs: 20 }));
+    await ready;
+    const half = language === "ru";
+    assert.deepEqual(ws.messages.shift(), half ? { ready: true, frameMs: 20 } : { ready: true });
+    const valid = half ? frame.subarray(0, 640) : frame;
+    const reply = once(ws, "message");
+    ws.send(valid);
+    await reply;
+    assert.equal(ws.messages[0].seq, 1);
+    assert.equal(calls.at(-1).data.pcm, valid.toString("base64"));
+    ws.send(half ? frame : frame.subarray(0, 640));
+    await ws.closed;
+    assert.equal(calls.at(-1).op, "end");
+  }
+});

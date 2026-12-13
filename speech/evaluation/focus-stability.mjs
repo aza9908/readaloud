@@ -18,10 +18,10 @@ import { ReadingAudio } from "../../src/lib/readingAudio.ts";
 import { ReadingFocus } from "../../src/lib/readingFocus.ts";
 import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
 
-// --motion replays the live 8 ms audio blocks and the visible marker. The
+// --motion replays the live audio blocks and the visible marker. The
 // default still reports internal revisions, including on older checkouts.
 const Motion = process.argv.includes("--motion") ? (await import("../../src/lib/readingMotion.ts")).ReadingMotion : null;
-const RATE = 16000, BLOCK = Motion ? 128 : 341;
+const RATE = 16000;
 const agreement = process.argv.includes("--backend") ? (await import("../reading-agreement.js")).readingResult : undefined;
 const stories = {
   ru: ["кот шёл по тропе и нашёл дом под большой сосной", "1112121122", "птица"],
@@ -108,10 +108,11 @@ function replay(language, scenario, fixture, network) {
   const passed = [], verified = [], premature = new Set(), unseen = new Set(), credited = new Map();
   let time = 0, shown = 0, snaps = 0, back = 0, maxAhead = 0, maxUnseen = 0;
   const marker = Motion && new Motion();
+  const BLOCK = marker ? (language === "ru" && focus.stepInterval ? RATE / 100 : 128) : 341;
   let lastStep = -Infinity;
   function observe() {
     marker?.aim(focus.motionTarget, cursor.cursor, words.length);
-    const position = marker ? marker.step(time * 1000) :
+    const position = marker ? marker.step(time * 1000, focus.stepInterval?.(marker.index)) :
       cursor.cursor === words.length ? words.length : Math.min(words.length - 1, focus.focus);
     if (marker && position !== shown) {
       if (position !== shown + 1 || time - lastStep < 0.06 - 1e-9) {

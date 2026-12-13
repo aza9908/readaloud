@@ -679,7 +679,7 @@ test("real syllables of one wrong word cannot push the marker past it, then it t
         f.tick(t);
         if (offset === 12800) f.streamHint("книга", false, t);
         motion.aim(f.motionTarget, c.cursor, words.length);
-        const marker = motion.step(t * 1000);
+        const marker = motion.step(t * 1000, f.stepInterval(motion.index));
         if (!i || offset < RATE * 0.96) assert.equal(marker, 0, "never move during either pronunciation");
         if (i && offset >= RATE * 1.18) assert.equal(marker, 1, "a fresh repeated token plus the second pause suffices");
         assert.equal(c.cursor, 0, "the marker cannot award credit");
@@ -689,7 +689,7 @@ test("real syllables of one wrong word cannot push the marker past it, then it t
       c.confirm("книга");
       f.heard([], true, { base: end });
       motion.aim(f.motionTarget, c.cursor, words.length);
-      assert.equal(motion.step(end * 1000), i);
+      assert.equal(motion.step(end * 1000, f.stepInterval(motion.index)), i);
     }
     f.tick(4);
     assert.equal(f.motionTarget, 1);

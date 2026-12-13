@@ -1,3 +1,4 @@
+import { RussianFlow } from "./russianFlow";
 import { StreamFocus } from "./streamFocus";
 import { normalizeWord } from "./alignment";
 import { PredictiveFocus } from "./predictiveFocus";
@@ -76,6 +77,7 @@ export class ReadingFocus {
   private visible = 0;
   readonly predict = new PredictiveFocus();
   private readonly stream = new StreamFocus();
+  private flow?: RussianFlow;
   /** Words the focus had passed that the verified cursor then had not: wrong optimistic highlights. */
   rolledBack = 0;
   /** Words the focus moved past before they were verified. */
@@ -87,6 +89,16 @@ export class ReadingFocus {
 
   get focus() {
     return Math.max(this.regular, this.predict.timing?.index ?? 0);
+  }
+
+  /** Pace only steps beyond the words actually heard. In a late burst
+   * the marker can catch up, then has to earn its first acoustic step. */
+  stepInterval(index: number) {
+    const clock = this.predict.timing;
+    if (!clock || !this.flow || this.cursor.awaitingRetry) return 60;
+    const now = this.predict.now;
+    const heard = Math.max(this.cursor.cursor, this.supported, this.heardThrough, this.stream.target(now), this.flow.target(now));
+    return index < heard ? 60 : clock.projectionInterval(index);
   }
 
   /** The last decision is cached. Polling the marker cannot spend a peak. */
@@ -105,10 +117,11 @@ export class ReadingFocus {
       if (this.disputed >= 0 || this.predict.paused) return at;
       return Math.max(at, Math.min(at + 1, Math.max(this.supported, hinted)));
     }
-    return Math.max(this.cursor.cursor, this.target, hinted);
+    return Math.max(this.cursor.cursor, this.target, hinted, this.flow?.target(this.predict.now) ?? 0);
   }
 
   resetStream() {
+    this.flow?.reset(this.cursor.cursor);
     this.stream.reset(this.cursor.cursor);
   }
 
@@ -117,6 +130,11 @@ export class ReadingFocus {
   streamHint(text: string, final: boolean, seconds: number) {
     if (seconds < this.predict.now - 0.45) return;
     if (seconds >= this.repeatedAt) this.repeatedAt = this.cursor.sameRetry(text, this.firstToken) ? seconds : -Infinity;
+    if (this.flow && this.predict.timing) {
+      const voiced = !this.cursor.awaitingRetry && this.predict.timing.flowing(this.predict.now) &&
+        this.predict.voicedNear(seconds - 0.48, seconds, 0);
+      this.flow.observe(text, final, seconds, this.cursor.cursor, this.supported, voiced);
+    }
     this.stream.observe(this.cursor, text, final, seconds, this.predict.voicedNear(seconds - 0.65, seconds, 0),
       this.disputed < 0 && !this.predict.paused ? this.supported : this.cursor.cursor);
   }
@@ -169,6 +187,7 @@ export class ReadingFocus {
 
   /** A new page (the cursor already holds it) in this language. */
   setPage(words: readonly string[], language: Language) {
+    this.flow = language === "ru" ? new RussianFlow(words) : undefined;
     this.requireText = language === "kk" || language === "en";
     this.predict.setPage(words, language, this.cursor.cursor);
     this.reset();
@@ -219,8 +238,14 @@ export class ReadingFocus {
     this.update(spoken, settle, timing);
     const clock = this.predict.timing;
     this.rejoin = 0;
-    if (clock && !settle && timing?.starts && timing.ends && !timing.opening && !timing.refused &&
-        this.supportedTokens(spoken.length, timing) > 0) {
+    const count = clock && !settle && timing?.starts && timing.ends && !timing.opening && !timing.refused
+      ? this.supportedTokens(spoken.length, timing) : 0;
+    if (this.flow && clock) {
+      const voiced = count >= 2 && !this.cursor.awaitingRetry && clock.flowing(this.predict.now) &&
+        this.predict.voicedNear(this.predict.now - 0.52, this.predict.now, 0);
+      this.flow.align(voiced ? spoken.slice(0, count) : [], this.predict.now, this.cursor.cursor, this.supported);
+    }
+    if (clock && count && timing?.ends) {
       if ((this.disputed >= 0 || this.predict.paused) && clock.continuous(this.predict.now)) {
         this.rejoin = this.repeatRun(spoken, timing.ends);
       }
@@ -271,7 +296,10 @@ export class ReadingFocus {
     this.untimedInterim = !timing && !settle;
     if (settle) {
       this.phraseStart = cursor.cursor;
-      if (this.retrying || cursor.awaitingRetry) this.stream.retryBoundary(cursor.cursor);
+      if (this.retrying || cursor.awaitingRetry) {
+        this.stream.retryBoundary(cursor.cursor);
+        this.flow?.cancel(cursor.cursor);
+      }
       this.retrying = cursor.awaitingRetry;
       this.retryStart = timing?.base ?? this.predict.now;
       this.firstToken = "";
@@ -286,6 +314,7 @@ export class ReadingFocus {
     }
     if (timing?.refused) {
       this.stream.cancel();
+      this.flow?.cancel();
       this.disputed = cursor.cursor;
       // This tail belongs AFTER a rejected phrase. Even an exact match here may be a
       // different occurrence of a repeated word. Discard the old optimistic anchor too.

@@ -8,7 +8,7 @@ import { contractionCovers, englishWidth } from "./englishWords";
 // usually have no ё at all), so a book word with ё never matched and the cursor froze on it.
 // ё and е are folded on both sides, except where the dots change the word: все/всё, осел/осёл...
 const distinctDots = new Set(["всё", "осёл", "нёбо", "падёж", "совершённый", "совершённо"]);
-const foldDots = (part: string) => distinctDots.has(part) ? part : part.replace(/ё/gu, "е");
+export const foldDots = (part: string) => distinctDots.has(part) ? part : part.replace(/ё/gu, "е");
 
 // Recognizers write numbers as digits ("3 поросенка") while books spell them out, and the
 // reverse. A digit is credited only against a spelled form of the same number; two different

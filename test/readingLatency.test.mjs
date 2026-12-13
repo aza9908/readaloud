@@ -368,7 +368,7 @@ test("a page reset during delivery discards the old audio tail", () => {
 const worklet = readFileSync(new URL("../src/lib/readerMicrophone.worklet.js", import.meta.url), "utf8");
 
 // Run the actual processor, including transferred (detached) buffers and the final partial block.
-function capture(rate, input, liveReading, receive) {
+function capture(rate, input, liveReading, receive, alignHops = false) {
   let Processor;
   class AudioWorkletProcessor {
     port = { postMessage(data, transfer) { receive(structuredClone(data, { transfer })); } };
@@ -380,7 +380,7 @@ function capture(rate, input, liveReading, receive) {
       Processor = ctor;
     },
   });
-  const processor = new Processor(liveReading ? { processorOptions: { liveReading: true } } : {});
+  const processor = new Processor(liveReading ? { processorOptions: { liveReading: true, alignHops } } : {});
   for (let i = 0; i < input.length; i += 128) processor.process([[input.subarray(i, i + 128)]]);
   processor.port.onmessage({ data: "finish" });
   processor.port.onmessage({ data: "finish" });
@@ -674,4 +674,23 @@ test("a Russian retry drops the old final and uses a fresh short endpoint exactl
   assert.equal(results[0].matched, 0);
   assert.deepEqual(results[0].skipped, [0]);
   assert.equal(c.cursor, 1);
+});
+
+test("aligned Russian worklet releases each 20 ms packet in the first available render quantum", () => {
+  for (const rate of [16000, 44100, 48000, 96000]) {
+    const input = Float32Array.from({ length: rate + 19 }, (_, i) => Math.sin(i / 120));
+    const output = new Float32Array(input.length);
+    let size = 0, blocks = 0;
+    capture(rate, input, true, block => {
+      if (block === "finished") return;
+      output.set(block, size);
+      size += block.length;
+      if (size <= rate) {
+        assert.equal(block.length, rate / 100);
+        if (++blocks % 2 === 0) assert.equal(size, rate / 50 * (blocks / 2));
+      }
+    }, true);
+    assert.equal(blocks, 100);
+    assert.deepEqual(output, input);
+  }
 });

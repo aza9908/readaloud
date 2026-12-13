@@ -200,7 +200,7 @@ export class ServerReading {
       if (canUseWorklet) {
         try {
           const node = run.node = new AudioWorkletNode(context, "bookser-reading-input", {
-            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true },
+            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true, alignHops: this.language === "ru" },
           });
           node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => receive(data);
           node.onprocessorerror = useProcessor;

@@ -1,11 +1,15 @@
 class ReaderMicrophone extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    // Live syllable tracking needs samples before the next paint. Batch about 8 ms in
-    // whole 128-frame render quanta (125 messages/s at 16, 48 and 96 kHz). The other
-    // recognizers still receive their usual 1024 samples, including during dictation.
-    this.size = options?.processorOptions?.liveReading
-      ? 128 * Math.max(1, Math.round(sampleRate * 0.008 / 128)) : 1024;
+    // Align Russian streaming to the 10 ms acoustic hop. Two messages
+    // make one packet at 44.1/48 kHz, with no extra partial block to wait
+    // for. process() already carries the remainder of each render quantum.
+    const { liveReading, alignHops } = options?.processorOptions ?? {};
+    this.size = 1024;
+    if (liveReading) {
+      this.size = alignHops && Number.isInteger(sampleRate / 100)
+        ? sampleRate / 100 : 128 * Math.max(1, Math.round(sampleRate * 0.008 / 128));
+    }
     this.chunk = new Float32Array(this.size);
     this.used = 0;
     this.finished = false;

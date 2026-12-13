@@ -41,6 +41,9 @@ wheel_url = "https://files.pythonhosted.org/packages/fc/ca/83398cfcd557360a3d7b2
 wheel_sha = "25e025093c4399d7278f543568ed8cc5460ac3a4bf48c23673ace1e25d26619f"
 
 
+chunks = {"ru": 3, "en": 6, "kk": 6}
+
+
 def unpack_models(stage):
     for language, (name, digest) in models.items():
         packed = work / "web/assets/speech" / ("vosk-model-small-" + name + ".vosk")
@@ -62,7 +65,7 @@ def unpack_models(stage):
         # Smaller acoustic blocks for the live marker only. The verifier keeps
         # its original model and the browser's packaged files are untouched.
         with (stage / language / "model/conf/model.conf").open("a") as conf:
-            conf.write("\n--frames-per-chunk=6\n")
+            conf.write(f"\n--frames-per-chunk={chunks[language]}\n")
 
 
 def install_library(stage):
@@ -83,7 +86,7 @@ def install_library(stage):
 
 def fingerprint(directory):
     # Verify the installed contents on subsequent releases, without needing PyPI again.
-    digest = hashlib.sha256(repr((models, wheel_sha, 6)).encode())
+    digest = hashlib.sha256(repr((models, wheel_sha, chunks)).encode())
     for path in sorted(directory.rglob("*")):
         if path.is_file() and path.name != ".verified":
             digest.update(str(path.relative_to(directory)).encode() + b"\0")

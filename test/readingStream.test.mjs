@@ -63,7 +63,7 @@ test("the token appears only in the first text frame; browser cookies need no to
     feed(1);
     assert.equal(socket.sent.length, 1);
     assert.deepEqual(JSON.parse(socket.sent[0]), { language: options.language ?? "kk",
-      ...(options.token && { token: options.token }) });
+      ...(options.language === "ru" && { frameMs: 20 }), ...(options.token && { token: options.token }) });
     socket.message({ ready: true });
     assert.equal(timers.size, 0);
     assert.deepEqual(socket.sent.slice(1).map(frame => frame.byteLength), [1280, 1280]);
@@ -164,5 +164,56 @@ test("a withdrawn partial clears the hint but a heartbeat does not", async () =>
   socket.message({ seq: 2, text: "", final: false });
   socket.message({ seq: 3, text: "", final: false, retracted: true });
   assert.deepEqual(results, [["күн", false, 0.04], ["", false, 0.12]]);
+  client.stop();
+});
+
+test("the Russian 20 ms stream preserves pre-roll, partial samples, clock and revisions on iPhone rates", async () => {
+  for (const rate of [16000, 44100, 48000]) {
+    const { socket, client, results, feed, advance } = stream({ rate, language: "ru", native: true, token: "app" });
+    await socket.open();
+    assert.equal(JSON.parse(socket.sent[0]).frameMs, 20);
+    feed(4, 0);
+    feed(3, 0.5);
+    const hop = new Float32Array(rate / 100).fill(-1);
+    client.push(hop);
+    socket.message({ ready: true, frameMs: 20 });
+    assert.equal(socket.sent.length, 7);
+    for (const frame of socket.sent.slice(1)) {
+      assert.equal(frame.byteLength, 640);
+      assert.equal(Buffer.from(frame).readInt16LE(), 16384);
+    }
+    client.push(hop);
+    assert.equal(socket.sent.length, 8);
+    assert.equal(Buffer.from(socket.sent[7]).readInt16LE(), -32768);
+    const emit = (seq, text, extra = {}) => socket.message({ seq, text, final: false, ...extra });
+    emit(1, "место");
+    emit(2, "место для");
+    emit(1, "повтор");
+    emit(3, "", { retracted: true });
+    emit(7, "место", { final: true });
+    emit(8, "будущее");
+    feed(16);
+    emit(8, "опоздало");
+    advance(601);
+    emit(39, "пауза");
+    assert.deepEqual(results, [["место", false, 0.18], ["место для", false, 0.2],
+      ["", false, 0.22], ["место", true, 0.3]]);
+    client.stop();
+  }
+});
+
+test("an older server pairs Russian half frames across login without shifting time", async () => {
+  const { socket, results, client } = stream({ language: "ru" });
+  await socket.open();
+  client.push(new Float32Array(320).fill(-1));
+  socket.message({ ready: true });
+  assert.equal(socket.sent.length, 1);
+  client.push(new Float32Array(320).fill(0.5));
+  const frame = Buffer.from(socket.sent[1]);
+  assert.equal(frame.length, 1280);
+  assert.equal(frame.readInt16LE(638), -32768);
+  assert.equal(frame.readInt16LE(640), 16384);
+  socket.message({ seq: 1, text: "кот", final: false });
+  assert.deepEqual(results, [["кот", false, 0.04]]);
   client.stop();
 });

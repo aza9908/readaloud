@@ -269,7 +269,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // and the ASR window still move immediately on the verified transcript.
   const advanceMotion = useCallback(function draw() {
     motionFrame.current = undefined;
-    const position = motion.current.step(performance.now());
+    const position = motion.current.step(performance.now(), focusRef.current.stepInterval(motion.current.index));
     if (position !== shownFocusRef.current) paintFocus(position);
     if (motion.current.pending) motionFrame.current = requestAnimationFrame(draw);
   }, [paintFocus]);
