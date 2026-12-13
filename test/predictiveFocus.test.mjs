@@ -725,3 +725,30 @@ test("a vowel just before a delayed CTC onset must be distinct from the previous
     }
   }
 });
+
+test("late Russian hints cannot spend two acoustic steps across a particle and a clause ending", () => {
+  for (const [small, next] of [["ко", "старухе,"], ["ни", "гугу."]]) {
+    for (const mode of ["steady", "fast"]) {
+      const { cursor, focus } = reader("Старик " + small + " " + next + " После обеда.");
+      focus.predict.setTiming(mode, [99, []]);
+      const marker = new ReadingMotion();
+      for (let i = 1; i <= 142; i++) {
+        focus.frame(i < 4 ? -92 : -20, i % 2 ? 0.1 : 0.22, 0.52, i / 100);
+        if ([12, 29, 54, 82, 108, 133].includes(i)) focus.nucleus(nucleus(i / 100 - 0.04));
+        if (i === 41) {
+          cursor.confirm("старик", false);
+          focus.heard([], false, { base: 0.34, starts: [], ends: [] });
+        }
+        focus.tick(i / 100);
+        marker.aim(focus.motionTarget, cursor.cursor, cursor.length);
+        assert.ok(marker.step(i * 10) <= 2, "no estimate beyond the comma or full stop");
+      }
+      assert.equal(marker.index, 2);
+      assert.equal(cursor.cursor, 1);
+      focus.streamHint("старик " + small + " " + next, true, 1.42);
+      marker.aim(focus.motionTarget, cursor.cursor, cursor.length);
+      assert.equal(marker.step(1520), 3, "a fresh literal match can release the next step");
+      assert.equal(cursor.cursor, 1, "the streaming hint cannot verify anything");
+    }
+  }
+});
