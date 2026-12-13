@@ -281,7 +281,7 @@ if (process.argv.includes("--check")) {
     if (row.scenario === "guide") continue;
     if (row.missed || row.unpassed) throw Error(label + " did not follow all correctly read words");
     if (Motion && (process.argv.includes("--fast") || process.argv.includes("--steady")) &&
-        row.language !== "kk" && row.unseen) throw Error(label + " displayed an unspoken step");
+        row.unseen) throw Error(label + " displayed an unspoken step");
     if (row.maxUnseen > 1) throw Error(label + " passed multiple unspoken words");
     if (["clean", "library", "browserClean", "silence"].includes(row.scenario) && (row.snaps || row.early)) {
       throw Error(label + " moved early or snapped back");

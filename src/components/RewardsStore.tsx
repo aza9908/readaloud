@@ -1,3 +1,4 @@
+import { prizeTitle } from "@/lib/parentDashboardCopy";
 import { BookserIcon } from "@/components/BookserIcon";
 import { RoomSheet, CloseButton } from "@/components/RoomControls";
 /**
@@ -15,6 +16,8 @@ import { Coins, Gift, Check, Hourglass } from "lucide-react";
 import { getRewards, requestReward, getPendingRequests } from "@/lib/firestore";
 import { useToast } from "@/components/Toast";
 import type { ChildProfile, ParentReward } from "@/lib/types";
+import { CHILD_NAV, WISHES } from "@/lib/childCopy";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { pulse } from "@/lib/motion";
 
 export function RewardsStore({
@@ -26,6 +29,9 @@ export function RewardsStore({
   onClose: () => void;
 }) {
   const toast = useToast();
+  const { language } = useGuidePreferences();
+  const copy = WISHES[language];
+  const nav = CHILD_NAV[language];
   const [rewards, setRewards] = useState<ParentReward[] | null>(null);
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -56,9 +62,9 @@ export function RewardsStore({
       if (res.ok) {
         setPendingIds((s) => new Set(s).add(r.id));
         pulse(card);
-        toast({ icon: "✨", title: "Запрос отправлен родителям", description: r.title });
+        toast({ icon: "✨", title: copy.sent, description: prizeTitle(r, language) });
       } else if (res.reason === "not_enough") {
-        toast({ icon: "🪙", title: "Пока не хватает монет", description: "Почитай ещё немного" });
+        toast({ icon: "🪙", title: copy.notEnough, description: copy.read });
       }
     } finally {
       setBusy(null);
@@ -66,31 +72,31 @@ export function RewardsStore({
   };
 
   return (
-    <RoomSheet title="Мои хотелки" onClose={onClose}>
+    <RoomSheet title={copy.title} onClose={onClose}>
         <div className="sheet-toolbar">
           <div>
-            <p className="eyebrow mb-1">Мои хотелки</p>
-            <p className="text-sm text-ink-soft dark:text-ink-faint">Копи монеты и выбирай награду</p>
+            <p className="eyebrow mb-1">{copy.title}</p>
+            <p className="text-sm text-ink-soft dark:text-ink-faint">{copy.lead}</p>
           </div>
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 rounded-full bg-amber-400/15 border border-amber-400/30 px-3 py-1">
               <Coins className="w-4 h-4 text-amber-500" strokeWidth={2.4} />
               <span className="font-display font-bold text-amber-600 dark:text-amber-400 tabular-nums">{coins}</span>
             </span>
-            <CloseButton onClick={onClose} />
+            <CloseButton label={nav.close} onClick={onClose} />
           </div>
         </div>
 
         {sorted === null ? (
-          <p className="text-sm text-ink-faint text-center py-8">Загружаю…</p>
+          <p className="text-sm text-ink-faint text-center py-8">{nav.loading}…</p>
         ) : sorted.length === 0 ? (
           <div className="text-center py-8">
             <Gift className="w-12 h-12 mx-auto text-brand-300 mb-3" strokeWidth={1.6} />
             <p className="text-ink-soft dark:text-ink-faint">
-              Здесь появятся награды, которые добавят твои родители.
+              {copy.empty}
             </p>
             <p className="text-sm text-ink-faint mt-1">
-              Покажи им приложение — пусть добавят твои любимые хотелки!
+              {copy.share}
             </p>
           </div>
         ) : (
@@ -107,7 +113,7 @@ export function RewardsStore({
                     <span className="text-4xl shrink-0 w-14 text-center"><BookserIcon value={r.emoji} size={46} fallback="gift" /></span>
                   )}
                   <div className="flex-1 min-w-0">
-                    <p className="font-display font-bold text-ink dark:text-white truncate">{r.title}</p>
+                    <p className="font-display font-bold text-ink dark:text-white truncate">{prizeTitle(r, language)}</p>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5">
                       <Coins className="w-3.5 h-3.5" strokeWidth={2.4} /> {r.price}
                     </div>
@@ -119,7 +125,7 @@ export function RewardsStore({
                   </div>
                   {pending ? (
                     <span className="reward-pending shrink-0 flex items-center gap-1 text-xs font-bold text-brand-500 rounded-full bg-brand-500/10 px-3 py-2">
-                      <Hourglass className="w-3.5 h-3.5" strokeWidth={2.4} /> Ждёт
+                      <Hourglass className="w-3.5 h-3.5" strokeWidth={2.4} /> {copy.pending}
                     </span>
                   ) : (
                     <button
@@ -131,7 +137,7 @@ export function RewardsStore({
                       disabled={busy === r.id || !affordable}
                       onClick={event => void request(r, event.currentTarget.closest(".reward-card"))}
                     >
-                      {affordable ? "Хочу!" : `−${r.price - coins}`}
+                      {affordable ? copy.ask : `−${r.price - coins}`}
                     </button>
                   )}
                 </div>
@@ -141,8 +147,7 @@ export function RewardsStore({
         )}
 
         <p className="text-[11px] text-ink-faint leading-relaxed mt-4">
-          Когда монет хватит, нажми «Хочу!» — родители получат запрос и выдадут награду.
-          Монеты спишутся после подтверждения.
+          {copy.hint}
         </p>
     </RoomSheet>
   );

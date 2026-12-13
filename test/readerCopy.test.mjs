@@ -1,11 +1,13 @@
-// The reading screen speaks the book's language (owner, 2026-12-10): an English book had Russian
-// buttons, meters and a Russian Shyraq. Every reader string must exist in RU, KK and EN, and must
-// really be written in that language; the reader source may not hold a hardcoded string of its own.
+// The selected language controls the UI. The book keeps its own text, ASR and word audio.
+// Every reader string must exist in RU, KK and EN and be written in that language.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { READER_TABLES, ENGINE_TRANSLATIONS, engineText, readerLanguage } from "../src/lib/readerCopy.ts";
+import { AUTH_ERRORS, authProblem, TRANSFER_COPY, transferLanguage, CREDITS_COPY } from "../src/lib/accessCopy.ts";
+import { LANDING } from "../src/lib/landingCopy.ts";
+import { READER_TABLES, ENGINE_TRANSLATIONS, engineText } from "../src/lib/readerCopy.ts";
 import { kkPossessive, DONT_GIVE_UP, MISSION, TRY_AGAIN, WALLET, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN, streakLine } from "../src/lib/shyraqLines.ts";
+import { sceneActivity, sceneClues } from "../src/lib/sceneActivities.ts";
 import { WARMUP_COPY } from "../src/lib/warmupCopy.ts";
 import { AWARD_EXPLANATION } from "../src/lib/coins.ts";
 import { BADGE_COPY } from "../src/lib/childCopy.ts";
@@ -67,6 +69,29 @@ test("every reader table has every string in RU, KK and EN, written in that lang
   for (const [id, table] of Object.entries(BADGE_COPY)) checkTable("BADGE_COPY." + id, table);
 });
 
+test("auth, guest recovery and source labels localise without leaking backend diagnostics", () => {
+  const problems = Object.fromEntries(LANGUAGES.map(language => [language,
+    Object.fromEntries(Object.entries(AUTH_ERRORS).map(([problem, labels]) => [problem, labels[language]])),
+  ]));
+  const brands = /bookser\.airl\.kz|Google|Apple|Telegram|iPhone|Creative Commons Attribution|ID/gu;
+  for (const [name, copy] of Object.entries({ problems, TRANSFER_COPY, CREDITS_COPY })) {
+    checkTable(name, Object.fromEntries(LANGUAGES.map(language => [language,
+      Object.fromEntries(Object.entries(copy[language]).map(([key, text]) => [key, text.replace(brands, "")])),
+    ])));
+  }
+  assert.equal(authProblem("auth/popup-closed-by-user"), null);
+  assert.equal(authProblem("auth/network-request-failed"), "network");
+  assert.equal(authProblem("auth/operation-not-allowed", true), "guestDisabled");
+  assert.equal(authProblem("unexpected-provider-error"), "login");
+  assert.equal(authProblem("unexpected-provider-error", true), "guest");
+  for (const language of LANGUAGES) {
+    assert.equal(transferLanguage(language, "ru"), language);
+    assert.equal(transferLanguage(null, language), language);
+    assert.equal(transferLanguage("__proto__", language), language);
+    checkLanguage(language, "welcome languages", LANDING[language].features.find(f => f.art === "globe").text);
+  }
+});
+
 test("plural forms follow the number in each language", () => {
   const { ru, en } = READER_TABLES.READER_COPY;
   assert.equal(ru.coins(1), "монета");
@@ -92,21 +117,37 @@ test("Kazakh numbers take the possessive ending of their own number word", () =>
   assert.equal(WARMUP_COPY.kk.done(2, 3), "3 сөздің 2-сі дайын");
 });
 
-test("the reader's language is the book's, whatever the app language is", () => {
-  for (const book of LANGUAGES) for (const app of LANGUAGES) assert.equal(readerLanguage({ language: book }, app), book);
-  assert.equal(readerLanguage(null, "kk"), "kk", "before the book loads the app language is used");
+test("one app-language setting covers the reader, while ASR and word playback follow the book", () => {
+  const page = code("src/pages/ReadingPage.tsx");
+  assert.match(page, /const guideLanguage = guide\.language;/u);
+  assert.doesNotMatch(page, /(?:READER_COPY|BADGE_COPY\[b\.id\]\?\.)\[book\.language\]/u);
+  assert.match(page, /lang: SPEECH_LANG_TAGS\[book\?\.language/u);
+  assert.match(page, /language: book\.language, text: spoken, slow: true/u);
+  assert.match(page, /<TrickyWordsSheet language=\{book\.language\} guideLanguage=\{guideLanguage\}/u);
+  assert.match(page, /<ShyraqTalk language=\{guideLanguage\} bookLanguage=\{book\.language\}/u);
+  for (const name of ["ReaderHeader", "ReadingGuide", "PageRewards", "AvatarShop", "CardReveal"]) {
+    assert.match(page, new RegExp("<" + name + "[^>]*language=\\{guideLanguage\\}"), name);
+  }
+  assert.deepEqual(LANGUAGES.map(l => READER_TABLES.GUIDE_SETTINGS_COPY[l].language), ["Язык приложения", "Қолданба тілі", "App language"]);
 });
 
-test("the reading screen takes its language from the book only", () => {
-  const page = readFileSync(new URL("../src/pages/ReadingPage.tsx", import.meta.url), "utf8");
-  assert.match(page, /const guideLanguage = readerLanguage\(book, guide\.language\)/u);
-  assert.doesNotMatch(page, /book\.language !== "en"/u, "English books used to fall back to the app language");
-  for (const line of page.split("\n")) {
-    if (/guide\.language/u.test(line)) assert.match(line, /LOAD_COPY|readerLanguage\(/u, "guide.language used in the reader: " + line.trim());
+test("all picture exercises have distinct answers and spoken descriptions in every app language", () => {
+  for (const [key, original] of Object.entries(sceneClues)) {
+    const [book, id] = key.split(":");
+    for (const ui of LANGUAGES) {
+      const { clue, description } = sceneActivity(id, book, ui, "original");
+      assert.equal(new Set(clue.slice(1)).size, 3, key);
+      if (ui === book) {
+        assert.deepEqual(clue, original);
+        assert.equal(description, "original");
+      } else {
+        assert.notEqual(clue[0], original[0]);
+        for (const text of [...clue, description]) checkLanguage(ui, key, text.replace(/Ер Төстік/gu, "Герой"));
+        assert.ok(description.endsWith("."), key);
+      }
+    }
   }
-  // Shyraq's lines, the warm-up, the guide panel, the settings sheet and the hero shop all get the reader's language.
-  for (const prop of [/<ReadingGuide language=\{guideLanguage\}/u, /<TrickyWordsSheet language=\{book\.language\} guideLanguage=\{guideLanguage\}/u,
-    /<GuideSettingsButton language=\{guideLanguage\}/u, /<AvatarShop[^>]*language=\{guideLanguage\}/u]) assert.match(page, prop);
+  assert.equal(sceneActivity("other-art", "en", "kk", "no exercise"), undefined);
 });
 
 /** Source text without comments, so only code and markup are checked. */

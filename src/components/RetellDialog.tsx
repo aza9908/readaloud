@@ -14,6 +14,8 @@ import { Check, Lightbulb, Star } from "lucide-react";
 import { evaluateRetelling, retellStars, type RetellGrade } from "@/lib/retell";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar } from "./ShyraqAvatar";
+import { RECORDING_COPY } from "@/lib/readerCopy";
+import { retellFeedback } from "../../server/retellGrade.mjs";
 import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
@@ -158,6 +160,7 @@ interface Props {
   open: boolean;
   chunkText: string;
   language: Language;
+  guideLanguage: Language;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
   /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
@@ -176,9 +179,9 @@ interface Props {
   onContinue: () => void;
 }
 
-export function RetellDialog({ open, device, engine, chunkText, language, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile,
+export function RetellDialog({ open, device, engine, chunkText, language, guideLanguage, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile,
   speak = false, mode = "chunk", title = "", age = 7, onGraded, onContinue }: Props) {
-  const c = COPY[language] ?? COPY.ru;
+  const c = COPY[guideLanguage];
   const kazakh = language === "kk";
   const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
   const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
@@ -196,7 +199,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
     text => {
       if (text) setHeard(current => [current, text].filter(Boolean).join(" ").slice(0, 3000));
       else setVoiceError(c.quiet);
-    }, setVoiceError);
+    }, (_message, problem) => setVoiceError(RECORDING_COPY[guideLanguage][problem]));
   const active = useRef(true);
   const submitting = useRef(false);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -214,10 +217,13 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
       const result = await evaluateRetelling({ language, age, title, text: chunkText, retelling: said });
       if (!active.current) return;
       setChecking(false);
+      // Keep assessment in the book language. Quote missed passages below, apart from
+      // the spoken feedback, so Shyraq never reads them with the wrong voice.
+      const reply = language === guideLanguage ? result.feedback : retellFeedback(guideLanguage, result.score, []);
       setGrade(result);
-      setFeedback(result.feedback);
+      setFeedback(reply);
       onGraded?.(result);
-      if (voiceProfile || speak) void play([{ language, text: result.feedback }], { automatic: true });
+      if (voiceProfile || speak) void play([{ language: guideLanguage, text: reply }], { automatic: true });
     } finally {
       submitting.current = false;
     }
@@ -253,10 +259,10 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
 
             <div className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-4 min-h-[6.5rem] text-ink dark:text-white leading-relaxed">
               {written !== null ? (
-                <textarea aria-label={c.type} className="w-full min-h-24 bg-transparent" value={written}
+                <textarea lang={language} aria-label={c.type} className="w-full min-h-24 bg-transparent" value={written}
                   onChange={event => setWritten(event.target.value)} maxLength={3000} />
-              ) : <p data-retell-transcript className={draft ? "" : "text-ink-faint text-sm"}>
-                {draft || (supported ? c.empty : kazakh ? "Жауабыңды жазып бере аласың." : c.unsupported)}
+              ) : <p data-retell-transcript lang={draft ? language : guideLanguage} className={draft ? "" : "text-ink-faint text-sm"}>
+                {draft || (supported ? c.empty : c.unsupported)}
               </p>}
             </div>
             {status && <p role="status" className="text-center text-sm font-bold">{status}</p>}
@@ -309,15 +315,15 @@ export function RetellDialog({ open, device, engine, chunkText, language, playin
               {grade && <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(retellStars(grade.score)))}>
                 {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= retellStars(grade.score) || undefined} />)}
               </div>}
-              <p className="shyraq-reply mt-2" lang={language}>{feedback}</p>
+              <p className="shyraq-reply mt-2" lang={guideLanguage}>{feedback}</p>
             </div>
 
             {grade && grade.covered.length > 0 && <section className="retell-points" data-tone="good" lang={language}>
-              <h3>{c.told}</h3>
+              <h3 lang={guideLanguage}>{c.told}</h3>
               <ul>{grade.covered.slice(0, 4).map(point => <li key={point}><Check size={18} strokeWidth={3} aria-hidden="true" />{point}</li>)}</ul>
             </section>}
             {grade && grade.missed.length > 0 && <section className="retell-points" data-tone="hint" lang={language}>
-              <h3>{c.remember}</h3>
+              <h3 lang={guideLanguage}>{c.remember}</h3>
               <ul><li><Lightbulb size={18} strokeWidth={2.4} aria-hidden="true" />{grade.missed[0]}</li></ul>
             </section>}
 

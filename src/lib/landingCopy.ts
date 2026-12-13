@@ -21,7 +21,7 @@ export const LANDING: Record<Language, {
     featuresTitle: "Что умеет Bookser",
     features: [
       { art: "book", title: "Читаем вслух вместе", text: "Шырақ слушает и подсвечивает каждое прочитанное слово. Трудные слова можно разобрать по слогам." },
-      { art: "globe", title: "Три языка", text: "Русский, қазақша и English: книги и подсказки Шырақа на языке ребёнка." },
+      { art: "globe", title: "Три языка", text: "Книги и подсказки Шырақа на русском, казахском и английском." },
       { art: "coins", title: "Чтение как игра", text: "Монеты за каждую новую страницу, герои в коллекции и призы, о которых договорились с родителями. Ребёнку хочется читать дальше." },
       { art: "pace", title: "Отчёт для родителей", text: "Минуты, книги, скорость и слова, на которых ребёнок запнулся. Открывается по родительскому коду." },
     ],
@@ -49,7 +49,7 @@ export const LANDING: Record<Language, {
     featuresTitle: "Bookser не істей алады",
     features: [
       { art: "book", title: "Бірге дауыстап оқимыз", text: "Шырақ тыңдап, оқылған әр сөзді жарқыратады. Қиын сөздерді буынға бөліп үйренуге болады." },
-      { art: "globe", title: "Үш тіл", text: "Орысша, қазақша және English: кітаптар мен Шырақтың кеңестері баланың тілінде." },
+      { art: "globe", title: "Үш тіл", text: "Кітаптар мен Шырақтың кеңестері қазақ, орыс және ағылшын тілдерінде." },
       { art: "coins", title: "Ойын сияқты оқу", text: "Әр жаңа бет үшін монета, жинақтағы кейіпкерлер және ата-анамен келісілген сыйлықтар. Бала әрі қарай оқығысы келеді." },
       { art: "pace", title: "Ата-анаға есеп", text: "Минуттар, кітаптар, жылдамдық және бала мүдірген сөздер. Ата-ана кодымен ашылады." },
     ],
@@ -77,7 +77,7 @@ export const LANDING: Record<Language, {
     featuresTitle: "What Bookser does",
     features: [
       { art: "book", title: "Reading aloud together", text: "Shyraq listens and lights up every word that is read. Tricky words can be practised syllable by syllable." },
-      { art: "globe", title: "Three languages", text: "Russian, Kazakh and English: books and Shyraq's hints in your child's language." },
+      { art: "globe", title: "Three languages", text: "Books and tips from Shyraq are available in Russian, Kazakh and English." },
       { art: "coins", title: "Reading as a game", text: "Coins for every new page, heroes to collect and prizes agreed with parents. Your child wants to read on." },
       { art: "pace", title: "Reports for parents", text: "Minutes, books, pace and the words your child stumbled on. Opens with the parent code." },
     ],

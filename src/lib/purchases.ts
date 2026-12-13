@@ -1,3 +1,5 @@
+import type { Language } from "./types";
+import { SUBSCRIPTION_COPY } from "./subscriptionCopy";
 /**
  * purchases.ts — подписка в iOS-приложении: RevenueCat поверх покупок Apple.
  *
@@ -56,6 +58,7 @@ let current: { uid: string; ready: Promise<Ready> } | null = null;
  * дважды.
  */
 function purchasesFor(uid: string): Promise<Ready> {
+  if (!billingEnabled || !uid) return Promise.reject(new BillingError("iOS billing unavailable"));
   if (current?.uid === uid) return current.ready;
   const previous = current?.ready;
   const ready = (async (): Promise<Ready> => {
@@ -79,7 +82,7 @@ function purchasesFor(uid: string): Promise<Ready> {
 }
 
 export class BillingError extends Error {
-  constructor(message: string, readonly cause?: unknown) {
+  constructor(message: string, readonly cause?: unknown, readonly code?: string) {
     super(message);
     this.name = "BillingError";
   }
@@ -140,29 +143,35 @@ export async function observeSubscriptionStatus(
 
 // ───────────────────────── Предложение ─────────────────────────
 
-let currentOffering: PurchasesOffering | null = null;
+// Never reuse an offering after switching families or interface languages.
+let currentOffering: { uid: string; language: Language; offering: PurchasesOffering } | null = null;
+async function localizeShop(uid: string, language: Language) {
+  const ready = await purchasesFor(uid);
+  await ready.Purchases.overridePreferredUILocale({ locale: language }).catch(() => undefined);
+  return ready;
+}
 let packagesById = new Map<string, PurchasesPackage>();
 
 /**
  * Текущее предложение (offering). Какое оно, решает RevenueCat: в эксперименте
  * разные пользователи получают разные — отсюда A/B-тест «месяц против года».
  */
-async function loadOffering(uid: string): Promise<PurchasesOffering> {
-  const { Purchases } = await purchasesFor(uid);
+async function loadOffering(uid: string, language: Language): Promise<PurchasesOffering> {
+  const { Purchases } = await localizeShop(uid, language);
   const offerings = await Purchases.getOfferings();
   const offering = offerings.current;
   if (!offering || offering.availablePackages.length === 0) {
     console.error("RevenueCat: нет текущего offering с пакетами — проверьте панель RevenueCat");
     throw new BillingError("Оплата временно недоступна. Попробуйте позже.");
   }
-  currentOffering = offering;
+  currentOffering = { uid, language, offering };
   packagesById = new Map(offering.availablePackages.map((p) => [p.identifier, p]));
   return offering;
 }
 
 /** Какой пейвол открыть: нативный RevenueCat или наш (переключатель в метаданных offering). */
-export async function preferredPaywall(uid: string): Promise<"native" | "custom"> {
-  const offering = await loadOffering(uid);
+export async function preferredPaywall(uid: string, language: Language): Promise<"native" | "custom"> {
+  const offering = await loadOffering(uid, language);
   return choosePaywall(offering.metadata, false);
 }
 
@@ -175,10 +184,11 @@ export type PaywallOutcome = "purchased" | "restored" | "cancelled" | "failed";
  * можно только обратно на наш экран подписки, в приложение без подписки
  * не попасть. "failed" — пейвол не открылся, показываем свой экран.
  */
-export async function presentNativePaywall(uid: string): Promise<PaywallOutcome> {
+export async function presentNativePaywall(uid: string, language: Language): Promise<PaywallOutcome> {
   try {
-    await purchasesFor(uid);
-    const offering = currentOffering ?? (await loadOffering(uid));
+    const cached = currentOffering?.uid === uid && currentOffering.language === language ? currentOffering.offering : null;
+    if (cached) await localizeShop(uid, language);
+    const offering = cached ?? await loadOffering(uid, language);
     const { RevenueCatUI, PaywallPresentationConfiguration, PAYWALL_RESULT } = await loadUi();
     const { result } = await RevenueCatUI.presentPaywall({
       offering,
@@ -213,9 +223,9 @@ export interface CustomPaywallData {
   trialEligibleIds: string[];
 }
 
-export async function loadCustomPaywall(uid: string): Promise<CustomPaywallData> {
+export async function loadCustomPaywall(uid: string, language: Language): Promise<CustomPaywallData> {
   const { Purchases } = await purchasesFor(uid);
-  const offering = await loadOffering(uid);
+  const offering = await loadOffering(uid, language);
   const { customerInfo } = await Purchases.getCustomerInfo();
   const everPurchased = statusFrom(customerInfo).everPurchased;
 
@@ -257,26 +267,23 @@ interface PluginError {
   data?: { userCancelled?: boolean; readableErrorCode?: string };
 }
 
-function messageFor(code: string | undefined): string {
-  switch (code) {
-    case "10": // NETWORK_ERROR
-    case "35": // OFFLINE_CONNECTION_ERROR
-      return "Нет связи с App Store. Проверьте интернет и попробуйте снова.";
-    case "20": // PAYMENT_PENDING_ERROR
-      return "Покупка ждёт подтверждения (например, «Попросить купить»). Доступ откроется, как только её одобрят.";
-    case "3": // PURCHASE_NOT_ALLOWED_ERROR
-      return "Покупки на этом устройстве запрещены (Экранное время → Ограничения).";
-    case "5": // PRODUCT_NOT_AVAILABLE_FOR_PURCHASE_ERROR
-      return "Этот тариф сейчас недоступен. Выберите другой.";
-    default:
-      return "Не удалось оформить подписку. Попробуйте ещё раз.";
+export function billingMessage(error: unknown, language: Language, fallback: string) {
+  if (!(error instanceof BillingError)) return fallback;
+  const c = SUBSCRIPTION_COPY[language];
+  switch (error.code) {
+    case "10":
+    case "35": return c.network;
+    case "20": return c.approval;
+    case "3": return c.restricted;
+    case "5": return c.unavailable;
+    default: return fallback;
   }
 }
 
 /** Покупка из нашего экрана: то же системное окно оплаты Apple. */
 export async function purchasePlan(uid: string, planId: string): Promise<PurchaseOutcome> {
   const pkg = packagesById.get(planId);
-  if (!pkg) throw new BillingError("Тарифы обновились. Закройте экран и попробуйте ещё раз.");
+  if (!pkg || currentOffering?.uid !== uid) throw new BillingError("Тарифы обновились. Закройте экран и попробуйте ещё раз.");
   const { Purchases } = await purchasesFor(uid);
   try {
     const { customerInfo } = await Purchases.purchasePackage({ aPackage: pkg });
@@ -288,7 +295,7 @@ export async function purchasePlan(uid: string, planId: string): Promise<Purchas
     // Уже подписан (например, на другом устройстве с тем же Apple ID) — это успех.
     if (err.code === "6") return { kind: "purchased", status: await getSubscriptionStatus(uid) };
     console.error("RevenueCat purchase", err.code, err.data?.readableErrorCode, err.message);
-    throw new BillingError(messageFor(err.code), e);
+    throw new BillingError("RevenueCat", e, err.code);
   }
 }
 
@@ -307,14 +314,15 @@ export async function restorePurchases(uid: string): Promise<SubscriptionStatus>
   } catch (e) {
     const err = e as PluginError;
     console.error("RevenueCat restore", err.code, err.message);
-    throw new BillingError(messageFor(err.code), e);
+    throw new BillingError("RevenueCat", e, err.code);
   }
 }
 
 /** Нативный экран RevenueCat «Управление подпиской»; не открылся — настройки Apple. */
-export async function openManageSubscription(uid: string): Promise<void> {
+export async function openManageSubscription(uid: string, language: Language): Promise<void> {
+  if (!billingEnabled) return;
   try {
-    await purchasesFor(uid);
+    await localizeShop(uid, language);
     const { RevenueCatUI } = await loadUi();
     await RevenueCatUI.presentCustomerCenter();
   } catch {
@@ -328,6 +336,7 @@ export async function openManageSubscription(uid: string): Promise<void> {
  * знает о подписке из ответа магазина.
  */
 export async function syncServerRecord(): Promise<void> {
+  if (!billingEnabled) return;
   try {
     await localRequest("subscription/sync", {});
   } catch {

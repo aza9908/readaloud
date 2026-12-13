@@ -65,7 +65,7 @@ import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech 
 import { tappedPronunciation } from "@/lib/practicePronunciation";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
-import { LOAD_COPY, READER_COPY, engineText, readerLanguage } from "@/lib/readerCopy";
+import { LOAD_COPY, READER_COPY, engineText } from "@/lib/readerCopy";
 import { BADGE_COPY } from "@/lib/childCopy";
 
 const AUTOSAVE_MS = 15_000; // READ-10
@@ -87,8 +87,9 @@ function retellCheckpoints(totalPages: number): Set<number> {
   return marks;
 }
 
-const ReadingSurface = memo(function ReadingSurface({ language, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
+const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
   language: Book["language"];
+  guideLanguage: Language;
   words: string[];
   paragraphSizes: number[];
   registerWordEl: (index: number, el: HTMLElement | null) => void;
@@ -102,7 +103,7 @@ const ReadingSurface = memo(function ReadingSurface({ language, words, paragraph
   band?: string;
 }) {
   return <div className="reading-canvas" lang={language} data-band={band}>
-    <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language}
+    <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language} guideLanguage={guideLanguage}
       fontSizePx={fontSizePx} onWord={onWord} onHoverWord={onHoverWord} spokenIndex={spokenIndex}
       syllables={syllables} glossary={glossary} onGloss={onGloss} />
   </div>;
@@ -215,7 +216,7 @@ function ReadingSessionPage() {
   const [guideError, setGuideError] = useState(false);
   const [spokenWord, setSpokenWord] = useState<{ index: number; text: string; language: Language } | null>(null);
   /** What Shyraq is saying right now, shown in his speech bubble phrase by phrase. */
-  const [saying, setSaying] = useState<{ phrases: string[]; language: Language; key: number } | null>(null);
+  const [saying, setSaying] = useState<{ phrases: { text: string; language: Language }[]; key: number } | null>(null);
   /** A burst of coins at the wallet (page) or on the finish sheet (book); the number restarts it. */
   const [coinBurst, setCoinBurst] = useState(0);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -225,9 +226,8 @@ function ReadingSessionPage() {
   const guide = useGuidePreferences();
   const guideRef = useRef(guide);
   guideRef.current = guide;
-  // One language for the whole reading screen: the book's. Chrome, Shyraq's bubble, his voice and
-  // the recorded guide clips all follow it (readerCopy.ts); the app's own language applies outside.
-  const guideLanguage = readerLanguage(book, guide.language);
+  // A different-language book changes the text and speech model, never the child's settings.
+  const guideLanguage = guide.language;
   const ui = READER_COPY[guideLanguage];
   const { activate: activateGuide, isReady: audioReady, speak: speakGuide, prepare: prepareGuide, playing: guidePlaying, stop: stopGuideAudio, subscribeVoiceLevel } = useGuideVoice();
   const voiceInUse = useRef(false);
@@ -454,12 +454,12 @@ function ReadingSessionPage() {
       });
       fresh.forEach((b, i) =>
         setTimeout(
-          () => toast({ icon: b.icon, title: BADGE_COPY[b.id]?.[book.language].title ?? b.title,
-            description: BADGE_COPY[b.id]?.[book.language].goal ?? b.description }),
+          () => toast({ icon: b.icon, title: BADGE_COPY[b.id]?.[guideRef.current.language].title ?? b.title,
+            description: BADGE_COPY[b.id]?.[guideRef.current.language].goal ?? b.description }),
           800 + i * 1200,
         ),
       );
-    })().catch(() => toast({ title: READER_COPY[book.language].extrasError }));
+    })().catch(() => toast({ title: READER_COPY[guideRef.current.language].extrasError }));
   }, [user, sessionId, book, profile, profileId, persist, toast]);
 
   const finishBookRef = useRef(finishBook);
@@ -489,6 +489,15 @@ function ReadingSessionPage() {
     readerRef.current?.pauseForGuide(false);
   }, [stopGuideAudio]);
 
+  const previousLanguage = useRef(guideLanguage);
+  useEffect(() => {
+    if (previousLanguage.current !== guideLanguage) {
+      previousLanguage.current = guideLanguage;
+      // A queued hint must not play in the previous language after the settings sheet closes.
+      if (voiceInUse.current) stopGuide();
+    }
+  }, [guideLanguage, stopGuide]);
+
   // Karaoke inside Shyraq's bubble: the word he is saying lights up, said words settle, and only
   // the phrase being spoken is on screen. Classes toggle on the DOM so the page never re-renders.
   const showSaid = useCallback((index: number | null) => {
@@ -517,16 +526,14 @@ function ReadingSessionPage() {
     // away the first words of every new page. Only Shyraq's spoken lines pause listening.
     if (parts.every(part => "effect" in part)) return speakGuide(parts);
     // Everything Shyraq says appears in his bubble, lit word by word as he says it.
-    const phrases: string[] = [];
+    const phrases: { text: string; language: Language }[] = [];
     let offset = 0;
-    let language: Language | null = null;
     const spoken = parts.map(part => {
       if ("effect" in part) return part;
       const text = "text" in part ? part.text : guideLines[part.language][part.line];
       const first = offset;
       offset += text.split(/\s+/).filter(Boolean).length;
-      phrases.push(text);
-      language ??= part.language;
+      phrases.push({ text, language: part.language });
       const inner = part.follow;
       return { ...part, follow: (word: number) => { inner?.(word); showSaid(first + word); } };
     });
@@ -536,7 +543,7 @@ function ReadingSessionPage() {
       voiceInUse.current = true;
       clearTimeout(releaseInput.current);
       readerRef.current.pauseForGuide(true);
-      if (phrases.length && language) setSaying({ phrases, language, key: id });
+      if (phrases.length) setSaying({ phrases, key: id });
     };
     if (!automatic) begin();
     const status = await speakGuide(spoken, automatic ? { automatic, onStart: begin } : {});
@@ -664,7 +671,8 @@ function ReadingSessionPage() {
       if (sayWallet) {
         // The first coins: Shyraq says what they are for instead of the usual praise.
         if (guide.spoken) window.setTimeout(() => {
-          if (guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, text: WALLET[guideLanguage].line }], { automatic: true }).finally(settle);
+          const { language, spoken } = guideRef.current;
+          if (spoken && guideRun.current === guideBeforeSave) void playGuide([{ language, text: WALLET[language].line }], { automatic: true }).finally(settle);
           else settle();
         }, earned ? 650 : 0);
         else settle();
@@ -673,12 +681,13 @@ function ReadingSessionPage() {
       if (!completed || !guide.spoken) { settle(); return; }
       // The coin sound has played at the moment the coins landed; the praise follows it.
       window.setTimeout(() => {
-        if (pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language: guideLanguage, line: "praise" }], { automatic: true }).finally(settle);
+        const { language, spoken } = guideRef.current;
+        if (spoken && pageIndexRef.current === page && guideRun.current === guideBeforeSave) void playGuide([{ language, line: "praise" }], { automatic: true }).finally(settle);
         else settle();
       }, earned ? 650 : 0);
-    }).catch(() => { settle(); toast({ title: ui.rewardSaveError }); });
+    }).catch(() => { settle(); toast({ title: READER_COPY[guideRef.current.language].rewardSaveError }); });
     if (manually) nextPage();
-  }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, guideLanguage, nextPage, playGuide, toast]);
+  }, [spokenCount, user, profileId, bookId, sessionId, persist, guide.spoken, guide.effects, nextPage, playGuide, toast]);
 
   const speechServiceEnabled = SPEECH_SERVICE_ENABLED && !!user && !!profile;
   const canRecordClips = speechServiceEnabled && phraseRecordingAvailable();
@@ -977,17 +986,16 @@ function ReadingSessionPage() {
     };
   }, [persist, stopGuide]);
 
-  // Before a book is open there is no book language yet: these two screens use the app's language.
   if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
-    <h1 className="text-2xl font-bold">{LOAD_COPY[guide.language].title}</h1><p role="alert">{LOAD_COPY[guide.language][loadError]}</p>
-    <button className="world-primary" onClick={() => setRetry(n => n + 1)}>{LOAD_COPY[guide.language].retry}</button>
-    <a className="world-secondary" href="/profiles">{LOAD_COPY[guide.language].readers}</a>
-    <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>{LOAD_COPY[guide.language].transfer}</a>
+    <h1 className="text-2xl font-bold">{LOAD_COPY[guideLanguage].title}</h1><p role="alert">{LOAD_COPY[guideLanguage][loadError]}</p>
+    <button className="world-primary" onClick={() => setRetry(n => n + 1)}>{LOAD_COPY[guideLanguage].retry}</button>
+    <a className="world-secondary" href="/profiles">{LOAD_COPY[guideLanguage].readers}</a>
+    <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>{LOAD_COPY[guideLanguage].transfer}</a>
   </main>;
   if (!book || !profile || !sessionId) {
     return (
       <div className="min-h-dvh flex items-center justify-center text-slate-400" role="status">
-        {LOAD_COPY[guide.language].loading}
+        {LOAD_COPY[guideLanguage].loading}
       </div>
     );
   }
@@ -1037,9 +1045,9 @@ function ReadingSessionPage() {
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
     {/* Stage the focus: while the child reads (or Shyraq speaks) the surroundings step back a little.
         Both flags change on start/stop only, never per speech event. */}
-    <div className="reader-shell min-h-dvh flex flex-col" onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
+    <div className="reader-shell min-h-dvh flex flex-col" lang={guideLanguage} onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
       data-focus={reader.isListening ? "reading" : guidePlaying ? "guide" : undefined}>
-      <ReaderHeader book={book} page={pageIndex + 1} progress={progressPct} coins={coins}
+      <ReaderHeader book={book} language={guideLanguage} page={pageIndex + 1} progress={progressPct} coins={coins}
         elapsed={fmtClock(baseMsRef.current + reader.elapsedMs)} wpm={reader.wpm}
         fontSize={fontSizePx} adjustType={adjustType} back={stopAndExit}
         showSource={source ? () => setShowSource(true) : undefined} />
@@ -1052,14 +1060,14 @@ function ReadingSessionPage() {
           <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
             : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay()), readerWordValue(profile.age)))}</span>
         </p>}
-        {syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} words={words} paragraphSizes={paragraphSizes}
+        {syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
           syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
           onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />}
-        {gloss && <GlossaryBubble target={gloss} language={book.language} playing={guidePlaying} close={closeGloss}
+        {gloss && <GlossaryBubble target={gloss} language={book.language} guideLanguage={guideLanguage} playing={guidePlaying} close={closeGloss}
           listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />}
-        {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]}
+        {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]} guideLanguage={guideLanguage}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
       </main>
@@ -1068,14 +1076,14 @@ function ReadingSessionPage() {
       {!finished && <div className="reader-dock">
       <footer className="reader-controls z-20" aria-label={ui.controls}
         data-stay-visible={reader.isListening}>
-        <ReadingGuide language={guideLanguage} listening={reader.isListening} playing={guidePlaying}
+        <ReadingGuide language={guideLanguage} bookLanguage={book.language} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={engineText(guideLanguage, reader.listeningHint)} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
           retryWord={reader.isListening && reader.issue ? () => reader.seek(reader.getCursor()) : undefined}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
-          chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[book.language].title : shyraqCopy[book.language].open, open: openShyraq } : undefined}
+          chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[guideLanguage].title : shyraqCopy[guideLanguage].open, open: openShyraq } : undefined}
           stop={stopGuide} />
-        <PageRewards language={book.language} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
+        <PageRewards language={guideLanguage} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
           saving={pendingRewardPage === pageIndex} combo={combo}
           stars={stars?.page === pageIndex ? stars.count : null} />
@@ -1103,7 +1111,7 @@ function ReadingSessionPage() {
                 <div className="min-w-0">
                   <p className="eyebrow" role="status">{reader.engine === "device" ? ui.listeningDevice : ui.listening}
                     <span className="reader-mic-level" aria-hidden="true"><i /><i /><i /><i /><i /></span></p>
-                  <CurrentWord words={words} subscribeFocus={reader.subscribeFocus} />
+                  <CurrentWord language={book.language} words={words} subscribeFocus={reader.subscribeFocus} />
                 </div>
               </div>
               <div className="reader-live-actions">
@@ -1159,7 +1167,7 @@ function ReadingSessionPage() {
           <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
             <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
           </button>
-          <GuideSettingsButton language={guideLanguage}
+          <GuideSettingsButton
             allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
         </div>}
       </div>}
@@ -1171,14 +1179,14 @@ function ReadingSessionPage() {
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={(parts, options) => { activateGuide(); return playGuide(parts, options); }} close={() => { stopGuide(); setTricky(null); }} />}
 
-      {talk && <ShyraqTalk language={book.language} bookStress={narrationStress} capture={talk.capture} profileId={profileId}
+      {talk && <ShyraqTalk language={guideLanguage} bookLanguage={book.language} bookStress={narrationStress} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
         context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]), words: trickyWords.map(w => w.word),
           scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
             ? illustrations[pageIndex].art.alt : undefined }}
         readPage={() => { closeTalk(); void listenToPage(); }} close={closeTalk} />}
 
-      {shyraqOpen && <ShyraqDialog language={book.language} profileId={canRecordClips ? profileId : ""}
+      {shyraqOpen && <ShyraqDialog language={guideLanguage} bookLanguage={book.language} profileId={canRecordClips ? profileId : ""}
         title={book.title} page={pageContent}
         word={wordPronunciation(words[reader.getCursor()])}
         scene={illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
@@ -1187,7 +1195,7 @@ function ReadingSessionPage() {
         readPage={() => { showShyraq(false); void listenToPage(); }} close={() => showShyraq(false)} />}
 
       {canRecordClips && user && practiceIndex !== null && words[practiceIndex] && (
-        <PronunciationSheet key={[profileId,bookId,pageIndex,practiceIndex].join("/")} word={words[practiceIndex]} language={book.language}
+        <PronunciationSheet key={[profileId,bookId,pageIndex,practiceIndex].join("/")} word={words[practiceIndex]} language={book.language} guideLanguage={guideLanguage}
           uid={user.uid} profileId={profileId} sessionId={sessionId}
           onClose={() => setPracticeIndex(null)} onMatch={ms => {
             if (reader.getCursor() === practiceIndex) reader.acceptPractice(ms);
@@ -1228,7 +1236,7 @@ function ReadingSessionPage() {
           device={reader.device}
           engine={reader.engine}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
-          language={book.language}
+          language={book.language} guideLanguage={guideLanguage}
           playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           voiceProfile={canRecordClips ? profileId : undefined}
           speak={speechServiceEnabled} title={book.title} age={profile?.age ?? 7} onGraded={keepRetell}
@@ -1246,7 +1254,7 @@ function ReadingSessionPage() {
           device={reader.device}
           engine={reader.engine}
           chunkText={book.pages.join("\n\n")}
-          language={book.language}
+          language={book.language} guideLanguage={guideLanguage}
           playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           voiceProfile={canRecordClips ? profileId : undefined}
           speak={speechServiceEnabled} title={book.title} age={profile?.age ?? 7} onGraded={keepRetell}
@@ -1255,7 +1263,7 @@ function ReadingSessionPage() {
       )}
       {finishStep === "questions" && book && (
         <ShyraqQuestions
-          language={book.language} title={book.title} age={profile?.age ?? 7} text={book.pages.join("\n\n")}
+          language={book.language} guideLanguage={guideLanguage} title={book.title} age={profile?.age ?? 7} text={book.pages.join("\n\n")}
           device={reader.device} engine={reader.engine} voiceProfile={canRecordClips ? profileId : undefined}
           speak={speechServiceEnabled} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
           onFinished={finalizeBook}
@@ -1319,8 +1327,8 @@ function ReadingSessionPage() {
                 <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
               </span>
               <div className="shyraq-says-bubble">
-                <h2 lang={book.language}>{ui.wellDone}, {profile.name}!</h2>
-                <p lang={book.language}>{ui.finishLine(book.title, savedWordsRef.current)}</p>
+                <h2 lang={guideLanguage}>{ui.wellDone}, {profile.name}!</h2>
+                <p lang={guideLanguage}>{ui.finishLine(book.title, savedWordsRef.current)}</p>
               </div>
             </section>
 

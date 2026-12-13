@@ -24,6 +24,7 @@ interface KaraokeTextProps {
   registerWordEl: (index: number, el: HTMLElement | null) => void;
   fontSizePx: number;
   language: Language;
+  guideLanguage: Language;
   onWord?: (index: number) => void;
   onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
@@ -43,7 +44,7 @@ function wordContent(word: string, pieces: string[] | null, labelled: boolean): 
     aria-hidden={labelled || undefined}>{piece}</span>);
 }
 
-function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, onWord, onHoverWord, spokenIndex, syllables = false, glossary, onGloss }: KaraokeTextProps) {
+function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, guideLanguage, onWord, onHoverWord, spokenIndex, syllables = false, glossary, onGloss }: KaraokeTextProps) {
   const sizes = paragraphSizes?.length ? paragraphSizes : [words.length];
   const firstWord = words.findIndex(word => /[\p{L}\p{N}]/u.test(word));
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -76,9 +77,9 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, l
   let cursor = 0;
   return (
     <div className="select-none" ref={passage} data-hover-audio={onHoverWord ? "" : undefined}>
-      {onWord && <div className="word-audio-hint"><Volume2 size={15} aria-hidden="true" />
-        <span className="word-tap-hint">{wordHelp[language].tap}</span>
-        <span className="word-hover-hint">{wordHelp[language].hover}</span>
+      {onWord && <div className="word-audio-hint" lang={guideLanguage}><Volume2 size={15} aria-hidden="true" />
+        <span className="word-tap-hint">{wordHelp[guideLanguage].tap}</span>
+        <span className="word-hover-hint">{wordHelp[guideLanguage].hover}</span>
       </div>}
       {sizes.map((size, pIdx) => {
         const base = cursor;

@@ -49,6 +49,10 @@ export class ReadingFocus {
     checkVoice: 1,        // support short tokens independently from a vowel peak
     hold: 1,              // tolerate one disputed step until another answer
   };
+  // A split vowel can look like the next word to both the English trees
+  // and the Kazakh syllable counter. Only a matching transcript can release
+  // a step in these languages. This is independent of the optional timing model.
+  private requireText = false;
   // Text-only fallback during a pause and for untimed recognizers.
   private fragmentEnd = -Infinity;
   private untimedInterim = false;
@@ -89,8 +93,7 @@ export class ReadingFocus {
     const supported = Math.max(at, this.supported);
     if (!clock) {
       if (this.untimedInterim) return this.heardThrough;
-      // Timed Kazakh uses its existing syllable mapping, without RU/EN trees.
-      return this.disputed >= 0 || this.predict.paused ? Math.min(this.regular, supported) : this.regular;
+      return this.requireText || this.disputed >= 0 || this.predict.paused ? Math.min(this.regular, supported) : this.regular;
     }
     if (this.disputed >= 0 || this.predict.paused) {
       const limit = this.disputed >= 0 ? Math.min(supported, this.disputed) : supported;
@@ -101,7 +104,7 @@ export class ReadingFocus {
     if (this.fragmentEnd > -Infinity && !clock.afterFragment(this.fragmentEnd, now)) return supported;
     // Use only the current anchored prediction. The old high-water mark
     // ("shown") may contain a suffix that has since been retracted.
-    const goal = Math.max(supported, this.predict.index, clock.index);
+    const goal = this.requireText ? supported : Math.max(supported, this.predict.index, clock.index);
     return clock.proposal(goal, Math.max(at, this.heardThrough), supported, now);
   }
 
@@ -119,6 +122,7 @@ export class ReadingFocus {
 
   /** A new page (the cursor already holds it) in this language. */
   setPage(words: readonly string[], language: Language) {
+    this.requireText = language === "kk" || language === "en";
     this.predict.setPage(words, language, this.cursor.cursor);
     this.reset();
   }
@@ -248,7 +252,17 @@ export class ReadingFocus {
     const common = n === undefined ? this.previousExact :
       Number.isInteger(n) && n > 0 && n <= spoken.length ? cursor.ahead(spoken.slice(0, n)) : cursor.cursor;
     const repeated = Math.max(cursor.cursor, Math.min(exact, common));
-    const count = timing && exact > cursor.cursor ? this.supportedTokens(spoken.length, timing) : 0;
+    let count = timing && exact > cursor.cursor ? this.supportedTokens(spoken.length, timing) : 0;
+    // A fresh CTC window can split the last word in two. Do not let the
+    // final token borrow the preceding vowel, including when the preceding
+    // token has just been committed and is now outside this tail. Repeated
+    // exact words remain eligible even when a weak vowel was missed.
+    if (this.requireText && exact > repeated && count > 0 && count === spoken.length &&
+        timing?.starts && timing.ends && (count > 1 || timing.base !== undefined)) {
+      const last = count - 1;
+      const from = Math.max(timing.starts[last], timing.base ?? 0);
+      if (!this.predict.voicedNear(from, timing.ends[last], 0)) count--;
+    }
     this.supported = repeated;
     if (timing && exact > repeated) {
       const timed = count === spoken.length ? exact : count ? cursor.ahead(spoken.slice(0, count)) : cursor.cursor;

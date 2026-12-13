@@ -1,3 +1,4 @@
+import type { Language } from "./types";
 /**
  * billing.ts — чистая логика подписки. SDK магазина сюда не попадает: на вход
  * приходят уже упрощённые тарифы (PlanInput), поэтому модуль покрыт тестами:
@@ -209,14 +210,25 @@ const PER_ONE: Record<PeriodUnit, string> = {
 };
 
 /** «в месяц», «в год», «за 3 месяца». */
-export function perPeriod(p: Period): string {
+function durationText(p: Period, language: Exclude<Language, "ru">) {
+  const unit = language === "kk"
+    ? { day: "күн", week: "апта", month: "ай", year: "жыл" }[p.unit]
+    : p.unit + (p.number === 1 ? "" : "s");
+  return `${p.number} ${unit}`;
+}
+
+export function perPeriod(p: Period, language: Language = "ru"): string {
+  if (language === "en") return p.number === 1 ? `per ${p.unit}` : `every ${durationText(p, language)}`;
+  if (language === "kk") return p.number === 1 ? { day: "күніне", week: "аптасына", month: "айына", year: "жылына" }[p.unit]
+    : `әр ${durationText(p, language)} сайын`;
   return p.number === 1 ? PER_ONE[p.unit] : `за ${durationAccusative(p)}`;
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Название тарифа на карточке: «Месяц», «Год», «3 месяца», «Навсегда». */
-export function planTitle(plan: PlanInput): string {
+export function planTitle(plan: PlanInput, language: Language = "ru"): string {
+  if (language !== "ru") return plan.period ? durationText(plan.period, language) : language === "en" ? "Lifetime" : "Мерзімсіз";
   return plan.period ? capitalize(durationNominative(plan.period)) : "Навсегда";
 }
 
@@ -244,9 +256,9 @@ export function formatMoney(micros: number, currency: string, locale = "ru-RU"):
 }
 
 /** Строка «≈ 1 666 ₸ в месяц» — только для тарифов длиннее месяца. */
-export function monthlyHint(plan: Plan): string | null {
+export function monthlyHint(plan: Plan, language: Language = "ru"): string | null {
   if (!plan.period || plan.monthlyMicros === null || monthsIn(plan.period) <= 1) return null;
-  return `≈ ${formatMoney(plan.monthlyMicros, plan.currency)} в месяц`;
+  return `≈ ${formatMoney(plan.monthlyMicros, plan.currency, language)} ${perPeriod({ number: 1, unit: "month" }, language)}`;
 }
 
 export interface OfferText {
@@ -263,7 +275,25 @@ export interface OfferText {
  * настроен у продукта И пользователь ещё имеет на него право — обещать
  * бесплатную неделю тому, с кого на кассе возьмут полную цену, нельзя.
  */
-export function describeOffer(plan: Plan, trialEligible: boolean): OfferText {
+export function describeOffer(plan: Plan, trialEligible: boolean, language: Language = "ru"): OfferText {
+  if (language !== "ru") {
+    const kk = language === "kk";
+    const cost = plan.formattedPrice;
+    if (!plan.period) return {
+      cta: kk ? "Біржола сатып алу" : "Buy lifetime access",
+      trialBadge: null,
+      terms: kk ? `Бір реттік төлем — ${cost}. Қайта төлем алынбайды.` : `One payment of ${cost}. No renewals.`,
+    };
+    const cycle = perPeriod(plan.period, language);
+    const trial = trialEligible && plan.trial ? durationText(plan.trial, language) : null;
+    return {
+      cta: kk ? (trial ? `${trial} тегін көру` : "Жазылу") : (trial ? `Try free for ${trial}` : "Subscribe"),
+      trialBadge: trial ? (kk ? `${trial} тегін` : `${trial} free`) : null,
+      terms: kk
+        ? (trial ? `${trial} тегін, содан кейін ` : "") + `${cycle} ${cost}. Жазылым автоматты түрде ұзартылады.`
+        : (trial ? `${trial} free, then ` : "") + `${cost} ${cycle}. Renews automatically.`,
+    };
+  }
   if (!plan.period) {
     return {
       cta: "Купить навсегда",
@@ -410,50 +440,52 @@ export interface SubscriptionCardText {
   actionLabel: string | null;
 }
 
-const ruDate = (ms: number) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+
 
 /**
  * Что написать на карточке подписки в кабинете родителя. Карточка видна всегда:
  * и до настройки RevenueCat, и на сайте — иначе родитель не понимает, платное ли
  * приложение и сколько стоит. Логика чистая, покрыта test/billing.test.mjs.
  */
-export function describeSubscriptionCard(i: SubscriptionCardInput): SubscriptionCardText {
+export function describeSubscriptionCard(i: SubscriptionCardInput, language: Language = "ru"): SubscriptionCardText {
+  const date = (ms: number) => new Date(ms).toLocaleDateString(language, { day: "numeric", month: "long", year: "numeric" });
+  const label = (ru: string, kk: string, en: string) => ({ ru, kk, en })[language];
   const plan = "Bookser Pro";
-  const price = `${formatMoney(i.priceKzt * 1_000_000, "KZT")} в месяц`;
+  const price = `${formatMoney(i.priceKzt * 1_000_000, "KZT", language)} ${perPeriod({number: 1, unit: "month"}, language)}`;
   const pilot = isPilotActive(i.pilotUntil, i.now);
   const active = i.status?.active === true;
 
   if (active && i.status) {
-    const until = i.status.expiresAt ? ruDate(i.status.expiresAt) : null;
-    const status = !until ? "Бессрочный доступ"
-      : i.status.isTrial ? `Пробный период до ${until}`
-      : i.status.willRenew ? `Подписка действует, продлится ${until}`
-      : `Подписка действует до ${until}, не продлится`;
+    const until = i.status.expiresAt ? date(i.status.expiresAt) : null;
+    const status = !until ? label("Бессрочный доступ", "Мерзімсіз қолжетімділік", "Lifetime access")
+      : i.status.isTrial ? label(`Пробный период до ${until}`, `Сынақ мерзімі ${until} дейін`, `Trial ends on ${until}`)
+      : i.status.willRenew ? label(`Подписка действует, продлится ${until}`, `Жазылым белсенді. Ұзартылатын күні — ${until}`, `Renews on ${until}`)
+      : label(`Подписка действует до ${until}, не продлится`, `Жазылым ${until} дейін белсенді, ұзартылмайды`, `Active until ${until}. Won’t renew`);
     return { plan, price, status, action: i.platform === "ios" ? "manage" : "web-howto",
-      actionLabel: i.platform === "ios" ? "Управлять подпиской" : null };
+      actionLabel: i.platform === "ios" ? label("Управлять подпиской", "Жазылымды басқару", "Manage subscription") : null };
   }
 
   if (pilot) {
-    const status = `Пилот: бесплатно до ${ruDate(i.pilotUntil as number)}`;
+    const status = label(`Пилот: бесплатно до ${date(i.pilotUntil as number)}`, `${date(i.pilotUntil as number)} дейін тегін`, `Free until ${date(i.pilotUntil as number)}`);
     if (i.platform === "ios") {
       return { plan, price, status, action: i.billingEnabled ? "subscribe" : "none",
-        actionLabel: i.billingEnabled ? "Оформить подписку заранее" : null };
+        actionLabel: i.billingEnabled ? label("Оформить подписку заранее", "Алдын ала жазылу", "Subscribe early") : null };
     }
-    return { plan, price, status, action: "web-howto", actionLabel: "Как оформить подписку" };
+    return { plan, price, status, action: "web-howto", actionLabel: label("Как оформить подписку", "Қалай жазылуға болады", "How to subscribe") };
   }
 
   if (i.platform === "web") {
-    return { plan, price, status: "Подписка оформляется в приложении Bookser для iPhone и iPad",
-      action: "web-howto", actionLabel: "Как оформить подписку" };
+    return { plan, price, status: label("Подписка оформляется в приложении Bookser для iPhone и iPad", "Жазылымды iPhone немесе iPad құрылғысындағы Bookser қолданбасында рәсімдеңіз", "Subscribe in the Bookser app for iPhone or iPad"),
+      action: "web-howto", actionLabel: label("Как оформить подписку", "Қалай жазылуға болады", "How to subscribe") };
   }
   if (!i.billingEnabled) {
-    return { plan, price, status: "Оплата через App Store пока не подключена", action: "none", actionLabel: null };
+    return { plan, price, status: label("Оплата через App Store пока не подключена", "App Store арқылы төлем әлі қосылмаған", "App Store purchases aren’t set up yet"), action: "none", actionLabel: null };
   }
   if (i.storeFailed) {
-    return { plan, price, status: "Не удалось проверить подписку", action: "subscribe", actionLabel: "Повторить" };
+    return { plan, price, status: label("Не удалось проверить подписку", "Жазылым тексерілмеді", "Couldn’t verify the subscription"), action: "subscribe", actionLabel: label("Повторить", "Қайталау", "Try again") };
   }
   if (!i.status) {
-    return { plan, price, status: "Проверяю подписку…", action: "none", actionLabel: null };
+    return { plan, price, status: label("Проверяю подписку…", "Жазылым тексерілуде…", "Checking subscription…"), action: "none", actionLabel: null };
   }
-  return { plan, price, status: "Подписка не активна", action: "subscribe", actionLabel: "Оформить подписку" };
+  return { plan, price, status: label("Подписка не активна", "Белсенді жазылым жоқ", "No active subscription"), action: "subscribe", actionLabel: label("Оформить подписку", "Жазылу", "Subscribe") };
 }

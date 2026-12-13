@@ -4,7 +4,9 @@ import { IllustrationAge } from "./IllustrationAge";
 import { SceneExplorer, exploreLabels, type SceneVoice } from "./SceneExplorer";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { agePicture, plateEdition } from "@/lib/ageIllustrations";
-import { sceneClues } from "@/lib/sceneActivities";
+import { sceneActivity } from "@/lib/sceneActivities";
+import { subjectLabel } from "@/lib/passageSubjects";
+import type { Language } from "@/lib/types";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
 
@@ -18,11 +20,11 @@ function ornamentFor(art: PageInitial, band: AgeBand) {
   return ornaments["../assets/page-ornaments/" + plateEdition(band) + "--" + art.seed % 6 + ".webp"];
 }
 
-function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
+function Initial({ art, band, guideLanguage }: { art: PageInitial; band: AgeBand; guideLanguage: Language }) {
   const words = art.excerpt.split(" ");
   const count = excerptLength[band];
   const quote = words.length > count ? words.slice(0, count).join(" ").replace(/[….,;:!?]+$/, "") + "…" : art.excerpt;
-  return <div className="passage-initial" lang={art.language} role="img" aria-label={labels[art.language] + " " + art.letter + ". " + quote}
+  return <div className="passage-initial" lang={art.language} role="img" aria-label={labels[guideLanguage] + " " + art.letter + ". " + quote}
     data-palette={art.seed % 5} style={{ "--seal-x": (55 + art.seed % 31) + "%", "--tilt": (art.seed % 57 - 28) + "deg" } as CSSProperties}>
     <img className="initial-ornament" alt="" aria-hidden="true" width={230} height={230}
       src={ornamentFor(art, band)} />
@@ -32,8 +34,9 @@ function Initial({ art, band }: { art: PageInitial; band: AgeBand }) {
   </div>;
 }
 
-export const StoryScene = memo(function StoryScene({ picture, onExplore, playing, subscribeVoiceLevel, stop, narrate }: {
+export const StoryScene = memo(function StoryScene({ picture, guideLanguage, onExplore, playing, subscribeVoiceLevel, stop, narrate }: {
   picture: PageIllustration;
+  guideLanguage: Language;
   onExplore: (open: boolean) => void;
   playing: boolean;
   subscribeVoiceLevel: SubscribeVoiceLevel;
@@ -52,43 +55,42 @@ export const StoryScene = memo(function StoryScene({ picture, onExplore, playing
   const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
   const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
   const isScene = !original && src && art.kind !== "initial";
-  const clue = isScene && art.language === language ? sceneClues[`${language}:${art.id}`] : undefined;
-  const hasDetail = isScene && art.id.startsWith("motif-");
+  const activity = isScene && art.language === language ? sceneActivity(art.id, language, guideLanguage, art.alt) : undefined;
+  const detail = isScene && art.id.startsWith("motif-") ? subjectLabel(art.id, guideLanguage) : undefined;
+  const fallback = originalLabel[guideLanguage] + " " + picture.initial.pageNumber;
   const view = original ? (
     <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
-      <img width={840} height={560} lang={language} decoding="async" referrerPolicy="no-referrer"
-        alt={originalLabel[language] + " " + picture.initial.pageNumber}
+      <img width={840} height={560} lang={guideLanguage} decoding="async" referrerPolicy="no-referrer"
+        alt={fallback}
         src={original} onError={() => onError(original)} />
     </div>
   ) : isScene ? (
-    <img width={840} height={560} lang={language}
-      alt={art.language === language ? art.alt : originalLabel[language] + " " + picture.initial.pageNumber} decoding="async" src={src}
+    <img width={840} height={560} lang={activity || detail || art.language !== language ? guideLanguage : language}
+      alt={activity?.description ?? detail ?? (art.language === language ? art.alt : fallback)} decoding="async" src={src}
       onError={() => onError(src)}
       srcSet={src === art.page && art.cover !== art.page ? art.cover + " 360w, " + src + " 840w" : undefined}
       sizes="(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw" />
-  ) : <Initial art={picture.initial} band={band} />;
+  ) : <Initial art={picture.initial} band={band} guideLanguage={guideLanguage} />;
   return (
     <figure className="story-bookplate reader-illustration" data-age-band={band}
       data-kind={original ? "photo" : isScene ? art.kind : "initial"}
       data-art={original ? "original" : isScene ? art.id : picture.initial.id}
       data-square={isScene && /^(?:plate|motif)-/.test(art.id) || undefined}>
       <div className="reader-picture">{view}</div>
-      {(hasDetail || clue) && <figcaption className="reader-picture-footer" lang={language}>
-        {hasDetail && art.language === language && (
-          <span lang={language}>{detailLabel[language]} · {art.alt}</span>
-        )}
-        {clue && <button type="button" className="scene-explore-trigger" aria-label={exploreLabels[language].open}
+      {(detail || activity) && <figcaption className="reader-picture-footer" lang={guideLanguage}>
+        {detail && <span>{detailLabel[guideLanguage]} · {detail}</span>}
+        {activity && <button type="button" className="scene-explore-trigger" aria-label={exploreLabels[guideLanguage].open}
           data-solved={solved} onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           explore(true);
         }}>
           {solved ? <Sparkles size={21} aria-hidden="true" /> : <Compass size={21} aria-hidden="true" />}
-          <span>{exploreLabels[language].open}<small>{solved ? exploreLabels[language].solved : exploreLabels[language].task}</small></span>
+          <span>{exploreLabels[guideLanguage].open}<small>{solved ? exploreLabels[guideLanguage].solved : exploreLabels[guideLanguage].task}</small></span>
           <ArrowUpRight className="scene-enter-arrow" size={16} aria-hidden="true" />
         </button>}
       </figcaption>}
-      {exploring && clue && art.kind !== "initial" && <SceneExplorer id={art.id} clue={clue} solved={solved} onFound={() => setSolved(true)} language={language}
-        description={art.alt}
+      {exploring && activity && <SceneExplorer id={art.id} clue={activity.clue} solved={solved} onFound={() => setSolved(true)} language={guideLanguage}
+        description={activity.description}
         close={() => explore(false)} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} narrate={narrate} stop={stop}>
         {view}
       </SceneExplorer>}

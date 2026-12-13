@@ -7,10 +7,13 @@
  * время чтения). Ничего не выдумываем: если данных мало, честно об этом пишем.
  */
 
-import { Check } from "lucide-react";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { LIBRARY_COPY, WEEKDAYS } from "@/lib/childCopy";
+import { READER_COPY } from "@/lib/readerCopy";
+import { REPORT_COPY } from "@/lib/reportCopy";
 import { readingReport, dayBefore, reportDay } from "@/lib/readingReport";
 import { useMemo } from "react";
-import { Clock, BookOpen, Gauge, TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { Check, Clock, BookOpen, Gauge, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import type { ChildProfile, ReadingSession } from "@/lib/types";
 
 interface Props {
@@ -18,13 +21,10 @@ interface Props {
   sessions: ReadingSession[];
 }
 
-function localDay(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 export function WeeklyReport({ profile, sessions }: Props) {
-  const now = Date.now();
-  const today = new Date(now);
+  const { language } = useGuidePreferences();
+  const copy = REPORT_COPY[language];
+  const today = new Date();
   const week = readingReport(sessions,dayBefore(today,6),reportDay(today));
   const previous = readingReport(sessions,dayBefore(today,13),dayBefore(today,7));
   const stats = { minutes: Math.round(week.ms/60000), words: week.words, books: week.books, wpmNow: week.pace ?? 0,
@@ -42,34 +42,34 @@ export function WeeklyReport({ profile, sessions }: Props) {
   const wpmDelta = stats.wpmNow - stats.wpmPrev;
   const hasData = stats.sessionCount > 0;
 
-  const last7 = Array.from({ length: 7 }).map((_, i) => {
-    const d = new Date(now - (6 - i) * 86400000);
-    return { label: ["П", "В", "С", "Ч", "П", "С", "В"][d.getDay() === 0 ? 6 : d.getDay() - 1], active: stats.activeDays.has(localDay(d)) };
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(d.getDate() - 6 + i);
+    return { label: WEEKDAYS[language][d.getDay()], active: stats.activeDays.has(reportDay(d)) };
   });
 
   return (
-    <div className="card weekly-report p-5">
+    <div lang={language} className="card weekly-report p-5">
       <div className="report-section-heading">
-        <h2>Отчёт за неделю</h2>
+        <h2>{copy.weekly}</h2>
         <span className="report-reader-name">{profile.name}</span>
       </div>
 
       {!hasData ? (
         <p className="text-sm text-ink-soft dark:text-ink-faint">
-          На этой неделе занятий пока не было. Как только {profile.name} почитает,
-          здесь появится статистика: сколько времени, какие слова даются тяжело
-          и как растёт скорость.
+          {copy.noWeek(profile.name)}
         </p>
       ) : (
         <>
           <div className="report-week-stats">
-            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit="мин" label="Время чтения" tint="brand" />
-            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={plural(stats.books, "книга", "книги", "книг")} label="Дочитано" tint="green" />
+            <Metric icon={<Clock className="w-4 h-4" />} value={`${stats.minutes}`} unit={copy.minute} label={LIBRARY_COPY[language].time} tint="brand" />
+            <Metric icon={<BookOpen className="w-4 h-4" />} value={`${stats.books}`} unit={copy.book(stats.books)} label={copy.finished} tint="green" />
             <Metric
               icon={<Gauge className="w-4 h-4" />}
               value={`${stats.wpmNow}`}
-              unit="сл/мин"
-              label="Скорость"
+              unit={READER_COPY[language].wpm}
+              label={copy.speed}
+              changeLabel={copy.change}
               tint="amber"
               delta={stats.wpmPrev > 0 ? wpmDelta : undefined}
             />
@@ -78,7 +78,7 @@ export function WeeklyReport({ profile, sessions }: Props) {
           {/* мини-календарь недели */}
           <div className="flex items-center justify-between mb-4 px-1">
             {last7.map((d, i) => (
-              <div key={i} className="flex flex-col items-center gap-1" aria-label={d.active ? "День с чтением" : "День без чтения"}>
+              <div key={i} className="flex flex-col items-center gap-1" role="img" aria-label={d.label + ", " + (d.active ? copy.active : copy.inactive)}>
                 <span
                   className={`w-7 h-7 rounded-xl grid place-items-center text-xs font-bold ${
                     d.active
@@ -96,7 +96,7 @@ export function WeeklyReport({ profile, sessions }: Props) {
           {hardWords.length > 0 && (
             <div className="report-hard-words rounded-2xl bg-amber-400/10 border border-amber-400/25 p-3">
               <p className="text-sm font-bold text-ink dark:text-white mb-2">
-                Слова, над которыми стоит поработать
+                {copy.practiceWords}
               </p>
               <div className="flex flex-wrap gap-2">
                 {hardWords.map((w) => (
@@ -109,7 +109,7 @@ export function WeeklyReport({ profile, sessions }: Props) {
                 ))}
               </div>
               <p className="report-footnote">
-                Эти слова потребовали нескольких попыток. Их можно прочитать вместе перед следующим занятием.
+                {copy.practiceHint}
               </p>
             </div>
           )}
@@ -120,10 +120,10 @@ export function WeeklyReport({ profile, sessions }: Props) {
 }
 
 function Metric({
-  icon, value, unit, label, tint, delta,
+  icon, value, unit, label, tint, delta, changeLabel,
 }: {
   icon: React.ReactNode; value: string; unit: string; label: string;
-  tint: "brand" | "green" | "amber"; delta?: number;
+  tint: "brand" | "green" | "amber"; delta?: number; changeLabel?: string;
 }) {
   return (
     <div className="weekly-metric" data-tone={tint}>
@@ -133,7 +133,7 @@ function Metric({
         <span className="weekly-unit">{unit}</span>
       </div>
       {delta !== undefined && (
-        <div className="weekly-change" aria-label="Изменение скорости за неделю">
+        <div className="weekly-change" aria-label={changeLabel}>
           {delta > 0 ? <TrendingUp className="w-3 h-3" /> : delta < 0 ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
           {delta > 0 ? `+${delta}` : delta}
         </div>
@@ -141,11 +141,4 @@ function Metric({
       <div className="weekly-label">{label}</div>
     </div>
   );
-}
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10, m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
-  return many;
 }

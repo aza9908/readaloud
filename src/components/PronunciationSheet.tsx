@@ -7,8 +7,8 @@ import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { PRONUNCIATION_COPY, READER_COPY, RECORDING_COPY } from "@/lib/readerCopy";
 
-export function PronunciationSheet({word,language,uid,profileId,sessionId,onClose,onMatch}: {
-  word: string; language: Language; uid: string; profileId: string; sessionId: string;
+export function PronunciationSheet({word,language,guideLanguage,uid,profileId,sessionId,onClose,onMatch}: {
+  word: string; language: Language; guideLanguage: Language; uid: string; profileId: string; sessionId: string;
   onClose: () => void; onMatch: (ms: number) => void;
 }) {
   const [answer,setAnswer] = useState<PronunciationResult | null>(null);
@@ -27,13 +27,13 @@ export function PronunciationSheet({word,language,uid,profileId,sessionId,onClos
     const result = await checkPronunciation(target, language, segment, signal);
     if (!signal.aborted) await savePronunciationAttempt(uid, profileId, sessionId, target, result.status);
     return result;
-  }, (value,ms) => { setAnswer(value); setDuration(ms); }, (_message, problem) => setNotice(RECORDING_COPY[language][problem]));
+  }, (value,ms) => { setAnswer(value); setDuration(ms); }, (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]));
   const idle = capture.stage === "idle";
-  const c = PRONUNCIATION_COPY[language];
+  const c = PRONUNCIATION_COPY[guideLanguage];
   return <RoomSheet title={c.title} onClose={onClose} className="small-sheet space-y-4">
     <div className="flex items-center justify-between gap-3">
       <h2 className="text-xl font-bold">{c.heading}</h2>
-      <CloseButton onClick={onClose} label={READER_COPY[language].close} />
+      <CloseButton onClick={onClose} label={READER_COPY[guideLanguage].close} />
     </div>
     <p className="text-3xl font-bold" lang={language}>{word}</p>
     {voice && <button className="bar-link" disabled={!idle} onClick={() => {

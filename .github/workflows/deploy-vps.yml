@@ -13,6 +13,7 @@ name: Deploy Bookser to the VPS
 #   GEMINI_API_KEY      optional, Shyraq's chat
 #   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
 #   ELEVENLABS_API_KEY  optional, Shyraq speaks every line in his recorded voice
+#   REVENUECAT_SECRET_API_KEY, REVENUECAT_WEBHOOK_AUTH  optional, server subscription sync only
 # Repository variables (optional): VITE_TELEGRAM_BOT_ID, VITE_APPLE_SIGN_IN
 
 # Deploy by pushing the release to the deploy/vps branch (works without touching main):
@@ -92,16 +93,26 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          REVENUECAT_SECRET_API_KEY: ${{ secrets.REVENUECAT_SECRET_API_KEY }}
+          REVENUECAT_WEBHOOK_AUTH: ${{ secrets.REVENUECAT_WEBHOOK_AUTH }}
         run: |
           $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
-          (umask 077 && printf 'export GEMINI_API_KEY=%q TELEGRAM_BOT_TOKEN=%q ELEVENLABS_API_KEY=%q\n' "$GEMINI_API_KEY" "$TELEGRAM_BOT_TOKEN" "$ELEVENLABS_API_KEY" > keys.env)
-          $SCP -o StrictHostKeyChecking=yes keys.env "$VPS:/tmp/bookser-keys.env" && rm -f keys.env
-          $SSH -o StrictHostKeyChecking=yes "$VPS" 'set -e
-            umask 077
-            D=$(mktemp -d); tar -xzf /tmp/bookser-release.tar.gz -C "$D"
-            . /tmp/bookser-keys.env; rm -f /tmp/bookser-keys.env
-            bash "$D/vps-apply.sh" "$D"
-            rm -rf "$D" /tmp/bookser-release.tar.gz'
+          # Pass values only through the SSH stream. Keep secrets out of argv,
+          # shared temporary files and the web build.
+          {
+            printf 'export %s=%q\n' \
+              GEMINI_API_KEY "$GEMINI_API_KEY" TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" \
+              ELEVENLABS_API_KEY "$ELEVENLABS_API_KEY" \
+              REVENUECAT_SECRET_API_KEY "$REVENUECAT_SECRET_API_KEY" \
+              REVENUECAT_WEBHOOK_AUTH "$REVENUECAT_WEBHOOK_AUTH"
+            cat <<'DEPLOY'
+          umask 077
+          D=$(mktemp -d)
+          trap 'rm -rf "$D" /tmp/bookser-release.tar.gz' EXIT
+          tar -xzf /tmp/bookser-release.tar.gz -C "$D"
+          bash "$D/vps-apply.sh" "$D"
+          DEPLOY
+          } | $SSH -o StrictHostKeyChecking=yes "$VPS" 'bash -es'
       - name: Check the live site
         run: |
           sleep 3

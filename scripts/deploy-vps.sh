@@ -24,7 +24,7 @@ rm -f "$ARCHIVE"
 
 # The keys travel inside the script on stdin, never on the ssh command line, where every local
 # user could read them from the process list.
-{ printf 'export TELEGRAM_BOT_TOKEN=%q GEMINI_API_KEY=%q SHA=%q\n' "${TELEGRAM_BOT_TOKEN:-}" "${GEMINI_API_KEY:-}" "$SHA"; cat <<'REMOTE'
+{ printf 'export TELEGRAM_BOT_TOKEN=%q GEMINI_API_KEY=%q REVENUECAT_SECRET_API_KEY=%q REVENUECAT_WEBHOOK_AUTH=%q SHA=%q\n' "${TELEGRAM_BOT_TOKEN:-}" "${GEMINI_API_KEY:-}" "${REVENUECAT_SECRET_API_KEY:-}" "${REVENUECAT_WEBHOOK_AUTH:-}" "$SHA"; cat <<'REMOTE'
 set -euo pipefail
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DATA="$(readlink -f /opt/bookser-data/current)"
@@ -51,27 +51,10 @@ cp "$DATA/deploy/bookser-data.service" /etc/systemd/system/bookser-data.service
 # Speech: code files only; node_modules, models and voices stay as installed.
 for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do [ -f "$f" ] && install -m 0644 "$f" "$SPEECH/$(basename "$f")"; done
 
-# Optional keys. Existing values are replaced, nothing else in the file changes.
-ENV=/etc/bookser-data.env
-touch "$ENV" && chmod 600 "$ENV" && chown root:root "$ENV"
-for name in TELEGRAM_BOT_TOKEN GEMINI_API_KEY; do
-  value="${!name:-}"
-  [ -z "$value" ] && continue
-  grep -v "^$name=" "$ENV" > "$ENV.next" || true
-  printf '%s=%s\n' "$name" "$value" >> "$ENV.next"
-  install -m 600 -o root -g root "$ENV.next" "$ENV" && rm -f "$ENV.next"
-  echo "Set $name"
-done
+source "$WORK/server/deploy/iphone.sh"
+install_bookser_keys /etc/bookser-data.env || restore
 
-# Nginx: the iPhone app loads on-device speech models from /assets/speech/.
-CONF="$(grep -rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
-if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
-  cp -a "$CONF" "$CONF.backup-$STAMP"
-  sed -i '/location \/assets\/speech\/ *{/a\        add_header Access-Control-Allow-Origin "capacitor://localhost";' "$CONF"
-  if nginx -t 2>/dev/null; then systemctl reload nginx; echo "nginx: added the capacitor header"
-  else cp -a "$CONF.backup-$STAMP" "$CONF"; echo "nginx: change rejected by nginx -t, left as it was" >&2; fi
-fi
-
+configure_bookser_models || restore
 systemctl daemon-reload
 systemctl restart bookser-data
 systemctl restart bookser-speech

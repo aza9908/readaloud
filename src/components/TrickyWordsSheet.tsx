@@ -133,7 +133,7 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
         <span className="tricky-syllables" aria-label={plan.map(part => part.text).join(" ")}>
           {plan.map((part, i) => <span key={i} data-stressed={part.stressed || undefined}>{part.text}</span>)}
         </span>
-        {current.practised && <small className="tricky-practised">{c.practised}</small>}
+        {current.practised && <small className="tricky-practised" lang={guideLanguage}>{c.practised}</small>}
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}
       </div>
       <div className="tricky-actions">
@@ -151,7 +151,7 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
       <nav className="tricky-nav" aria-label={c.done(done.size, words.length)}>
         <button type="button" aria-label={c.prev} disabled={index === 0} onClick={() => { setIndex(index - 1); setNotice(""); setMisses(0); }}>
           <ChevronLeft size={20} aria-hidden="true" /></button>
-        <span className="tricky-dots">{words.map((w, i) => <button key={w.key} type="button" aria-label={w.word}
+        <span className="tricky-dots" lang={language}>{words.map((w, i) => <button key={w.key} type="button" aria-label={w.word}
           aria-current={i === index} data-done={done.has(i)} onClick={() => { setIndex(i); setNotice(""); setMisses(0); }} />)}</span>
         <button type="button" aria-label={c.next} disabled={index === words.length - 1} onClick={() => { setIndex(index + 1); setNotice(""); setMisses(0); }}>
           <ChevronRight size={20} aria-hidden="true" /></button>

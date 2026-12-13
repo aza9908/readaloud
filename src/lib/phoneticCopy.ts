@@ -1,12 +1,5 @@
-/**
- * phoneticCopy.ts — the words a parent reads in «Фонетический разбор».
- *
- * For every difficulty tag of phonetics.ts: a name a non-linguist understands, how it fits
- * into the summary sentence «Чаще всего трудности в словах …», and one practice tip that a
- * parent can do with a beginning reader today. The parent section is Russian (like the whole
- * dashboard), whatever language the child reads in; the examples inside a tip are in the
- * language of the book.
- */
+/** The interface follows the parent's language, while all sample words keep their original spelling. */
+import type { Language } from "./types";
 import type { PatternTag } from "./phonetics";
 
 export interface PatternCopy {
@@ -161,10 +154,135 @@ export function wordsForm(count: number, one: string, few: string, many: string)
   return many;
 }
 
-/** «Чаще всего трудности в словах с буквой ё, с буквой й и из четырёх и более слогов.» */
-export function summaryLine(tags: PatternTag[]): string {
-  const parts = tags.slice(0, 3).map(tag => PATTERN_COPY[tag].inWords);
+function pattern(name: string, tip: string): PatternCopy {
+  return { name, inWords: name[0].toLowerCase() + name.slice(1), tip };
+}
+
+const kk: typeof PATTERN_COPY = {
+  "ru-cluster3": pattern("Қатар келген үш не одан көп дауыссыз", "Қиын тұсты бір әріптен қосып оқыңыздар (в, вс, вст, вста), содан кейін сөзді тұтас оқыңыздар."),
+  "ru-cluster2": pattern("Қатар келген екі дауыссыз", "Сөзді буынға бөліп, дауыссыздарды кейінгі дауыстымен бірге «кры» деп оқыңыздар."),
+  "ru-hissing": pattern("Ж, ш, щ, ч, ц әріптері", "Ұқсас буындарды жұптап оқып (ша мен ща, чу мен цу, жи мен ши), содан кейін сол буындар бар сөздерді оқыңыздар."),
+  "ru-sign": pattern("Жіңішкелік және айыру белгілері", "Белгі қосылғанда сөздің айтылуы қалай өзгеретінін тыңдаңыздар (мел мен мель, угол мен уголь, сел мен съел)."),
+  "ru-iotated": pattern("Дауыстыдан, ь немесе ъ белгісінен кейінгі я, ю, е, ё", "Бұл жерде алдымен «й» дыбысы естілетінін көрсетіп, сөздерді буынға бөліп оқыңыздар (мо-я, по-ют, дру-зья)."),
+  "ru-yo": pattern("Ё әрпі", "Ё әрпінің үстіндегі екі нүктеге назар аударып, мел мен мёл, все мен всё, небо мен нёбо сөздерін салыстырыңыздар."),
+  "ru-j": pattern("Й әрпі", "Мои мен мой, твои мен твой, сараи мен сарай сөздерін салыстырып, и дыбысы созылып, й қысқа айтылатынын тыңдаңыздар."),
+  "ru-rl": pattern("Р және л дыбыстары", "Бір дыбысы ғана өзгеше жұптарды дауыстап оқыңыздар (рак пен лак, рожки мен ложки, игра мен игла)."),
+  "ru-long": pattern("Төрт не одан көп буынды сөздер", "Әр буынды шапалақпен белгілеп, сөзді буындап, содан кейін тұтас оқыңыздар."),
+  "kk-ә": pattern("Ә әрпі", "А мен ә дыбыстарын салыстыру үшін ал мен әл, ар мен әр, сан мен сән сөздерін дауыстап оқыңыздар."),
+  "kk-ө": pattern("Ө әрпі", "О мен ө дыбыстарын салыстыру үшін от пен өт, ор мен өр, тор мен төр сөздерін дауыстап оқыңыздар."),
+  "kk-ұ": pattern("Ұ әрпі", "Ұ мен ү дыбыстарын салыстыру үшін ұн мен үн, тұр мен түр, ұш пен үш сөздерін дауыстап оқыңыздар."),
+  "kk-ү": pattern("Ү әрпі", "Ү мен ұ дыбыстарын салыстыру үшін үн мен ұн, түр мен тұр, үш пен ұш сөздерін дауыстап оқыңыздар."),
+  "kk-і": pattern("І әрпі", "Ы мен і дыбыстарын салыстыру үшін тыс пен тіс, сыз бен сіз, ыс пен іс сөздерін дауыстап оқыңыздар."),
+  "kk-қ": pattern("Қ әрпі", "Қ мен к дыбыстарының айырмасын есту үшін қол мен көл, қыр мен кір, қас пен кес сөздерін жұптап оқыңыздар."),
+  "kk-ғ": pattern("Ғ әрпі", "Алдымен ға мен ге, ғы мен гі буындарын жұптап, содан соң аға, тағы, егін, бүгін сөздерін оқыңыздар."),
+  "kk-ң": pattern("Ң әрпі", "Он мен оң, мен мен мең, тан мен таң сөздерін салыстырып, ң дыбысын айтқанда тіл ұшы төменде қалатынын көрсетіңіз."),
+  "kk-һ": pattern("Һ әрпі", "Қаһарман, айдаһар, гауһар сөздерін бірге оқып, һ дыбысын демді ақырын шығарып айтыңыздар."),
+  "kk-mixed": pattern("Бір сөздегі жуан және жіңішке дауыстылар", "Сөзді буындап оқып, қай буынның жуан, қайсысының жіңішке екенін байқаңыздар (кі-тап, мұ-ға-лім)."),
+  "kk-long": pattern("Қосымшасы бар ұзын сөздер", "Алдымен түбірді оқып, қосымшаларды біртіндеп жалғаңыздар (бала, балалар, балаларға)."),
+  "en-digraph": pattern("Бір дыбыс беретін әріп жұптары (th, sh, ch, ph, wh, ck, ng)", "Бір дыбыс беретін әріптерді дөңгелектеп, бірге оқыңыздар (ship, thin, duck)."),
+  "en-team": pattern("Дауысты әріп жұптары (ea, ee, oa, ai, ou, ow, oo)", "Жұп дауыстының астын сызып, бір дыбыс ретінде оқыңыздар (rain, boat, moon, read)."),
+  "en-silent-e": pattern("Сөз соңындағы оқылмайтын e әрпі", "Сөз соңындағы e әрпі дауыстының айтылуын қалай өзгертетінін салыстырыңыздар (cap пен cape, hop пен hope, kit пен kite)."),
+  "en-r": pattern("R алдындағы дауысты (ar, er, ir, or, ur)", "Дауыстыны r әрпімен бірге айтып, алдымен car, star, park, содан кейін bird, girl, first сөздерін оқыңыздар."),
+  "en-silent": pattern("Оқылмайтын әріптер (kn, wr, mb, gh)", "Оқылмайтын әріптерді қарындашпен сызып тастап, сөзді қайта оқыңыздар (knee, write, lamb, night)."),
+  "en-cluster": pattern("Сөз басында не соңында қатар келген дауыссыздар", "Дауыссыздардың арасына дауысты қоспай, алдымен st, содан кейін stop, одан соң nd және hand деп оқыңыздар."),
+};
+
+const en: typeof PATTERN_COPY = {
+  "ru-cluster3": pattern("Three or more consonants in a row", "Add one letter at a time to the tricky part (в, вс, вст, вста), then read the whole word."),
+  "ru-cluster2": pattern("Two consonants in a row", "Uncover one syllable at a time and blend the consonants with the vowel, as in кры."),
+  "ru-hissing": pattern("The letters ж, ш, щ, ч and ц", "Read similar syllables in pairs (ша and ща, чу and цу, жи and ши), then try words containing them."),
+  "ru-sign": pattern("The soft and hard signs ь and ъ", "Listen to how the sign changes the sound in мел and мель, угол and уголь, сел and съел."),
+  "ru-iotated": pattern("Я, ю, е or ё after a vowel, ь or ъ", "Listen for the short й sound at the start of the next syllable in мо-я, по-ют and дру-зья."),
+  "ru-yo": pattern("The letter ё", "Point out the two dots over ё and compare мел with мёл, все with всё and небо with нёбо."),
+  "ru-j": pattern("The letter й", "Listen for the longer и and the short й in мои and мой, твои and твой, сараи and сарай."),
+  "ru-rl": pattern("The sounds р and л", "Read pairs that differ by just one sound, such as рак and лак, рожки and ложки, игра and игла."),
+  "ru-long": pattern("Words with four or more syllables", "Clap once for each syllable as you read it, then read the word in one go."),
+  "kk-ә": pattern("The letter ә", "Compare а and ә by reading ал and әл, ар and әр, сан and сән aloud."),
+  "kk-ө": pattern("The letter ө", "Compare о and ө by reading от and өт, ор and өр, тор and төр aloud."),
+  "kk-ұ": pattern("The letter ұ", "Compare ұ and ү by reading ұн and үн, тұр and түр, ұш and үш aloud."),
+  "kk-ү": pattern("The letter ү", "Compare ү and ұ by reading үн and ұн, түр and тұр, үш and ұш aloud."),
+  "kk-і": pattern("The letter і", "Compare ы and і by reading тыс and тіс, сыз and сіз, ыс and іс aloud."),
+  "kk-қ": pattern("The letter қ", "Listen for the difference between қ and к in қол and көл, қыр and кір, қас and кес."),
+  "kk-ғ": pattern("The letter ғ", "Read the syllables ға and ге, then ғы and гі, before trying the words аға, тағы, егін and бүгін."),
+  "kk-ң": pattern("The letter ң", "Compare он and оң, мен and мең, тан and таң and show how the tip of the tongue stays down for ң."),
+  "kk-һ": pattern("The letter һ", "Read қаһарман, айдаһар and гауһар together with a soft breath out on һ."),
+  "kk-mixed": pattern("Back and front vowels in one word", "Read кі-тап and мұ-ға-лім one syllable at a time and listen for the change in vowel sound."),
+  "kk-long": pattern("Long words with endings", "Read the root first, then add one ending at a time as in бала, балалар, балаларға."),
+  "en-digraph": pattern("Two letters making one sound (th, sh, ch, ph, wh, ck, ng)", "Circle the letters that make one sound and read them together in ship, thin and duck."),
+  "en-team": pattern("Vowel pairs (ea, ee, oa, ai, ou, ow, oo)", "Underline each vowel pair and read it as one sound in rain, boat, moon and read."),
+  "en-silent-e": pattern("Silent e at the end of a word", "Listen to how the final e changes the vowel in cap and cape, hop and hope, kit and kite."),
+  "en-r": pattern("Vowels before r (ar, er, ir, or, ur)", "Read the vowel and r together in car, star and park, then try bird, girl and first."),
+  "en-silent": pattern("Silent letters (kn, wr, mb, gh)", "Cross out the silent letters in pencil and reread knee, write, lamb and night."),
+  "en-cluster": pattern("Consonants together at the beginning or end of a word", "Blend the consonants without adding an extra vowel, first st then stop, first nd then hand."),
+};
+
+export const PATTERNS_BY_LANGUAGE: Record<Language, typeof PATTERN_COPY> = { ru: PATTERN_COPY, kk, en };
+
+export function summaryLine(tags: PatternTag[], language: Language = "ru"): string {
+  const parts = tags.slice(0, 3).map(tag => PATTERNS_BY_LANGUAGE[language][tag].inWords);
   if (!parts.length) return "";
-  const list = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(", ") + " и " + parts[parts.length - 1];
+  const and = { ru: " и ", kk: " және ", en: " and " }[language];
+  const list = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(", ") + and + parts[parts.length - 1];
+  if (language === "kk") return `Жиі қиындық туғызатын тұстар — ${list}.`;
+  if (language === "en") return `Focus practice on ${list}.`;
   return "Чаще всего трудности в словах " + list + ".";
 }
+
+function frequency(lift: number, language: Language) {
+  if (lift >= 10) return { ru: "как минимум в 10 раз", kk: "кемінде 10 есе", en: "at least 10 times" }[language];
+  const n = Math.round(lift * 10) / 10;
+  const value = new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(n);
+  if (language === "en") return `${value} times`;
+  if (language === "kk") return `${value} есе`;
+  return `в ${value} ${Number.isInteger(n) ? wordsForm(n, "раз", "раза", "раз") : "раза"}`;
+}
+
+const labels = {
+  title: "Фонетический разбор", languages: "Язык чтения",
+  empty: (name: string) => `Когда ${name} почитает вслух, здесь появятся трудные слова и подсказки для занятий.`,
+  comparing: "Сравниваем трудные слова с прочитанными книгами…",
+  collecting: (n: number, min: number) => `Пока собрано ${n} ${wordsForm(n, "трудное слово", "трудных слова", "трудных слов")}. Для разбора нужно хотя бы ${min}.`,
+  unavailable: "Сохранили трудные слова. Сейчас не удалось сравнить их с прочитанными книгами. Загляните позже.",
+  noPattern: "Общей закономерности пока не видно. Можно потренировать слова из списка ниже.",
+  count: (n: number, days: number) => `За последние ${days} дней встретилось ${n} ${wordsForm(n, "трудное слово", "трудных слова", "трудных слов")}.`,
+  silent: "Не получилось включить озвучку. Проверьте интернет и попробуйте ещё раз.",
+  recent: "Недавние трудные слова",
+  note: "Учитываем слова от четырёх букв, которые ребёнок прочитал не с первой попытки или пропустил. Отдельные звуки не оцениваем. Чем больше ребёнок читает, тем точнее разбор.",
+  listen: (word: string) => `Послушать слово «${word}»`,
+  often: (n: number) => `, было трудным ${n} ${wordsForm(n, "раз", "раза", "раз")}`,
+  evidence: (words: number, of: number, lift: number, all: boolean) => `Встречается в ${words} из ${of} ${wordsForm(of, "трудного слова", "трудных слов", "трудных слов")}. Это ${frequency(lift, "ru")} чаще, чем среди ${all ? "всех слов" : "слов такой же длины"} в прочитанных книгах.`,
+  examples: "Примеры из чтения ребёнка", tip: "Что потренировать.",
+};
+const kkLabels: typeof labels = {
+  title: "Дыбыстық талдау", languages: "Оқу тілі",
+  empty: name => `${name} дауыстап оқығаннан кейін мұнда қиын сөздер мен жаттығуға арналған кеңестер шығады.`,
+  comparing: "Қиын сөздерді оқылған кітаптардағы сөздермен салыстырып жатырмыз…",
+  collecting: (n, min) => `Әзірге ${n} қиын сөз жиналды. Талдау үшін кемінде ${min} сөз қажет.`,
+  unavailable: "Қиын сөздер сақталды. Әзірге оларды оқылған кітаптармен салыстыру мүмкін болмады. Кейінірек қарап көріңіз.",
+  noPattern: "Әзірге ортақ заңдылық байқалмайды. Төмендегі сөздерді бірге оқып жаттығуға болады.",
+  count: (n, days) => `Соңғы ${days} күнде ${n} қиын сөз кездесті.`,
+  silent: "Дыбысты қосу мүмкін болмады. Интернет байланысын тексеріп, қайталап көріңіз.",
+  recent: "Соңғы кездескен қиын сөздер",
+  note: "Бала бірден оқи алмаған немесе өткізіп алған, кемінде төрт әріптен тұратын сөздер ескеріледі. Жеке дыбыстар бағаланбайды. Бала көбірек оқыған сайын талдау дәлірек болады.",
+  listen: word => `«${word}» сөзін тыңдау`,
+  often: n => `, ${n} рет қиындық туғызды`,
+  evidence: (words, of, lift, all) => `${of} қиын сөздің ішінен ${words} мысал табылды. Бұл оқылған кітаптардағы ${all ? "барлық" : "ұзындығы бірдей"} сөздермен салыстырғанда ${frequency(lift, "kk")} жиі.`,
+  examples: "Бала оқыған сөздерден мысалдар", tip: "Жаттығуға кеңес.",
+};
+const enLabels: typeof labels = {
+  title: "Letters and sounds", languages: "Reading language",
+  empty: name => `After ${name} reads aloud, you’ll see tricky words and practice tips here.`,
+  comparing: "Comparing tricky words with the books your child has read…",
+  collecting: (n, min) => `We’ve found ${n} tricky ${n === 1 ? "word" : "words"} so far. We need at least ${min} to spot a pattern.`,
+  unavailable: "We saved the tricky words but couldn’t compare them with the books your child has read. Please check back later.",
+  noPattern: "No clear pattern yet. Try reading the words below together.",
+  count: (n, days) => `Your child found ${n} ${n === 1 ? "word" : "words"} tricky in the last ${days} days.`,
+  silent: "Couldn’t play the audio. Check your connection and try again.",
+  recent: "Recent tricky words",
+  note: "We look at words of four letters or more that your child skipped or needed another try to read. Individual sounds aren’t scored. The more your child reads, the more precise the analysis becomes.",
+  listen: word => `Listen to “${word}”`,
+  often: n => `, found tricky ${n} times`,
+  evidence: (words, of, lift, all) => `Appears in ${words} of ${of} tricky words. That’s ${frequency(lift, "en")} as often as in ${all ? "all words" : "words of the same length"} in the books your child has read.`,
+  examples: "Examples from your child’s reading", tip: "Try this.",
+};
+export const PHONETIC_REPORT: Record<Language, typeof labels> = { ru: labels, kk: kkLabels, en: enLabels };

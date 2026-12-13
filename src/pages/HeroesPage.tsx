@@ -29,7 +29,7 @@ export default function HeroesPage() {
     { id: "cards" as const, icon: Layers, title: c.cards, text: c.cardsText },
     { id: "rating" as const, icon: Trophy, title: c.rating, text: c.ratingText },
   ];
-  return <main className="world-shell child-shell heroes-shell">
+  return <main lang={language} className="world-shell child-shell heroes-shell">
     <ChildBar profile={profile} />
     <ShyraqSays id="heroes-title" title={c.title}><p className="home-line">{c.lead}</p></ShyraqSays>
     <AvatarShop inline open uid={user.uid} profile={profile} language={language} onClose={() => {}}
@@ -49,7 +49,7 @@ export default function HeroesPage() {
       </div>
     </section>
     <RewardsStore open={sheet === "wishes"} uid={user.uid} profile={profile} onClose={() => setSheet(null)} />
-    <CardCollection open={sheet === "cards"} owned={profile.cards ?? []} language={profile.defaultLanguage} onClose={() => setSheet(null)} />
+    <CardCollection open={sheet === "cards"} owned={profile.cards ?? []} language={language} onClose={() => setSheet(null)} />
     <Leaderboard open={sheet === "rating"} currentProfileId={profile.id} onClose={() => setSheet(null)} />
     <ChildTabBar profileId={profile.id} current="heroes" />
   </main>;

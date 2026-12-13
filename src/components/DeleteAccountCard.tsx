@@ -1,3 +1,5 @@
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useState } from "react";
 import { accountDeletionAvailable, deleteAccount } from "@/lib/accountDeletion";
 import type { LocalUser } from "@/hooks/useLocalAuth";
@@ -9,6 +11,8 @@ import { billingEnabled, openManageSubscription } from "@/lib/purchases";
  * подписался, аккаунт тоже есть, а в дашборд без подписки не попасть.
  */
 export function DeleteAccountCard({ user }: { user: LocalUser }) {
+  const { language } = useGuidePreferences();
+  const c = PARENT_COPY[language];
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -21,7 +25,7 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
       // Дальше сменится семья в useLocalAuth и откроется стартовый экран.
     } catch (e) {
       console.error("deleteAccount", e);
-      setError("Не удалось удалить аккаунт. Проверьте интернет и попробуйте ещё раз.");
+      setError(c.deleteError);
       setBusy(false);
     }
   };
@@ -30,15 +34,15 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
 
   return (
     <div className="card p-4 mt-4">
-      <p className="font-display font-bold text-ink dark:text-white mb-1">🗑️ Удаление аккаунта</p>
+      <p className="font-display font-bold text-ink dark:text-white mb-1">🗑️ {c.deleteTitle}</p>
       <p className="text-sm text-ink-soft dark:text-ink-faint">
-        Сотрёт профили детей, историю чтения, монеты, награды и добавленные книги. Вернуть их нельзя.
+        {c.deleteText}
       </p>
       {billingEnabled && (
         <p className="text-sm text-ink-soft dark:text-ink-faint mt-2">
-          Подписку это не отменит: её списывает Apple. Сначала отмените её, если она больше не нужна.{" "}
-          <button className="font-bold text-brand-500" onClick={() => void openManageSubscription(user.uid)}>
-            Управлять подпиской
+          {c.deleteWarn}{" "}
+          <button className="font-bold text-brand-500" onClick={() => void openManageSubscription(user.uid, language)}>
+            {c.manage}
           </button>
         </p>
       )}
@@ -51,15 +55,15 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
             disabled={busy}
             onClick={() => void remove()}
           >
-            {busy ? "Удаляю…" : "Удалить навсегда"}
+            {busy ? c.deleting : c.deleteFinal}
           </button>
           <button className="btn-ghost !py-2 text-sm" disabled={busy} onClick={() => setConfirming(false)}>
-            Отмена
+            {c.cancel}
           </button>
         </div>
       ) : (
         <button className="w-full mt-3 min-h-12 py-2 text-sm font-bold text-red-500" onClick={() => setConfirming(true)}>
-          Удалить аккаунт
+          {c.deleteAccount}
         </button>
       )}
     </div>

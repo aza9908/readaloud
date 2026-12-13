@@ -2,6 +2,11 @@
 // openShelf: from any child tab to «Книги» (the library). dismissRewards: close the reward sheet
 // whenever it covers the screen (coins or a finished book since the last visit to home).
 
+/** The picker changes the language of the app as well as the books. */
+export function shelfLanguages(page) {
+  return page.getByRole("group", { name: /^(Язык книг|Кітап тілі|Book language)$/ });
+}
+
 /** Tap the «Книги» tab and wait for the library. */
 export async function openShelf(page) {
   await page.locator('.child-tab[data-tab="library"]').click();

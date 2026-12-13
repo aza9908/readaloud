@@ -8,6 +8,7 @@ import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
+import { shelfLanguages } from "./childShell.browser.mjs";
 import { passParentGate } from "./parentCode.browser.mjs";
 
 const engine = process.argv[2] ?? "chromium";
@@ -63,10 +64,11 @@ try {
   });
   const link = `/read/${story}?profile=saved-reader`;
   await page.goto(base + link);
-  // A Kazakh book: the whole reader, its «Continue reading?» sheet included, is in Kazakh.
-  const resume = page.getByRole("dialog", { name: "Оқуды жалғастырамыз ба?" });
-  await resume.getByRole("button", { name: "Жалғастыру", exact: true }).click();
+  // A saved Kazakh book keeps its text language while controls follow the Russian interface.
+  const resume = page.getByRole("dialog", { name: "Продолжить чтение?" });
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.waitForFunction(() => document.querySelector(".word-current")?.dataset.wordIndex === "2");
+  assert.equal(await page.locator(".reading-canvas").getAttribute("lang"), "kk");
   // The gliding highlight (one overlay moved by a transform) sits exactly on the one current word.
   const glideOn = () => page.waitForFunction(() => {
     const words = document.querySelectorAll(".reading-canvas .word-current"), glide = document.querySelector(".reading-canvas .focus-glide");
@@ -77,7 +79,7 @@ try {
   await glideOn();
   assert.equal(await page.locator(".reading-canvas .focus-glide").count(), 1, "one gliding highlight per page");
   await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
-  await page.getByText("2 беттің 2-беті", { exact: true }).waitFor();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await glideOn();
   await page.goto(base + "/profiles");
   // A hard navigation can cancel ordinary requests in WebKit. The pagehide save
@@ -91,14 +93,18 @@ try {
   assert.equal(checkpoint.currentPage, 1);
   await page.getByRole("button", { name: /Тестовый читатель/u }).waitFor();
   await page.goto(base + link);
-  await resume.getByRole("button", { name: "Жалғастыру", exact: true }).click();
-  await page.getByText("2 беттің 2-беті", { exact: true }).waitFor();
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=saved-reader");
+  const languages = shelfLanguages(page);
+  await languages.getByRole("button", { name: "Қазақша", exact: true }).click();
   await page.locator(`[data-book-id="${story}"]`).waitFor();
+  await languages.getByRole("button", { name: "Русский", exact: true }).click();
+  await page.getByRole("group", { name: "Язык книг", exact: true }).waitFor();
   await page.goto(base + link);
-  await resume.getByRole("button", { name: "Жалғастыру", exact: true }).click();
-  await page.getByText("2 беттің 2-беті", { exact: true }).waitFor();
+  await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
+  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
   await page.goto(base + "/dashboard");
   // The family already has a code but no recovery question: the gate offers one after the code.
   await passParentGate(page, page.getByText("История чтения", { exact: true }));

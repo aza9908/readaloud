@@ -624,3 +624,68 @@ test("a difficult spelling needs a growing, aligned repeat of three following wo
     assert.equal(focus.motionTarget, 0);
   }
 });
+
+test("English and Kazakh: a single word with two peaks and a pause cannot spend the next word", () => {
+  for (const [language, first, next] of [["en", "cat", "sat"], ["kk", "ақ", "құс"]]) {
+    for (const mode of ["off", "steady", "fast"]) {
+      const { cursor, focus } = reader([first, next, first].join(" "), language);
+      focus.predict.setTiming(mode, [99, []]); // Even a very confident acoustic prediction is not text.
+      const marker = new ReadingMotion();
+      const steps = [];
+      for (let i = 1; i <= 160; i++) {
+        const t = i / 100;
+        const active = i > 6 && i <= 72;
+        // A changing consonant/vowel spectrum exercises the live timing path,
+        // unlike a synthetic tone, which is suppressed before the model runs.
+        focus.frame(active ? -22 : -94, i % 2 ? .06 : .2, .52, t);
+        if (i === 22 || i === 57) focus.nucleus(nucleus(t - .04));
+        if (i === 43) focus.heard([first], false, { opening: true, starts: [.1], ends: [.34] });
+        if (i === 88) focus.heard([first], false, { starts: [.1], ends: [.45], stableTail: 1 });
+        if (i === 115) {
+          assert.equal(cursor.cursor, 0, "a tentative word never earns a coin");
+          assert.equal(cursor.confirm(first, true).matched, 1);
+          focus.heard([], true, { base: 1 });
+        }
+        focus.tick(t);
+        marker.aim(focus.motionTarget, cursor.cursor, cursor.length);
+        const previous = marker.index;
+        if (marker.step(i * 10) !== previous) steps.push([i, marker.index]);
+      }
+      assert.deepEqual(steps, [[43, 1]], language + " / " + mode);
+      assert.equal(cursor.cursor, 1);
+      assert.equal(marker.pending, false);
+      // Resuming on the real next word works without a backward correction.
+      assert.equal(cursor.confirm(next, true).matched, 1);
+      focus.heard([], true, { base: 2 });
+      marker.aim(focus.motionTarget, cursor.cursor, cursor.length);
+      assert.equal(marker.step(2000), 2);
+    }
+  }
+});
+
+test("an unfinished word or a transient split without its own vowel cannot move the live marker", () => {
+  for (const [language, first, next] of [["en", "little", "cat"], ["kk", "мысық", "сүт"]]) {
+    const { cursor, focus } = reader([first, next, first].join(" "), language);
+    focus.predict.setTiming("steady", [99, []]);
+    for (let i = 1; i <= 90; i++) {
+      focus.frame(i < 6 ? -94 : -22, i % 2 ? .08 : .16, .45, i / 100);
+      if (i === 28 || i === 40) focus.nucleus(nucleus(i / 100 - .04));
+      focus.tick(i / 100);
+    }
+    focus.heard([first.slice(0, -1)], false, { starts: [.1], ends: [.4], stableTail: 0 });
+    assert.equal(focus.motionTarget, 0);
+    focus.heard([first, next], false, { starts: [.1, .49], ends: [.45, .75], stableTail: 1 });
+    assert.equal(focus.motionTarget, 1, "no peak in the extra suffix");
+    focus.heard([first], false, { starts: [.1], ends: [.45], stableTail: 1 });
+    assert.equal(focus.motionTarget, 1);
+    assert.equal(cursor.cursor, 0);
+    focus.heard([first, next], false, { starts: [.1, .5], ends: [.45, .81], stableTail: 2 });
+    assert.equal(focus.motionTarget, 2, "a confirmed exact continuation can catch up");
+    focus.reset();
+    cursor.confirm(first, false);
+    focus.heard([next], false, { base: .45, starts: [.49], ends: [.75], stableTail: 0 });
+    assert.equal(focus.motionTarget, 1, "committing the first word does not make its suffix independent");
+    focus.heard([next], false, { base: .45, starts: [.49], ends: [.75], stableTail: 1 });
+    assert.equal(focus.motionTarget, 2);
+  }
+});

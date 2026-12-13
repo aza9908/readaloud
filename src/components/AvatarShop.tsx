@@ -25,6 +25,7 @@ import { pulse } from "@/lib/motion";
 
 const COPY = {
   ru: {
+    tournament: "Только за победу в турнире",
     title: "Магазин героев", starters: "Стартовые герои", close: "Закрыть", saveError: "Не удалось сохранить выбор",
     sub: "Читай книги — открывай персонажей",
     yours: "У тебя",
@@ -32,7 +33,7 @@ const COPY = {
     equipped: "Надет",
     wear: "Надеть",
     buy: "Открыть",
-    need: "не хватает",
+    need: (n: number) => `Не хватает ${n}`,
     bought: "Новый герой открыт!",
     notEnough: "Пока не хватает монет",
     keepReading: "Дочитай ещё немного — и герой твой",
@@ -41,6 +42,7 @@ const COPY = {
     hint: "Монеты можно потратить здесь или обменять у родителей на настоящий приз.",
   },
   kk: {
+    tournament: "Тек турнир жеңімпаздарына",
     title: "Кейіпкерлер дүкені", starters: "Бастапқы кейіпкерлер", close: "Жабу", saveError: "Таңдауды сақтау мүмкін болмады",
     sub: "Кітап оқы — кейіпкер аш",
     yours: "Сенде",
@@ -48,7 +50,7 @@ const COPY = {
     equipped: "Киілген",
     wear: "Кию",
     buy: "Ашу",
-    need: "жетпейді",
+    need: (n: number) => `${n} жетпейді`,
     bought: "Жаңа кейіпкер ашылды!",
     notEnough: "Әзірге монета жетпейді",
     keepReading: "Тағы біраз оқы — кейіпкер сенікі болады",
@@ -57,6 +59,7 @@ const COPY = {
     hint: "Монетаны осында жұмсауға немесе ата-анаңнан нағыз сыйлыққа айырбастауға болады.",
   },
   en: {
+    tournament: "Win a tournament to unlock",
     title: "Hero shop", starters: "Starter companions", close: "Close", saveError: "Couldn’t save your selection",
     sub: "Read books — unlock characters",
     yours: "You have",
@@ -64,7 +67,7 @@ const COPY = {
     equipped: "Worn",
     wear: "Wear",
     buy: "Unlock",
-    need: "short by",
+    need: (n: number) => `Need ${n} more`,
     bought: "New hero unlocked!",
     notEnough: "Not enough coins yet",
     keepReading: "Read a bit more and the hero is yours",
@@ -209,7 +212,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
                     {RARITY_LABEL[def.rarity][language] ?? RARITY_LABEL[def.rarity].ru}
                   </span>
                   {def.tournamentOnly && !isOwned ? (
-                    <span className="hero-note">Только за победу в турнире</span>
+                    <span className="hero-note">{c.tournament}</span>
                   ) : isOwned ? (
                     isOn ? (
                       <span className="hero-worn"><Check size={16} strokeWidth={3} aria-hidden="true" /> {c.equipped}</span>
@@ -220,7 +223,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
                     <>
                       <span className="hero-price"><Coins size={16} strokeWidth={2.4} aria-hidden="true" /> {def.price}</span>
                       <button className="hero-action" data-buy={affordable || undefined} disabled={!!busy} onClick={() => void buy(def)}>
-                        {affordable ? c.buy : <><Lock size={14} strokeWidth={2.6} aria-hidden="true" /> {c.need} {short}</>}
+                        {affordable ? c.buy : <><Lock size={14} strokeWidth={2.6} aria-hidden="true" /> {c.need(short)}</>}
                       </button>
                       {!affordable && <span className="kid-meter hero-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, (coins / def.price) * 100)}%` }} /></span>}
                     </>
@@ -242,7 +245,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
     <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="room-scrim" />
-        <Dialog.Content className="room-sheet hero-shop" aria-describedby={undefined}>
+        <Dialog.Content lang={language} className="room-sheet hero-shop" aria-describedby={undefined}>
           <div className="sheet-heading">
             <Dialog.Title>{c.title}</Dialog.Title>
             <Dialog.Close className="round-control" aria-label={c.close}><X size={18} /></Dialog.Close>

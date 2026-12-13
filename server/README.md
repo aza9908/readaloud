@@ -17,7 +17,7 @@ Preserve the SQLite database when updating the service. Restoring the original F
 The Capacitor app's page is on `capacitor://localhost`. WebKit does not send the Bookser cookie from there, so for that origin the API returns the session key in the response and accepts it as `Authorization: Bearer`. Cookies are ignored for the app, and bearer keys are ignored for the website. The speech service accepts the same key and checks it through the loopback session endpoint.
 
 - Deploy `server/` first, then `speech/kazakhstan.js`. No Nginx change is needed for the API: `/api/bookser/` and `/api/speech/` already reach both services.
-- On-device speech models load from `bookser.airl.kz/assets/speech/`. Add `add_header Access-Control-Allow-Origin "capacitor://localhost";` to that location, or the app has only server recognition.
+- On-device speech models load from `bookser.airl.kz/assets/speech/`. The release automatically adds `add_header Access-Control-Allow-Origin "capacitor://localhost";` only to the model location, preserving cache and security headers.
 - `POST account/delete` erases the family's documents, books, leaderboard rows, sessions and subscription record in one transaction, and removes the child's name from shared matches. A Google family must send a fresh ID token. SQLite backups and the archived Firestore data are not touched: remove those copies separately when a family asks, and do not restore a deleted family from a snapshot.
 - Subscription status needs `/etc/bookser-data.env`, owned by root with mode 600:
 
@@ -26,4 +26,4 @@ REVENUECAT_SECRET_API_KEY=sk_…
 REVENUECAT_WEBHOOK_AUTH=a long random string
 ```
 
-Reinstall the unit, then `systemctl daemon-reload` and restart the service. In RevenueCat → Integrations → Webhooks set the URL to `https://bookser.airl.kz/api/bookser/revenuecat` and the Authorization header to the same random string. Without these keys the paywall still works and asks RevenueCat directly.
+Use the Actions secrets of the same names and redeploy, or set both directly in the root-only file. Empty deploy values preserve existing keys. For a manual installation reinstall the unit, then `systemctl daemon-reload` and restart the service. In RevenueCat → Integrations → Webhooks set the URL to `https://bookser.airl.kz/api/bookser/revenuecat` and the Authorization header to the same random string. Without these keys the paywall still works and asks RevenueCat directly.

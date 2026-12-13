@@ -2,19 +2,18 @@
  * The child's home: Shyraq says hello, today's goal and the streak flame, one big card to carry on
  * with the current book, and the reading path. Everything comes from data the app already keeps.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { ArrowRight, Flame, Mic } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { getBooks } from "@/lib/firestore";
+import { useShelfBooks } from "@/hooks/useShelfBooks";
 import { startedCopies } from "@/lib/libraryDedupe";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { badgeProgress, dailyGoalMinutes, dayKey, liveStreak, nextBadge, readingPath, readingWeek, readToday, type PathNode } from "@/lib/childHome";
-import { BADGE_COPY, BADGE_ICON, dayCount, HOME, unitCount, WEEKDAYS } from "@/lib/childCopy";
+import { BADGE_COPY, BADGE_ICON, CHILD_NAV, LIBRARY_COPY, dayCount, HOME, unitCount, WEEKDAYS } from "@/lib/childCopy";
 import { missionActive, readFirstRun } from "@/lib/firstRun";
 import { PICK_BLOCK_MESSAGE } from "@/lib/readingLevel";
-import type { Book } from "@/lib/types";
 import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader } from "@/components/ChildShell";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { ReadingPath } from "@/components/ReadingPath";
@@ -46,19 +45,13 @@ export default function HomePage() {
   const { language } = useGuidePreferences();
   const c = HOME[language] ?? HOME.ru;
   const toast = useToast();
-  const [books, setBooks] = useState<Book[] | null>(null);
+  const { books: shelf, unavailable: loadFailed } = useShelfBooks(user?.uid, language);
+  const books = shelf ?? (loadFailed ? [] : null);
   const [reward, closeReward] = useRewardMoment(profile, achievements, language);
-  const bookLanguage = profile?.defaultLanguage;
-  useEffect(() => {
-    if (!user || !bookLanguage) return;
-    let active = true;
-    void getBooks(user.uid, bookLanguage).then(rows => { if (active) setBooks(rows); }).catch(() => { if (active) setBooks([]); });
-    return () => { active = false; };
-  }, [user, bookLanguage]);
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
   const path = useMemo(() => profile && books && sessions
-    ? readingPath({ books: startedCopies(books, sessions), sessions, profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
-  [books, sessions, profile, firstRun]);
+    ? readingPath({ books: startedCopies(books, sessions), sessions: sessions.filter(s => s.language === language), profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
+  [books, sessions, profile, firstRun, language]);
   const byId = useMemo(() => new Map((books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).map(book => [book.id, book])), [books]);
   const guideVoice = useGuideVoice();
   const currentTitle = path?.find(node => node.state === "current" && node.reason === "open")?.title;
@@ -79,7 +72,7 @@ export default function HomePage() {
   const neverRead = !profile.totalWords && !sessions.length;
   const open = (node: PathNode, from?: HTMLElement | null) => {
     if (node.block) {
-      toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[node.block].ru });
+      toast({ icon: "📘", title: LIBRARY_COPY[language].chooseAge, description: PICK_BLOCK_MESSAGE[node.block][language] });
       return;
     }
     // The cover on the card (or the stop on the path) grows into the book that opens.
@@ -88,7 +81,7 @@ export default function HomePage() {
   const started = !!current && (current.percent > 0 || current.reason === "open");
 
   return <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    <main className="world-shell child-shell home-shell">
+    <main lang={language} className="world-shell child-shell home-shell">
       <ChildBar profile={profile} />
       <ShyraqSays id="home-title" title={c.hello(profile.name)} mood={today.minutes >= goal ? "celebrate" : "hello"}
         voice={{ subscribeVoiceLevel: guideVoice.subscribeVoiceLevel, playing: guideVoice.playing }} talk={chat}
@@ -99,7 +92,7 @@ export default function HomePage() {
       </ShyraqSays>
       {chat.sheet}
 
-      {path === null ? <span className="skeleton skeleton-card home-continue-skeleton" role="status" aria-label="Загрузка" />
+      {path === null ? <span className="skeleton skeleton-card home-continue-skeleton" role="status" aria-label={CHILD_NAV[language].loading} />
         : current && <button type="button" className="kid-card home-continue" data-mission={current.reason === "mission" || undefined}
           onClick={event => open(current, event.currentTarget.querySelector<HTMLElement>(".home-continue-cover"))}>
           <span className="home-continue-cover">{currentBook && <BookJacket book={currentBook} sizes="(min-width: 40rem) 40vw, 8rem" />}</span>
@@ -134,7 +127,7 @@ export default function HomePage() {
           <h2 id="home-path-title">{c.path}</h2>
           <p>{c.pathHint}</p>
         </div>
-        {path === null ? <div className="path-skeleton" role="status" aria-label="Загрузка">{[0, 1, 2].map(i => <span key={i} className="skeleton skeleton-node" data-lane={i} />)}</div>
+        {path === null ? <div className="path-skeleton" role="status" aria-label={CHILD_NAV[language].loading}>{[0, 1, 2].map(i => <span key={i} className="skeleton skeleton-node" data-lane={i} />)}</div>
           : path.length ? <ReadingPath nodes={path} books={byId} onOpen={open} labels={{ done: c.done, current: c.current, next: c.next, read: c.read }} />
           : <div className="kid-card empty-state">
               <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />

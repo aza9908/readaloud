@@ -1,39 +1,27 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Moon, Settings2, Volume2 } from "lucide-react";
-import { LANGUAGES, type Language } from "@/lib/types";
+import { LANGUAGES } from "@/lib/types";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { setDarkAppearance, useDarkAppearance } from "./ThemeToggle";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
-
-const key = "bookser.guide.preferences";
-interface Preferences { language: Language; spoken: boolean; effects: boolean; warmup: boolean; fastHighlight: boolean }
-
-const defaults: Preferences = { language: "ru", spoken: true, effects: true, warmup: true, fastHighlight: false };
-function savedPreferences(): Preferences {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
-    if (LANGUAGES.some(language => language.value === saved?.language)) {
-      return { language: saved.language, spoken: saved.spoken !== false, effects: saved.effects !== false, warmup: saved.warmup !== false,
-        fastHighlight: saved.fastHighlight === true };
-    }
-  } catch { /* Private browsing can disable local storage. */ }
-  return defaults;
-}
-
-const GuideSettingsContext = createContext({
-  ...defaults,
-  setLanguage: (_language: Language) => {},
-  setSpoken: (_spoken: boolean) => {},
-  setEffects: (_effects: boolean) => {},
-  setWarmup: (_warmup: boolean) => {},
-  setFastHighlight: (_enabled: boolean) => {},
-});
+import { GuideSettingsContext, preferenceKey, savedPreferences, useGuidePreferences, type Preferences } from "@/hooks/useGuidePreferences";
+export { useGuidePreferences };
 
 export function GuidePreferences({ children }: { children: ReactNode }) {
   const [value, setValue] = useState(savedPreferences);
+  useLayoutEffect(() => {
+    document.documentElement.lang = value.language;
+  }, [value.language]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === preferenceKey) setValue(savedPreferences());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
   function update(next: Preferences) {
     setValue(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Use this session. */ }
+    try { localStorage.setItem(preferenceKey, JSON.stringify(next)); } catch { /* Use this session. */ }
   }
   return (
     <GuideSettingsContext.Provider value={{
@@ -49,16 +37,13 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
   );
 }
 
-export const useGuidePreferences = () => useContext(GuideSettingsContext);
-
 const copy = GUIDE_SETTINGS_COPY;
 
-export function GuideSettingsButton({ language, allowFast }: { language?: keyof typeof copy; allowFast?: boolean } = {}) {
+export function GuideSettingsButton({ allowFast }: { allowFast?: boolean } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
   const dark = useDarkAppearance();
-  // On the reading screen the menu follows the book's language (and has no language choice).
-  const labels = copy[language ?? preferences.language];
+  const labels = copy[preferences.language];
   return <>
     <button type="button" className="round-control guide-settings-button" aria-label={labels.title} title={labels.title} onClick={() => setOpen(true)}>
       <Settings2 size={22} aria-hidden="true" /><span className="guide-settings-label">{labels.short}</span>
@@ -68,8 +53,7 @@ export function GuideSettingsButton({ language, allowFast }: { language?: keyof 
         <h2>{labels.title}</h2>
         <CloseButton label={labels.close} onClick={() => setOpen(false)} />
       </div>
-      {/* In the reader the book decides the language, so the app-language choice stays outside it. */}
-      {!language && <div className="guide-setting-row">
+      <div className="guide-setting-row">
         <p>{labels.language}</p>
         <div className="language-choices" role="group" aria-label={labels.language}>
           {LANGUAGES.map(option => <button type="button" key={option.value} lang={option.value}
@@ -77,7 +61,7 @@ export function GuideSettingsButton({ language, allowFast }: { language?: keyof 
             {option.label}
           </button>)}
         </div>
-      </div>}
+      </div>
       <label className="guide-switch">
         <span><Volume2 size={17} aria-hidden="true" />{labels.spoken}</span>
         <input type="checkbox" checked={preferences.spoken} onChange={event => preferences.setSpoken(event.target.checked)} />

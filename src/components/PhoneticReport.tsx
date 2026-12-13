@@ -15,7 +15,9 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Info, Lightbulb, Volume2 } from "lucide-react";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { getBook } from "@/lib/firestore";
-import { PATTERN_COPY, summaryLine, wordsForm } from "@/lib/phoneticCopy";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { LIBRARY_COPY } from "@/lib/childCopy";
+import { PATTERNS_BY_LANGUAGE, PHONETIC_REPORT, summaryLine } from "@/lib/phoneticCopy";
 import type { PatternTag } from "@/lib/phonetics";
 import {
   hardWordsOf, phoneticBreakdown, readerBaseline, PHONETIC_EVIDENCE,
@@ -50,20 +52,12 @@ function useBooks(ids: string[]): Shelf | null {
   return loaded?.key === key ? loaded.shelf : null;
 }
 
-/** «в 2,3 раза», «в 5 раз». */
-function times(lift: number): string {
-  if (lift >= 10) return "более чем в 10 раз";
-  const rounded = Math.round(lift * 10) / 10;
-  if (Number.isInteger(rounded)) return `в ${rounded} ${wordsForm(rounded, "раз", "раза", "раз")}`;
-  return `в ${String(rounded).replace(".", ",")} раза`;
-}
-
 /** Слово по слогам; буквы, в которых сидит трудность, выделены. */
 function Syllables({ entry, tag }: { entry: AnalysedHardWord; tag?: PatternTag }) {
   const { syllables, spans } = entry.phonetics;
   const marked = (index: number) => !!tag && spans.some(span => span.tag === tag && index >= span.start && index < span.end);
   let offset = 0;
-  return <span className="phonetic-syllables" aria-hidden="true">
+  return <span className="phonetic-syllables" lang={entry.language} aria-hidden="true">
     {syllables.map((part, at) => {
       const start = offset;
       offset += part.length;
@@ -85,45 +79,49 @@ function Syllables({ entry, tag }: { entry: AnalysedHardWord; tag?: PatternTag }
 function HardWord({ entry, tag, playing, listen, showCount }: {
   entry: AnalysedHardWord; tag?: PatternTag; playing: boolean; listen?: (word: string) => void; showCount?: boolean;
 }) {
-  const often = showCount && entry.count > 1
-    ? `${entry.count} ${wordsForm(entry.count, "раз", "раза", "раз")}` : "";
+  const { language: ui } = useGuidePreferences();
+  const text = PHONETIC_REPORT[ui];
+  const often = showCount && entry.count > 1 ? text.often(entry.count) : "";
   const body = <>
     <Syllables entry={entry} tag={tag} />
     {often && <span className="phonetic-times" aria-hidden="true">{entry.count}×</span>}
   </>;
   if (!listen) {
-    return <span className="phonetic-word" lang={entry.language}>
-      <span className="sr-only">{entry.word}{often && `, было трудным ${often}`}</span>{body}
+    return <span className="phonetic-word" lang={ui}>
+      <span className="sr-only"><bdi lang={entry.language}>{entry.word}</bdi>{often}</span>{body}
     </span>;
   }
-  return <button type="button" className="phonetic-word" lang={entry.language} data-playing={playing}
-    aria-label={`Послушать слово «${entry.word}»${often && `, было трудным ${often}`}`} onClick={() => listen(entry.word)}>
+  return <button type="button" className="phonetic-word" lang={ui} data-playing={playing}
+    aria-label={text.listen(entry.word) + often} onClick={() => listen(entry.word)}>
     <Volume2 size={18} aria-hidden="true" />{body}
   </button>;
 }
 
 function Pattern({ finding, spoken, listen }: { finding: PatternFinding; spoken: string | null; listen?: (word: string) => void }) {
-  const copy = PATTERN_COPY[finding.tag];
+  const { language: ui } = useGuidePreferences();
+  const text = PHONETIC_REPORT[ui];
+  const copy = PATTERNS_BY_LANGUAGE[ui][finding.tag];
   const { words, of, lift } = finding.text;
-  const against = finding.tag.endsWith("-long") ? "среди всех слов в прочитанных книгах" : "среди слов такой же длины в прочитанных книгах";
   return <li className="phonetic-pattern">
     <h3>{copy.name}</h3>
     <p className="phonetic-evidence">
-      В {words} из {of} {wordsForm(of, "трудного слова", "трудных слов", "трудных слов")}: {times(lift)} чаще, чем {against}.
+      {text.evidence(words, of, lift, finding.tag.endsWith("-long"))}
     </p>
-    <ul className="phonetic-words" aria-label="Примеры из чтения ребёнка">
+    <ul className="phonetic-words" aria-label={text.examples}>
       {finding.examples.map(entry => <li key={entry.word}>
         <HardWord entry={entry} tag={finding.tag} playing={spoken === entry.word} listen={listen} />
       </li>)}
     </ul>
     <p className="phonetic-tip">
       <Lightbulb size={18} aria-hidden="true" />
-      <span><strong>Что потренировать. </strong>{copy.tip}</span>
+      <span><strong>{text.tip} </strong>{copy.tip}</span>
     </p>
   </li>;
 }
 
 export function PhoneticReport({ profile, sessions }: { profile: ChildProfile; sessions: ReadingSession[] }) {
+  const { language: ui } = useGuidePreferences();
+  const text = PHONETIC_REPORT[ui];
   const heading = useId();
   const [now] = useState(() => Date.now());
   const since = now - PHONETIC_EVIDENCE.windowDays * DAY_MS;
@@ -132,7 +130,7 @@ export function PhoneticReport({ profile, sessions }: { profile: ChildProfile; s
   // Языки, на которых есть трудные слова; первым идёт тот, где их больше.
   const languages = useMemo(() => {
     const count = (language: Language) => words.filter(word => word.language === language && word.lastAt >= since).length;
-    return LANGUAGES.map(({ value, label }) => ({ value, label, words: count(value) }))
+    return LANGUAGES.map(({ value }) => ({ value, words: count(value) }))
       .filter(language => language.words > 0).sort((a, b) => b.words - a.words);
   }, [words, since]);
   const [choice, setChoice] = useState<Language | null>(null);
@@ -167,46 +165,36 @@ export function PhoneticReport({ profile, sessions }: { profile: ChildProfile; s
 
   const status = comparing ? "comparing" : breakdown?.status ?? "empty";
   return (
-    <section className="card phonetic-report" aria-labelledby={heading}>
+    <section lang={ui} className="card phonetic-report" aria-labelledby={heading}>
       <div className="report-section-heading">
-        <h2 id={heading}>Фонетический разбор</h2>
-        {languages.length > 1 && <div className="report-period" role="group" aria-label="Язык чтения">
-          {languages.map(({ value, label }) => (
+        <h2 id={heading}>{text.title}</h2>
+        {languages.length > 1 && <div className="report-period" role="group" aria-label={text.languages}>
+          {languages.map(({ value }) => (
             <button key={value} type="button" aria-pressed={language === value}
-              onClick={() => { voice.stop(); setSpoken(null); setSilent(false); setChoice(value); }}>{label}</button>
+              onClick={() => { turn.current++; voice.stop(); setSpoken(null); setSilent(false); setChoice(value); }}>{LIBRARY_COPY[ui].languages[value]}</button>
           ))}
         </div>}
       </div>
 
-      {status === "empty" && <p className="phonetic-summary">
-        Пока нет данных. Когда {profile.name} почитает вслух, здесь появятся слова, которые дались труднее всего,
-        и подсказки, что потренировать.
-      </p>}
-      {status === "comparing" && <p className="phonetic-summary" role="status">Сравниваем трудные слова с прочитанными книгами…</p>}
+      {status === "empty" && <p className="phonetic-summary">{text.empty(profile.name)}</p>}
+      {status === "comparing" && <p className="phonetic-summary" role="status">{text.comparing}</p>}
       {status === "collecting" && breakdown && <p className="phonetic-summary">
-        Пока мало данных, чтобы говорить о закономерностях. Трудных слов набралось {breakdown.hardWords},
-        для разбора нужно хотя бы {PHONETIC_EVIDENCE.minHardWords}.
+        {text.collecting(breakdown.hardWords, PHONETIC_EVIDENCE.minHardWords)}
       </p>}
-      {status === "no-baseline" && <p className="phonetic-summary">
-        Трудные слова записаны, но сравнить их с прочитанными книгами сейчас не получилось, поэтому закономерности не показываем.
-        Загляните позже.
-      </p>}
-      {status === "no-pattern" && <p className="phonetic-summary">
-        Явной закономерности пока не видно: трудные слова разные и не выделяются на фоне прочитанных книг.
-        Можно потренировать слова из списка ниже.
-      </p>}
+      {status === "no-baseline" && <p className="phonetic-summary">{text.unavailable}</p>}
+      {status === "no-pattern" && <p className="phonetic-summary">{text.noPattern}</p>}
       {status === "patterns" && breakdown && <>
-        <p className="phonetic-summary">{summaryLine(breakdown.findings.map(finding => finding.tag))}</p>
-        <p className="phonetic-count">Трудных слов за последние три месяца: {breakdown.hardWords}.</p>
+        <p className="phonetic-summary">{summaryLine(breakdown.findings.map(finding => finding.tag), ui)}</p>
+        <p className="phonetic-count">{text.count(breakdown.hardWords, PHONETIC_EVIDENCE.windowDays)}</p>
         <ul className="phonetic-patterns">
           {breakdown.findings.map(finding => <Pattern key={finding.tag} finding={finding} spoken={spoken} listen={listen} />)}
         </ul>
       </>}
 
-      {silent && <p className="phonetic-count" role="status">Не получилось включить озвучку. Проверьте интернет и попробуйте ещё раз.</p>}
+      {silent && <p className="phonetic-count" role="status">{text.silent}</p>}
 
       {breakdown && breakdown.recent.length > 0 && <div className="phonetic-recent">
-        <h3>Недавние трудные слова</h3>
+        <h3>{text.recent}</h3>
         <ul className="phonetic-words">
           {breakdown.recent.map(entry => <li key={entry.word}>
             <HardWord entry={entry} playing={spoken === entry.word} listen={listen} showCount />
@@ -216,10 +204,7 @@ export function PhoneticReport({ profile, sessions }: { profile: ChildProfile; s
 
       <p className="report-footnote phonetic-note">
         <Info size={16} aria-hidden="true" />
-        <span>
-          Разбор основан на словах, на которых ребёнок запнулся при чтении вслух: прочитал не с первой попытки или пропустил.
-          Это наблюдение по самим словам от четырёх букв, а не замер каждого звука. Чем больше ребёнок читает, тем точнее разбор.
-        </span>
+        <span>{text.note}</span>
       </p>
     </section>
   );

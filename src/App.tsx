@@ -20,7 +20,7 @@ import LocalGuestTransferPage from "@/pages/LocalGuestTransferPage";
 import { LOCAL_DATA } from "@/lib/localData";
 import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { GuidePreferences } from "@/components/GuidePreferences";
+import { GuidePreferences, useGuidePreferences } from "@/components/GuidePreferences";
 import { ChildSkeleton } from "@/components/ChildShell";
 import pagePal from "@/assets/avatars/page-pal.webp";
 
@@ -48,6 +48,11 @@ function SignInParentStep({ signedIn, children }: { signedIn: boolean; children:
 }
 
 export default function App() {
+  return <GuidePreferences><AppContent /></GuidePreferences>;
+}
+
+function AppContent() {
+  const { language } = useGuidePreferences();
   const { user, loading } = useAuth();
   // Без подписки дальше экрана подписки не пройти, но только в iOS-приложении:
   // на сайте и без ключа RevenueCat access всегда "open".
@@ -61,7 +66,7 @@ export default function App() {
     return (
       <div className="bookser-loading" role="status">
         <img src={pagePal} width={68} height={68} alt="" />
-        <span>Открываем Bookser…</span>
+        <span>{{ ru: "Открываем Bookser…", kk: "Bookser ашылып жатыр…", en: "Opening Bookser…" }[language]}</span>
       </div>
     );
   }
@@ -71,7 +76,6 @@ export default function App() {
   }
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
   return (
-    <GuidePreferences>
     <ToastProvider>
       {user && (access === "locked" || access === "unreachable") ? (
         <ParentAccessProvider key={user.uid} uid={user.uid}>
@@ -102,6 +106,5 @@ export default function App() {
         <LandingPage />
       )}
     </ToastProvider>
-    </GuidePreferences>
   );
 }

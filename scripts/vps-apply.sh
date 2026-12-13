@@ -51,17 +51,8 @@ for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do ins
 # Website for bookser.airl.kz. Old hashed assets stay so open tabs keep working.
 if [ -d "$WORK/web" ]; then cp -a "$WORK/web/." "$WEB/"; echo "Website updated in $WEB"; fi
 
-# Optional keys. Existing values are replaced, nothing else in the file changes.
-ENV=/etc/bookser-data.env
-touch "$ENV" && chmod 600 "$ENV" && chown root:root "$ENV"
-for name in TELEGRAM_BOT_TOKEN GEMINI_API_KEY; do
-  value="${!name:-}"
-  [ -z "$value" ] && continue
-  grep -v "^$name=" "$ENV" > "$ENV.next" || true
-  printf '%s=%s\n' "$name" "$value" >> "$ENV.next"
-  install -m 600 -o root -g root "$ENV.next" "$ENV" && rm -f "$ENV.next"
-  echo "Set $name"
-done
+source "$WORK/server/deploy/iphone.sh"
+install_bookser_keys /etc/bookser-data.env || restore
 
 # ElevenLabs key for the speech service (Shyraq's voice). Root-only file, loaded by a drop-in.
 if [ -n "${ELEVENLABS_API_KEY:-}" ]; then
@@ -81,17 +72,6 @@ if [ -n "$DATA_CONF" ] && awk '/location \^~ \/api\/bookser\//{f=1} f&&/proxy_re
   awk '/location \^~ \/api\/bookser\//{f=1} f&&/proxy_read_timeout/{sub(/proxy_read_timeout[^;]*;/,"proxy_read_timeout 60s;")} f&&/}/{f=0} {print}' "$DATA_CONF.backup-$STAMP" > "$DATA_CONF"
   if nginx -t 2>/dev/null; then systemctl reload nginx; echo "nginx: data API read timeout set to 60s"
   else cp -a "$DATA_CONF.backup-$STAMP" "$DATA_CONF"; echo "nginx: timeout change rejected by nginx -t, left as it was" >&2; fi
-fi
-
-# Nginx: the iPhone app loads on-device speech models from /assets/speech/.
-# sites-enabled holds symlinks: -R follows them, and readlink edits the real file so the backup is a copy, not a link.
-CONF="$(grep -Rl 'location /assets/speech/' /etc/nginx 2>/dev/null | head -1 || true)"
-[ -n "$CONF" ] && CONF="$(readlink -f "$CONF")"
-if [ -n "$CONF" ] && ! grep -q 'capacitor://localhost' "$CONF"; then
-  cp -a "$CONF" "$CONF.backup-$STAMP"
-  sed -i '/location \/assets\/speech\/ *{/a\        add_header Access-Control-Allow-Origin "capacitor://localhost";' "$CONF"
-  if nginx -t 2>/dev/null; then systemctl reload nginx; echo "nginx: added the capacitor header"
-  else cp -a "$CONF.backup-$STAMP" "$CONF"; echo "nginx: change rejected by nginx -t, left as it was" >&2; fi
 fi
 
 # Nginx: HSTS, CSP and the other security headers for the site (deploy/bookser-security-headers.conf).
@@ -138,6 +118,7 @@ if [ -d "$VOICES/ru.backup" ] && grep -q ruslan "$RU/voice.onnx.json" 2>/dev/nul
   echo "Russian guide voice: female voice restored"
 fi
 
+configure_bookser_models || restore
 systemctl daemon-reload
 systemctl restart bookser-data
 systemctl restart bookser-speech

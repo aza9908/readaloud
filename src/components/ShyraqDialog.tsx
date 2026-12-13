@@ -1,6 +1,7 @@
 import { useGuidePreferences } from "./GuidePreferences";
 import { useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Mic, Square } from "lucide-react";
+import { RECORDING_COPY } from "@/lib/readerCopy";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
@@ -24,6 +25,7 @@ const commands = {
 
 interface Props {
   language: Language;
+  bookLanguage?: Language;
   profileId: string;
   /** The highlighted word on the page; empty outside a book. */
   word: string;
@@ -42,7 +44,7 @@ interface Props {
   page?: string;
 }
 
-export function ShyraqDialog({ language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
+export function ShyraqDialog({ language, bookLanguage = language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
   const { effects, spoken } = useGuidePreferences();
   const c = shyraqCopy[language];
   const [flame] = useState(() => new ConversationFlame());
@@ -58,12 +60,12 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
     if (intent === "page") { readPage?.(); return; }
     if (intent === "word" && word) {
       setAnswer(`${c.wordReply} «${word}».`);
-      void play([{ language, text: word, slow: true }]);
+      void play([{ language: bookLanguage, text: word, slow: true }]);
       return;
     }
     const text = intent === "story" ? scene || c.noArt : intent === "word" ? c.noWord : c.unknown;
     setAnswer(text);
-    void play([{ language, text }]);
+    void play([{ language: intent === "story" && scene ? bookLanguage : language, text }]);
   }
 
   const [thinking, setThinking] = useState(false);
@@ -115,7 +117,7 @@ export function ShyraqDialog({ language, profileId, word, scene, playing, subscr
   // the reply comes back in Shyraq's voice.
   const clip = useRecordedPhrase(!!profileId, profileId, language, 6,
     (segment, signal) => transcribePhrase(language, segment, signal), recognize,
-    message => setNotice(message),
+    (_message, problem) => setNotice(RECORDING_COPY[language][problem]),
     { endSilence: 0.9, observe: flame.listen, onLevel: (level, speaking) => {
       if (!speaking) flame.respond("");
       micButton.current?.style.setProperty("--voice-level", level.toFixed(2));

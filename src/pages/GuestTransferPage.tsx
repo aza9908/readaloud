@@ -3,6 +3,8 @@ import { getAuth, signInWithCustomToken, type User } from "firebase/auth";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app, familyApp, familySlots, rememberFamily, selectFamily } from "@/lib/firebase";
 import { bookserOrigin, oldBookserHost, transferPath, readingReturnPath } from "@/lib/appAddress";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { transferLanguage, TRANSFER_COPY } from "@/lib/accessCopy";
 import { BookserWordmark } from "@/components/ReadingWorld";
 
 const pendingKey = "bookser.transfer.pending";
@@ -21,7 +23,10 @@ export function guestAlreadyMoved(uid: string | undefined) {
 
 export default function GuestTransferPage({ user }: { user: Pick<User, "uid" | "isAnonymous"> | null }) {
   const legacy = window.location.origin === legacyOrigin;
-  const [error, setError] = useState("");
+  const { language: selected } = useGuidePreferences();
+  const language = legacy ? transferLanguage(flags.get("ui"), selected) : selected;
+  const c = TRANSFER_COPY[language];
+  const [error, setError] = useState<"failed" | "start" | "denied" | null>(null);
   const [busy, setBusy] = useState(!legacy);
   const started = useRef(false);
   const next = readingReturnPath(flags.get("next") || new URLSearchParams(window.location.search).get("next"));
@@ -70,26 +75,26 @@ export default function GuestTransferPage({ user }: { user: Pick<User, "uid" | "
           rememberFamily(slot);
           selectFamily(slot);
         }
-        window.location.replace(legacyOrigin + transferPath + "#" + new URLSearchParams({ done: stored.challenge, next:readingReturnPath(stored.next) }));
+        window.location.replace(legacyOrigin + transferPath + "#" + new URLSearchParams({ done: stored.challenge, next: readingReturnPath(stored.next), ui: language }));
       } else {
         const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
         const challenge = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
         sessionStorage.setItem(pendingKey, JSON.stringify({ verifier, challenge, next, until: Date.now() + 600000 }));
-        window.location.replace(legacyOrigin + transferPath + "#" + new URLSearchParams({ challenge, next }));
+        window.location.replace(legacyOrigin + transferPath + "#" + new URLSearchParams({ challenge, next, ui: language }));
       }
-    })().catch(() => { setError("Не удалось завершить перенос. Открой Bookser в том же браузере, где раньше читали дети, и попробуй ещё раз."); setBusy(false); });
-  }, [legacy, next, user]);
+    })().catch(() => { setError("failed"); setBusy(false); });
+  }, [legacy, next, user, language]);
 
   async function approve() {
     const challenge = flags.get("challenge") || "";
-    if (!oldGuest || !/^[a-f0-9]{64}$/.test(challenge)) { setError("Начни перенос на bookser.airl.kz."); return; }
-    setBusy(true); setError("");
+    if (!oldGuest || !/^[a-f0-9]{64}$/.test(challenge)) { setError("start"); return; }
+    setBusy(true); setError(null);
     try {
       sessionStorage.setItem("bookser.guest.challenge", challenge);
       const { data } = await call({ action: "issue", challenge });
       if (!data.ticket) throw new Error();
       window.location.replace(bookserOrigin + transferPath + "#ticket=" + encodeURIComponent(data.ticket));
-    } catch { setError("Не удалось подтвердить перенос. Твоя библиотека сохранена. Попробуй ещё раз."); setBusy(false); }
+    } catch { setError("denied"); setBusy(false); }
   }
   function leave() {
     if (legacy && oldGuest) {
@@ -97,17 +102,15 @@ export default function GuestTransferPage({ user }: { user: Pick<User, "uid" | "
       window.location.replace(next);
     } else window.location.replace(bookserOrigin + next);
   }
-  return <main className="world-shell max-w-xl py-10 space-y-6">
+  return <main lang={language} className="world-shell max-w-xl py-10 space-y-6">
     <BookserWordmark />
-    <h1 className="text-3xl font-bold">Перенос гостевой библиотеки</h1>
+    <h1 className="text-3xl font-bold">{c.title}</h1>
     <div className="card p-5 space-y-4">
-      <p role="status">{busy ? "Открываем вашу библиотеку…" : legacy && oldGuest
-        ? "Книги, профили детей, закладки и родительские отчёты откроются по адресу bookser.airl.kz."
-        : legacy ? "В этом браузере нет прежней гостевой сессии. Откройте перенос на устройстве и в браузере, где ребёнок читал раньше." : ""}</p>
-      {error && <p role="alert">{error}</p>}
-      {!busy && legacy && oldGuest && <button className="world-primary" onClick={approve}>Перенести и продолжить</button>}
-      {!busy && !legacy && <a className="world-primary" href={transferPath + "?next=" + encodeURIComponent(next)}>Повторить перенос</a>}
-      {!busy && <button className="world-secondary" onClick={leave}>{legacy && oldGuest ? "Продолжить здесь" : "Вернуться в Bookser"}</button>}
+      <p role="status">{busy ? c.opening : legacy && oldGuest ? c.move : legacy ? c.noSession : ""}</p>
+      {error && <p role="alert">{c[error]}</p>}
+      {!busy && legacy && oldGuest && <button className="world-primary" onClick={approve}>{c.confirm}</button>}
+      {!busy && !legacy && <a className="world-primary" href={transferPath + "?next=" + encodeURIComponent(next)}>{c.retry}</a>}
+      {!busy && <button className="world-secondary" onClick={leave}>{legacy && oldGuest ? c.stay : c.back}</button>}
     </div>
   </main>;
 }

@@ -15,6 +15,7 @@ import {
   cardsInSet, isSetComplete, SET_BONUS,
 } from "@/lib/cards";
 import type { Language } from "@/lib/types";
+import { CHILD_NAV, COLLECTION, PROGRESS } from "@/lib/childCopy";
 import { READER_COPY } from "@/lib/readerCopy";
 
 export function CardCollection({
@@ -26,18 +27,20 @@ export function CardCollection({
   }), [owned]);
 
   if (!open) return null;
+  const copy = COLLECTION[language];
+  const count = (n: number, all: number) => PROGRESS[language].of(String(n), String(all));
 
   return (
-    <RoomSheet title="Коллекция" onClose={onClose}>
+    <RoomSheet title={copy.title} onClose={onClose}>
         <div className="sheet-toolbar">
           <div>
-            <p className="eyebrow mb-1">Коллекция</p>
+            <p className="eyebrow mb-1">{copy.title}</p>
             <p className="text-sm text-ink-soft dark:text-ink-faint">
-              Собрано {stats.have} из {stats.total}
-              {stats.sets > 0 && ` · наборов: ${stats.sets}`}
+              {copy.count(count(stats.have, stats.total))}
+              {stats.sets > 0 && ` · ${copy.sets(stats.sets)}`}
             </p>
           </div>
-          <CloseButton onClick={onClose} />
+          <CloseButton label={CHILD_NAV[language].close} onClick={onClose} />
         </div>
 
         {CARD_SETS.map((set) => {
@@ -46,15 +49,15 @@ export function CardCollection({
           return (
             <div key={set} className="mb-5">
               <div className="flex items-center justify-between mb-2">
-                <p className="font-display font-bold text-ink dark:text-white">{set}</p>
+                <p className="font-display font-bold text-ink dark:text-white">{copy.names[set]}</p>
                 {complete ? (
                   <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                     <Sparkles className="w-3.5 h-3.5" strokeWidth={2.4} />
-                    набор собран · +{SET_BONUS}
+                    {copy.complete} · +{SET_BONUS}
                   </span>
                 ) : (
                   <span className="text-[11px] text-ink-faint">
-                    {cards.filter((c) => owned.includes(c.id)).length} из {cards.length}
+                    {count(cards.filter((c) => owned.includes(c.id)).length, cards.length)}
                   </span>
                 )}
               </div>
@@ -68,10 +71,10 @@ export function CardCollection({
                         has ? "bg-white dark:bg-[var(--surface)] shadow-soft" : "bg-black/[0.03] dark:bg-white/5"
                       }`}
                       style={{ borderColor: has ? CARD_RARITY_COLOR[c.rarity] : "transparent" }}
-                      title={has ? c.fact[language] ?? c.fact.ru : "Ещё не найдена"}>
+                      title={has ? c.fact[language] : copy.locked}>
                       <div className="text-3xl">{has ? <BookserIcon value={c.emoji} size={35} /> : <Lock className="w-6 h-6 mx-auto text-ink-faint" strokeWidth={2} />}</div>
-                      <p className={`text-[10px] font-bold mt-1 truncate ${has ? "text-ink dark:text-white" : "text-ink-faint"}`}>
-                        {has ? (c.name[language] ?? c.name.ru) : "???"}
+                      <p className={`text-[10px] font-bold mt-1 break-words ${has ? "text-ink dark:text-white" : "text-ink-faint"}`}>
+                        {has ? c.name[language] : "???"}
                       </p>
                     </div>
                   );
@@ -82,8 +85,7 @@ export function CardCollection({
         })}
 
         <p className="text-[11px] text-ink-faint leading-relaxed">
-          Карточки нельзя купить — они выпадают за дочитанные книги, решённые
-          задачи и выигранные матчи. Собери набор целиком и получи {SET_BONUS} монет.
+          {copy.hint(SET_BONUS)}
         </p>
     </RoomSheet>
   );

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { openShelf } from "./childShell.browser.mjs";
+import { shelfLanguages, openShelf } from "./childShell.browser.mjs";
 import { berryStory } from "./fixtures/berry-story.mjs";
 
 const wordCount = pages => pages.join(" ").trim().split(/\s+/).length;
@@ -31,7 +31,7 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     await page.getByRole("button", { name: "Читатели", exact: true }).click();
     await page.locator(".profile-grid").getByText("Пилот " + age, { exact: true }).click();
     await openShelf(page);
-    await page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ }).click();
+    await shelfLanguages(page).getByRole("button", { name: /Русский/ }).click();
     const topics = page.getByRole("group", { name: "Темы книг" });
     await topics.evaluate(group => group.scrollIntoView({ block: "center", inline: "nearest" }));
     if (age === 7) await inspect?.("youngest-shelf");

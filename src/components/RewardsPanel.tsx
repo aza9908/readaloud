@@ -13,10 +13,10 @@ import type { Language } from "@/lib/types";
 const COPY = {
   ru: {
     title: "Зачем нужны монеты",
-    lead: "За каждое прочитанное слово ты получаешь 1 монету, а за целую книгу — ещё 50 сверху.",
+    lead: "За верно прочитанные слова на новой странице ты получаешь монеты. За дочитанную книгу положен бонус.",
     exchange: "Монеты можно потратить двумя способами",
-    detail: "1) В магазине героев — открыть нового персонажа прямо в приложении. 2) У родителей — обменять на настоящий приз или деньги: договоритесь заранее, сколько стоит монета. Например, 500 монет — поход в кино, 1000 — новая книга или игрушка.",
-    parentNote: "Родителям: курс обмена и награду вы устанавливаете сами. Приложение не проводит выплат — это ваша договорённость с ребёнком.",
+    detail: "Открывай новых героев в магазине или копи на приз, о котором вы договорились с родителями. Например, на поход в кино или новую книгу.",
+    parentNote: "Родители сами назначают цену приза в монетах и подтверждают выдачу. Обменять монеты на деньги в приложении нельзя.",
     rates: [
       { coins: 100, label: "маленький приз" },
       { coins: 500, label: "поход куда-нибудь" },
@@ -26,10 +26,10 @@ const COPY = {
   },
   kk: {
     title: "Монеталар не үшін керек",
-    lead: "Әр оқыған сөз үшін 1 монета, ал толық кітап үшін тағы 50 монета аласың.",
+    lead: "Жаңа бетте дұрыс оқыған сөздерің үшін монета аласың. Кітапты аяқтасаң, тағы сыйақы қосылады.",
     exchange: "Монетаны екі жолмен жұмсауға болады",
-    detail: "Монеталарды ата-анаңмен айырбастайсың: бір монета қанша тұратынын және қандай сыйлық күтетінін алдын ала келісіңдер. Мысалы, 500 монета — кинотеатрға бару, 1000 — жаңа кітап немесе ойыншық.",
-    parentNote: "Ата-аналарға: айырбас бағамы мен сыйлықты өзіңіз белгілейсіз. Қосымша төлем жасамайды — бұл сіздің балаңызбен келісіміңіз.",
+    detail: "Дүкеннен жаңа кейіпкер аш немесе ата-анаңмен келіскен сыйлыққа монета жина. Мысалы, киноға баруға немесе жаңа кітап алуға болады.",
+    parentNote: "Сыйлыққа қанша монета керегін ата-анаң белгілейді және оны бергенін растайды. Қосымшада монетаны ақшаға айырбастауға болмайды.",
     rates: [
       { coins: 100, label: "кішкентай сыйлық" },
       { coins: 500, label: "бір жерге бару" },
@@ -39,10 +39,10 @@ const COPY = {
   },
   en: {
     title: "What the coins are for",
-    lead: "You earn 1 coin for every word you read, plus 50 more for finishing a whole book.",
+    lead: "You earn coins for words you read correctly on a new page. Finish a book to get a bonus.",
     exchange: "Coins can be spent in two ways",
-    detail: "1) In the hero shop — unlock a new character right in the app. 2) With your parents — exchange for a real prize or money: agree in advance what a coin is worth. For example, 500 coins for a cinema trip, 1000 for a new book or toy.",
-    parentNote: "For parents: you set the exchange rate and the reward yourself. The app makes no payments — this is your arrangement with your child.",
+    detail: "Unlock a new hero in the shop or save up for a prize you choose with your parents, like a trip to the movies or a new book.",
+    parentNote: "Your parents set each prize’s price in coins and confirm when you get it. You can’t exchange coins for money in the app.",
     rates: [
       { coins: 100, label: "a small prize" },
       { coins: 500, label: "a day out" },

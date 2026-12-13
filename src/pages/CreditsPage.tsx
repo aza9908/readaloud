@@ -6,6 +6,11 @@ import { BAND_LABEL, AGE_BANDS, type AgeBand } from "@/lib/readingLevel";
 import { LANGUAGES, type BookSource, type Language } from "@/lib/types";
 import starters from "@/lib/starterBooks.json";
 import library from "@/lib/libraryBooks.json";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { CREDITS_COPY } from "@/lib/accessCopy";
+import { LIBRARY_COPY } from "@/lib/childCopy";
+import { PARENT_COPY } from "@/lib/parentDashboardCopy";
+import { READER_COPY } from "@/lib/readerCopy";
 import { LICENSE_NAME } from "@/lib/bookCredits";
 
 /**
@@ -34,10 +39,14 @@ function Address({ label, value }: { label: string; value?: string | null }) {
 }
 
 export default function CreditsPage() {
+  const { language } = useGuidePreferences();
+  const c = CREDITS_COPY[language];
+  const ui = READER_COPY[language];
+  const licenceNames: Record<string, string> = ui.licenseNames;
   const [, navigate] = useLocation();
   const focus = new URLSearchParams(useSearch()).get("book");
-  const grouped = useMemo(() => LANGUAGES.map(({ value, label }) => ({
-    language: value, label,
+  const grouped = useMemo(() => LANGUAGES.map(({ value }) => ({
+    language: value,
     books: credits.filter(credit => credit.language === value)
       .sort((a, b) => AGE_BANDS.indexOf(a.band) - AGE_BANDS.indexOf(b.band) || a.title.localeCompare(b.title)),
   })), []);
@@ -50,26 +59,16 @@ export default function CreditsPage() {
   const back = () => window.history.length > 1 ? window.history.back() : navigate("/profiles");
 
   return (
-    <main className="section-shell credits-shell">
-      <SectionHeader title="Источники и лицензии" onBack={back} />
+    <main lang={language} className="section-shell credits-shell">
+      <SectionHeader title={PARENT_COPY[language].credits} onBack={back} />
       <section className="card p-4 space-y-2 credits-intro">
-        <p>
-          В библиотеке Bookser только тексты и рисунки, которые можно свободно использовать и перерабатывать:
-          произведения в общественном достоянии, книги под открытыми лицензиями Creative Commons Attribution (CC BY)
-          и пересказы, написанные командой Bookser.
-        </p>
-        <p>
-          Для каждой книги указаны авторы, переводчики, художники, лицензия и адрес источника. Пометка
-          «адаптировано» значит, что текст отредактирован: исправлены опечатки и пунктуация, прямая речь
-          оформлена без отдельных тире, страницы разбиты по возрасту. Если в книге изменён финал, фраза или
-          картинка, это сказано в её подписи. Пересказы народных сказок написаны командой Bookser по мотивам
-          народных сюжетов и не повторяют опубликованных обработок.
-        </p>
+        <p>{c.intro}</p>
+        <p>{c.notes}</p>
       </section>
       {grouped.map(group => (
         <section key={group.language} className="credits-language" aria-labelledby={"credits-" + group.language}>
           <h2 id={"credits-" + group.language} className="font-display font-extrabold text-xl text-ink dark:text-white">
-            <LanguageMark language={group.language} /> {group.label}
+            <LanguageMark language={group.language} /> {LIBRARY_COPY[language].languages[group.language]}
           </h2>
           <ul className="credits-list">
             {group.books.map(credit => (
@@ -78,16 +77,16 @@ export default function CreditsPage() {
                 <p className="credit-title">
                   <strong lang={credit.language}>{credit.title}</strong>
                   <span className="credit-tags">
-                    <span>{BAND_LABEL[credit.band].ru}</span>
-                    <span>{LICENSE_NAME[credit.source.license] ?? credit.source.license}</span>
-                    {credit.source.adapted && <span>адаптировано</span>}
+                    <span>{BAND_LABEL[credit.band][language]}</span>
+                    <span>{licenceNames[credit.source.license] ?? LICENSE_NAME[credit.source.license] ?? credit.source.license}</span>
+                    {credit.source.adapted && <span>{c.adapted}</span>}
                   </span>
                 </p>
                 <p className="credit-attribution">{credit.source.attribution}</p>
-                <Address label="Источник" value={credit.source.url} />
-                {credit.source.textUrl && credit.source.textUrl !== credit.source.url && <Address label="Текст" value={credit.source.textUrl} />}
-                <Address label="Лицензия" value={credit.source.licenseUrl} />
-                {credit.source.retrieved && <p className="credit-address"><span>Получено: </span>{credit.source.retrieved}</p>}
+                <Address label={ui.sourceUrl} value={credit.source.url} />
+                {credit.source.textUrl && credit.source.textUrl !== credit.source.url && <Address label={c.text} value={credit.source.textUrl} />}
+                <Address label={ui.license} value={credit.source.licenseUrl} />
+                {credit.source.retrieved && <p className="credit-address"><span>{c.retrieved}: </span>{credit.source.retrieved}</p>}
               </li>
             ))}
           </ul>

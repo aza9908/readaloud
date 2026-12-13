@@ -1,6 +1,6 @@
 import { Clock3, ZoomIn, ZoomOut } from "lucide-react";
 import { ReaderTitle } from "./ReaderTitle";
-import type { Book } from "@/lib/types";
+import type { Book, Language } from "@/lib/types";
 import { READER_COPY } from "@/lib/readerCopy";
 import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { BackButton } from "./RoomControls";
@@ -9,6 +9,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 interface ReaderHeaderProps {
   book: Book;
+  language: Language;
   page: number;
   progress: number;
   elapsed: string;
@@ -20,13 +21,13 @@ interface ReaderHeaderProps {
   showSource?: () => void;
 }
 
-export function ReaderHeader({ book, page, progress, elapsed, wpm, coins, fontSize, adjustType, back, showSource }: ReaderHeaderProps) {
-  const ui = READER_COPY[book.language];
-  return <header className="reader-toolbar sticky z-20" lang={book.language}>
+export function ReaderHeader({ book, language, page, progress, elapsed, wpm, coins, fontSize, adjustType, back, showSource }: ReaderHeaderProps) {
+  const ui = READER_COPY[language];
+  return <header className="reader-toolbar sticky z-20" lang={language}>
     <div className="reader-topline">
       <BackButton onClick={back} label={ui.back} />
       <div className="reader-book">
-        <h1 className="reader-title" title={book.title}><ReaderTitle title={book.title} /></h1>
+        <h1 className="reader-title" lang={book.language} title={book.title}><ReaderTitle title={book.title} /></h1>
         <p>
           {book.readingCategory === "reference" && <span>{ui.reference} · </span>}
           <span>{ui.pageOf(page, book.pages.length)}</span>

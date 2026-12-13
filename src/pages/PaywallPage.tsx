@@ -1,3 +1,6 @@
+import { SUBSCRIPTION_COPY } from "@/lib/subscriptionCopy";
+import { PARENT_COPY } from "@/lib/parentDashboardCopy";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -8,7 +11,7 @@ import { useParentAccess } from "@/components/ParentAccess";
 import type { LocalUser } from "@/hooks/useLocalAuth";
 import { describeOffer, monthlyHint, perPeriod, planTitle, type Plan } from "@/lib/billing";
 import {
-  BillingError, getSubscriptionStatus, loadCustomPaywall, preferredPaywall, presentNativePaywall,
+  billingMessage, getSubscriptionStatus, loadCustomPaywall, preferredPaywall, presentNativePaywall,
   purchasePlan, restorePurchases,
   type CustomPaywallData, type SubscriptionStatus,
 } from "@/lib/purchases";
@@ -28,15 +31,6 @@ import {
  * (условия, политика) тоже только за кодом.
  */
 
-const BENEFITS = [
-  { icon: "🎙️", title: "Слова загораются, пока ребёнок читает", text: "Приложение слышит голос и подсвечивает слово, которое он читает прямо сейчас." },
-  { icon: "📚", title: "Книги по возрасту", text: "Сказки и классика для 6–14 лет на русском, казахском и английском, и ваши собственные книги." },
-  { icon: "🏆", title: "Чтение как игра", text: "Монеты, герои и награды, которые назначаете вы: ребёнку хочется читать дальше." },
-  { icon: "📊", title: "Отчёт для родителей", text: "Скорость чтения, трудные слова и прогресс за неделю." },
-];
-
-const errorText = (e: unknown, fallback: string) => (e instanceof BillingError ? e.message : fallback);
-
 interface Props {
   user: LocalUser;
   /** Магазин не ответил, а о подписке ничего не известно. */
@@ -46,6 +40,15 @@ interface Props {
 }
 
 export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }: Props) {
+  const { language } = useGuidePreferences();
+  const c = SUBSCRIPTION_COPY[language];
+  const parent = PARENT_COPY[language];
+  const benefits = [
+    { icon: "🎙️", title: c.voice, text: c.voiceText },
+    { icon: "📚", title: c.books, text: c.booksText },
+    { icon: "🏆", title: c.rewards, text: c.rewardsText },
+    { icon: "📊", title: c.report, text: c.reportText },
+  ];
   const [stage, setStage] = useState<"intro" | "gate" | "busy" | "plans">("intro");
   /** Удаление аккаунта: без подписки в дашборд не попасть, поэтому оно и здесь. */
   const [deletion, setDeletion] = useState<"closed" | "gate" | "open">("closed");
@@ -61,7 +64,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
       onSubscribed(s);
     } else {
       setStage("intro");
-      setNotice("Оплата прошла, но доступ ещё не открылся. Нажмите «Восстановить покупки».");
+      setNotice(c.pending);
     }
   };
 
@@ -70,17 +73,17 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
     setNotice("");
     setStage("busy");
     try {
-      if ((await preferredPaywall(user.uid)) === "custom") {
+      if ((await preferredPaywall(user.uid, language)) === "custom") {
         setStage("plans");
         return;
       }
-      const outcome = await presentNativePaywall(user.uid);
+      const outcome = await presentNativePaywall(user.uid, language);
       if (outcome === "purchased" || outcome === "restored") await finish();
       else if (outcome === "cancelled") setStage("intro");
       else setStage("plans"); // нативный пейвол не открылся — наш экран
     } catch (e) {
       setStage("intro");
-      setError(errorText(e, "Не удалось открыть оплату. Попробуйте ещё раз."));
+      setError(billingMessage(e, language, c.openFailed));
     }
   };
 
@@ -96,9 +99,9 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
     try {
       const s = await restorePurchases(user.uid);
       if (s.active) onSubscribed(s);
-      else setNotice("На этом Apple ID нет действующей подписки.");
+      else setNotice(c.none);
     } catch (e) {
-      setError(errorText(e, "Не удалось восстановить покупки. Попробуйте ещё раз."));
+      setError(billingMessage(e, language, c.restoreFailed));
     } finally {
       setRestoring(false);
     }
@@ -134,14 +137,14 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
       <main className="flex-1 flex flex-col justify-center px-6 pb-8">
         <div className="w-full max-w-sm mx-auto animate-fade-up">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500 mb-3">
-            Подписка Bookser
+            {c.title}
           </p>
           <h1 className="font-display font-extrabold text-[2.1rem] leading-[1.05] tracking-[-0.02em] text-ink dark:text-white">
-            Ребёнок полюбит читать, а время пройдёт с пользой
+            {c.headline}
           </h1>
 
           <ul className="mt-6 space-y-4">
-            {BENEFITS.map((b) => (
+            {benefits.map((b) => (
               <li key={b.title} className="flex gap-3 items-start">
                 <span className="w-10 h-10 rounded-2xl bg-brand-500/10 grid place-items-center shrink-0 text-xl">
                   {b.icon}
@@ -156,9 +159,9 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
 
           {unreachable && (
             <div className="mt-6 rounded-2xl bg-amber-50 dark:bg-amber-500/10 px-4 py-3 text-sm text-ink-soft dark:text-ink-faint">
-              Не удалось проверить подписку. Проверьте интернет.{" "}
+              {c.failed}{" "}
               <button className="font-bold text-brand-500" onClick={onRetry}>
-                Повторить
+                {c.retry}
               </button>
             </div>
           )}
@@ -172,16 +175,16 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
           )}
 
           <div className="mt-7 space-y-3">
-            <button className="btn-primary w-full" disabled={stage === "busy"} onClick={start}>
-              {stage === "busy" ? "Открываю тарифы…" : "Выбрать тариф"}
+            <button className="btn-primary w-full" disabled={stage === "busy" || restoring} onClick={start}>
+              {stage === "busy" ? c.open : c.select}
             </button>
-            <button className="btn-ghost w-full" disabled={restoring} onClick={() => void restore()}>
-              {restoring ? "Проверяю покупки…" : "Восстановить покупки"}
+            <button className="btn-ghost w-full" disabled={restoring || stage === "busy"} onClick={() => void restore()}>
+              {restoring ? c.checking : c.restore}
             </button>
           </div>
 
           <p className="mt-5 text-xs text-ink-faint leading-relaxed text-center">
-            Подписку оформляет взрослый: перед оплатой спросим родительский код.
+            {c.parent}
           </p>
           {deletion === "open" ? (
             <DeleteAccountCard user={user} />
@@ -190,7 +193,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
               className="mt-2 w-full py-2 text-xs text-ink-faint underline"
               onClick={() => setDeletion(unlocked ? "open" : "gate")}
             >
-              Удалить аккаунт
+              {parent.deleteAccount}
             </button>
           )}
         </div>
@@ -232,6 +235,9 @@ function PlanPicker({
   restoreError: string;
   restoreNotice: string;
 }) {
+  const { language } = useGuidePreferences();
+  const c = SUBSCRIPTION_COPY[language];
+  const parent = PARENT_COPY[language];
   const [data, setData] = useState<CustomPaywallData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -239,20 +245,20 @@ function PlanPicker({
 
   useEffect(() => {
     let cancelled = false;
-    loadCustomPaywall(uid)
+    loadCustomPaywall(uid, language)
       .then((d) => {
         if (cancelled) return;
         setData(d);
         setSelected(d.defaultPlanId);
       })
-      .catch((e) => !cancelled && setError(errorText(e, "Не удалось загрузить тарифы.")));
+      .catch((e) => !cancelled && setError(billingMessage(e, language, c.loadFailed)));
     return () => {
       cancelled = true;
     };
-  }, [uid]);
+  }, [uid, language]);
 
   const plan = data?.plans.find((p) => p.id === selected) ?? null;
-  const offer = plan && data ? describeOffer(plan, data.trialEligibleIds.includes(plan.id)) : null;
+  const offer = plan && data ? describeOffer(plan, data.trialEligibleIds.includes(plan.id), language) : null;
 
   const buy = async () => {
     if (!plan) return;
@@ -262,7 +268,7 @@ function PlanPicker({
       const result = await purchasePlan(uid, plan.id);
       if (result.kind === "purchased") onPurchased(result.status);
     } catch (e) {
-      setError(errorText(e, "Не удалось оформить подписку. Попробуйте ещё раз."));
+      setError(billingMessage(e, language, c.buyFailed));
     } finally {
       setBuying(false);
     }
@@ -274,22 +280,22 @@ function PlanPicker({
         <div className="justify-self-start">
           <button
             className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/10 shadow-soft grid place-items-center"
-            onClick={onBack}
-            aria-label="Назад"
+            disabled={restoring || buying} onClick={onBack}
+            aria-label={c.back}
           >
             <ArrowLeft className="w-5 h-5 text-ink dark:text-white" strokeWidth={2.4} />
           </button>
         </div>
         <h1 className="justify-self-center font-display font-extrabold text-lg text-ink dark:text-white">
-          Выберите тариф
+          {c.choose}
         </h1>
         <span />
       </header>
 
-      {!data && !error && <p className="text-center text-ink-faint text-sm mt-10">Загружаю тарифы…</p>}
+      {!data && !error && <p className="text-center text-ink-faint text-sm mt-10">{c.loading}</p>}
 
       {data && (
-        <div className="space-y-3" role="radiogroup" aria-label="Тарифы">
+        <div className="space-y-3" role="radiogroup" aria-label={c.plans}>
           {data.plans.map((p) => (
             <PlanCard
               key={p.id}
@@ -316,29 +322,28 @@ function PlanPicker({
       <div className="mt-auto pt-6">
         {offer && (
           <>
-            <button className="btn-primary w-full" disabled={buying} onClick={() => void buy()}>
-              {buying ? "Открываю оплату…" : offer.cta}
+            <button className="btn-primary w-full" disabled={buying || restoring} onClick={() => void buy()}>
+              {buying ? c.pay : offer.cta}
             </button>
             <p className="mt-3 text-[11px] leading-relaxed text-ink-faint text-center">
-              {offer.terms} Оплата спишется с Apple ID после подтверждения. Чтобы подписка не
-              продлилась, отмените её минимум за сутки до конца периода в настройках Apple ID.
+              {offer.terms} {plan?.period && c.terms}
             </p>
           </>
         )}
         <button
           className="mt-3 w-full text-sm font-bold text-brand-500 py-2 disabled:opacity-50"
-          disabled={restoring}
+          disabled={restoring || buying}
           onClick={onRestore}
         >
-          {restoring ? "Проверяю покупки…" : "Восстановить покупки"}
+          {restoring ? c.checking : c.restore}
         </button>
         <p className="mt-1 text-[11px] text-center text-ink-faint space-x-3">
           <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">
-            Условия использования
+            {parent.terms}
           </a>
           {PRIVACY_URL && (
             <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">
-              Политика конфиденциальности
+              {parent.privacy}
             </a>
           )}
         </p>
@@ -355,9 +360,10 @@ function PlanCard({
   trialEligible: boolean;
   onSelect: () => void;
 }) {
-  const { trialBadge } = describeOffer(plan, trialEligible);
+  const { language } = useGuidePreferences();
+  const { trialBadge } = describeOffer(plan, trialEligible, language);
   const detail = [
-    monthlyHint(plan) ?? (plan.period ? perPeriod(plan.period) : "разовый платёж"),
+    monthlyHint(plan, language) ?? (plan.period ? perPeriod(plan.period, language) : SUBSCRIPTION_COPY[language].once),
     trialBadge,
   ].filter(Boolean).join(" · ");
 
@@ -382,7 +388,7 @@ function PlanCard({
         </span>
         <div className="min-w-0 flex-1">
           <p className="font-display font-extrabold text-lg leading-tight text-ink dark:text-white flex items-center gap-2">
-            {planTitle(plan)}
+            {planTitle(plan, language)}
             {plan.savingsPercent > 0 && (
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-white">
                 −{plan.savingsPercent}%

@@ -25,6 +25,16 @@ const subjects: Subject[] = [
   ["book", /^(?:книг[ауеи]$|книг(?:ой|ами|ах)$|кітап|books?$)/u, "Раскрытая книга", "Ашық кітап", "An open book"],
 ];
 
+const berryLabel = { ru: "Полная корзинка ягод", kk: "Жидекке толы себет", en: "A basket full of berries" };
+
+export function subjectLabel(id: string, language: Language): string | undefined {
+  if (id === "motif-berries") return berryLabel[language];
+  const entry = subjects.find(([name]) => id === "motif-" + name);
+  if (!entry) return;
+  const [, , ru, kk, en] = entry;
+  return { ru, kk, en }[language];
+}
+
 export function subjectPicture(normalized: string, language: Language, seen: Set<string>): StoryArt | undefined {
   if (!seen.has("goldfish-1") && /(?:золотую рыбку|алтын балық|golden fish)/u.test(normalized) &&
       /(?:забросил сеть|торын тарт|cast (?:his|a) net)/u.test(normalized)) {
@@ -36,7 +46,7 @@ export function subjectPicture(normalized: string, language: Language, seen: Set
   if (fullBasket && !seen.has("motif-berries")) {
     const image = images["../assets/passage-plates/motif-berries.webp"];
     return { id: "motif-berries", kind: "scene", language, page: image, cover: image,
-      alt: { ru: "Полная корзинка ягод", kk: "Жидекке толы себет", en: "A basket full of berries" }[language] };
+      alt: berryLabel[language] };
   }
   const tokens = normalized.split(" ");
   for (const token of tokens) {

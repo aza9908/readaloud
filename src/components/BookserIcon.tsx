@@ -62,7 +62,19 @@ const pickerLabels: Record<string, string> = {
   "🚲": "Велосипед", "📱": "Телефон", "🍫": "Шоколад", "🎢": "Аттракционы",
 };
 
-export const iconLabel = (value: string) => pickerLabels[value.replace(/\uFE0F/g, "")] ?? "Иллюстрация";
+const pickerTranslations: Record<string, { en: string; kk: string }> = {
+  "🍦": { en: "Ice cream", kk: "Балмұздақ" }, "🍿": { en: "Cinema", kk: "Кино" },
+  "⚽": { en: "Football", kk: "Футбол добы" }, "🎮": { en: "Game", kk: "Ойын" },
+  "🍕": { en: "Pizza", kk: "Пицца" }, "🎁": { en: "Gift", kk: "Сыйлық" },
+  "🧸": { en: "Toy", kk: "Ойыншық" }, "🚲": { en: "Bike", kk: "Велосипед" },
+  "📱": { en: "Phone", kk: "Телефон" }, "🎨": { en: "Palette", kk: "Бояулар" },
+  "🍫": { en: "Chocolate", kk: "Шоколад" }, "🎢": { en: "Rides", kk: "Аттракциондар" },
+};
+export const iconLabel = (value: string, language: Language = "ru") => {
+  const icon = value.replace(/\uFE0F/g, "");
+  if (language === "ru") return pickerLabels[icon] ?? "Иллюстрация";
+  return pickerTranslations[icon]?.[language] ?? (language === "kk" ? "Сурет" : "Picture");
+};
 
 export function BookserIcon({ value, size = 24, line = false, fallback = "book" }: {
   value?: string; size?: number; line?: boolean; fallback?: "book" | "gift";

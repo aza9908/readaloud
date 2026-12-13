@@ -12,7 +12,7 @@ import { successFeedback } from "@/lib/haptics";
 import { useGuidePreferences } from "./GuidePreferences";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import { BookserIcon } from "./BookserIcon";
-import { rewardMoment, seenKey, type SeenState } from "@/lib/childHome";
+import { rewardMoment, seenKey, type SeenState, type RewardMoment } from "@/lib/childHome";
 import { BADGE_COPY, BADGE_ICON, REWARD } from "@/lib/childCopy";
 import type { Language } from "@/lib/types";
 
@@ -39,12 +39,13 @@ const RAIN = Array.from({ length: 12 }, (_, i) => ({ left: 6 + ((i * 37) % 88), 
 export function RewardSheet({ reward, onClose }: { reward: Reward | null; onClose: () => void }) {
   const { language } = useGuidePreferences();
   const c = COPY[language] ?? COPY.ru;
+  const open = !!reward;
   useEffect(() => {
-    if (!reward) return;
+    if (!open) return;
     playEffect("coins");
     successFeedback();
-  }, [reward]);
-  return <Dialog.Root open={!!reward} onOpenChange={open => { if (!open) onClose(); }}>
+  }, [open]);
+  return <Dialog.Root open={open} onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="room-scrim reward-scrim" />
       {reward && <Dialog.Content className="room-sheet reward-sheet" aria-describedby={reward.text ? "reward-text" : undefined}>
@@ -73,7 +74,7 @@ export function RewardSheet({ reward, onClose }: { reward: Reward | null; onClos
  */
 export function useRewardMoment(profile: { id: string; coins?: number; booksCompleted?: number } | null,
   achievements: { id: string }[] | null, language: Language): [Reward | null, () => void] {
-  const [reward, setReward] = useState<Reward | null>(null);
+  const [moment, setMoment] = useState<RewardMoment | null>(null);
   const key = profile ? seenKey(profile.id) : null;
   const coins = profile?.coins ?? 0, books = profile?.booksCompleted ?? 0;
   const badges = achievements?.map(a => a.id).sort().join(",");
@@ -83,16 +84,17 @@ export function useRewardMoment(profile: { id: string; coins?: number; booksComp
     let seen: SeenState | null = null;
     try { seen = JSON.parse(localStorage.getItem(key) || "null"); } catch { /* Start over. */ }
     try { localStorage.setItem(key, JSON.stringify(now)); } catch { /* Celebrate this time only. */ }
-    const moment = rewardMoment(seen, now);
-    if (!moment) return;
-    const c = REWARD[language] ?? REWARD.ru;
-    if (moment.kind === "book") setReward({ title: c.book, text: c.bookText, amount: moment.coins ? `+${moment.coins}` : undefined, unit: "coins" });
-    else if (moment.kind === "coins") setReward({ title: c.coins, text: c.coinsText, amount: `+${moment.coins}`, unit: "coins" });
-    else {
-      const copy = BADGE_COPY[moment.id]?.[language] ?? BADGE_COPY[moment.id]?.ru;
-      setReward({ title: c.badge, amount: copy?.title, text: copy?.goal,
-        art: <span className="reward-badge"><BookserIcon value={BADGE_ICON[moment.id] ?? "star"} size={96} /></span> });
-    }
-  }, [key, coins, books, badges, language]);
-  return [reward, () => setReward(null)];
+    const next = rewardMoment(seen, now);
+    if (next) setMoment(next);
+  }, [key, coins, books, badges]);
+  // Keep the event, not its translated text. A language change while the
+  // sheet is visible should translate it without replaying the celebration.
+  const close = () => setMoment(null);
+  if (!moment) return [null, close];
+  const c = REWARD[language];
+  if (moment.kind === "book") return [{ title: c.book, text: c.bookText, amount: moment.coins ? `+${moment.coins}` : undefined, unit: "coins" }, close];
+  if (moment.kind === "coins") return [{ title: c.coins, text: c.coinsText, amount: `+${moment.coins}`, unit: "coins" }, close];
+  const copy = BADGE_COPY[moment.id]?.[language];
+  return [{ title: c.badge, amount: copy?.title, text: copy?.goal,
+    art: <span className="reward-badge"><BookserIcon value={BADGE_ICON[moment.id] ?? "star"} size={96} /></span> }, close];
 }

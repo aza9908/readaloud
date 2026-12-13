@@ -3,7 +3,7 @@ import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
 import { checkKazakhPronunciation } from "./kazakhPhrase.browser.mjs";
 import { passParentGate } from "./parentCode.browser.mjs";
-import { clippedOnSmallPhone, dismissRewards, openShelf } from "./childShell.browser.mjs";
+import { shelfLanguages, clippedOnSmallPhone, dismissRewards, openShelf } from "./childShell.browser.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -88,11 +88,13 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
       },
     });
   });
-  const backToProfiles = new URL(page.url()).pathname === "/dashboard" ? "Назад" : "Читатели";
+  const fromDashboard = new URL(page.url()).pathname === "/dashboard";
+  if (!fromDashboard) await shelfLanguages(page).getByRole("button", { name: /Русский/ }).click();
+  const backToProfiles = fromDashboard ? "Назад" : "Читатели";
   await page.getByRole("button", { name: backToProfiles, exact: true }).click();
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
   await openShelf(page);
-  const russian = page.getByRole("group", { name: "Язык книг" }).getByRole("button", { name: /Русский/ });
+  const russian = shelfLanguages(page).getByRole("button", { name: /Русский/ });
   const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
   await russian.click();
   await chooseBook.getByText("Полевые заметки", {exact: true}).waitFor();
@@ -202,6 +204,17 @@ async function check(screen) {
     await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .shyraq-rig")
       ?.style.getPropertyValue("--voice-level")) >= .15);
     await button("Остановить озвучку").click();
+    // A language switch via the settings sheet must cancel the old intro and its captions.
+    await button("Послушать Шырақа").click();
+    await page.locator(".guide-landing-art .shyraq-avatar[data-speaking=true]").waitFor();
+    await button("Настройки помощника").click();
+    await page.locator(".guide-settings").getByRole("button", { name: "English", exact: true }).click();
+    await button("Close").click();
+    await button("Listen to Shyraq").waitFor();
+    assert.equal(await page.locator("#start .guide-karaoke, .guide-landing-art .shyraq-avatar[data-speaking=true]").count(), 0);
+    await page.locator(".guide-landing-languages button[lang=kk]").click();
+    await button("Шырақты тыңдау").waitFor();
+    await page.locator(".guide-landing-languages button[lang=ru]").click();
     await button("Что мы будем делать?").click();
     await page.getByRole("status").filter({hasText:"Откроем сказку"}).waitFor();
     await page.locator(".guide-landing-art canvas[data-ready=true]").waitFor();
@@ -353,9 +366,27 @@ async function check(screen) {
     await inspect("library-dark");
     await shelf.scrollIntoViewIfNeeded();
     await inspect("shelf");
-    const lang = page.getByRole("group", { name: "Язык книг" });
+    const lang = shelfLanguages(page);
+    async function checkRewards({ code, title, time, badge, close, menu, cards, album, space }) {
+      await page.locator(`.child-tabs[lang="${code}"]`).waitFor();
+      assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("bookser.guide.preferences")).language), code);
+      await button(title).click();
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      await dialog.getByText(time, { exact: true }).waitFor();
+      await dialog.getByText(badge, { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: close, exact: true }).click();
+      await dialog.waitFor({ state: "hidden" });
+      await button(menu).click();
+      await button(cards).click();
+      const collection = page.getByRole("dialog", { name: album, exact: true });
+      await collection.getByText(space, { exact: true }).waitFor();
+      await collection.getByRole("button", { name: close, exact: true }).click();
+      await collection.waitFor({ state: "hidden" });
+    }
     await lang.getByRole("button", { name: /Қазақ/ }).click();
     await page.locator('[data-book-id="hare"]').waitFor();
+    await checkRewards({ code: "kk", title: "Жүлделер", time: "Оқу уақыты", badge: "Кішкентай оқырман", close: "Жабу",
+      menu: "Сабақтар", cards: "Карталар", album: "Жинағым", space: "Ғарыш" });
     await lang.getByRole("button", { name: /Русский/ }).click();
     await shelf.waitFor();
     await button("Занятия").click();
@@ -379,6 +410,8 @@ async function check(screen) {
     await button("Назад").click();
     await shelf.waitFor();
     await lang.getByRole("button", { name: /English/ }).click();
+    await checkRewards({ code: "en", title: "Rewards", time: "Reading time", badge: "Little reader", close: "Close",
+      menu: "Activities", cards: "Cards", album: "Collection", space: "Space" });
     await page.locator('[data-book-id="bruno"] .shelf-choice').click();
     const resume = page.getByRole("dialog", { name: "Continue reading?" });
     await resume.locator('[data-art="bruno-library"] img').evaluate(img => img.decode());
@@ -407,7 +440,7 @@ async function check(screen) {
       assert.ok(bounds.y + bounds.height <= dock.y + 1, "The whole illustration can be viewed above the controls");
       await inspect("bruno-illustration");
     }
-    // An English book has an English reader (the app language here is Russian).
+    // Both the interface and the selected story are now in English.
     const enterScene = button("Inside the story");
     await enterScene.click();
     const exploration = page.getByRole("dialog", { name: "Inside the story" });
@@ -440,6 +473,9 @@ async function check(screen) {
     await inspect("large-type");
     await button("Switch to the light theme").click();
     await button("Back").click();
+    await page.locator('[data-book-id="bruno"]').waitFor();
+    assert.equal(await lang.getByRole("button", { name: "English" }).getAttribute("aria-pressed"), "true");
+    await lang.getByRole("button", { name: /Русский/ }).click();
     await shelf.waitFor();
     await button("Читатели").click();
     await button("Я родитель").click();
@@ -469,7 +505,7 @@ async function check(screen) {
     await historyToggle.press("Enter");
     await historyFilters.waitFor();
     await history.locator(".report-session").first().waitFor();
-    const english = historyFilters.getByRole("button",{name:"English",exact:true});
+    const english = historyFilters.getByRole("button",{name:"Английский",exact:true});
     await english.click();
     assert.equal(await english.getAttribute("aria-pressed"),"true");
     await historyToggle.click();

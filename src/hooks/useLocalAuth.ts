@@ -2,12 +2,14 @@ import { useEffect, useSyncExternalStore } from "react";
 import { getAuth, getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
 import { app, auth, familyApp, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
+import { AUTH_ERRORS, type AuthProblem } from "@/lib/accessCopy";
+import { useGuidePreferences } from "./useGuidePreferences";
 import { isNativeApp } from "@/lib/platform";
 import { firebaseProvider, firebaseSignIn, rememberProvider, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
 
 export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
-type AuthView = LocalSession & { loading: boolean; busy: boolean; error: string | null };
+type AuthView = LocalSession & { loading: boolean; busy: boolean; error: AuthProblem | null };
 const restoredKey = "bookser.local-session-migrated";
 const redirectKey = "bookser.google-redirect";
 let state: AuthView = { user: null, families: [], loading: true, busy: false, error: null };
@@ -61,19 +63,13 @@ async function boot() {
     }
     update(session);
   } catch {
-    update({ error: "Не удалось открыть сохранённую сессию Bookser. Обновите страницу и попробуйте ещё раз." });
+    update({ error: "restored" });
   } finally { update({ loading: false }); }
 }
 
-const failure: Record<AccountProvider, string> = isNativeApp ? {
-  google: "Не удалось войти через Google. Попробуйте ещё раз или войдите через Apple.",
-  apple: "Не удалось войти через Apple. Проверьте, что на iPhone выполнен вход в Apple ID, и попробуйте ещё раз.",
-  telegram: "Вход через Telegram доступен на сайте bookser.airl.kz.",
-} : {
-  google: "Не удалось войти через Google. Повторите попытку в Safari или Chrome.",
-  apple: "Не удалось войти через Apple. Повторите попытку в Safari.",
-  telegram: "Не удалось войти через Telegram. Проверьте, что вход подтверждён в Telegram, и попробуйте ещё раз.",
-};
+const failure: Record<AccountProvider, AuthProblem> = isNativeApp
+  ? { google: "nativeGoogle", apple: "nativeApple", telegram: "telegramWeb" }
+  : { google: "google", apple: "apple", telegram: "telegram" };
 
 async function login(provider: AccountProvider = "google") {
   update({ error: null, busy: true });
@@ -116,7 +112,7 @@ async function login(provider: AccountProvider = "google") {
 async function loginAsGuest() {
   update({ error: null, busy: true });
   try { update(await localRequest<LocalSession>("auth/guest", {})); }
-  catch { update({ error: "Не удалось открыть гостевую библиотеку. Попробуйте ещё раз." }); }
+  catch { update({ error: "guest" }); }
   finally { update({ busy: false }); }
 }
 
@@ -124,7 +120,7 @@ async function logout() {
   try {
     update(await localRequest<LocalSession>("auth/logout", {}));
     storageSet("localStorage", restoredKey, "1");
-  } catch { update({ error: "Не удалось завершить сессию. Попробуйте ещё раз." }); }
+  } catch { update({ error: "logout" }); }
 }
 
 /** The server erases the family and returns whichever one stays open in this browser. */
@@ -141,7 +137,9 @@ export async function chooseLocalFamily(uid: string) {
 }
 
 export function useLocalAuth() {
+  const { language } = useGuidePreferences();
   const current = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => { initial ??= boot(); }, []);
-  return { ...current, login, loginAsGuest, logout };
+  const error = current.error ? AUTH_ERRORS[current.error][language] : null;
+  return { ...current, error, login, loginAsGuest, logout };
 }

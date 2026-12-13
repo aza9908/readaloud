@@ -1,3 +1,4 @@
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, BookOpen } from "lucide-react";
@@ -31,7 +32,7 @@ export function FirstRunIntro({ uid, reader, voice, voiced, onDone }: {
   voiced: boolean;
   onDone: (path: string) => void;
 }) {
-  const language = reader.defaultLanguage;
+  const { language } = useGuidePreferences();
   const copy = FIRST_RUN[language];
   const { caption, line, say, clear } = useSpokenLine(voice);
   const [step, setStep] = useState<0 | 1 | 2>(0);

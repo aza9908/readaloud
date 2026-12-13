@@ -5,7 +5,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
-import { dismissRewards, openShelf } from "./childShell.browser.mjs";
+import { shelfLanguages, dismissRewards, openShelf } from "./childShell.browser.mjs";
 
 const firestore = process.env.FIRESTORE_EMULATOR_HOST;
 const auth = process.env.FIREBASE_AUTH_EMULATOR_HOST;
@@ -207,7 +207,7 @@ function installTestAudio({ firestore, auth }) {
   }});
 }
 
-// The reader speaks the book's language, so «listening on this device» comes in RU, KK or EN.
+// The shelf selects the app language, so «listening on this device» comes in RU, KK or EN.
 const LISTENING_ON_DEVICE = ["Слушаю на устройстве", "Құрылғыда тыңдап тұрмын", "Listening on this device"];
 async function waitForListening(page) {
   await page.waitForFunction(labels => labels.includes(document.querySelector(".reader-controls .eyebrow")?.textContent)
@@ -231,7 +231,7 @@ async function check(engine) {
   // Shyraq opens a tricky-word warm-up before a new book; openStory closes it explicitly.
   let warmups = 0;
   process.on("exit", () => { if (warmups) console.log(`warm-up shown ${warmups} time(s)`); });
-  // The reader speaks the book's language: Kazakh and English books show Kazakh and English labels.
+  // The language selected on the shelf also applies to reader controls.
   const READER = { "Послушать страницу": ["Бетті тыңдау", "Listen to the page"], "Продолжить чтение": ["Оқуды жалғастыру", "Continue reading"],
     "Читать вслух": ["Дауыстап оқу", "Read aloud"], "Читать на устройстве": ["Құрылғыда оқу", "Read on this device"],
     "Пауза": ["Үзіліс", "Pause"], "Следующая страница": ["Келесі бет", "Next page"], "Предыдущая страница": ["Алдыңғы бет", "Previous page"],
@@ -280,7 +280,7 @@ async function check(engine) {
     }
     await page.getByRole("button", { name: /Тест чтения/ }).click();
     await openShelf(page);
-    const languageGroups = page.getByRole("group", { name: "Язык книг" });
+    const languageGroups = shelfLanguages(page);
     const names = { ru: /Русский/, kk: /Қазақша/, en: /English/ };
     for (const { lang, pack, file, before } of samples) {
       const id = "device-" + engine + "-" + lang;
@@ -338,7 +338,7 @@ async function check(engine) {
       await db.doc("books/" + id).set({ ownerId: uid, isCustom: true, title: id, language: lang,
         coverEmoji: "📖", band: "8-9", pages, totalWords: pages.join(" ").split(/\s+/u).length, createdAt: Date.now() });
       // The shelf is fetched on entering the library, so reopen it after the fixture is saved.
-      await button("Читатели").click();
+      await page.getByRole("button", { name: /^(Читатели|Оқырмандар|Readers)$/ }).click();
       await page.getByRole("button", { name: /Тест чтения/ }).click();
       await openShelf(page);
       await languageGroups.getByRole("button", { name: names[lang] }).click();

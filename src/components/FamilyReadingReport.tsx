@@ -1,60 +1,67 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { dayCount, LIBRARY_COPY, PROGRESS } from "@/lib/childCopy";
+import { READER_COPY } from "@/lib/readerCopy";
+import { REPORT_COPY, reportDuration } from "@/lib/reportCopy";
 import { dayBefore, readingReport } from "@/lib/readingReport";
 import type { ReadingSession } from "@/lib/types";
 
-const periods = [{value:7,label:"7 дней"}, {value:30,label:"30 дней"}, {value:0,label:"Всё время"}];
-const number = new Intl.NumberFormat("ru-RU");
-
-function duration(ms: number) {
-  const total = Math.round(ms / 1000);
-  if (!total) return ms ? "< 1 сек" : "0 мин";
-  const minutes = Math.floor(total / 60), seconds = total % 60;
-  return [minutes && minutes + " мин", seconds && seconds + " сек"].filter(Boolean).join(" ");
-}
-
-export function FamilyReadingReport({sessions}: {sessions: ReadingSession[]}) {
+export function FamilyReadingReport({ sessions }: { sessions: ReadingSession[] }) {
+  const { language } = useGuidePreferences();
+  const copy = REPORT_COPY[language];
+  const number = new Intl.NumberFormat(language);
   const [period, setPeriod] = useState(30);
-  const stats = readingReport(sessions, period ? dayBefore(new Date(),period-1) : "");
+  const stats = readingReport(sessions, period ? dayBefore(new Date(), period - 1) : "");
   const assessed = stats.matched + stats.practice;
   const metrics = [
-    ["Слов прочитано", number.format(stats.words)], ["Пропущено слов", number.format(stats.skipped)], ["Дней с занятиями", number.format(stats.activeDays.size)],
-    ["Время чтения", duration(stats.ms)], ["Средняя скорость", stats.pace === null ? "—" : stats.pace + " сл/мин"], ["Дочитано книг", number.format(stats.books)],
+    [PROGRESS[language].words, number.format(stats.words)], [copy.skipped, number.format(stats.skipped)],
+    [copy.days, number.format(stats.activeDays.size)], [LIBRARY_COPY[language].time, reportDuration(language, stats.ms)],
+    [copy.pace, stats.pace === null ? "—" : number.format(stats.pace) + " " + READER_COPY[language].wpm],
+    [PROGRESS[language].books, number.format(stats.books)],
   ];
-  return <section className="card family-reading-report" aria-label="Подробный отчёт о чтении">
+  return <section lang={language} className="card family-reading-report" aria-label={copy.detail}>
     <div className="report-section-heading">
-      <h2>Чтение за период</h2>
-      <div className="report-period" role="group" aria-label="Период отчёта">
-        {periods.map(({value,label}) => <button aria-pressed={period === value} key={value} onClick={() => setPeriod(value)}>{label}</button>)}
+      <h2>{copy.title}</h2>
+      <div className="report-period" role="group" aria-label={copy.period}>
+        {[7, 30, 0].map(value => <button type="button" aria-pressed={period === value} key={value} onClick={() => setPeriod(value)}>
+          {value ? dayCount(language, value) : copy.all}
+        </button>)}
       </div>
     </div>
-    <dl className="report-figures">{metrics.map(([label,value]) =>
+    <dl className="report-figures">{metrics.map(([label, value]) =>
       <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <div className="report-notes">
-      <section><h3>Проверка произношения</h3>
-        <p>{assessed ? <>Совпадений с образцом — <strong className="report-ratio">{stats.matched} из {assessed}</strong>.</> : "За этот период пока нет оценённых попыток."}</p>
-        {stats.practice > 0 && <p>Попыток для повторения — {stats.practice}.</p>}
-        {stats.unclear > 0 && <p>Записей без уверенной оценки — {stats.unclear}.</p>}
+      <section><h3>{copy.pronunciation}</h3>
+        <p>{assessed ? <>{copy.matches} — <strong className="report-ratio">{copy.ratio(stats.matched, assessed)}</strong>.</> : copy.noAttempts}</p>
+        {stats.practice > 0 && <p>{copy.retries} — {stats.practice}.</p>}
+        {stats.unclear > 0 && <p>{copy.unscored} — {stats.unclear}.</p>}
       </section>
-      <section><h3>Понимание прочитанного</h3>
-        <p>{stats.questions ? <>Верных ответов — <strong className="report-ratio">{stats.correct} из {stats.questions}</strong>.</> : "За этот период нет сохранённых ответов на вопросы по книгам."}</p>
+      <section><h3>{copy.comprehension}</h3>
+        <p>{stats.questions ? <>{copy.correct} — <strong className="report-ratio">{copy.ratio(stats.correct, stats.questions)}</strong>.</> : copy.noAnswers}</p>
       </section>
     </div>
-    {stats.legacy && <p className="report-footnote">Прежние занятия без дневной разбивки учтены по дате сохранения. Данные о звуках и пропусках доступны для новых занятий.</p>}
+    {stats.legacy && <p className="report-footnote">{copy.legacy}</p>}
   </section>;
 }
 
-export function SessionDetail({session:s}: {session: ReadingSession}) {
+export function SessionDetail({ session: s }: { session: ReadingSession }) {
+  const { language } = useGuidePreferences();
+  const copy = REPORT_COPY[language];
   const sound = s.pronunciation;
-  const page = (s.currentPage+1) + (s.pageCount ? " из " + s.pageCount : "");
-  const rows = [
-    [s.completed ? "Дочитано" : "Закладка", "Страница " + page + (s.positionPct !== undefined ? " · " + s.positionPct + "%" : "")],
-    !s.completed && ["Место в тексте", s.nextWord ? "Следующее слово «" + s.nextWord + "»" : "Позиция " + (s.currentWordIndex+1)],
-    s.skippedWords !== undefined && ["Пропущено слов", s.skippedWords],
-    !!s.struggledWords?.length && ["Слова для повторения", s.struggledWords.join(", ")],
-    ["Произношение", sound ? "Совпало " + sound.matched + ", для повторения " + sound.practice + ", без оценки " + sound.unclear : "В этом занятии звуки не проверялись."],
-    !!sound?.practiceWords?.length && ["Практика звуков", sound.practiceWords.join(", ")],
-    s.quiz && ["Вопросы по книге", s.quiz.correct + " из " + s.quiz.total],
-    s.retell && ["Пересказ", s.retell.score + " из 100" + (s.retell.missed.length ? ". Не прозвучало: " + s.retell.missed.join("; ") : ". Главное рассказано")],
+  const page = s.pageCount ? READER_COPY[language].pageOf(s.currentPage + 1, s.pageCount) : copy.page(s.currentPage + 1);
+  const original = (words: string[]) => <bdi lang={s.language}>{words.join(", ")}</bdi>;
+  const items: [string, ReactNode][] = [
+    [s.completed ? copy.finished : copy.bookmark, page + (s.positionPct !== undefined ? " · " + s.positionPct + "%" : "")],
+    [copy.location, !s.completed && (s.nextWord ? <>{copy.next} {original([s.nextWord])}</> : copy.position + " " + (s.currentWordIndex + 1))],
+    [copy.skipped, s.skippedWords],
+    [copy.practiceWords, !!s.struggledWords?.length && original(s.struggledWords)],
+    [copy.speech, sound ? copy.result(sound.matched, sound.practice, sound.unclear) : copy.noSpeech],
+    [copy.sounds, !!sound?.practiceWords?.length && original(sound.practiceWords)],
+    [copy.quiz, s.quiz && copy.ratio(s.quiz.correct, s.quiz.total)],
+    [copy.retell, s.retell && <>{copy.ratio(s.retell.score, 100)} · {s.retell.missed.length
+      ? <>{copy.missed} — {original(s.retell.missed)}</> : copy.complete}</>],
   ];
-  return <dl className="report-session-details">{rows.map(row => Array.isArray(row) && <div key={row[0]}><dt>{row[0]}</dt><dd>{row[1]}</dd></div>)}</dl>;
+  return <dl lang={language} className="report-session-details">
+    {items.map(([label, value]) => value !== false && value != null && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
 }

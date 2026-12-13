@@ -1,21 +1,8 @@
 /**
- * readerCopy.ts — every word of the reading screen's own interface, in all three languages.
- *
- * One rule: inside the reader the BOOK's language decides the language of the chrome (buttons,
- * meters, sheets), of Shyraq's bubble and voice, and of the recorded guide clips. An English book
- * gets an English reader, a Kazakh book a Kazakh one, a Russian book a Russian one. The app's own
- * interface language (`useGuidePreferences().language`) applies only outside the reader.
- * `readerLanguage(book)` is that single source of truth; ReadingPage passes its result down.
- *
- * test/readerCopy.test.mjs fails if a string is missing in a language, is empty, or is written in
- * another language (Cyrillic in English, Russian left in the Kazakh table, Latin in Russian).
+ * Reader controls, menus and Shyraq's prompts follow the selected app language.
+ * Pass the book language to the passage, word pronunciation, syllables and recogniser.
  */
 import type { Language } from "./types";
-
-/** The language of the whole reading screen: the book's own language. */
-export function readerLanguage(book: { language: Language } | null | undefined, fallback: Language): Language {
-  return book?.language ?? fallback;
-}
 
 function ruPlural(n: number, one: string, few: string, many: string) {
   const m10 = Math.abs(n) % 10, m100 = Math.abs(n) % 100;
@@ -248,18 +235,18 @@ export const RECORDING_COPY: Record<Language, Record<"record" | "microphone" | "
     recognize: "The phrase wasn't recognised. You can try again." },
 };
 
-/** The guide settings sheet (GuidePreferences): in the reader it speaks the book's language. */
+/** The guide settings sheet controls language across the app. */
 export const GUIDE_SETTINGS_COPY: Record<Language, {
   short: string; title: string; language: string; spoken: string; effects: string; warmup: string; fastHighlight: string; dark: string; close: string;
 }> = {
-  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык Шырақа", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
-  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Шырақтың тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
-  en: { short: "More", title: "Reading buddy settings", language: "Shyraq’s language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
+  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык приложения", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
+  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Қолданба тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
+  en: { short: "More", title: "Reading buddy settings", language: "App language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
 };
 
 /**
  * The speech engine (useSpeechReader, owned by the reading-engine work) reports its hints and errors
- * in Russian. On a Kazakh or English book they are shown in the book's language: known messages are
+ * in Russian. For Kazakh and English interfaces, known messages are
  * translated, anything else becomes a general line, so no Russian is left on a non-Russian reader.
  */
 const ENGINE_MESSAGES: Record<string, Record<"kk" | "en", string>> = {

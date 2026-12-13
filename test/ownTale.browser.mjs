@@ -227,10 +227,10 @@ try {
   // The sheet in Kazakh and English: the same three steps in the parent's interface language.
   const tales = {
     kk: { text: "Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті. Түлкі қарап тұра беріпті.",
-      title: "Түлкі мен қырғауыл", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
+      title: "Түлкі мен қырғауыл", add: "Өз кітабымды қосу", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
       fits: /балаларға лайық$/, cover: "Әрі қарай: мұқаба", first: "1-мұқаба", proof: "Мәтінді тексеру", none: "Қате табылмады." },
     en: { text: "Once upon a time a little red hen found some grains of wheat. “Who will help me plant the wheat?” she asked. “Not I,” said the cat. “Not I,” said the dog. So she planted it herself.",
-      title: "The Little Red Hen", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
+      title: "The Little Red Hen", add: "Add my own book", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
       fits: /^Good for ages/, cover: "Next: cover", first: "Cover 1", proof: "Check the text", none: "No mistakes found." },
   };
   for (const [ui, copy] of Object.entries(tales)) {
@@ -245,7 +245,7 @@ try {
     const tab = await other.newPage();
     tab.on("pageerror", error => errors.push(error.stack || error.message));
     await tab.goto(base + "/library?profile=reader");
-    await tab.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
+    await tab.getByRole("button", { name: copy.add, exact: true }).click();
     const pad = tab.getByRole("group", { name: copy.digits, exact: true });
     for (const digit of "2580") await pad.getByRole("button", { name: digit, exact: true }).click();
     const own = tab.getByRole("dialog", { name: copy.dialog });

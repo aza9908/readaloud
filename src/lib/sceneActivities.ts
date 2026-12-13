@@ -1,3 +1,5 @@
+import type { Language } from "./types";
+
 export type SceneClue = readonly [question: string, answer: string, decoyA: string, decoyB: string];
 
 export const sceneClues: Readonly<Partial<Record<string, SceneClue>>> = {
@@ -38,3 +40,91 @@ export const sceneClues: Readonly<Partial<Record<string, SceneClue>>> = {
   "en:undersea-4": ["What do the friends discover in the cave?", "A pearl", "A little boat", "An anchor"],
   "en:benny-3": ["Who does Benny meet on the hill?", "An old tortoise", "A fox", "A frog"],
 };
+
+// The illustration belongs to the book. Its mini-game belongs to the interface.
+// Keep each alternative tied to the exact source scene and to the same correct choice.
+type SceneTranslation = readonly [...SceneClue, description: string];
+const translated: Readonly<Partial<Record<string, SceneTranslation>>> = {
+  "kk:kolobok-1": ["Әже Бауырсақты суыту үшін қайда қойды?", "Терезе алдына", "Сөреге", "Орындыққа", "Бауырсақ терезе алдында суып жатыр."],
+  "kk:kolobok-2": ["Бауырсақ қайда домалап кетті?", "Орман соқпағына", "Көпірге", "Бақшаға", "Бауырсақ орман соқпағымен домалап барады."],
+  "kk:kolobok-3": ["Түймедақтардың арасында әнді кім тыңдап отыр?", "Қоян", "Қасқыр", "Аю", "Қоян Бауырсақтың әнін тыңдап отыр."],
+  "kk:kolobok-4": ["Бауырсақ қарағайлардың арасында кімді кездестірді?", "Қасқырды", "Түлкіні", "Қоянды", "Бауырсақ қарағайлардың арасында қасқырды кездестірді."],
+  "kk:kolobok-5": ["Құлаған ағаштың жанында Бауырсаққа кім еңкейді?", "Аю", "Қоян", "Әже", "Аю Бауырсаққа қарай еңкейді."],
+  "kk:kolobok-6": ["Бауырсақ қайда шықты?", "Түлкінің тұмсығына", "Бұтаққа", "Түбірге", "Бауырсақ түлкінің тұмсығына шықты."],
+  "kk:teremok-1": ["Даладағы үйшікті кім тапты?", "Тышқан", "Бақа", "Түлкі", "Тышқан далада кішкентай үйшік тауып алды."],
+  "kk:teremok-4": ["Үйшіктің төбесіне кім шықты?", "Аю", "Тышқан", "Қоян", "Үйшіктің төбесіне аю шықты."],
+  "kk:masha-1": ["Маша орманға не алып барды?", "Себет", "Қолшатыр", "Шам", "Маша орманға себет алып барды."],
+  "kk:masha-3": ["Маша қайда тығылды?", "Қорапқа", "Пештің артына", "Орындықтың астына", "Маша үлкен қорапқа тығылды."],
+  "kk:turnip-1": ["Атай шалқанның қай жерінен ұстап тартып жатыр?", "Жапырағынан", "Арқаннан", "Бұтағынан", "Атай шалқанның жапырағынан ұстап тартып жатыр."],
+  "kk:turnip-6": ["Шалқанды жұлуға ең соңында кім көмектесті?", "Тышқан", "Мысық", "Жучка", "Ең соңында кішкентай тышқан көмектесті."],
+  "kk:plate-berries-4": ["Орман алаңқайында қандай аң кездесті?", "Борсық", "Тиін", "Қасқыр", "Орман алаңқайында борсық кездесті."],
+  "en:kolobok-1": ["Where did Grandma leave Kolobok to cool?", "On the windowsill", "On a shelf", "On a bench", "Kolobok is cooling on the windowsill."],
+  "en:kolobok-2": ["Where did Kolobok roll?", "Onto a forest path", "Onto a bridge", "To the garden", "Kolobok rolls along a forest path."],
+  "en:kolobok-3": ["Who is listening to the song among the daisies?", "A hare", "A wolf", "A bear", "A hare listens to Kolobok’s song."],
+  "en:kolobok-4": ["Who did Kolobok meet among the pine trees?", "A wolf", "A fox", "A hare", "Kolobok met a wolf among the pines."],
+  "en:kolobok-5": ["Who leaned over Kolobok by the fallen tree?", "A bear", "A hare", "Grandma", "A bear leaned over Kolobok."],
+  "en:kolobok-6": ["Where did Kolobok climb?", "Onto the fox’s nose", "Onto a branch", "Onto a stump", "Kolobok climbed onto the fox’s nose."],
+  "en:teremok-1": ["Who found the little house in the field?", "A mouse", "A frog", "A fox", "A mouse found a little house in the field."],
+  "en:teremok-4": ["Who climbed onto the roof?", "A bear", "A mouse", "A hare", "A bear climbed onto the roof."],
+  "en:masha-1": ["What did Masha take to the forest?", "A basket", "An umbrella", "A lantern", "Masha took a basket to the forest."],
+  "en:masha-3": ["Where did Masha hide?", "In a box", "Behind the stove", "Under a bench", "Masha hid inside a big box."],
+  "en:turnip-1": ["What is Grandpa holding as he pulls the turnip?", "The leaves", "A rope", "A branch", "Grandpa is pulling the turnip by its leaves."],
+  "en:turnip-6": ["Who was the last to help pull up the turnip?", "The mouse", "The cat", "The dog", "The little mouse was the last to help."],
+  "en:plate-berries-4": ["Which animal is in the forest clearing?", "A badger", "A squirrel", "A wolf", "A badger is in the forest clearing."],
+  "ru:goldfish-1": ["Чем рыбак поймал золотую рыбку?", "Сетью", "Корзиной", "Ведром", "Рыбак поймал золотую рыбку сетью."],
+  "ru:goldfish-2": ["Куда старик отпустил рыбку?", "В воду", "В ведро", "В лодку", "Старик отпустил рыбку в воду."],
+  "ru:goldfish-3": ["Кому старик рассказал дома о рыбке?", "Старухе", "Другу", "Соседу", "Старик рассказал старухе о золотой рыбке."],
+  "ru:goldfish-4": ["Что лежит на столе?", "Свежий хлеб", "Золотая рыбка", "Зелёное яблоко", "На столе лежит свежий хлеб."],
+  "ru:goldfish-5": ["Куда нырнула золотая рыбка?", "Под волну", "В камыши", "В лодку", "Золотая рыбка нырнула под волну."],
+  "ru:goldfish-6": ["Где сидят старик и старуха в конце сказки?", "В старом доме", "В лодке", "Во дворце", "В конце сказки они снова сидят в старом доме."],
+  "ru:ertostik-1": ["Перед чем стоит Ер Төстік с семьёй?", "Перед юртой", "Перед мостом", "Перед крепостью", "Герой с семьёй стоит перед юртой."],
+  "ru:ertostik-2": ["Как Ер Төстік переправился через реку?", "На коне", "На лодке", "На повозке", "Герой переправился через реку на коне."],
+  "ru:ertostik-3": ["Кого Ер Төстік увидел в пещере?", "Волшебных коней", "Золотых рыбок", "Белых зайцев", "В пещере герой увидел волшебных коней."],
+  "ru:ertostik-5": ["С кем Ер Төстік вернулся домой?", "С братьями", "С друзьями", "С соседями", "Герой вернулся домой с братьями."],
+  "ru:ertostik-6": ["Какой инструмент держит рассказчик?", "Домбру", "Свирель", "Барабан", "В руках у рассказчика домбра."],
+  "ru:aisulu-1": ["Что делает Айсулу перед юртой?", "Читает книгу", "Рисует", "Спит", "Айсулу читает книгу перед юртой."],
+  "ru:foxhare-2": ["Что лиса показала в огороде?", "Морковь", "Яблоко", "Картошку", "Лиса показала морковь."],
+  "en:goldfish-1": ["What did the fisherman use to catch the golden fish?", "A net", "A basket", "A bucket", "The fisherman caught the golden fish in a net."],
+  "en:goldfish-2": ["Where did the old man let the fish go?", "Into the water", "Into a bucket", "Into a boat", "The old man let the fish swim away."],
+  "en:goldfish-3": ["Who did the old man tell about the fish at home?", "His wife", "His friend", "His neighbour", "The old man told his wife about the golden fish."],
+  "en:goldfish-4": ["What is on the table?", "Fresh bread", "A golden fish", "A green apple", "There is fresh bread on the table."],
+  "en:goldfish-5": ["Where did the golden fish dive?", "Under a wave", "Into the reeds", "Into a boat", "The golden fish dived under a wave."],
+  "en:goldfish-6": ["Where are the old man and his wife at the end?", "In their old home", "In a boat", "In a palace", "They are back in their old home."],
+  "en:ertostik-1": ["What is Er Tostik standing in front of with his family?", "A yurt", "A bridge", "A fort", "Er Tostik and his family are standing in front of a yurt."],
+  "en:ertostik-2": ["How did Er Tostik cross the river?", "On horseback", "By boat", "By cart", "Er Tostik crossed the river on horseback."],
+  "en:ertostik-3": ["What did Er Tostik see in the cave?", "Magic horses", "Golden fish", "White hares", "Er Tostik saw magic horses in the cave."],
+  "en:ertostik-5": ["Who came home with Er Tostik?", "His brothers", "His friends", "His neighbours", "Er Tostik came home with his brothers."],
+  "en:ertostik-6": ["What instrument is the storyteller holding?", "A dombra", "A flute", "A drum", "The storyteller is holding a dombra."],
+  "en:aisulu-1": ["What is Aisulu doing outside the yurt?", "Reading", "Drawing", "Sleeping", "Aisulu is reading a book outside the yurt."],
+  "en:foxhare-2": ["What did the fox show in the garden?", "A carrot", "An apple", "A potato", "The fox showed a carrot."],
+  "ru:bruno-library": ["Где Бруно нашёл книги в лесу?", "В библиотеке", "В пещере", "В лодке", "Бруно пришёл в лесную библиотеку."],
+  "ru:bruno-oak": ["Где Бруно читает?", "Под старым дубом", "У водопада", "На мосту", "Бруно читает под старым дубом."],
+  "ru:bruno-discovery": ["Что Бруно нашёл за полкой?", "Звёздный атлас", "Банку мёда", "Фонарь", "Бруно нашёл за полкой звёздный атлас."],
+  "ru:bruno-atlas": ["Что Бруно обводит в атласе?", "Созвездия", "Следы", "Изгибы рек", "Бруно обводит в атласе созвездия."],
+  "ru:bruno-night": ["Что сияет в небе над лесом?", "Звёзды", "Фейерверки", "Фонари", "Над лесом сияют звёзды."],
+  "ru:bruno-friends": ["С кем Бруно делится книгой?", "С лесными друзьями", "Только с ветром", "С моряками", "Бруно делится книгой с лесными друзьями."],
+  "ru:rocket-3": ["Что Ния видит из ракеты?", "Луну", "Маяк", "Горы на Земле", "Из ракеты Ния видит Луну."],
+  "ru:ember-2": ["Что сова даёт Эмберу?", "Красную книжку", "Золотой ключик", "Игрушечную ракету", "Сова протягивает Эмберу красную книжку."],
+  "ru:undersea-4": ["Что друзья нашли в пещере?", "Жемчужину", "Лодочку", "Якорь", "В пещере друзья нашли жемчужину."],
+  "ru:benny-3": ["Кого Бенни встретил на холме?", "Старую черепаху", "Лису", "Лягушку", "На холме Бенни встретил старую черепаху."],
+  "kk:bruno-library": ["Бруно ормандағы кітаптарды қайдан тапты?", "Кітапханадан", "Үңгірден", "Қайықтан", "Бруно ормандағы кітапханаға келді."],
+  "kk:bruno-oak": ["Бруно қайда кітап оқып отыр?", "Кәрі еменнің түбінде", "Сарқыраманың жанында", "Көпірде", "Бруно кәрі еменнің түбінде кітап оқып отыр."],
+  "kk:bruno-discovery": ["Бруно сөренің артынан не тапты?", "Жұлдыздар атласын", "Бір құты бал", "Шам", "Бруно сөренің артынан жұлдыздар атласын тапты."],
+  "kk:bruno-atlas": ["Бруно атласта нені сызып көрсетіп отыр?", "Шоқжұлдыздарды", "Іздерді", "Өзен иірімдерін", "Бруно атластан шоқжұлдыздарды тауып алды."],
+  "kk:bruno-night": ["Орманның үстінде не жарқырап тұр?", "Жұлдыздар", "Отшашулар", "Шамдар", "Орманның үстінде жұлдыздар жарқырап тұр."],
+  "kk:bruno-friends": ["Бруно кітабын кіммен бөлісті?", "Ормандағы достарымен", "Тек желмен", "Теңізшілермен", "Бруно кітабын ормандағы достарымен бөлісті."],
+  "kk:rocket-3": ["Ния зымыраннан нені көрді?", "Айды", "Маякты", "Жердегі тауларды", "Ния зымыраннан Айды көрді."],
+  "kk:ember-2": ["Үкі Эмберге не ұсынды?", "Кішкентай қызыл кітап", "Алтын кілт", "Ойыншық зымыран", "Үкі Эмберге кішкентай қызыл кітап ұсынды."],
+  "kk:undersea-4": ["Достар үңгірден не тапты?", "Інжу", "Қайық", "Зәкір", "Достар үңгірден інжу тапты."],
+  "kk:benny-3": ["Бенни төбеде кімді кездестірді?", "Кәрі тасбақаны", "Түлкіні", "Бақаны", "Бенни төбеде кәрі тасбақаны кездестірді."],
+};
+
+export function sceneActivity(id: string, book: Language, ui: Language, description: string) {
+  const original = sceneClues[book + ":" + id];
+  if (!original) return;
+  if (book === ui) return { clue: original, description };
+  const alternative = translated[ui + ":" + id];
+  if (!alternative) return;
+  const [question, answer, first, second, detail] = alternative;
+  return { clue: [question, answer, first, second] as SceneClue, description: detail };
+}

@@ -1,3 +1,5 @@
+import { ageText, ageBandNote, PROFILE_COPY } from "@/lib/profileCopy";
+import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -10,8 +12,8 @@ import { app, familySlots, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
 import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
-import { LANGUAGES, type Language } from "@/lib/types";
-import { BAND_HINT, BAND_LABEL, bandForAge, READER_AGES } from "@/lib/readingLevel";
+import { LANGUAGES } from "@/lib/types";
+import { READER_AGES } from "@/lib/readingLevel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CompanionPicker } from "@/components/CompanionPicker";
 import { ProfileAvatar } from "@/components/ProfileAvatar";
@@ -32,20 +34,6 @@ const parentEntry = {
   en: { label: "I’m a parent", hint: "Reports, rewards and subscription. Opens with the parent code." },
 };
 
-const years = new Intl.NumberFormat("ru", { style: "unit", unit: "year", unitDisplay: "long" });
-
-/** What the chosen age means for the reader: the book band, and syllables for the youngest. */
-function ageBandNote(age: number): string {
-  const band = bandForAge(age);
-  const syllables = band === "6-7" ? " Длинные слова показаны по слогам." : "";
-  return `Книги для ${BAND_LABEL[band].ru}: ${BAND_HINT[band].ru}.${syllables}`;
-}
-const bookForms = new Intl.PluralRules("ru");
-function bookCount(count: number) {
-  const form = bookForms.select(count);
-  return `${count} ${form === "one" ? "книга" : form === "few" ? "книги" : "книг"}`;
-}
-
 export default function ProfileSelectPage() {
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
@@ -61,12 +49,14 @@ export default function ProfileSelectPage() {
   const taken = otherAnimals();
   const avatar = choice && !taken.has(choice) ? choice : suggested;
   const guide = useGuidePreferences();
-  const [language, setLanguage] = useState<Language>(guide.language);
+  const { language, setLanguage } = guide;
+  const c = PROFILE_COPY[language];
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // First run and idle lines: Shyraq's voice on this screen, started inside the reader's tap.
   const voice = useGuideVoice();
   const idle = useSpokenLine(voice);
+  useEffect(() => { idle.clear(); }, [language]);
   const [firstRun, setFirstRun] = useState<FirstRunReader | null>(null);
   const playingRef = useRef(false);
   playingRef.current = voice.playing;
@@ -105,7 +95,7 @@ export default function ProfileSelectPage() {
       setName("");
       if (onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
     } catch {
-      setError("Не удалось сохранить профиль. Попробуй ещё раз.");
+      setError(c.saveError);
     } finally {
       setSaving(false);
     }
@@ -117,7 +107,7 @@ export default function ProfileSelectPage() {
         <BookserWordmark />
         <div className="bar-actions">
           {/* В приложении вход гостевой: выйти — значит потерять библиотеку. */}
-          {!isNativeApp && <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />Выйти</button>}
+          {!isNativeApp && <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />{c.signOut}</button>}
           <GuideSettingsButton />
           <ThemeToggle />
         </div>
@@ -126,41 +116,41 @@ export default function ProfileSelectPage() {
       <main>
         {(window.location.origin === bookserOrigin || (user.isAnonymous && window.location.hostname === oldBookserHost)) && (
           <div className="flex flex-wrap gap-2 mb-3">
-            <a className="bar-link underline" href={transferLink("/profiles")}>Перенести гостевую библиотеку</a>
-            {LOCAL_DATA && user.isAnonymous && <button className="bar-link" disabled={busy} onClick={() => void login()}>Войти через Google</button>}
+            <a className="bar-link underline" href={transferLink("/profiles")}>{c.transfer}</a>
+            {LOCAL_DATA && user.isAnonymous && <button className="bar-link" disabled={busy} onClick={() => void login()}>{c.google}</button>}
             {LOCAL_DATA ? localFamilies.filter(family => family.uid !== user.uid).map((family, i) => (
-              <button className="bar-link" key={family.uid} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError("Не удалось открыть библиотеку."))}>
-                {family.isAnonymous ? "Гостевая семья " + (i + 1) : "Семья Google"}
+              <button className="bar-link" key={family.uid} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError(c.loadError))}>
+                {family.isAnonymous ? c.guest + " " + (i + 1) : c.googleFamily}
               </button>
             )) : familySlots().filter(slot => slot !== app.name).map((slot, i) => (
               <button className="bar-link" key={slot} onClick={() => { selectFamily(slot); window.location.assign("/profiles"); }}>
-                {slot === "[DEFAULT]" ? "Семья на этом устройстве" : "Перенесённая семья " + (i + 1)}
+                {slot === "[DEFAULT]" ? c.local : c.moved + " " + (i + 1)}
               </button>
             ))}
           </div>
         )}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
-        <ShyraqSays id="profiles-title" title="Кто читает сегодня?" voice={voice}>
-          {profiles?.length === 0 && <p>Добавь свой первый профиль, чтобы открыть книжную полку.</p>}
+        <ShyraqSays id="profiles-title" title={c.title} voice={voice}>
+          {profiles?.length === 0 && <p>{c.intro}</p>}
           {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         </ShyraqSays>
         {firstRun && <FirstRunIntro uid={user.uid} reader={firstRun} voice={voice} voiced={guide.spoken}
           onDone={path => { setFirstRun(null); navigate(path); }} />}
 
         <section className="reader-collection" aria-labelledby="readers-title">
-          <h2 id="readers-title" className="sr-only">Читатели</h2>
+          <h2 id="readers-title" className="sr-only">{c.readers}</h2>
           <div className="profile-grid">
             {profiles === null && <div className="profile-loading" role="status">
-              <span className="sr-only">Загружаем читателей…</span>
+              <span className="sr-only">{c.loading}</span>
               <span className="skeleton skeleton-ticket" aria-hidden="true" /><span className="skeleton skeleton-ticket" aria-hidden="true" />
             </div>}
             {profiles?.map(p => (
               <button key={p.id} className="reader-ticket" onClick={() => openReader(p)}>
-                <span className="reader-portrait" aria-hidden="true"><ProfileAvatar profileId={p.id} value={p.avatar} size={72} /></span>
+                <span className="reader-portrait" aria-hidden="true"><ProfileAvatar language={language} profileId={p.id} value={p.avatar} size={72} /></span>
                 <span className="ticket-info">
                   <strong>{p.name}</strong>
-                  <span className="ticket-meta"><span>{years.format(p.age)}</span><span><BookOpen size={16} aria-hidden="true" />{bookCount(p.booksCompleted ?? 0)}</span>
-                    {(p.coins ?? 0) > 0 && <span className="ticket-coins" aria-label={`Монет: ${p.coins}`}><Coins size={16} aria-hidden="true" />{p.coins}</span>}
+                  <span className="ticket-meta"><span>{ageText(p.age, language)}</span><span><BookOpen size={16} aria-hidden="true" />{unitCount(language, "books", p.booksCompleted ?? 0)}</span>
+                    {(p.coins ?? 0) > 0 && <span className="ticket-coins" aria-label={`${c.coins}: ${p.coins}`}><Coins size={16} aria-hidden="true" />{p.coins}</span>}
                   </span>
                 </span>
                 <span className="ticket-go" aria-hidden="true"><ArrowRight size={22} strokeWidth={2.6} /></span>
@@ -168,36 +158,36 @@ export default function ProfileSelectPage() {
             ))}
             <Dialog.Root open={creating} onOpenChange={open => { setCreating(open); if (open) { setError(""); setChoice(null); } }}>
               <Dialog.Trigger asChild>
-                <button className="reader-ticket ticket-add" disabled={!profiles}><span className="add-portrait"><Plus aria-hidden="true" /></span>Новый профиль</button>
+                <button className="reader-ticket ticket-add" disabled={!profiles}><span className="add-portrait"><Plus aria-hidden="true" /></span>{c.add}</button>
               </Dialog.Trigger>
               <Dialog.Portal>
                 <Dialog.Overlay className="room-scrim" />
                 <Dialog.Content className="room-sheet" aria-describedby={undefined}>
                   <div className="sheet-heading">
-                    <Dialog.Title>Новый профиль</Dialog.Title>
-                    <Dialog.Close className="round-control" aria-label="Закрыть"><X size={18} /></Dialog.Close>
+                    <Dialog.Title>{c.add}</Dialog.Title>
+                    <Dialog.Close className="round-control" aria-label={c.close}><X size={18} /></Dialog.Close>
                   </div>
                   <form onSubmit={submit} className="profile-form">
-                    <label htmlFor="reader-name">Имя ребёнка</label>
-                    <input id="reader-name" className="input" placeholder="Имя" value={name} maxLength={40} required onChange={e => setName(e.target.value)} />
-                    <fieldset><legend>Аватар</legend>
-                      <CompanionPicker value={avatar} onSelect={setChoice} taken={taken} />
+                    <label htmlFor="reader-name">{c.name}</label>
+                    <input id="reader-name" className="input" placeholder={c.placeholder} value={name} maxLength={40} required onChange={e => setName(e.target.value)} />
+                    <fieldset><legend>{c.avatar}</legend>
+                      <CompanionPicker language={language} value={avatar} onSelect={setChoice} taken={taken} />
                     </fieldset>
                     {/* Ages 6–14 (owner, 2026-12-11); the shelf, the first book and the coin rate follow the band. */}
-                    <fieldset className="age-choice"><legend>Возраст</legend>
-                      <div className="age-choices" role="group" aria-label="Возраст ребёнка">{READER_AGES.map(value => (
-                        <button key={value} type="button" aria-pressed={age === value} aria-label={years.format(value)}
+                    <fieldset className="age-choice"><legend>{c.age}</legend>
+                      <div className="age-choices" role="group" aria-label={c.childAge}>{READER_AGES.map(value => (
+                        <button key={value} type="button" aria-pressed={age === value} aria-label={ageText(value, language)}
                           onClick={() => setAge(value)}>{value}</button>
                       ))}</div>
-                      <p className="age-band-note" aria-live="polite">{ageBandNote(age)}</p>
+                      <p className="age-band-note" aria-live="polite">{ageBandNote(age, language)}</p>
                     </fieldset>
-                    <fieldset><legend>Основной язык</legend>
+                    <fieldset><legend>{c.language}</legend>
                       <div className="language-choices">{LANGUAGES.map(l => (
-                        <button key={l.value} type="button" aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>{l.label}</button>
+                        <button key={l.value} lang={l.value} type="button" aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>{l.label}</button>
                       ))}</div>
                     </fieldset>
                     {error && <p role="alert" className="welcome-error">{error}</p>}
-                    <button className="world-primary" disabled={!name.trim() || saving}>{saving ? "Создаём…" : "Создать профиль"}</button>
+                    <button className="world-primary" disabled={!name.trim() || saving}>{saving ? c.saving : c.save}</button>
                   </form>
                 </Dialog.Content>
               </Dialog.Portal>

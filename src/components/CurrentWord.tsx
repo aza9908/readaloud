@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
+import type { Language } from "@/lib/types";
 import type { SpeechReaderApi } from "@/hooks/useSpeechReader";
 
 /** Update in the same event as the purple word. A partial result can lead
  * the verified cursor by several words, so the reward stream is not suitable
  * for this cue. The subscription also supplies its current value on mount. */
-export function CurrentWord({ words, subscribeFocus }: {
+export function CurrentWord({ words, language, subscribeFocus }: {
+  language: Language;
   words: string[];
   subscribeFocus: SpeechReaderApi["subscribeFocus"];
 }) {
@@ -18,5 +20,5 @@ export function CurrentWord({ words, subscribeFocus }: {
     });
   }, [words, subscribeFocus]);
 
-  return <p ref={prompt} className="reader-live-word" />;
+  return <p ref={prompt} className="reader-live-word" lang={language} />;
 }

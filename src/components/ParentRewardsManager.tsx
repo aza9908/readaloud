@@ -1,3 +1,6 @@
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { unitCount } from "@/lib/childCopy";
+import { PARENT_COPY, FAMILY_PRIZES, prizeTitle } from "@/lib/parentDashboardCopy";
 import { BookserIcon, iconLabel } from "@/components/BookserIcon";
 /**
  * ParentRewardsManager — родительская панель наград в дашборде.
@@ -20,23 +23,10 @@ import type { ParentReward, RewardRequest } from "@/lib/types";
 /** Быстрый выбор эмодзи для новой награды. */
 const EMOJI_CHOICES = ["🍦", "🍿", "⚽️", "🎮", "🍕", "🎁", "🧸", "🚲", "📱", "🎨", "🍫", "🎢"];
 
-/**
- * Готовые примеры — чтобы родителю было с чего начать.
- * Цены подобраны под текущую экономику: обычная книга приносит ~50 монет,
- * поэтому в скобках указано, сколько это примерно книг. Родитель может
- * поменять любую цену — это лишь ориентир, чтобы награда не доставалась
- * за один вечер и не становилась недостижимой.
- */
-const PRESETS: { emoji: string; title: string; price: number; books: string }[] = [
-  { emoji: "🍦", title: "Мороженое", price: 400, books: "≈3 книги" },
-  { emoji: "🎮", title: "30 минут PlayStation", price: 700, books: "≈5 книг" },
-  { emoji: "🍿", title: "Поход в кино", price: 2200, books: "≈16 книг" },
-  { emoji: "⚽️", title: "Футбольный мяч", price: 4200, books: "≈30 книг" },
-  { emoji: "🥋", title: "Футбольная форма", price: 8300, books: "≈60 книг" },
-];
-
 export function ParentRewardsManager({ uid }: { uid: string }) {
   const toast = useToast();
+  const { language } = useGuidePreferences();
+  const c = PARENT_COPY[language];
   const [rewards, setRewards] = useState<ParentReward[]>([]);
   const [requests, setRequests] = useState<RewardRequest[]>([]);
   const [adding, setAdding] = useState(false);
@@ -55,7 +45,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
       const compressed = await compressImage(file);
       setPhoto(compressed);
     } catch {
-      toast({ icon: "⚠️", title: "Не удалось обработать фото" });
+      toast({ icon: "⚠️", title: c.photoError });
     } finally {
       setUploading(false);
     }
@@ -68,12 +58,12 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
   };
   useEffect(() => { void reload(); }, [uid]);
 
-  const create = async (preset?: typeof PRESETS[number]) => {
-    const t = preset?.title ?? title.trim();
+  const create = async (preset?: typeof FAMILY_PRIZES[number]) => {
+    const t = preset?.title[language] ?? title.trim();
     const p = preset?.price ?? parseInt(price, 10);
     const e = preset?.emoji ?? emoji;
     if (!t || !p || p < 1) {
-      toast({ icon: "⚠️", title: "Заполни название и цену" });
+      toast({ icon: "⚠️", title: c.missing });
       return;
     }
     setBusy(true);
@@ -81,7 +71,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
       await addReward(uid, { title: t, emoji: e, price: p, ...(photo ? { photo } : {}) });
       setTitle(""); setPrice(""); setPhoto(null); setAdding(false);
       await reload();
-      toast({ icon: "🎁", title: "Награда добавлена" });
+      toast({ icon: "🎁", title: c.created });
     } finally {
       setBusy(false);
     }
@@ -97,11 +87,11 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
     try {
       const res = await approveRewardRequest(uid, req);
       if (res.ok) {
-        toast({ icon: "✅", title: "Награда выдана", description: `${req.rewardTitle} · −${req.price} монет` });
+        toast({ icon: "✅", title: c.given, description: `${prizeTitle(req, language)} · −${req.price} ${c.coins}` });
       } else if (res.reason === "not_enough") {
-        toast({ icon: "🪙", title: "У ребёнка не хватает монет" });
+        toast({ icon: "🪙", title: c.low });
       } else if (res.reason === "already_resolved") {
-        toast({ icon: "ℹ️", title: "Запрос уже обработан" });
+        toast({ icon: "ℹ️", title: c.done });
       }
       await reload();
     } finally {
@@ -118,11 +108,11 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
     <div className="card p-5">
       <div className="flex items-center justify-between mb-4">
         <p className="font-display font-bold text-ink dark:text-white text-lg flex items-center gap-2">
-          <Gift className="w-5 h-5 text-brand-500" strokeWidth={2.2} /> Награды за монеты
+          <Gift className="w-5 h-5 text-brand-500" strokeWidth={2.2} /> {c.rewards}
         </p>
         {!adding && (
           <button className="chip chip-on !py-1.5" onClick={() => setAdding(true)}>
-            <Plus className="w-4 h-4 inline -mt-0.5 mr-1" strokeWidth={2.6} />Добавить
+            <Plus className="w-4 h-4 inline -mt-0.5 mr-1" strokeWidth={2.6} />{c.add}
           </button>
         )}
       </div>
@@ -131,7 +121,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
       {requests.length > 0 && (
         <div className="mb-4 space-y-2">
           <p className="text-sm font-bold text-brand-600 dark:text-brand-300 flex items-center gap-1.5">
-            <Bell className="w-4 h-4" strokeWidth={2.4} /> Запросы детей ({requests.length})
+            <Bell className="w-4 h-4" strokeWidth={2.4} /> {c.requests} ({requests.length})
           </p>
           {requests.map((req) => (
             <div key={req.id} className="rounded-2xl bg-brand-500/8 border border-brand-500/25 p-3 flex items-center gap-3">
@@ -141,20 +131,20 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
                 <span className="text-3xl shrink-0"><BookserIcon value={req.rewardEmoji} size={42} fallback="gift" /></span>
               )}
               <div className="flex-1 min-w-0">
-                <p className="font-bold text-ink dark:text-white truncate">{req.rewardTitle}</p>
+                <p className="font-bold text-ink dark:text-white truncate">{prizeTitle(req, language)}</p>
                 <p className="text-xs text-ink-faint">
-                  {req.profileName} · {req.price} монет
+                  {req.profileName} · {req.price} {c.coins}
                 </p>
               </div>
               <button
                 className="shrink-0 w-9 h-9 rounded-xl bg-emerald-500 text-white grid place-items-center disabled:opacity-50"
-                disabled={busy} onClick={() => void approve(req)} aria-label="Выдать"
+                disabled={busy} onClick={() => void approve(req)} aria-label={c.approve}
               >
                 <Check className="w-5 h-5" strokeWidth={2.6} />
               </button>
               <button
                 className="shrink-0 w-9 h-9 rounded-xl bg-black/[0.06] dark:bg-white/10 text-ink-soft grid place-items-center disabled:opacity-50"
-                disabled={busy} onClick={() => void decline(req)} aria-label="Отклонить"
+                disabled={busy} onClick={() => void decline(req)} aria-label={c.decline}
               >
                 <X className="w-5 h-5" strokeWidth={2.6} />
               </button>
@@ -179,7 +169,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
               <button
                 onClick={() => fileRef.current?.click()}
                 className="w-20 h-20 rounded-2xl border-2 border-dashed border-brand-400/40 grid place-items-center overflow-hidden bg-black/[0.02] dark:bg-white/5"
-                aria-label="Загрузить фото награды"
+                aria-label={c.photoUpload}
               >
                 {uploading ? (
                   <Loader2 className="w-6 h-6 text-brand-400 animate-spin" />
@@ -188,7 +178,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
                 ) : (
                   <div className="text-center">
                     <Camera className="w-6 h-6 text-brand-400 mx-auto" strokeWidth={2} />
-                    <span className="text-[10px] text-ink-faint">Фото</span>
+                    <span className="text-[10px] text-ink-faint">{c.photo}</span>
                   </div>
                 )}
               </button>
@@ -197,21 +187,21 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
                   className="text-[11px] text-ink-faint mt-1 w-full text-center"
                   onClick={() => setPhoto(null)}
                 >
-                  Убрать
+                  {c.clear}
                 </button>
               )}
             </div>
 
             <div className="flex-1 min-w-0">
               <p className="text-xs text-ink-faint mb-1.5">
-                {photo ? "Фото загружено" : "Или выберите значок:"}
+                {photo ? c.uploaded : c.pick}
               </p>
               {!photo && (
                 <div className="flex flex-wrap gap-1.5">
                   {EMOJI_CHOICES.map((e) => (
                     <button
                       key={e}
-                      aria-label={iconLabel(e)} aria-pressed={emoji === e} onClick={() => setEmoji(e)}
+                      aria-label={iconLabel(e, language)} aria-pressed={emoji === e} onClick={() => setEmoji(e)}
                       className={`w-9 h-9 rounded-xl text-xl grid place-items-center transition-all ${
                         emoji === e ? "bg-brand-500/15 ring-2 ring-brand-500" : "bg-black/[0.04] dark:bg-white/5"
                       }`}
@@ -226,7 +216,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
 
           <input
             className="input w-full"
-            placeholder="Название: Мороженое, Поход в кино…"
+            placeholder={c.rewardName}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={40}
@@ -236,16 +226,16 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
               <Coins className="w-4 h-4 text-amber-500 absolute left-3 top-1/2 -translate-y-1/2" strokeWidth={2.4} />
               <input
                 className="input w-full !pl-9"
-                placeholder="Цена в монетах"
+                placeholder={c.price}
                 inputMode="numeric"
                 value={price}
                 onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))}
               />
             </div>
             <button className="btn-primary !py-2.5" disabled={busy || uploading} onClick={() => void create()}>
-              Добавить
+              {c.add}
             </button>
-            <button className="btn-ghost !py-2.5" onClick={() => { setAdding(false); setPhoto(null); }}>Отмена</button>
+            <button className="btn-ghost !py-2.5" onClick={() => { setAdding(false); setPhoto(null); }}>{c.cancel}</button>
           </div>
         </div>
       )}
@@ -254,23 +244,22 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
       {rewards.length === 0 && !adding && (
         <div className="mb-2">
           <p className="text-sm text-ink-soft dark:text-ink-faint mb-2">
-            Добавьте настоящие награды — ребёнок будет копить на них монеты за чтение.
-            Быстрый старт:
+            {c.suggest}
           </p>
           {/* Two columns only where a long title ("Футбольная форма") still fits beside the picture. */}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] gap-2">
-            {PRESETS.map((p) => (
+            {FAMILY_PRIZES.map((p) => (
               <button
-                key={p.title}
+                key={p.emoji}
                 className="card !shadow-none border border-line p-3 flex items-center gap-2 text-left hover:border-brand-400 transition-colors"
                 disabled={busy}
                 onClick={() => void create(p)}
               >
                 <span className="text-2xl"><BookserIcon value={p.emoji} size={32} fallback="gift" /></span>
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-ink dark:text-white leading-tight">{p.title}</p>
+                  <p className="text-sm font-bold text-ink dark:text-white leading-tight">{p.title[language]}</p>
                   <p className="text-xs text-amber-600 dark:text-amber-400">
-                    {p.price} монет · {p.books}
+                    {p.price} {c.coins} · ≈{unitCount(language, "books", p.books)}
                   </p>
                 </div>
                 <Plus className="w-4 h-4 text-brand-400 ml-auto shrink-0" strokeWidth={2.6} />
@@ -290,13 +279,13 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
               ) : (
                 <span className="text-2xl shrink-0 w-10 text-center"><BookserIcon value={r.emoji} size={38} fallback="gift" /></span>
               )}
-              <p className="flex-1 font-bold text-ink dark:text-white truncate">{r.title}</p>
+              <p className="flex-1 font-bold text-ink dark:text-white truncate">{prizeTitle(r, language)}</p>
               <span className="flex items-center gap-1 text-sm font-bold text-amber-600 dark:text-amber-400">
                 <Coins className="w-3.5 h-3.5" strokeWidth={2.4} /> {r.price}
               </span>
               <button
                 className="shrink-0 w-8 h-8 rounded-xl bg-black/[0.04] dark:bg-white/10 text-ink-faint grid place-items-center"
-                onClick={() => void remove(r)} aria-label="Удалить"
+                onClick={() => void remove(r)} aria-label={c.remove}
               >
                 <Trash2 className="w-4 h-4" strokeWidth={2.2} />
               </button>

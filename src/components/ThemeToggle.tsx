@@ -1,3 +1,5 @@
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { READER_COPY } from "@/lib/readerCopy";
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 
@@ -18,9 +20,10 @@ export function setDarkAppearance(next: boolean) {
   try { localStorage.setItem("theme", next ? "dark" : "light"); } catch { /* Use this tab's theme. */ }
 }
 
-export function ThemeToggle({ labels = { light: "Включить светлую тему", dark: "Включить тёмную тему" } }: { labels?: { light: string; dark: string } } = {}) {
+export function ThemeToggle({ labels }: { labels?: { light: string; dark: string } } = {}) {
   const dark = useDarkAppearance();
-  const label = dark ? labels.light : labels.dark;
+  const theme = READER_COPY[useGuidePreferences().language].theme;
+  const label = dark ? (labels ?? theme).light : (labels ?? theme).dark;
   return (
     <button type="button" className="theme-switch" aria-label={label} title={label}
       onClick={() => setDarkAppearance(!isDark())}>

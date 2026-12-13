@@ -1,3 +1,7 @@
+import { durationText, LIBRARY_COPY, unitCount } from "@/lib/childCopy";
+import { ageText } from "@/lib/profileCopy";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
@@ -29,16 +33,11 @@ import { useParentAccess } from "@/components/ParentAccess";
 import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "@/lib/legal";
 import { CREDITS_PATH } from "@/lib/bookCredits";
 
-function fmtDuration(ms: number): string {
-  if (ms < 1000) return "—";
-  const totalSec = Math.round(ms / 1000);
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  if (min === 0) return `${sec} сек`;
-  return `${min} мин ${sec} сек`;
-}
-
 export default function DashboardPage() {
+  const { language } = useGuidePreferences();
+  const c = PARENT_COPY[language];
+  const languages = LIBRARY_COPY[language].languages;
+  const fmtDuration = (ms: number) => ms < 1000 ? "—" : durationText(language, ms);
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const { profiles: family } = useFamilyReaders();
@@ -88,10 +87,10 @@ export default function DashboardPage() {
 
   return (
     <main className="section-shell report-shell">
-      <SectionHeader title="Родительский дашборд" onBack={() => navigate("/profiles")} />
+      <SectionHeader title={c.dashboard} onBack={() => navigate("/profiles")} />
 
       {profiles.length > 1 && (
-        <div className="reader-tabs" role="group" aria-label="Читатели">
+        <div className="reader-tabs" role="group" aria-label={c.readers}>
           {profiles.map((p) => (
             <button
               key={p.id}
@@ -112,13 +111,13 @@ export default function DashboardPage() {
         <div className="report-content">
           <section className="report-overview">
             <div className="report-owner">
-              <ProfileAvatar profileId={profile.id} value={profile.avatar} size={60} />
+              <ProfileAvatar language={language} profileId={profile.id} value={profile.avatar} size={60} />
               <div>
                 <p className="text-2xl font-display font-extrabold text-ink dark:text-white leading-tight">
                   {profile.name}
                 </p>
                 <p className="text-sm text-ink-faint">
-                  {profile.age} лет · {LANGUAGES.find((l) => l.value === profile.defaultLanguage)?.label}
+                  {ageText(profile.age, language)} · {languages[profile.defaultLanguage]}
                 </p>
               </div>
             </div>
@@ -126,24 +125,24 @@ export default function DashboardPage() {
             <ReadingMetrics books={profile.booksCompleted} time={fmtDuration(profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
           </section>
 
-          {history?.owner !== owner ? <p role="status">Загружаем отчёт о чтении…</p>
-            : history.error ? <p role="alert">Не удалось загрузить занятия. <button className="bar-link" onClick={() => setRetry(n=>n+1)}>Повторить</button></p>
+          {history?.owner !== owner ? <p role="status">{c.loading}</p>
+            : history.error ? <p role="alert">{c.failed} <button className="bar-link" onClick={() => setRetry(n=>n+1)}>{c.retry}</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
           <ReaderSettingsCard profileId={profile.id} age={profile.age} name={profile.name} />
           <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 
-          <RewardsPanel language={profile.defaultLanguage} coins={profile.coins ?? 0} />
+          <RewardsPanel language={language} coins={profile.coins ?? 0} />
 
           {history?.owner === owner && !history.error && <div className="card p-4">
-            <p className="font-display font-bold text-ink dark:text-white mb-3"><Languages className="section-symbol" /> По языкам</p>
+            <p className="font-display font-bold text-ink dark:text-white mb-3"><Languages className="section-symbol" /> {c.byLanguage}</p>
             <div className="grid grid-cols-3 gap-2 text-center">
               {LANGUAGES.map((l) => (
                 <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
-                  <p className="language-caption"><LanguageMark language={l.value} />{l.label}</p>
+                  <p className="language-caption"><LanguageMark language={l.value} />{languages[l.value]}</p>
                   <p className="text-lg font-display font-extrabold text-ink dark:text-white">
-                    {profile.byLanguage?.[l.value]?.books ?? 0} <span className="text-xs font-normal">дочитано</span>
+                    {profile.byLanguage?.[l.value]?.books ?? 0} <span className="text-xs font-normal">{c.completed}</span>
                   </p>
                   <p className="text-xs text-ink-faint">{fmtDuration(sessions.filter(s => s.language === l.value).reduce((ms, s) => ms + (s.durationMs || 0), 0))}</p>
                 </div>
@@ -152,10 +151,10 @@ export default function DashboardPage() {
           </div>}
 
           <div>
-            <p className="font-display font-bold text-ink dark:text-white mb-2"><Medal className="section-symbol" /> Достижения</p>
+            <p className="font-display font-bold text-ink dark:text-white mb-2"><Medal className="section-symbol" /> {c.badges}</p>
             {achievements.length === 0 ? (
               <div className="card p-4 text-center text-ink-faint text-sm">
-                Пока нет достижений. Начни читать!
+                {c.empty}
               </div>
             ) : (
               <div className="grid sm:grid-cols-2 gap-2">
@@ -173,15 +172,15 @@ export default function DashboardPage() {
           <details className="card report-history">
             <summary>
               <History size={19} aria-hidden="true" />
-              <span>История чтения</span>
+              <span>{c.history}</span>
               <ChevronDown className="history-chevron" size={18} aria-hidden="true" />
             </summary>
             <div className="report-history-body">
-              <div className="history-heading" role="group" aria-label="Язык занятий">
-                {[{value:"all",label:"Все"} as const, ...LANGUAGES].map(({value,label}) => (
+              <div className="history-heading" role="group" aria-label={c.filter}>
+                {[{value:"all",label:c.all} as const, ...LANGUAGES].map(({value,label}) => (
                   <button
                     key={value}
-                    aria-label={label}
+                    aria-label={value === "all" ? label : languages[value]}
                     aria-pressed={langFilter === value}
                     onClick={() => setLangFilter(value)}
                   >
@@ -190,21 +189,21 @@ export default function DashboardPage() {
                 ))}
               </div>
               {shownSessions.length === 0 ? (
-                <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> Пока нет занятий чтением</div>
+                <div className="card p-6 text-center text-ink-faint text-sm"><BookserIcon value="book" size={30} /> {c.noSessions}</div>
               ) : (
                 <div className="space-y-2">
                   {shownSessions.map((s) => (
                     <div key={s.id} className="card report-session">
                       <div className="min-w-0">
                         <p className="report-book-title">
-                          <LanguageMark language={s.language} announce /> {s.bookTitle}
+                          <LanguageMark language={s.language} /><span className="sr-only">{languages[s.language]}</span> {s.bookTitle}
                         </p>
                         <p className="report-session-meta">
-                          {new Date(s.updatedAt).toLocaleDateString("ru-RU")} · {s.wordsRead} слов · {fmtDuration(s.durationMs)} · {s.wpm} сл/мин
+                          {new Date(s.updatedAt).toLocaleDateString(language)} · {unitCount(language, "words", s.wordsRead)} · {fmtDuration(s.durationMs)} · {s.wpm} {c.pace}
                         </p>
                         <SessionDetail session={s} />
                       </div>
-                      <span role="img" aria-label={s.completed ? "Прочитано" : "В процессе"}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
+                      <span role="img" aria-label={s.completed ? c.finished : c.reading}><BookserIcon value={s.completed ? "star" : "⏳"} size={27} /></span>
                     </div>
                   ))}
                 </div>
@@ -218,11 +217,11 @@ export default function DashboardPage() {
       <DeleteAccountCard user={user} />
       {/* Ссылки видны и на сайте, и в приложении; кабинет уже за родительским кодом,
           так что внешние страницы открывает взрослый (правила App Store для детских приложений). */}
-      <nav className="mt-6 flex flex-wrap justify-center gap-x-4 text-sm text-ink-faint legal-links" aria-label="Правовая информация">
-        <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">Политика конфиденциальности</a>
-        <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">Условия использования</a>
-        <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">Поддержка</a>
-        <button type="button" className="underline credits-link" onClick={() => navigate(CREDITS_PATH)}>Источники и лицензии</button>
+      <nav className="mt-6 flex flex-wrap justify-center gap-x-4 text-sm text-ink-faint legal-links" aria-label={c.legal}>
+        <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">{c.privacy}</a>
+        <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">{c.terms}</a>
+        <a className="underline" href={SUPPORT_URL} target="_blank" rel="noreferrer">{c.support}</a>
+        <button type="button" className="underline credits-link" onClick={() => navigate(CREDITS_PATH)}>{c.credits}</button>
       </nav>
     </main>
   );

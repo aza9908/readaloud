@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { PROFILE_COPY } from "@/lib/profileCopy";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
 import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
@@ -78,7 +80,7 @@ export default function LandingPage() {
   const c = labels[language];
 
   function next() {
-    voice.stop();
+    stopVoice();
     setIntro(false);
     try { localStorage.setItem(introKey, "seen"); } catch { /* This visit can still continue. */ }
   }
@@ -86,6 +88,22 @@ export default function LandingPage() {
   // spans directly, so the page does not re-render for every word.
   const caption = useRef<HTMLParagraphElement>(null);
   const [speaking, setSpeaking] = useState<"intro" | "introHelp" | null>(null);
+  const request = useRef(0);
+  const spokenLanguage = useRef(language);
+  const stopVoice = useCallback(() => {
+    request.current++;
+    voice.stop();
+    setSpeaking(null);
+    setUnavailable(false);
+  }, [voice.stop]);
+  // Settings and updates from another tab bypass the welcome language buttons.
+  // Invalidate late audio callbacks before the translated captions are painted.
+  useLayoutEffect(() => {
+    if (spokenLanguage.current === language) return;
+    spokenLanguage.current = language;
+    stopVoice();
+    setAsked(false);
+  }, [language, stopVoice]);
   const showWord = (index: number | null) => {
     const box = caption.current;
     if (!box) return;
@@ -104,10 +122,14 @@ export default function LandingPage() {
   };
   const phrases = useMemo(() => speaking ? bubblePhrases(lines[language][speaking]) : [], [language, speaking]);
   async function say(line: "intro" | "introHelp") {
+    const id = ++request.current;
     voice.activate();
     setUnavailable(false);
     setSpeaking(line);
-    const outcome = await voice.speak([{ language, line, follow: showWord }]);
+    const outcome = await voice.speak([{ language, line, follow: index => {
+      if (id === request.current) showWord(index);
+    } }]);
+    if (id !== request.current) return;
     showWord(null);
     setSpeaking(current => current === line ? null : current);
     setUnavailable(outcome === "unavailable");
@@ -121,7 +143,7 @@ export default function LandingPage() {
     target.querySelector<HTMLElement>(".shyraq-listen-hero, .guide-welcome-buttons button")?.focus({ preventScroll: true });
   }
   async function listen() {
-    if (voice.playing) { voice.stop(); return; }
+    if (voice.playing) { stopVoice(); return; }
     await say("intro");
   }
 
@@ -131,13 +153,14 @@ export default function LandingPage() {
         <BookserWordmark />
         <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
-      {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={voice.stop} appleMark={<AppleMark />} />}
+      {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={stopVoice} appleMark={<AppleMark />} />}
       <main id="start" className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
         {!isNativeApp && <p className="pill-tag landing-meet">{LANDING[language].meet}</p>}
-        {intro && <div className="guide-landing-languages language-choices" role="group" aria-label="Язык вступления">
+        {intro && <div className="guide-landing-languages language-choices" role="group" aria-label={GUIDE_SETTINGS_COPY[language].language}>
           {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
             aria-pressed={language === option.value} onClick={() => {
-              voice.stop(); setSpeaking(null); setLanguage(option.value); setUnavailable(false); setAsked(false);
+              if (language === option.value) { stopVoice(); setAsked(false); }
+              else setLanguage(option.value);
             }}>
             {option.label}
           </button>)}
@@ -200,7 +223,7 @@ export default function LandingPage() {
                 </>}
             </div>
             <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={16} aria-hidden="true" />{c.replay}</button>
-            {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>Перенести гостевую библиотеку</a>}
+            {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
             {error && <p className="welcome-error" role="alert">{error}</p>}
           </>}
         </section>

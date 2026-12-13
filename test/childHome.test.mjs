@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { BADGE_COPY, CHILD_NAV, COLLECTION, HEROES, HOME, LIBRARY_COPY, PROGRESS, RANKING, REWARD, WISHES, durationText, unitCount } from "../src/lib/childCopy.ts";
+import { BADGES } from "../src/lib/badgeList.ts";
+import { CARDS, CARD_SETS } from "../src/lib/cards.ts";
 import {
   badgeProgress, dailyGoalMinutes, dayKey, liveStreak, nextBadge, readingPath, readingWeek, readToday, rewardMoment,
 } from "../src/lib/childHome.ts";
@@ -74,4 +77,35 @@ test("reward moments: a finished book, then a new badge, then coins; nothing the
   assert.deepEqual(rewardMoment(seen, { coins: 10, books: 1, badges: ["a", "b"] }), { kind: "badge", id: "b" });
   assert.deepEqual(rewardMoment(seen, { coins: 25, books: 1, badges: ["a"] }), { kind: "coins", coins: 15 });
   assert.equal(rewardMoment(seen, { coins: 2, books: 1, badges: ["a"] }), null);
+});
+
+test("all child screens, card sets and earned badges have copy for every selected language", () => {
+  function check(ru, other, language, path) {
+    if (typeof ru === "object") {
+      assert.deepEqual(Object.keys(other).sort(), Object.keys(ru).sort(), path);
+      for (const key of Object.keys(ru)) check(ru[key], other[key], language, path + "." + key);
+      return;
+    }
+    const text = typeof other === "function" ? other(2, 4) : other;
+    assert.ok(typeof text === "string" && text.trim(), path);
+    if (language === "en") assert.doesNotMatch(text, /\p{Script=Cyrillic}/u, path);
+    if (language === "kk" && typeof ru === "string" && ru !== "Рейтинг") assert.notEqual(text, ru, path);
+  }
+  const tables = { CHILD_NAV, COLLECTION, HEROES, HOME, LIBRARY_COPY, PROGRESS, RANKING, REWARD, WISHES, ...BADGE_COPY };
+  for (const language of ["ru", "kk", "en"]) {
+    for (const [name, copy] of Object.entries(tables)) check(copy.ru, copy[language], language, name);
+    for (const { id } of BADGES) assert.ok(BADGE_COPY[id][language].title, id);
+    for (const key of CARD_SETS) assert.ok(COLLECTION[language].names[key], key);
+    for (const card of CARDS) assert.ok(card.name[language] && card.fact[language], card.id);
+  }
+});
+
+test("completed reading sessions use the interface language for counts and time", () => {
+  assert.equal(unitCount("ru", "words", 21), "21 слово");
+  assert.equal(unitCount("kk", "words", 21), "21 сөз");
+  assert.equal(unitCount("en", "words", 1), "1 word");
+  assert.equal(unitCount("en", "words", 21), "21 words");
+  assert.equal(durationText("en", 62500), "1 min 3 sec");
+  assert.equal(durationText("kk", 62500), "1 мин 3 сек");
+  assert.equal(durationText("ru", 10000), "10 сек");
 });

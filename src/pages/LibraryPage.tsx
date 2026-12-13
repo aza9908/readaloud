@@ -8,19 +8,20 @@ import { BookJacket, JacketPreview } from "@/components/BookJacket";
 import { BookCard, BookFeed, feedLabels, type FeedEntry } from "@/components/BookFeed";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { CloseButton, RoomSheet } from "@/components/RoomControls";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useRubberBand } from "@/hooks/useRubberBand";
 import { expandInto } from "@/lib/motion";
 import {
-  deleteCustomBook, getAchievements, getBooks, getProfile, getSessions,
+  deleteCustomBook, getAchievements, getProfile, getSessions,
 } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
-  LANGUAGES, type Achievement, type Book, type ChildProfile, type Language, type ReadingSession,
+  LANGUAGES, type Achievement, type Book, type ChildProfile, type ReadingSession,
 } from "@/lib/types";
-import { CHILD_NAV, HOME, PROGRESS } from "@/lib/childCopy";
+import { CHILD_NAV, HOME, LIBRARY_COPY, PROGRESS, durationText, unitCount } from "@/lib/childCopy";
+import { useShelfBooks } from "@/hooks/useShelfBooks";
 import { LibraryDock } from "@/components/LibraryDock";
 import { ShyraqSays } from "@/components/ShyraqSays";
 import { useShyraqChat } from "@/components/ShyraqChat";
@@ -60,12 +61,6 @@ const shelfTopics = [
   { id: "tales", icon: BookOpen },
 ] as const;
 
-function fmtDuration(ms: number): string {
-  const s = Math.round(ms / 1000);
-  const m = Math.floor(s / 60);
-  return m > 0 ? `${m} мин ${s % 60} сек` : `${s} сек`;
-}
-
 export default function LibraryPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -75,9 +70,6 @@ export default function LibraryPage() {
 
   const [profile, setProfile] = useState<ChildProfile | null>(null);
   const [profileUnavailable, setProfileUnavailable] = useState(false);
-  const [language, setLanguage] = useState<Language>("ru");
-  const [books, setBooks] = useState<Book[] | null>(null);
-  const [booksUnavailable, setBooksUnavailable] = useState(false);
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [showProgress, setShowProgress] = useState(false);
@@ -98,10 +90,13 @@ export default function LibraryPage() {
   /** Books two or more age bands away are hidden until the reader asks for every age. */
   const [allAges, setAllAges] = useState(false);
   const guideVoice = useGuideVoice();
-  const { activate: activateVoice, speak, prepare, stop: stopVoice, subscribeVoiceLevel, playing: voicePlaying } = guideVoice;
+  const { subscribeVoiceLevel, playing: voicePlaying } = guideVoice;
   const guide = useGuidePreferences();
-  const nav = CHILD_NAV[guide.language];
-  const topics = feedLabels[guide.language];
+  const { language, setLanguage } = guide;
+  const { books, unavailable: booksUnavailable, reload } = useShelfBooks(user?.uid, language);
+  const c = LIBRARY_COPY[language];
+  const nav = CHILD_NAV[language];
+  const topics = feedLabels[language];
   /** First run: the mission card, and what Shyraq says by himself after a quiet moment. */
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
   const idle = useSpokenLine(guideVoice);
@@ -113,26 +108,6 @@ export default function LibraryPage() {
   const [showOwn, setShowOwn] = useState(false);
   const wide = useIsWideScreen();
 
-  /**
-   * Only the latest request may fill the shelf. The shelf language changes right after the profile
-   * loads (ru → the child's language), and an earlier request that finishes later must not put the
-   * previous language's books back.
-   */
-  const latestLoad = useRef(0);
-  const reload = useCallback(async () => {
-    if (!user) return;
-    const request = ++latestLoad.current;
-    setBooksUnavailable(false);
-    try {
-      const next = await getBooks(user.uid, language);
-      if (request !== latestLoad.current) return;
-      setBooks(next);
-      return next;
-    } catch {
-      if (request === latestLoad.current && !document.hidden) setBooksUnavailable(true);
-    }
-  }, [user, language]);
-
   useEffect(() => {
     if (!user || !profileId) return;
     let active = true;
@@ -141,13 +116,14 @@ export default function LibraryPage() {
       if (!active) return;
       setProfile(p);
       setProfileUnavailable(!p);
-      if (p) setLanguage(p.defaultLanguage);
       setTopic("all");
     }).catch(() => { if (active && !document.hidden) setProfileUnavailable(true); });
     return () => { active = false; };
   }, [user, profileId]);
 
-  useEffect(() => { setBooks(null); void reload(); }, [reload]);
+  useEffect(() => {
+    if (idle.line && idle.line.language !== language) idle.clear();
+  }, [idle.clear, idle.line, language]);
 
   // Books can be added from the guide or another tab; refresh on return.
   useEffect(() => {
@@ -162,8 +138,10 @@ export default function LibraryPage() {
 
   useEffect(() => {
     if (!user || !profileId) return;
-    void getSessions(user.uid, profileId).then(setSessions).catch(() => {});
-    void getAchievements(user.uid, profileId).then(setAchievements).catch(() => {});
+    let active = true;
+    void getSessions(user.uid, profileId).then(rows => { if (active) setSessions(rows); }).catch(() => {});
+    void getAchievements(user.uid, profileId).then(rows => { if (active) setAchievements(rows); }).catch(() => {});
+    return () => { active = false; };
   }, [user, profileId, showProgress]);
 
   const progressByBook = useMemo(() => {
@@ -277,25 +255,25 @@ export default function LibraryPage() {
     setInstalling(true);
     try {
       const n = await installStarterLibrary(user.uid);
-      toast({ icon: "📚", title: "Библиотека загружена!", description: `Добавлено ${n} сказок` });
+      toast({ icon: "📚", title: c.loaded, description: c.addedCount(n) });
       reload();
     } catch {
-      toast({ icon: "⚠️", title: "Не удалось загрузить", description: "Проверьте соединение и попробуйте снова" });
+      toast({ icon: "⚠️", title: c.failed, description: c.connection });
     } finally {
       setInstalling(false);
     }
   };
 
   const handleDelete = async (book: Book) => {
-    if (!confirm(`Удалить «${book.title}»?`)) return;
+    if (!confirm(c.confirm(book.title))) return;
     await deleteCustomBook(book.id);
-    toast({ icon: "🗑️", title: "Книга удалена" });
+    toast({ icon: "🗑️", title: c.removed });
     reload();
   };
 
   const openBook = ({ book, block }: FeedEntry, from?: HTMLElement) => {
     if (block) {
-      toast({ icon: "📘", title: "Сначала книга по возрасту", description: PICK_BLOCK_MESSAGE[block].ru });
+      toast({ icon: "📘", title: c.chooseAge, description: PICK_BLOCK_MESSAGE[block][language] });
       return;
     }
     // The tapped cover grows into the book that opens.
@@ -304,17 +282,17 @@ export default function LibraryPage() {
 
   return (
     <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    <main className="world-shell library-shell child-shell">
+    <main className="world-shell library-shell child-shell" lang={language}>
       <ChildBar profile={profile} />
 
       <ShyraqSays id="library-title" title={nav.choose} voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
         action={<button type="button" className="talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
           <Mic size={20} aria-hidden="true" />{chat.label}
         </button>}>
-        {idle.line && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
+        {idle.line?.language === language && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
         <dl className="shelf-stats">
-          <div><dt>{PROGRESS[guide.language].books}</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
-          <div data-stat="coins"><dt>{HOME[guide.language].coins}</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString(guide.language)}</dd></div>
+          <div><dt>{PROGRESS[language].books}</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
+          <div data-stat="coins"><dt>{HOME[language].coins}</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString(language)}</dd></div>
         </dl>
       </ShyraqSays>
       {chat.sheet}
@@ -337,7 +315,7 @@ export default function LibraryPage() {
           </div>
         </div>
 
-          <div className="shelf-topics" lang={guide.language} role="group" aria-label={nav.topics} ref={topicsRow}>
+          <div className="shelf-topics" lang={language} role="group" aria-label={nav.topics} ref={topicsRow}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
             {shelfTopics.map(({ id, icon: Icon }) => <button key={id} type="button" data-topic={id}
               aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{topics[id]}</button>)}
@@ -346,7 +324,7 @@ export default function LibraryPage() {
           <h2 id="shelf-heading" className="sr-only">{nav.shelf}</h2>
           <div className="shelf-books" id="bookshelf" role="group" aria-labelledby="shelf-heading" tabIndex={-1} data-layout={wide ? "grid" : "feed"}>
             {booksUnavailable && <div className="card p-5" role="status">
-              Не удалось загрузить книги. <button className="bar-link underline" onClick={() => void reload()}>Повторить</button>
+              {c.loadError} <button className="bar-link underline" onClick={() => void reload()}>{c.retry}</button>
             </div>}
             {books === null && !booksUnavailable && (
               <div className="book-feed" aria-hidden="true">
@@ -364,14 +342,14 @@ export default function LibraryPage() {
             {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
               <div className="kid-card empty-state col-span-full">
                 <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
-                <h3>На эту тему пока нет книг на выбранном языке</h3>
-                <p>Выбери другую тему или подбери книгу для {profile.name}.</p>
+                <h3>{c.noTopic}</h3>
+                <p>{c.tryTopic}</p>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
                   <button className="btn-ghost flex-1" onClick={() => setTopic("all")}>
-                    К моей полке
+                    {c.back}
                   </button>
                   <button className="btn-primary flex-1" onClick={() => setShowGuide(true)}>
-                    Подобрать книгу
+                    {nav.pick}
                   </button>
                 </div>
               </div>
@@ -380,16 +358,16 @@ export default function LibraryPage() {
             {books?.length === 0 && (
               <div className="kid-card empty-state col-span-full">
                 <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
-                <h3>Здесь пока пусто</h3>
-                <p>Загрузи {STARTER_COUNT} готовых сказок на русском, казахском и английском</p>
+                <h3>{c.empty}</h3>
+                <p>{c.starter(STARTER_COUNT)}</p>
                 <button
                   className="btn-primary w-full"
                   disabled={installing}
                   onClick={() => void addStarter()}
                 >
-                  {installing ? "Загружаю…" : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Загрузить {STARTER_COUNT} сказок</>}
+                  {installing ? c.installing : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />{c.download(STARTER_COUNT)}</>}
                 </button>
-                <p className="kid-card-meta">или добавь свою книгу кнопкой ниже</p>
+                <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
             {shelves?.map(shelf => wide
@@ -404,9 +382,9 @@ export default function LibraryPage() {
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
             {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
               <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
-              <p className="font-display font-bold text-ink dark:text-white">Ещё {STARTER_COUNT} сказок от Bookser на трёх языках</p>
+              <p className="font-display font-bold text-ink dark:text-white">{c.more(STARTER_COUNT)}</p>
               <button className="btn-primary w-full" disabled={installing} onClick={() => void addStarter()}>
-                {installing ? "Загружаю…" : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />Загрузить {STARTER_COUNT} сказок</>}
+                {installing ? c.installing : <><Download className="w-5 h-5 inline -mt-0.5 mr-1.5" strokeWidth={2.4} />{c.download(STARTER_COUNT)}</>}
               </button>
             </div>}
             {shelfBooks && (shelfBooks.hidden > 0 || allAges) && <button type="button" className="bar-link all-ages"
@@ -415,7 +393,7 @@ export default function LibraryPage() {
             </button>}
           </div>
 
-          <div className="shelf-more" lang={guide.language}>
+          <div className="shelf-more" lang={language}>
             <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />{nav.pick}</button>
             <button className="btn-ghost add-book" onClick={startUpload}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />{nav.add}</button>
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />{nav.manage}</button>}
@@ -462,7 +440,7 @@ export default function LibraryPage() {
 
       {showGuide && (
         <BookGuideDialog
-          open
+          key={language} open
           uid={user.uid}
           books={books ?? []}
           profile={profile}
@@ -474,18 +452,14 @@ export default function LibraryPage() {
             setShowGuide(false);
             navigate(`/read/${bookId}?profile=${profile.id}`);
           }}
-          onBookAdded={async (bookId, bookLanguage) => {
+          onBookAdded={async (bookId) => {
             // Stay in the library so the child actually sees the new book
             // appear, instead of being thrown straight into the reader.
             setShowGuide(false);
             setTopic("all");
-            if (bookLanguage !== language) {
-              setLanguage(bookLanguage); // triggers reload via the effect
-            } else {
-              await reload();
-            }
+            await reload();
             setHighlightId(bookId);
-            toast({ icon: "📚", title: "Книга добавлена в библиотеку" });
+            toast({ icon: "📚", title: c.added });
             // Bring it into view once the list has painted.
             requestAnimationFrame(() => {
               document
@@ -498,17 +472,17 @@ export default function LibraryPage() {
       )}
 
       {showOwn && (
-        <RoomSheet returnFocus=".own-books" title="Свои книги" onClose={() => setShowOwn(false)} className="own-books-sheet space-y-4">
+        <RoomSheet returnFocus=".own-books" title={c.own} onClose={() => setShowOwn(false)} className="own-books-sheet space-y-4">
           <div className="sheet-toolbar">
-            <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">Свои книги</h2>
-            <CloseButton onClick={() => setShowOwn(false)} />
+            <h2 className="font-display font-extrabold text-xl text-ink dark:text-white">{c.own}</h2>
+            <CloseButton label={nav.close} onClick={() => setShowOwn(false)} />
           </div>
-          <p className="text-sm text-ink-faint">Для родителей. Удалённую книгу вернуть нельзя.</p>
+          <p className="text-sm text-ink-faint">{c.warning}</p>
           <ul className="own-books-list">
             {ownBooks.map(book => <li key={book.id}>
               <BookJacket book={book} sizes="56px" />
-              <span className="own-book-title">{book.title}<small>{book.totalWords} слов · {book.pages.length} стр.</small></span>
-              <button className="book-delete" onClick={() => void handleDelete(book)} aria-label="Удалить"><Trash2 size={20} strokeWidth={2.2} aria-hidden="true" /></button>
+              <span className="own-book-title">{book.title}<small>{unitCount(language, "words", book.totalWords)} · {topics.pages(book.pages.length)}</small></span>
+              <button className="book-delete" onClick={() => void handleDelete(book)} aria-label={c.remove}><Trash2 size={20} strokeWidth={2.2} aria-hidden="true" /></button>
             </li>)}
           </ul>
         </RoomSheet>
@@ -518,18 +492,18 @@ export default function LibraryPage() {
         <RoomSheet returnFocus=".dock-progress" title={nav.progress} onClose={() => setShowProgress(false)} className="progress-sheet space-y-5">
             <div className="sheet-toolbar">
               <div className="flex items-center gap-2">
-                <ProfileAvatar profileId={profile.id} value={profile.avatar} size={38} />
+                <ProfileAvatar profileId={profile.id} value={profile.avatar} size={38} language={language} />
                 <div>
                   <h2 className="font-display font-extrabold text-xl text-ink dark:text-white leading-none">{nav.progress}</h2>
                   <p className="text-sm text-ink-faint">{profile.name}</p>
                 </div>
               </div>
-              <CloseButton onClick={() => setShowProgress(false)} />
+              <CloseButton label={nav.close} onClick={() => setShowProgress(false)} />
             </div>
 
-            <ReadingMetrics books={profile.booksCompleted} time={fmtDuration(profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
+            <ReadingMetrics books={profile.booksCompleted} time={durationText(language, profile.totalMs)} pace={avgWpm} coins={profile.coins ?? 0} />
 
-            <RewardsPanel language={guide.language} coins={profile.coins ?? 0} />
+            <RewardsPanel language={language} coins={profile.coins ?? 0} />
 
             <div>
               <p className="font-display font-bold text-ink dark:text-white mb-2">{nav.languages}</p>
@@ -538,19 +512,19 @@ export default function LibraryPage() {
                   <div key={l.value} className="rounded-2xl bg-black/[0.03] dark:bg-white/5 p-3">
                     <p className="text-xl"><LanguageMark language={l.value} /></p>
                     <p className="font-display font-extrabold text-lg text-ink dark:text-white">{profile.byLanguage?.[l.value]?.books ?? 0}</p>
-                    <p className="text-xs text-ink-faint">{l.label}</p>
+                    <p className="text-xs text-ink-faint break-words">{c.languages[l.value]}</p>
                   </div>
                 ))}
               </div>
             </div>
 
             <div>
-              <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="cup" line size={17} /> {PROGRESS[guide.language].badges}</p>
+              <p className="font-display font-bold text-ink dark:text-white mb-2"><BookserIcon value="cup" line size={17} /> {PROGRESS[language].badges}</p>
               {achievements.length === 0
                 ? <p className="text-sm text-ink-faint">{nav.empty}</p>
                 : (
                   <div className="grid sm:grid-cols-2 gap-2">
-                    {achievements.sort((a, b) => b.earnedAt - a.earnedAt).map((a) => {
+                    {[...achievements].sort((a, b) => b.earnedAt - a.earnedAt).map((a) => {
                       const def = badgeById(a.id); if (!def) return null;
                       return <AchievementBadge key={a.id} badge={def} />;
                     })}
@@ -566,9 +540,9 @@ export default function LibraryPage() {
                     <div key={s.id} className="rounded-2xl border border-black/5 dark:border-white/5 p-3 flex items-center justify-between">
                       <div>
                         <p className="font-bold text-sm text-ink dark:text-white">
-                          <LanguageMark language={s.language} announce /> {s.bookTitle}
+                          <LanguageMark language={s.language} /> <span className="sr-only">{c.languages[s.language]} </span><span lang={s.language}>{s.bookTitle}</span>
                         </p>
-                        <p className="text-xs text-ink-faint">{s.wordsRead} слов · {fmtDuration(s.durationMs)}</p>
+                        <p className="text-xs text-ink-faint">{unitCount(language, "words", s.wordsRead)} · {durationText(language, s.durationMs)}</p>
                       </div>
                       <BookserIcon value="star" size={25} />
                     </div>

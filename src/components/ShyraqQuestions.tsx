@@ -9,7 +9,8 @@ import type { DeviceSpeech } from "@/lib/deviceSpeech";
 import { checkStoryAnswer, storyQuestions, type AnswerCheck, type StoryQuestion } from "@/lib/retell";
 import { PHRASE_SECONDS, transcribePhrase } from "@/lib/speechService";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
-import { checkAnswer } from "../../server/retellGrade.mjs";
+import { RECORDING_COPY } from "@/lib/readerCopy";
+import { answerFeedback, checkAnswer, localQuestions, QUESTIONS } from "../../server/retellGrade.mjs";
 
 /**
  * ShyraqQuestions — «Вопросы от Шырақа» at the end of a book: who? what? how?
@@ -57,6 +58,7 @@ const COPY = {
 
 interface Props {
   language: Language;
+  guideLanguage: Language;
   title: string;
   age: number;
   text: string;
@@ -75,8 +77,8 @@ interface Props {
 
 type Answered = AnswerCheck & { answer: string };
 
-export function ShyraqQuestions({ language, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished }: Props) {
-  const c = COPY[language] ?? COPY.ru;
+export function ShyraqQuestions({ language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished }: Props) {
+  const c = COPY[guideLanguage];
   const [questions, setQuestions] = useState<StoryQuestion[] | null>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Answered[]>([]);
@@ -95,18 +97,24 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
   const clip = useRecordedPhrase(canAnswer && serverVoice && typed === null, voiceProfile ?? "", "question-" + index, PHRASE_SECONDS,
     (segment, signal) => transcribePhrase(language, segment, signal),
     heard => { if (heard?.trim()) void submit(heard); else setNotice(c.quiet); },
-    message => setNotice(message),
+    (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]),
     { endSilence: 1.2, onLevel: level => micButton.current?.style.setProperty("--voice-level", level.toFixed(2)) });
 
   useEffect(() => {
     active.current = true;
-    void storyQuestions({ language, age, title, text }).then(list => { if (active.current) setQuestions(list); });
+    if (language === guideLanguage) {
+      void storyQuestions({ language, age, title, text }).then(list => { if (active.current) setQuestions(list); });
+    } else {
+      // The server generates both halves in one language. Here the prompt follows the
+      // selected language and the answer is still a genuine phrase from the story.
+      setQuestions(localQuestions({ text, language }).map(item => ({ ...item, question: QUESTIONS[guideLanguage][item.kind] })));
+    }
     return () => { active.current = false; };
-  }, [language, age, title, text]);
+  }, [language, guideLanguage, age, title, text]);
 
   // Shyraq says each question once, when it appears.
   useEffect(() => {
-    if (speak && question && !answers[index]) void play([{ language, text: question.question }], { automatic: true });
+    if (speak && question && !answers[index]) void play([{ language: guideLanguage, text: question.question }], { automatic: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [question]);
 
@@ -121,8 +129,15 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
     if (!active.current) return;
     setChecking(false);
     setTyped(null);
-    setAnswers(list => { const next = [...list]; next[index] = { ...result, answer }; return next; });
-    if (speak) void play([{ language, text: result.feedback }], { automatic: true });
+    const quote = language !== guideLanguage && result.verdict !== "right";
+    const feedback = language === guideLanguage ? result.feedback
+      : quote ? c[result.verdict] : answerFeedback(guideLanguage, result.verdict, question.answer, index);
+    setAnswers(list => { const next = [...list]; next[index] = { ...result, answer, feedback }; return next; });
+    if (speak) {
+      const parts: GuideAudio[] = [{ language: guideLanguage, text: feedback }];
+      if (quote) parts.push({ language, text: question.answer });
+      void play(parts, { automatic: true });
+    }
   }
 
   function next() {
@@ -183,10 +198,10 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
             </div>
             <p className="font-display font-bold text-lg">{c.score.replace("{n}", String(right)).replace("{total}", String(total))}</p>
           </div>
-          <ol className="question-summary" lang={language}>
+          <ol className="question-summary" lang={guideLanguage}>
             {questions.map((q, i) => <li key={i} data-verdict={answers[i]?.verdict ?? "wrong"}>
               <span className="question-mark" aria-label={c[answers[i]?.verdict ?? "wrong"]}>{answers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : answers[i]?.verdict === "partly" ? "½" : <Lightbulb size={16} strokeWidth={2.4} aria-hidden="true" />}</span>
-              <span><b>{q.question}</b><br />{q.answer}</span>
+              <span><b>{q.question}</b><br /><span lang={language}>{q.answer}</span></span>
             </li>)}
           </ol>
           <button className="btn-primary w-full" onClick={() => { stopAudio(); onFinished({ correct: right, total }); }}>{c.finish}</button>
@@ -203,16 +218,17 @@ export function ShyraqQuestions({ language, title, age, text, device, engine, vo
           <div className="text-center">
             <ShyraqAvatar mood={mood} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
           </div>
-          <h2 className="shyraq-reply question-text" lang={language}>{question.question}</h2>
+          <h2 className="shyraq-reply question-text" lang={guideLanguage}>{question.question}</h2>
 
           {answered ? (
             <>
               <div className="answer-card" data-verdict={answered.verdict} role="status">
-                <p className="answer-verdict" lang={language}>
+                <p className="answer-verdict" lang={guideLanguage}>
                   <span className="question-mark" role="img" aria-label={c[answered.verdict]}>
                     {answered.verdict === "right" ? <Check size={20} strokeWidth={3} aria-hidden="true" /> : <Lightbulb size={20} strokeWidth={2.4} aria-hidden="true" />}
                   </span>
-                  <span>{answered.feedback}</span>
+                  <span>{answered.feedback}{language !== guideLanguage && answered.verdict !== "right" &&
+                    <> · <span lang={language}>{question.answer}</span></>}</span>
                 </p>
                 {answered.answer && <p className="answer-said"><span>{c.yourAnswer}:</span> <span lang={language}>{answered.answer}</span></p>}
               </div>

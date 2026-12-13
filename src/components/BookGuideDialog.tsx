@@ -1,3 +1,5 @@
+import { CHILD_NAV, LIBRARY_COPY } from "@/lib/childCopy";
+import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { BookJacket } from "@/components/BookJacket";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { BookserIcon } from "@/components/BookserIcon";
@@ -235,7 +237,7 @@ export function BookGuideDialog({
           <p className="text-ink-soft dark:text-ink-faint">{c.empty}</p>
         </div>
         <BookDiscovery
-          topics={topics.join(", ") || "сказка"}
+          topics={topics.join(", ") || LIBRARY_COPY[language].tale}
           prompt={free}
           language={language}
           profile={profile}
@@ -435,11 +437,12 @@ function Shell({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { language } = useGuidePreferences();
   return (
-    <RoomSheet returnFocus=".library-guide" title={eyebrow} onClose={onClose} className="guide-sheet">
+    <RoomSheet returnFocus=".shelf-guide" title={eyebrow} onClose={onClose} className="guide-sheet">
         <div className="sheet-toolbar">
           <p className="eyebrow"><BookserIcon value="✨" size={16} line /> {eyebrow}</p>
-          <CloseButton onClick={onClose} />
+          <CloseButton label={CHILD_NAV[language].close} onClick={onClose} />
         </div>
         {children}
     </RoomSheet>

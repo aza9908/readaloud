@@ -2,7 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { analyzeWord, syllables, phoneticForm, PATTERN_TAGS, KAZAKH_HARMONY_PAIRS } from "../src/lib/phonetics.ts";
-import { PATTERN_COPY, summaryLine } from "../src/lib/phoneticCopy.ts";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GuideSettingsContext } from "../src/hooks/useGuidePreferences.ts";
+import { WeeklyReport } from "../src/components/WeeklyReport.tsx";
+import { ReaderSettingsCard } from "../src/components/ReaderSettingsCard.tsx";
+import { FamilyReadingReport, SessionDetail } from "../src/components/FamilyReadingReport.tsx";
+import { TiynExplainer } from "../src/components/TiynExplainer.tsx";
+import { PATTERN_COPY, PATTERNS_BY_LANGUAGE, PHONETIC_REPORT, summaryLine } from "../src/lib/phoneticCopy.ts";
 import {
   hardWordsOf, pagesRead, patternBaseline, readerBaseline, phoneticBreakdown, chanceOfAtLeast, PHONETIC_EVIDENCE,
 } from "../src/lib/readingReport.ts";
@@ -275,4 +282,53 @@ test("letter scores from acoustic verification join a finding as a second source
   assert.equal(finding.acoustic.letters, 3, "ж and ч of жучка, ш of кошка");
   assert.ok(Math.abs(finding.acoustic.score - .4) < 1e-9);
   assert.deepEqual(Object.keys(finding.text).sort(), ["chance", "expected", "lift", "of", "words"], "the text evidence stays as it is");
+});
+
+test("reading tips use the parent's language for every pattern and keep the original examples", () => {
+  for (const ui of ["ru", "kk", "en"]) {
+    const patterns = PATTERNS_BY_LANGUAGE[ui];
+    const labels = PHONETIC_REPORT[ui];
+    for (const tag of Object.values(PATTERN_TAGS).flat()) {
+      const { name, inWords, tip } = patterns[tag];
+      assert.ok(name && inWords && tip, ui + " " + tag);
+      assert.match(tip, /^[^.!?]+\.$/u);
+      assert.ok(summaryLine([tag], ui).includes(inWords));
+      if (ui !== "ru") assert.notEqual(tip, PATTERN_COPY[tag].tip);
+    }
+    assert.match(patterns["kk-ң"].tip, /таң/);
+    assert.match(patterns["en-silent-e"].tip, /kite/);
+    assert.match(patterns["ru-yo"].tip, /мёл/);
+    assert.match(labels.listen("құмырсқа"), /құмырсқа/);
+    assert.ok(labels.evidence(3, 10, 2.3, false).includes(new Intl.NumberFormat(ui).format(2.3)));
+    assert.notEqual(labels.evidence(3, 10, 2.3, true), labels.evidence(3, 10, 2.3, false));
+  }
+  assert.equal(summaryLine(["kk-ә", "en-silent-e"], "en"), "Focus practice on the letter ә and silent e at the end of a word.");
+  assert.match(summaryLine(["ru-yo"], "kk"), /ё әрпі/);
+});
+
+test("parent reports, coins and settings follow the UI language even when the story is Russian", () => {
+  const now = Date.now();
+  const saved = session("ru", ["кувшин"], 0, {
+    startedAt: now - 65000, updatedAt: now, currentPage: 1, pageCount: 7, nextWord: "смутилась",
+    durationMs: 65000, wordsRead: 22, skippedWords: 1, quiz: { correct: 2, total: 3 },
+    pronunciation: { matched: 2, practice: 1, unclear: 0, practiceWords: ["убежала"] },
+  });
+  const profile = { name: "Мирас", hardWords: { кувшин: 2 } };
+  const labels = {
+    ru: ["Отчёт за неделю", "7 дней", "Подробный отчёт о чтении", "2 из 3", "Страница 2 из 7", "Что такое тиыны?", "Длинные слова по слогам"],
+    kk: ["Апталық есеп", "7 күн", "Оқу туралы толық есеп", "2 / 3", "7 беттің 2-беті", "Тиын қалай жиналады?", "Ұзын сөздерді буынға бөлу"],
+    en: ["Weekly report", "7 days", "Detailed reading report", "2 of 3", "Page 2 of 7", "How do coins work?", "Show syllables in long words"],
+  };
+  for (const [language, expected] of Object.entries(labels)) {
+    const html = renderToStaticMarkup(createElement(GuideSettingsContext.Provider, { value: { language } },
+      createElement(WeeklyReport, { sessions: [saved], profile }),
+      createElement(FamilyReadingReport, { sessions: [saved] }),
+      createElement(SessionDetail, { session: { ...saved, completed: false } }),
+      createElement(ReaderSettingsCard, { profileId: "test", age: 6, name: profile.name }),
+      createElement(TiynExplainer)));
+    for (const text of expected) assert.ok(html.includes(text), text);
+    for (const word of ["кувшин", "смутилась", "убежала"]) assert.ok(html.includes(`<bdi lang="ru">${word}</bdi>`));
+    assert.ok(html.includes(profile.name));
+    if (language !== "ru") for (const text of labels.ru) assert.ok(!html.includes(text), text);
+  }
 });

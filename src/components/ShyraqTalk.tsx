@@ -32,6 +32,7 @@ export interface TalkContext { title?: string; page?: string; word?: string; sce
 
 interface Props {
   language: Language;
+  bookLanguage?: Language;
   voice: TalkVoice;
   /**
    * The microphone, created inside the tap that opened this screen (VoiceCapture.begin()), so the
@@ -83,7 +84,7 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  * (then the answer is his own scripted one, and the screen says so). Each turn's outcome and
  * timings go to anonymous telemetry (talkTelemetry.ts), never its audio or words.
  */
-export function ShyraqTalk({ language, voice, capture, context, bookStress, readPage, profileId, close }: Props) {
+export function ShyraqTalk({ language, bookLanguage = language, voice, capture, context, bookStress, readPage, profileId, close }: Props) {
   const { effects, spoken } = useGuidePreferences();
   const lines = talkLines[language];
   const practiceCopy = practiceLines[language];
@@ -91,7 +92,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
   const [seed] = useState(() => Math.floor(Math.random() * 1e9));
   const bookWords = (context?.words ?? []).join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const pool = useMemo(() => practicePool(language, context?.words ?? [], seed, 8, bookStress), [language, bookWords, seed, bookStress]);
+  const pool = useMemo(() => practicePool(bookLanguage, context?.words ?? [], seed, 8, bookStress), [bookLanguage, bookWords, seed, bookStress]);
   const [session, setSession] = useState<TalkSession>(startSession);
   // What the child told Shyraq in earlier talks: on this device only, never on the server.
   const storage = typeof window === "undefined" ? undefined : (() => { try { return window.localStorage; } catch { return undefined; } })();
@@ -177,7 +178,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
         const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables, mood }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
-          return { language, text: said ?? text, ...(slow ? { slow } : {}), ...(syllables?.length ? { syllables } : {}),
+          return { language: slow || syllables?.length ? bookLanguage : language, text: said ?? text, ...(slow ? { slow } : {}), ...(syllables?.length ? { syllables } : {}),
             ...(mood && !slow && !syllables?.length ? { mood } : {}), follow: word => {
             if (speaking.current !== id) return;
             if (measure && first + word === 0 && root.current) {
@@ -263,7 +264,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     for (let attempt = 0; attempt < 2; attempt++) {
       const timeout = new AbortController();
       const timer = window.setTimeout(() => timeout.abort(), Math.max(0, deadline - performance.now()));
-      try { text = await transcribePhrase(language, turn.segment, timeout.signal); failure = undefined; break; }
+      try { text = await transcribePhrase(live.current.practice ? bookLanguage : language, turn.segment, timeout.signal); failure = undefined; break; }
       catch (error) { failure = { error, timedOut: timeout.signal.aborted }; }
       finally { window.clearTimeout(timer); }
       if (failureCode(failure.error, failure.timedOut) !== "busy" || deadline - performance.now() < 2000) break;
@@ -419,7 +420,7 @@ export function ShyraqTalk({ language, voice, capture, context, bookStress, read
     <div className="shyraq-talk-words">
     {practice && current && <div className="shyraq-practice-card" data-tries={practice.tries}>
       <p className="shyraq-practice-progress">{practiceCopy.progress(practice.index + 1, practice.words.length)}</p>
-      <p className="shyraq-practice-word" aria-label={current.word}>
+      <p className="shyraq-practice-word" lang={bookLanguage} aria-label={current.word}>
         {current.parts.map((part, index) => <span key={index} data-stressed={index === current.stressed ? "" : undefined}>{part}</span>)}
       </p>
       <ol className="shyraq-practice-dots" aria-hidden="true">
