@@ -29,9 +29,9 @@ import { idleLine } from "@/lib/shyraqLines";
 import { useParentAccess } from "@/components/ParentAccess";
 
 const parentEntry = {
-  ru: { label: "Я родитель", hint: "Отчёты, награды и подписка. Откроется по родительскому коду." },
-  kk: { label: "Мен ата-анамын", hint: "Есептер, марапаттар және жазылым. Ата-ана кодымен ашылады." },
-  en: { label: "I’m a parent", hint: "Reports, rewards and subscription. Opens with the parent code." },
+  ru: { label: "Я родитель", hint: "Отчёты, награды и оплата. Откроется по родительскому коду." },
+  kk: { label: "Мен ата-анамын", hint: "Есептер, марапаттар және төлем. Ата-ана кодымен ашылады." },
+  en: { label: "I’m a parent", hint: "Reports, rewards and billing. Opens with the parent code." },
 };
 
 export default function ProfileSelectPage() {

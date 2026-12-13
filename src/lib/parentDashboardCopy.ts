@@ -2,7 +2,9 @@ import type { Language, ParentReward, RewardRequest } from "./types";
 
 export const PARENT_COPY = {
   ru: {
-    dashboard: "Родительский дашборд",
+    dashboard: "Кабинет родителя",
+    family: "Семья",
+    billing: "Оплата",
     readers: "Читатели",
     loading: "Загружаем отчёт о чтении…",
     failed: "Не удалось загрузить занятия.",
@@ -56,6 +58,8 @@ export const PARENT_COPY = {
   },
   kk: {
     dashboard: "Ата-ана кабинеті",
+    family: "Отбасы",
+    billing: "Төлем",
     readers: "Оқырмандар",
     loading: "Оқу есебі жүктелуде…",
     failed: "Сабақтар жүктелмеді.",
@@ -109,6 +113,8 @@ export const PARENT_COPY = {
   },
   en: {
     dashboard: "Parent dashboard",
+    family: "Family",
+    billing: "Billing",
     readers: "Readers",
     loading: "Loading the reading report…",
     failed: "Couldn’t load the sessions.",

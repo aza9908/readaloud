@@ -72,7 +72,7 @@ export interface TalkSession {
 export type TalkEvent =
   | { type: "start" }
   /** Shyraq finished (or could not play) what he was saying. */
-  | { type: "spoken" }
+  | { type: "spoken"; played?: boolean }
   /** A listen ended: the transcript, or "" when nothing was heard. */
   | { type: "heard"; text: string }
   /** The speech server failed or did not answer in time: not the child's silence. */
@@ -135,7 +135,7 @@ export const talkLines: Record<Language, {
       "no-input": "Микрофон не передаёт звук. Проверь, не выключен ли он.",
       denied: "Нет доступа к микрофону. Разреши его в настройках.",
       transcribe: "Не получилось распознать речь: сервер не ответил.",
-      chat: "Нет связи с сервером, Шырақ отвечает сам.",
+      chat: "Сейчас Шырақ использует встроенные ответы.",
     },
   },
   kk: {
@@ -155,7 +155,7 @@ export const talkLines: Record<Language, {
       "no-input": "Микрофоннан дыбыс келмей тұр. Өшіп тұрған жоқ па, тексер.",
       denied: "Микрофонға рұқсат жоқ. Баптаулардан рұқсат бер.",
       transcribe: "Сөзді тану мүмкін болмады: сервер жауап бермеді.",
-      chat: "Сервермен байланыс жоқ, Шырақ өзі жауап береді.",
+      chat: "Қазір Шырақ дайын жауаптарды қолданады.",
     },
   },
   en: {
@@ -175,7 +175,7 @@ export const talkLines: Record<Language, {
       "no-input": "The microphone sends no sound. Check that it isn't muted.",
       denied: "No access to the microphone. Allow it in the settings.",
       transcribe: "Couldn't recognise the speech: the server didn't answer.",
-      chat: "No connection to the server, Shyraq is answering by himself.",
+      chat: "Shyraq is using built-in replies for now.",
     },
   },
 };
@@ -222,7 +222,9 @@ export interface TalkContext {
 export function reduceTalk(session: TalkSession, event: TalkEvent, context: TalkContext): { session: TalkSession; effects: TalkEffect[] } {
   const lines = talkLines[context.language];
   const speak = (next: Partial<TalkSession>, text: string, state: TalkState = "speaking", mood: VoiceMood = "gentle") => {
-    const saying = splitReply(text);
+    // The opening is a single short utterance. Separate requests for "Hi!",
+    // the name and the question could leave just the first fragment audible.
+    const saying = state === "greeting" ? [text] : splitReply(text);
     return { session: { ...session, ...next, state, saying }, effects: [{ kind: "speak", sentences: saying, mood } as TalkEffect] };
   };
   const listen = (next: Partial<TalkSession> = {}) =>
@@ -274,6 +276,9 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
         : speak({ reason: "microphone", trouble: "denied" }, lines.noMicrophone, "goodbye", "calm");
     case "spoken":
       if (session.state === "goodbye") return end(session.reason ?? "stopped");
+      if (session.state === "greeting" && event.played !== false) {
+        return listen({ history: [{ role: "shyraq", text: session.saying.join(" ") }] });
+      }
       if (session.state === "greeting" || session.state === "speaking") return listen();
       return same;
     case "tap":
@@ -315,7 +320,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       return {
         session: { ...session, state: "thinking", silences: 0, failures: 0, turn, history, facts, saying: [], heard: question, trouble: undefined, offerMore: false },
         // The model sees the turns before this question; the question itself travels separately.
-        effects: [{ kind: "ask", question, history: history.slice(0, -1), turn, facts }],
+        effects: [{ kind: "ask", question, history: session.history, turn, facts }],
       };
     }
     case "answered": {

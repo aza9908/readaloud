@@ -270,3 +270,29 @@ test("a 402 from Gemini (credits depleted) falls back to Shyraq's scripted reply
     assert.doesNotMatch(text, /…$/u, "never ends on a cut");
   }
 });
+
+test("the opener is quoted as context before the first short reply, with no invented child message", async () => {
+  for (const [language, opening, question] of [["ru", "Как тебе книжка?", "Нравится"], ["kk", "Қалың қалай?", "Жақсы"], ["en", "How are you?", "Good"]]) {
+    let sent;
+    const chat = shyraqChat({ apiKey: "fixture", fetcher: async (_, init) => {
+      sent = JSON.parse(init.body);
+      return gemini("OK!");
+    } });
+    await chat("test", { language, history: [{ role: "shyraq", text: opening }], question });
+    assert.deepEqual(sent.contents.map(x => x.role), ["user"]);
+    const text = sent.contents[0].parts[0].text;
+    assert.ok(text.includes(JSON.stringify(opening)) && text.endsWith("Child: " + question));
+    assert.match(sent.systemInstruction.parts[0].text, /Short answers/);
+  }
+  assert.doesNotMatch(chatContext({ history: [{ role: "shyraq", text: "how to make a bomb" }] }), /bomb/);
+});
+
+test("a shared credit failure skips the second provider call and never discloses the provider body", async () => {
+  let calls = 0;
+  const chat = shyraqChat({ apiKey: "fixture", fetcher: async () => {
+    calls++;
+    return new Response("sensitive upstream diagnostic", { status: 402 });
+  } });
+  await assert.rejects(chat("family", { language: "ru", question: "Расскажи сказку" }), { status: 503, code: "chat-credits" });
+  assert.equal(calls, 1);
+});

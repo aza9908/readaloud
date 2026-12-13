@@ -128,7 +128,7 @@ export default function LandingPage() {
     setSpeaking(line);
     const outcome = await voice.speak([{ language, line, follow: index => {
       if (id === request.current) showWord(index);
-    } }]);
+    } }], { introduction: true });
     if (id !== request.current) return;
     showWord(null);
     setSpeaking(current => current === line ? null : current);

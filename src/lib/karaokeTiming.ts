@@ -65,6 +65,12 @@ export function wordAt(starts: number[], time: number): number {
   return found;
 }
 
+/** A delayed animation frame can cover "to a" or "и я". For a greeting,
+ * catch up one painted word at a time without showing anything early. */
+export function nextCaptionWord(starts: number[], time: number, shown: number) {
+  return Math.max(shown, Math.min(shown + 1, wordAt(starts, time)));
+}
+
 /**
  * Word start times from per-character timings recorded with the clip, when the recording has
  * as many words as the text on screen; otherwise undefined (fall back to the audio).

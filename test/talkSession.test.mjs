@@ -30,14 +30,14 @@ test("one tap starts the loop: greeting, then listening with no further taps", (
 test("a question goes to the model with the earlier turns, the answer is spoken sentence by sentence, then he listens again", () => {
   let { session, effects } = run(startSession(), [{ type: "start" }, { type: "spoken" }, { type: "heard", text: "  Кто  посадил репку? " }]);
   assert.equal(session.state, "thinking");
-  assert.deepEqual(effects.at(-1), { kind: "ask", question: "Кто посадил репку?", history: [], turn: 1, facts: [] });
+  assert.deepEqual(effects.at(-1), { kind: "ask", question: "Кто посадил репку?", history: [{ role: "shyraq", text: talkLines.ru.greeting }], turn: 1, facts: [] });
   ({ session, effects } = run(session, [{ type: "answered", text: "Репку посадил дед. Она выросла большая!", turn: 1 }]));
   assert.equal(session.state, "speaking");
   assert.deepEqual(effects, [{ kind: "speak", sentences: ["Репку посадил дед.", "Она выросла большая!"], mood: "gentle" }], "an answer without a mood is said gently");
-  assert.deepEqual(session.history, [{ role: "child", text: "Кто посадил репку?" }, { role: "shyraq", text: "Репку посадил дед. Она выросла большая!" }]);
+  assert.deepEqual(session.history, [{ role: "shyraq", text: talkLines.ru.greeting }, { role: "child", text: "Кто посадил репку?" }, { role: "shyraq", text: "Репку посадил дед. Она выросла большая!" }]);
   ({ session, effects } = run(session, [{ type: "spoken" }, { type: "heard", text: "А потом?" }]));
   assert.equal(session.state, "thinking");
-  assert.deepEqual(effects.at(-1).history, [{ role: "child", text: "Кто посадил репку?" }, { role: "shyraq", text: "Репку посадил дед. Она выросла большая!" }]);
+  assert.deepEqual(effects.at(-1).history, [{ role: "shyraq", text: talkLines.ru.greeting }, { role: "child", text: "Кто посадил репку?" }, { role: "shyraq", text: "Репку посадил дед. Она выросла большая!" }]);
   assert.equal(effects.at(-1).turn, 2);
 });
 
@@ -113,8 +113,8 @@ test("history keeps only the last six turns", () => {
   assert.deepEqual(session.history[0], { role: "child", text: "вопрос 3" });
   assert.deepEqual(session.history.at(-1), { role: "shyraq", text: "ответ 5" });
   const step = reduceTalk(session, { type: "heard", text: "вопрос 6" }, ru);
-  assert.equal(step.effects[0].history.length, HISTORY_TURNS - 1);
-  assert.equal(step.effects[0].history[0].text, "ответ 3");
+  assert.equal(step.effects[0].history.length, HISTORY_TURNS);
+  assert.equal(step.effects[0].history[0].text, "вопрос 3");
   assert.equal(capHistory([{ role: "child", text: "a" }], 0).length, 0);
 });
 
@@ -368,5 +368,19 @@ test("a giggle releases the listening turn exactly once, including interruption 
     cancel();
     assert.deepEqual(events, [[reason !== "error" && reason !== "blocked", reason === "blocked"]], reason);
     assert.equal(clip.onended, null);
+  }
+});
+
+test("only a completed one-piece greeting supplies the first question, in and outside a book", () => {
+  for (const language of ["ru", "kk", "en"]) for (const title of [undefined, "Bookser"]) {
+    const context = { language, title };
+    const { session, effects } = reduceTalk(startSession(), { type: "start" }, context);
+    const text = title ? talkLines[language].greetingBook(title) : talkLines[language].greeting;
+    assert.deepEqual(effects[0].sentences, [text]);
+    for (const event of [{ type: "spoken" }, { type: "spoken", played: false }, { type: "tap" }]) {
+      const result = run(session, [event, { type: "heard", text: "ok" }], context);
+      const previous = event.type === "spoken" && event.played !== false ? [{ role: "shyraq", text }] : [];
+      assert.deepEqual(result.effects.at(-1).history, previous);
+    }
   }
 });

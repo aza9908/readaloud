@@ -12,8 +12,8 @@ import { SUBSCRIPTION_COPY } from "./subscriptionCopy";
  * вебхук (server/subscriptions.mjs) знает, чью запись обновлять.
  *
  * Логика «что показать и пускать ли» — в billing.ts (чистая, с тестами).
- * В браузере и без VITE_REVENUECAT_IOS_API_KEY модуль выключен
- * (billingEnabled = false), и приложение работает как до подписки.
+ * До явного запуска подписок публичный ключ не открывает магазин.
+ * На сайте покупки всегда выключены.
  */
 
 import type { CustomerInfo, PurchasesOffering, PurchasesPackage } from "@revenuecat/purchases-capacitor";
@@ -29,8 +29,9 @@ const API_KEY = (import.meta.env.VITE_REVENUECAT_IOS_API_KEY ?? "").trim();
 /** Идентификатор права доступа в RevenueCat. Должен совпадать с сервером. */
 export const ENTITLEMENT_ID = (import.meta.env.VITE_REVENUECAT_ENTITLEMENT ?? "").trim() || "bookser_pro";
 
-/** Подписка — только в iOS-приложении и только при заданном ключе RevenueCat. */
-export const billingEnabled = isIOSApp && API_KEY.length > 0;
+/** The key ships with the app. Enabling purchases is a separate release decision. */
+export const subscriptionsLaunched = import.meta.env.VITE_IOS_BILLING_ENABLED === "1" && API_KEY.length > 0;
+export const billingEnabled = isIOSApp && subscriptionsLaunched;
 
 /** Куда вести, если нативный экран управления подпиской не открылся. */
 const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";

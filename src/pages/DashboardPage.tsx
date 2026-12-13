@@ -5,7 +5,7 @@ import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronDown, History, Languages, Medal } from "lucide-react";
+import { ChevronDown, CreditCard, History, Languages, Medal, Users } from "lucide-react";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
@@ -46,6 +46,7 @@ export default function DashboardPage() {
   const selected = profiles.find(p => p.id === choice)?.id ?? profiles[0]?.id;
   const [history, setHistory] = useState<{owner: string; rows: ReadingSession[]; error?: boolean} | null>(null);
   const [badges, setBadges] = useState<{owner: string; rows: Achievement[]} | null>(null);
+  const [billingOpen, setBillingOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const owner = user?.uid + "/" + selected;
   const sessions = history?.owner === owner ? history.rows : [];
@@ -89,7 +90,17 @@ export default function DashboardPage() {
     <main className="section-shell report-shell">
       <SectionHeader title={c.dashboard} onBack={() => navigate("/profiles")} />
 
-      {profiles.length > 1 && (
+      <div className="parent-sections" role="group" aria-label={c.dashboard}>
+        <button type="button" aria-pressed={!billingOpen} onClick={() => setBillingOpen(false)}>
+          <Users size={20} aria-hidden="true" />{c.family}
+        </button>
+        <button type="button" aria-pressed={billingOpen} onClick={() => setBillingOpen(true)}>
+          <CreditCard size={20} aria-hidden="true" />{c.billing}
+        </button>
+      </div>
+      {billingOpen && <SubscriptionCard uid={user.uid} />}
+
+      {!billingOpen && profiles.length > 1 && (
         <div className="reader-tabs" role="group" aria-label={c.readers}>
           {profiles.map((p) => (
             <button
@@ -108,7 +119,7 @@ export default function DashboardPage() {
       )}
 
       {profile && (
-        <div className="report-content">
+        <div className="report-content" hidden={billingOpen}>
           <section className="report-overview">
             <div className="report-owner">
               <ProfileAvatar language={language} profileId={profile.id} value={profile.avatar} size={60} />
@@ -213,8 +224,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <SubscriptionCard uid={user.uid} />
-      <DeleteAccountCard user={user} />
+      {!billingOpen && <DeleteAccountCard user={user} />}
       {/* Ссылки видны и на сайте, и в приложении; кабинет уже за родительским кодом,
           так что внешние страницы открывает взрослый (правила App Store для детских приложений). */}
       <nav className="mt-6 flex flex-wrap justify-center gap-x-4 text-sm text-ink-faint legal-links" aria-label={c.legal}>

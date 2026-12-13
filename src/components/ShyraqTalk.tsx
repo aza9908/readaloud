@@ -18,7 +18,7 @@ import { loadFacts, saveFacts, type ChildFact } from "@/lib/aboutMe";
 /** The voice Shyraq speaks with: the page's guide voice, shared so he never talks over himself. */
 export interface TalkVoice {
   activate: () => void;
-  speak: (parts: GuideAudio[]) => Promise<VoiceOutcome>;
+  speak: (parts: GuideAudio[], options?: { introduction?: boolean }) => Promise<VoiceOutcome>;
   prepare: (parts: GuideAudio[]) => Promise<void>;
   stop: () => void;
   subscribeVoiceLevel: SubscribeVoiceLevel;
@@ -188,7 +188,10 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
             light(first + word);
           } };
         });
-        void voice.speak(parts).then(() => { if (speaking.current === id) dispatch({ type: "spoken" }); });
+        const introduction = live.current.state === "greeting";
+        void voice.speak(parts, { introduction }).then(outcome => {
+          if (speaking.current === id) dispatch({ type: "spoken", played: outcome === "played" });
+        });
         return;
       }
       case "listen": {

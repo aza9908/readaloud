@@ -4,6 +4,7 @@ const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = requi
 const { createHash } = require("node:crypto");
 const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, NASAL_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
+const { kazakhWordEnd } = require("./kk-word-end");
 const { kazakhVerbVowel } = require("./kk-stress.mjs");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
@@ -183,6 +184,7 @@ function cacheKey(language, text, mode, mood) {
   if (language === "kk") {
     const spoken = sayAs(language, text);
     if (mode === "syllables" || kazakhWord(language, spoken, kind === "normal" ? mood : undefined)) parts.push("kk-practice-v1");
+    if ((mode === true || mode === "slow") && kazakhWord(language, spoken)) parts.push("kk-word-end-v1");
     if (/ң/iu.test(spoken) || (mode !== "syllables" && /[!?]/u.test(text))) parts.push("kk-nasal-prosody-v1");
   }
   if (knownMood(mood) && kind === "normal") parts.push("mood:" + mood);
@@ -301,17 +303,33 @@ function cutSyllables(audio, segments, signal, gap = SYLLABLE_GAP, tempo = 1) {
   return ffmpeg(["-i", "pipe:0", "-filter_complex", cutFilter(segments, gap, tempo), "-map", "[out]", ...MP3_OUT], audio, signal);
 }
 
-/** How long and loud the vowel of each syllable sounds (vowelNuclei on 16 kHz PCM), or null when it cannot be measured. */
-async function vowelLengths(audio, pieces, signal) {
+async function practiceSamples(audio, signal) {
   try {
     const pcm = await ffmpeg(["-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], audio, signal);
     const samples = new Int16Array(Math.floor(pcm.length / 2));
     for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2);
-    return vowelNuclei(samples, 16000, pieces);
+    return samples;
   } catch (error) {
     if (signal?.aborted) throw error;
     return null;
   }
+}
+
+async function vowelLengths(audio, pieces, signal) {
+  const samples = await practiceSamples(audio, signal);
+  return samples && vowelNuclei(samples, 16000, pieces);
+}
+
+async function slowKazakhWord(audio, word, signal) {
+  const samples = await practiceSamples(audio, signal);
+  const end = samples && kazakhWordEnd(samples, word);
+  if (!end) return slowDown(audio, signal, SLOW_TEMPO, /ң$/iu.test(word));
+  // All times refer to the original recording. Fade before trimming the
+  // leading silence, and give atempo quiet samples to finish the last sound.
+  const fade = end >= samples.length / 16000 ? 0.01 : 0.03;
+  const filter = [`atrim=end=${end}`, `afade=t=out:st=${end - fade}:d=${fade}`, TRIM_START,
+    "apad=pad_dur=0.04", `atempo=${SLOW_TEMPO}`, PAD_END].join(",");
+  return ffmpeg(["-i", "pipe:0", "-af", filter, ...MP3_OUT], audio, signal);
 }
 
 /** The text as the voice should hear it: names respelled, numbers written out. */
@@ -330,7 +348,10 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
     // eleven_v3: the normal line (itself cached and shared with normal speech), slowed here.
     const normal = await elevenVoice(language, clean, false, signal, reserve, undefined);
     if (!normal) return undefined;
-    const slowed = await slowDown(normal, signal, SLOW_TEMPO, language === "kk" && /ң$/iu.test(clean));
+    const word = sayAs(language, clean);
+    const slowed = kazakhWord(language, word)
+      ? await slowKazakhWord(normal, word, signal)
+      : await slowDown(normal, signal, SLOW_TEMPO, language === "kk" && /ң$/iu.test(clean));
     remember(file, slowed);
     return slowed;
   }

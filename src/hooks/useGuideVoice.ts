@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareWaveRecorder } from "@/lib/recordWave";
 import { useForPlayback } from "@/lib/audioSession";
 import { speakBookText } from "@/lib/speechService";
-import { alignedWordStarts, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
+import { alignedWordStarts, nextCaptionWord, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
 import { synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
 import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
@@ -30,7 +30,7 @@ export type VoiceOutcome = "played" | "stopped" | "unavailable";
  * It never cuts the current line: it waits for it to finish, and is dropped by stop().
  * onStart: called when the line really begins (after any wait), to show its words.
  */
-export interface SpeakOptions { automatic?: boolean; onStart?: () => void }
+export interface SpeakOptions { introduction?: boolean; automatic?: boolean; onStart?: () => void }
 export type { VoiceShape } from "@/lib/guideArticulation";
 /** tone: the mood of the line being heard (talk lines), so Shyraq's face matches his voice. */
 type VoiceListener = (level: number, shape?: VoiceShape, tone?: VoiceMood) => void;
@@ -46,6 +46,27 @@ function bandAverage(bins: Uint8Array, binHz: number, low: number, high: number)
 
 const unit = (value: number) => Math.min(1, Math.max(0, value));
 
+// On iPhone opening the microphone can briefly interrupt the output route.
+// Resume the same buffer at the same sample. Closing a screen still cancels
+// immediately and a permanent interruption never leaves the voice busy.
+function resumeIntroduction(audio: AudioContext, signal: AbortSignal) {
+  if (signal.aborted || audio.state === "closed") return Promise.resolve(false);
+  if (audio.state === "running") return Promise.resolve(true);
+  return new Promise<boolean>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      audio.removeEventListener("statechange", check);
+      resolve(!signal.aborted && audio.state === "running");
+    };
+    const check = () => { if (audio.state === "running" || audio.state === "closed") finish(); };
+    const timer = window.setTimeout(finish, 1200);
+    signal.addEventListener("abort", finish, { once: true });
+    audio.addEventListener("statechange", check);
+    void audio.resume().then(check, check);
+  });
+}
+
 /** Cache key of a spoken text, or null when the line is too long to keep (a page sentence). */
 function textKey(part: GuideAudio) {
   if (!("text" in part)) return null;
@@ -57,7 +78,6 @@ function textKey(part: GuideAudio) {
 
 interface Playback {
   cancel: AbortController;
-  node?: AudioBufferSourceNode;
   turn: VoiceTurn | null;
 }
 
@@ -109,7 +129,6 @@ export function useGuideVoice() {
     // Ends the current turn and drops the automatic lines that were waiting for it.
     queue.current.interrupt();
     playback?.cancel.abort();
-    try { playback?.node?.stop(); } catch { /* The clip ended. */ }
     publishLevel(0);
     setPlaying(false);
   }, [publishLevel]);
@@ -238,31 +257,38 @@ export function useGuideVoice() {
         ]);
       } finally { clearTimeout(timer); }
       if (signal.aborted) return "stopped";
-      if (audio.state !== "running") return "unavailable";
+      if (audio.state !== "running" && !(options.introduction && await resumeIntroduction(audio, signal))) {
+        return signal.aborted ? "stopped" : "unavailable";
+      }
       // A part after the first is made while the earlier one plays; when it fails it is asked for
       // once more, so a slow server does not end the line after its first sentence.
       const loadBuffer = (part: GuideAudio, following: boolean) => loadPart(audio, part, signal, following)
-        .catch(() => signal.aborted || !following ? null : loadPart(audio, part, signal, true).catch(() => null));
+        .catch(() => signal.aborted || (!following && !options.introduction) ? null : loadPart(audio, part, signal, true).catch(() => null));
       // Prepare the next sentence during the current one to limit gaps on long pages.
       let nextBuffer = parts[0] ? loadBuffer(parts[0], false) : undefined;
       for (const [index, part] of parts.entries()) {
         if (signal.aborted) return "stopped";
         const buffer = await nextBuffer;
         if (signal.aborted) return "stopped";
-        if (!buffer || audio.state !== "running") return "unavailable";
+        if (!buffer) return "unavailable";
+        if (audio.state !== "running" && !(options.introduction && await resumeIntroduction(audio, signal))) {
+          return signal.aborted ? "stopped" : "unavailable";
+        }
         const next = parts[index + 1];
         nextBuffer = next ? loadBuffer(next, true) : undefined;
-        await new Promise<void>(resolve => {
-          const source = job.node = audio.createBufferSource();
+        const completed = await new Promise<boolean>(resolve => {
+          const source = audio.createBufferSource();
           source.buffer = buffer;
           let startsAt = 0;
           let frame = 0;
           let karaoke = 0;
+          // A failed file load can fall back to synthesis with different timing.
+          const recorded = "line" in part && buffer === cache.current.get(guideClipName(part.language, part.line))
+            ? timings[`/src/assets/guide/${part.language}-${part.line}.timing.json`] : undefined;
           // Karaoke: light up each word of the page as Shyraq says it.
           if ("follow" in part && part.follow) {
             const follow = part.follow;
             const said = "text" in part ? part.text : lines[part.language][part.line];
-            const recorded = "line" in part ? timings[`/src/assets/guide/${part.language}-${part.line}.timing.json`] : undefined;
             const starts = alignedWordStarts(said, recorded) ?? (() => {
               const [from, to] = voicedSpan(buffer.getChannelData(0), buffer.sampleRate);
               return wordStarts(said, from, to);
@@ -270,7 +296,8 @@ export function useGuideVoice() {
             let shown = -1;
             const tick = () => {
               if (active.current !== job) return;
-              const word = wordAt(starts, audio.currentTime - startsAt);
+              const elapsed = audio.currentTime - startsAt;
+              const word = options.introduction ? nextCaptionWord(starts, elapsed, shown) : wordAt(starts, elapsed);
               if (word !== shown && word >= 0) { shown = word; follow(word); }
               karaoke = requestAnimationFrame(tick);
             };
@@ -279,10 +306,7 @@ export function useGuideVoice() {
           let meter: AnalyserNode | undefined;
           if (!("effect" in part)) {
             const script = "text" in part ? part.text : lines[part.language][part.line];
-            const aligned = "line" in part
-              ? timings[`/src/assets/guide/${part.language}-${part.line}.timing.json`]
-              : undefined;
-            const mouthTrack = buildMouthTrack(buffer, script, aligned);
+            const mouthTrack = buildMouthTrack(buffer, script, recorded);
             meter = audio.createAnalyser();
             meter.fftSize = 1024;
             meter.smoothingTimeConstant = .28;
@@ -309,7 +333,7 @@ export function useGuideVoice() {
                 const air = bandAverage(bins, binHz, 4000, 5900);
                 const voiced = unit((low - air + 28) / 80);
                 const syllable = mouthAt(mouthTrack, audio.currentTime - startsAt);
-                const influence = aligned ? 1 : mouthTrack.length ? .73 : 0;
+                const influence = recorded ? 1 : mouthTrack.length ? .73 : 0;
                 publishLevel(level * (.55 + .45 * voiced), {
                   round: syllable.round * influence + unit(.48 + (middle - upper) / 140) * voiced * (1 - influence),
                   wide: syllable.wide * influence + unit(.44 + (upper - middle) / 125) * (1 - influence),
@@ -322,15 +346,23 @@ export function useGuideVoice() {
             frame = requestAnimationFrame(measure);
           } else source.connect(audio.destination);
           // Watchdog: some phones stop the audio clock (an "interrupted" iOS context, a Bluetooth
-          // switch, a call) and then 'ended' never fires, which left the line "playing" forever and
-          // every warm-up button disabled. Finish the part by wall time and on any clock stop.
-          let settled = false;
-          const finish = () => { if (settled) return; try { source.stop(); } catch { /* already ended */ } done(); };
+          // switch, a call) and then 'ended' never fires. Give a greeting a
+          // chance to continue from the interruption, still bounded by wall time.
+          let settled = false, resuming = false;
+          const finish = () => { if (settled) return; done(false); try { source.stop(); } catch { /* already ended */ } };
           const watchdog = window.setTimeout(finish, Math.ceil(buffer.duration * 1000) + 1500);
-          const onState = () => { if (audio.state !== "running") finish(); };
+          const onState = () => {
+            if (audio.state === "running" || resuming || settled) return;
+            if (!options.introduction) { finish(); return; }
+            resuming = true;
+            void resumeIntroduction(audio, signal).then(ok => {
+              resuming = false;
+              if (!ok) finish();
+            });
+          };
           audio.addEventListener("statechange", onState);
           signal.addEventListener("abort", finish, { once: true });
-          const done = () => {
+          const done = (played: boolean) => {
             if (settled) return;
             settled = true;
             clearTimeout(watchdog);
@@ -341,12 +373,14 @@ export function useGuideVoice() {
             source.disconnect();
             meter?.disconnect();
             if (active.current === job) publishLevel(0);
-            resolve();
+            resolve(played);
           };
-          source.onended = done;
-          startsAt = audio.currentTime;
+          source.onended = () => done(true);
+          // Give the audio route time to open before the very first syllable.
+          startsAt = audio.currentTime + (options.introduction && !index ? 0.08 : 0);
           source.start(startsAt);
         });
+        if (!completed && options.introduction) return signal.aborted ? "stopped" : "unavailable";
       }
       return signal.aborted ? "stopped" : "played";
     } catch {

@@ -37,3 +37,28 @@ test("recorded character timings give exact word starts when they spell the show
   assert.deepEqual(alignedWordStarts("Я Шырак!", glyphs), [0, .3], "a respelled name keeps its timing");
   assert.equal(alignedWordStarts("Я маленький Шырақ!", glyphs), undefined, "different words fall back to the audio");
 });
+
+test("both introductions in all three languages follow every spoken word across late frames", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { alignedWordStarts, nextCaptionWord } = await import("../src/lib/karaokeTiming.ts");
+  const read = path => JSON.parse(readFileSync(new URL("../src/" + path, import.meta.url), "utf8"));
+  const lines = read("lib/guideLines.json");
+  const fold = text => text.trim().replaceAll("қ", "к").replaceAll("\u0301", "");
+  for (const language of ["ru", "kk", "en"]) for (const line of ["intro", "introHelp"]) {
+    const text = lines[language][line];
+    const glyphs = read("assets/guide/" + language + "-" + line + ".timing.json");
+    assert.equal(fold(glyphs.map(item => item[0]).join("")), fold(text));
+    const starts = alignedWordStarts(text, glyphs);
+    assert.equal(starts.length, text.split(/\s+/u).length);
+    assert.ok(starts.every((t, i) => !i || t > starts[i - 1]));
+    // A phone misses several frames at once, including a phrase boundary.
+    let shown = -1;
+    for (let t = -0.05, frame = 0; t < glyphs.at(-1)[2] + 0.25; frame++, t += frame % 19 ? 1/30 : 0.28) {
+      const next = nextCaptionWord(starts, t, shown);
+      assert.ok(next === shown || next === shown + 1);
+      if (next >= 0) assert.ok(starts[next] <= t);
+      shown = next;
+    }
+    assert.equal(shown, starts.length - 1);
+  }
+});

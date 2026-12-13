@@ -1,5 +1,5 @@
 import { useGuidePreferences } from "./GuidePreferences";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Mic, Square } from "lucide-react";
 import { RECORDING_COPY } from "@/lib/readerCopy";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
@@ -11,6 +11,7 @@ import { CloseButton, RoomSheet } from "./RoomControls";
 import { ConversationFlame, flameTone } from "@/lib/flameResponse";
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import { scriptedReply, scriptedTurn, voiceMood, type VoiceMood } from "../../server/shyraq-talk.mjs";
+import { capHistory, CHAT_TIMEOUT_MS, type TalkTurn } from "@/lib/talkSession";
 import { shyraqCopy } from "@/lib/shyraqDialogCopy";
 
 export { shyraqCopy };
@@ -49,11 +50,19 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
   const c = shyraqCopy[language];
   const [flame] = useState(() => new ConversationFlame());
   const [answer, setAnswer] = useState(hello ?? c.hello);
+  // Only this open conversation. Late replies must not speak over a new
+  // question, follow a language change or escape the closed sheet.
+  const history = useRef<TalkTurn[]>([]);
+  const pending = useRef<AbortController>();
   const [question, setQuestion] = useState("");
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Intent>();
 
   function reply(intent?: Intent) {
+    pending.current?.abort();
+    pending.current = undefined;
+    setThinking(false);
+    history.current = [];
     flame.respond("");
     setNotice("");
     setSelected(intent);
@@ -69,6 +78,13 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
   }
 
   const [thinking, setThinking] = useState(false);
+  useEffect(() => {
+    const opening = hello ?? c.hello;
+    history.current = opening.includes("?") ? [{ role: "shyraq", text: opening }] : [];
+    setAnswer(opening);
+    setThinking(false);
+    return () => { pending.current?.abort(); pending.current = undefined; };
+  }, [language, profileId, title, hello, c.hello]);
   const micButton = useRef<HTMLButtonElement>(null);
 
   /**
@@ -81,16 +97,22 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
     setSelected(undefined);
     setThinking(true);
     setAnswer(c.wait);
-    const turn = { language, question, title, page, word, scene };
+    pending.current?.abort();
+    const request = pending.current = new AbortController();
+    const timer = window.setTimeout(() => request.abort(), CHAT_TIMEOUT_MS);
+    const turn = { language, question, title, page, word, scene, history: history.current };
     let text: string;
     let mood: VoiceMood;
     try {
       if (!LOCAL_DATA) throw new Error("no server chat");
-      const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", turn);
+      const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", turn, request.signal);
       text = reply.answer;
       mood = voiceMood(reply.mood);
       if (!text) throw new Error("empty");
     } catch { ({ text, mood } = scriptedTurn(turn)); }
+    finally { window.clearTimeout(timer); }
+    if (pending.current !== request) return;
+    history.current = capHistory([...turn.history, { role: "child", text: question }, { role: "shyraq", text }]);
     setThinking(false);
     setAnswer(text);
     void play([{ language, text, mood: flameTone(flame.cue, mood) }]);

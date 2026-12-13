@@ -14,6 +14,7 @@
  * Shyraq is a small helper flame, not a person. Asked whether he is real, he says so kindly;
  * he never calls himself a model, a network or an intelligence to a child.
  */
+import { continueConversation } from "./shyraq-followup.mjs";
 import { hasProfanity } from "./profanity.mjs";
 import { FUN_FACTS, GAMES, RIDDLES, TOPICS } from "./shyraq-topics.mjs";
 
@@ -498,11 +499,19 @@ function chatReply(language, asked, seed, turn) {
     if (game) return game;
   }
 
+  const continuation = continueConversation(language, asked, saidBefore(history), mood);
+  if (continuation) return continuation;
+
   // A child's own question gets it back: "And what do you think?" — a friend, not an encyclopedia.
   if (mood === "asked") return { text: freshPick(lines.react.asked, seed, history) + " " + pick(lines.thinkBack, seed + turns), mood: "curious" };
   if (mood === "sad") return { text: freshPick(lines.react.sad, seed, history) + " " + lines.sadAsk, mood: "gentle" };
 
-  const topic = TOPICS[language].find(item => item.match.test(asked));
+  // A short answer may not repeat the subject. Keep the topic of our
+  // last question for one more turn instead of starting a random game.
+  const previous = saidBefore(history).at(-1) ?? "";
+  const priorTopic = TOPICS[language].find(item => item.questions.some(q => previous.endsWith(q)));
+  const named = TOPICS[language].find(item => item.match.test(asked));
+  const topic = named ?? (mood === "other" && asked.split(/\s+/u).length <= 4 ? priorTopic : undefined);
   const reaction = topic && mood !== "no" ? freshPick(topic.reactions, seed, history) : freshPick(lines.react[mood], seed, history);
   const reactionMood = topic && mood !== "no" ? "excited" : REACTION_MOODS[mood];
   // Every few turns something of his own: what the child told him before, a fact, a riddle, a game.
@@ -585,7 +594,9 @@ export function avoidRepeatedOpener(text, history, language) {
   const stock = (STOCK_OPENERS[language] ?? []).find(opener => firstFold === opener || firstFold.startsWith(opener + " "));
   const repeated = before.some(reply => openerOf(reply, 2) === openerOf(first, 2) || openerOf(reply, 1) === openerOf(first, 1));
   const stockUsed = stock && before.some(reply => openerOf(reply, 4).startsWith(stock));
-  if (!repeated && !stockUsed) return text;
+  // Repeating a pronoun or the subject may carry the actual answer.
+  // Only discard a stock opener or an exact repeat of the first sentence.
+  if (!stockUsed && !(repeated && before.some(reply => folded(sentences(reply)[0]) === folded(first)))) return text;
   const rest = parts.slice(1).join(" ");
   return rest[0] ? rest[0].toLocaleUpperCase() + rest.slice(1) : text;
 }

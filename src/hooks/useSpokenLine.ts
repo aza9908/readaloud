@@ -48,7 +48,7 @@ export function useSpokenLine(voice: GuideVoice) {
     await new Promise(resolve => requestAnimationFrame(resolve));
     if (run.current !== id) return "stopped";
     if (caption.current) caption.current.dataset.live = "";
-    const outcome = await speak([{ ...coachLine(language, text, automatic ? "prompt" : "welcome"), follow }], { automatic });
+    const outcome = await speak([{ ...coachLine(language, text, automatic ? "prompt" : "welcome"), follow }], { automatic, introduction: !automatic });
     if (run.current === id) {
       follow(null);
       // Spoken: the whole line stays readable in the bubble.

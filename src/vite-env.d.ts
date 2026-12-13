@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_IOS_BILLING_ENABLED?: string;
   /** Публичный ключ RevenueCat для App Store (appl_…). Пусто — подписки нет. */
   readonly VITE_REVENUECAT_IOS_API_KEY?: string;
   /** Идентификатор права доступа в RevenueCat, по умолчанию "bookser_pro". */

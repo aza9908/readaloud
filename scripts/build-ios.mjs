@@ -15,6 +15,7 @@ if (process.argv.includes("--test-store")) {
   }
   console.log("Сборка с RevenueCat Test Store. Только для проверки, в App Store её отправлять нельзя.");
   env.VITE_REVENUECAT_IOS_API_KEY = key;
+  env.VITE_IOS_BILLING_ENABLED = "1"; // Test Store only for this build.
 }
 
 function run(...args) {

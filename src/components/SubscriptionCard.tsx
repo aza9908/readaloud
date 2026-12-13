@@ -1,27 +1,49 @@
+import { ShieldCheck, Smartphone } from "lucide-react";
 import { SUBSCRIPTION_COPY } from "@/lib/subscriptionCopy";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { useEffect, useState } from "react";
 import { describeSubscriptionCard } from "@/lib/billing";
 import {
-  billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, openManageSubscription, presentNativePaywall,
+  subscriptionsLaunched, billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, openManageSubscription, presentNativePaywall,
   type SubscriptionStatus,
 } from "@/lib/purchases";
 import { isIOSApp } from "@/lib/platform";
 import { PILOT_UNTIL, SUBSCRIBE_URL, SUBSCRIPTION_PRICE_KZT } from "@/lib/subscriptionOffer";
 
-/**
- * Подписка в родительском кабинете. Карточка видна ВСЕГДА: и на сайте, и в
- * приложении до настройки RevenueCat — родитель должен видеть тариф, цену и
- * статус («Пилот: бесплатно до …»), иначе оплаты «не видно».
- *
- * Кнопка: в iOS — пейвол RevenueCat (оплата через Apple) или нативный экран
- * управления подпиской (отмена, смена тарифа, возврат); отмена должна быть под
- * рукой и по правилам Apple, и по-честному. На сайте — объяснение, как
- * оформить, и ссылка, если задана. Из приложения внешних ссылок на оплату нет
- * (правило 3.1.1). Кабинет уже за родительским кодом, так что до покупки
- * ребёнок не доходит.
- */
+/** Mounted only inside the unlocked parent dashboard. The preview has no store effects or links. */
 export function SubscriptionCard({ uid }: { uid: string }) {
+  const { language } = useGuidePreferences();
+  const c = SUBSCRIPTION_COPY[language];
+  if (subscriptionsLaunched) return <StoreSubscription uid={uid} />;
+
+  return (
+    <section className="family-billing card" aria-labelledby="family-access" data-subscription-card>
+      <div className="family-access">
+        <p>{c.current}</p>
+        <h2 id="family-access">{c.free}</h2>
+        <p>{c.freeText}</p>
+      </div>
+      <div className="billing-info">
+        <div className="billing-row">
+          <Smartphone aria-hidden="true" />
+          <div>
+            <h3>{c.subscription} <span>{c.soon}</span></h3>
+            <p>{c.future}</p>
+          </div>
+        </div>
+        <div className="billing-row">
+          <ShieldCheck aria-hidden="true" />
+          <div>
+            <h3>{c.approvalTitle}</h3>
+            <p>{c.approvalText}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StoreSubscription({ uid }: { uid: string }) {
   const { language } = useGuidePreferences();
   const c = SUBSCRIPTION_COPY[language];
   const hasConfiguredPrice = Number(import.meta.env.VITE_SUBSCRIPTION_PRICE_KZT) > 0;

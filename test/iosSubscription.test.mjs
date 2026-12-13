@@ -50,13 +50,13 @@ const bundle = await build({
 });
 
 // Each test has its own module scope, including the bridge's cached SDK, uid and offering.
-function store(ios = true, configured = true) {
+function store(ios = true, configured = true, launch = "1") {
   const info = active => ({ customerInfo: {
     entitlements: { active: active ? { bookser_pro: { isActive: true, willRenew: true, periodType: "TRIAL" } } : {}, all: {} },
     allPurchasedProductIdentifiers: active ? ["monthly"] : [], managementURL: null,
   } });
   const f = {
-    ios, env: { VITE_REVENUECAT_IOS_API_KEY: configured ? "fixture" : "" },
+    ios, env: { VITE_IOS_BILLING_ENABLED: launch, VITE_REVENUECAT_IOS_API_KEY: configured ? "fixture" : "" },
     sdkLoads: 0, sessions: [], offers: [], paywalls: [], requests: [], centers: [],
     request: async (path, args) => { f.requests.push([path, args]); },
     sdk: {
@@ -185,6 +185,24 @@ test("web and unconfigured iOS never require billing, configured iOS checks the 
         if (lang === "en") assert.doesNotMatch(card + paywall, /\p{Script=Cyrillic}/u);
       }
     }
+    assert.equal(f.sdkLoads, 0);
+    assert.deepEqual(f.requests, []);
+  }
+});
+
+test("prelaunch billing keeps access free with a production key and stays informational in all languages", async () => {
+  for (const ios of [false, true]) for (const launch of ["", "0", "true"]) {
+    const { f, app } = store(ios, true, launch);
+    assert.equal(app.billingEnabled, false);
+    assert.equal(app.render("ru", "access"), "<span>open</span>");
+    for (const language of ["ru", "kk", "en"]) {
+      const card = app.render(language, "card"), c = app.SUBSCRIPTION_COPY[language];
+      for (const text of [c.free, c.freeText, c.soon, c.future, c.approvalText]) assert.ok(card.includes(text), text);
+      assert.doesNotMatch(card, /<(button|a|input|form)\b|₸|2990/);
+      assert.ok(!card.includes(c.how));
+    }
+    await assert.rejects(app.getSubscriptionStatus("family"), app.BillingError);
+    await assert.rejects(app.preferredPaywall("family", "ru"), app.BillingError);
     assert.equal(f.sdkLoads, 0);
     assert.deepEqual(f.requests, []);
   }

@@ -11,7 +11,7 @@ import { RequestError } from "./store.mjs";
  * `every` events.
  */
 export const TALK_CAUSES = ["ok", "empty", "no-input", "denied", "transcribe-failed", "transcribe-timeout", "chat-failed", "chat-timeout"];
-const CODES = ["busy", "unavailable", "unauthenticated", "resource-exhausted", "timeout", "network", "chat-unavailable", "chat-limit",
+const CODES = ["busy", "unavailable", "unauthenticated", "resource-exhausted", "timeout", "network", "chat-unavailable", "chat-limit", "chat-credits", "chat-capacity", "chat-model", "chat-access",
   "permission-denied", "invalid-argument", "no-server", "other"];
 const LANGUAGES = ["ru", "kk", "en"];
 const DURATIONS = ["listenMs", "speechMs", "transcribeMs", "chatMs", "turnaroundMs"];

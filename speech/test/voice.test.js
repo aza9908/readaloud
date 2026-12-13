@@ -306,6 +306,60 @@ test("a quiet final ң survives both slow playback and syllable trimming", { ski
   }
 });
 
+test("a Kazakh tap keeps inner pauses and quiet consonants, excluding later breath and clicks", () => {
+  const { kazakhWordEnd } = require("../kk-word-end");
+  const sound = (...frames) => Int16Array.from(frames.flatMap(([ms, amplitude]) =>
+    Array.from({ length: ms * 16 }, (_, i) => i % 2 ? amplitude : -amplitude)));
+  const spoken = [[220, 8000], [170, 0], [140, 2600]];
+  const breath = [[100, 0], [220, 360], [160, 0], [5, 18000], [50, 0]];
+  for (const [word, release, end] of [
+    ["түлкі", [], 0.59],
+    ["кемпірдің", [[200, 48]], 0.79],
+    ["құс", [[190, 200]], 0.78],
+    ["балық", [[100, 0], [80, 300]], 0.77],
+  ]) {
+    assert.equal(kazakhWordEnd(sound(...spoken, ...release, ...breath), word), end, word);
+  }
+  assert.equal(kazakhWordEnd(sound(...spoken), "Ертеде"), 0.53, "an immediate stop is left intact");
+  assert.equal(kazakhWordEnd(sound([600, 0]), "шал"), null);
+  assert.equal(kazakhWordEnd(sound([40, 2000]), "шал"), null);
+});
+
+test("only slow Kazakh words expire, reusing the original voice without another synthesis", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const { mkdirSync, writeFileSync, readFileSync } = require("node:fs");
+  const { voice: id, model } = voice.SHYRAQ_VOICES.kk;
+  const kind = "slow-atempo-" + voice.SLOW_TEMPO, word = "саған";
+  const old = createHashOf([id, model, "kk", kind, word, "kk-practice-v1"]);
+  assert.notEqual(voice.cacheKey("kk", word, true), old);
+  assert.equal(voice.cacheKey("kk", word, true), voice.cacheKey("kk", word, "slow"));
+  assert.equal(voice.cacheKey("kk", word, false), createHashOf([id, model, "kk", "normal", word, "kk-practice-v1"]));
+  assert.equal(voice.cacheKey("kk", "бір шал", true), createHashOf([id, model, "kk", kind, "бір шал"]));
+  // The last 300 ms are 26 dB quieter but still well above the usual -50 dB silence trim.
+  const source = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=280:d=0.85",
+    "-af", "volume='if(lt(t,0.4),1,if(lt(t,0.55),0,0.05))':eval=frame",
+    "-c:a", "libmp3lame", "-f", "mp3", "pipe:1"]);
+  assert.equal(source.status, 0);
+  const normal = voice.voiceCacheFile("kk", word, false);
+  mkdirSync(path.dirname(normal), { recursive: true });
+  writeFileSync(normal, source.stdout);
+  writeFileSync(path.join(path.dirname(normal), old + ".mp3"), source.stdout);
+  const previous = process.env.ELEVENLABS_API_KEY;
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    const render = () => voice.synthesizeVoice("kk", word, true, undefined, () => assert.fail("cache miss"));
+    const cleaned = await render();
+    assert.deepEqual(await render(), cleaned);
+    assert.deepEqual(readFileSync(normal), source.stdout);
+    const before = measure(await voice.slowDown(source.stdout)), after = measure(cleaned);
+    assert.ok(before.seconds - after.seconds > 0.25, "drop separated breath");
+    assert.ok(after.seconds > 0.4 / voice.SLOW_TEMPO + 0.2, "keep the word and microphone pad");
+    assert.ok(Math.abs(before.voiced - after.voiced) < 0.04, "keep the voiced sound");
+  } finally {
+    if (previous === undefined) delete process.env.ELEVENLABS_API_KEY;
+    else process.env.ELEVENLABS_API_KEY = previous;
+  }
+});
+
 test("Kazakh word practice keeps і and accents ре in жібереді, never the personal ending", () => {
   for (const slow of [false, true]) {
     for (const [word, expected] of [

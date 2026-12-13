@@ -305,3 +305,38 @@ test("a page quote is said whole, not cut at a fixed length", () => {
   assert.ok(reply.includes("поливал его каждое утро тёплой водой"), reply);
   assert.doesNotMatch(reply, /…/u);
 });
+
+test("short answers, corrections and reasons keep the same subject without the language model", () => {
+  const chat = (language, opening, turns) => {
+    const history = [{ role: "shyraq", text: opening }];
+    for (const [question, expected] of turns) {
+      const { text } = scriptedTurn({ language, question, history: history.slice(-6) });
+      assert.match(text, expected, question + " → " + text);
+      assert.ok(childSafe(text) && sentences(text).length <= 2);
+      history.push({ role: "child", text: question }, { role: "shyraq", text });
+    }
+  };
+  chat("ru", "Как тебе книжка?", [
+    ["Мне понравилась лиса", /Лиса/], ["Потому что она хитрая", /Хитрость/], ["Я бы помог ей", /добрый поступок/],
+  ]);
+  chat("ru", "Как тебе книжка?", [["Мне не понравилась лиса", /изменить/]]);
+  chat("ru", "Какой твой любимый цвет?", [["синий", /неба/], ["Нет, красный", /клубник/]]);
+  chat("kk", "Қалың қалай?", [
+    ["Жақсы", /қуантты/], ["Мысығыммен ойнадым", /мысық/], ["Жоқ, ол допты жақсы көреді", /Доп/], ["Мысығым", /жылдамдық/],
+  ]);
+  chat("kk", "Қай түсті жақсы көресің?", [["көк", /аспан/], ["Көк емес, жасыл", /жапырақ/]]);
+  chat("en", "How are you today?", [
+    ["Great", /smile/], ["I made a dragon", /dragon/], ["No, it's a paper dragon", /paper/], ["a cave instead", /cave/],
+  ]);
+  chat("en", "What’s your favourite colour?", [["blue", /sky/], ["I meant red", /strawberry/]]);
+  chat("en", "Do you want to tell me what happened?", [["no", /stay here/]]);
+  chat("en", "How are you?", [["not very good", /here with you/], ["no", /stay here/]]);
+  chat("ru", "Во что интереснее играть, в прятки или в догонялки?", [["в прятки", /спрятать/]]);
+  chat("ru", "Какой твой любимый цвет?", [["не люблю красный", /вкусы/]]);
+  chat("ru", "Что тебе нравится?", [["Хочу поговорить о футболе", /ворота/]]);
+});
+
+test("a new detail in a short answer survives an earlier sentence starting with the same pronoun", () => {
+  const history = [{ role: "shyraq", text: "Я люблю книги. А ты?" }];
+  assert.equal(avoidRepeatedOpener("Я выбираю зелёный. А ты?", history, "ru"), "Я выбираю зелёный. А ты?");
+});
