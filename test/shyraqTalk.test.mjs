@@ -340,3 +340,52 @@ test("a new detail in a short answer survives an earlier sentence starting with 
   const history = [{ role: "shyraq", text: "Я люблю книги. А ты?" }];
   assert.equal(avoidRepeatedOpener("Я выбираю зелёный. А ты?", history, "ru"), "Я выбираю зелёный. А ты?");
 });
+
+test("all ten everyday questions in each language stay on topic for short answers and 'and you?'", () => {
+  for (const [language, back, answers, themes] of [
+    ["ru", "А ты?", ["концерт", "панда", "шахматы", "плов", "белый", "про волшебников", "плавать", "пилотом", "подарок", "осень"],
+      [/момент/, /животное/, /сыграю/, /блюдо/, /огонёк/, /сказку/, /выходные/, /рабочий/, /радость/, /время года/]],
+    ["kk", "Өзің ше?", ["концерт", "панда", "шахмат", "алма", "ақ", "сиқыршылар туралы", "жүзу", "ұшқыш", "сыйлық", "күз"],
+      [/сәт/, /жануар/, /ойнайын/, /тағам/, /түсті/, /ертегіні/, /демалыст/, /жұмыстағы/i, /қуанышыңды/, /мезгілді/]],
+    ["en", "And you?", ["a concert", "panda", "chess", "soup", "white", "about wizards", "swimming", "a pilot", "a gift", "autumn"],
+      [/again/, /animal/, /play/, /share/, /flame/, /story/, /weekend/, /job/, /smiling/, /season/]],
+  ]) {
+    const own = new Set();
+    for (const [seed, question] of answers.entries()) {
+      const text = nextQuestion(language, { seed });
+      const history = [{ role: "shyraq", text }];
+      const next = scriptedTurn({ language, history, question }).text;
+      assert.match(next, themes[seed], [language, text, next].join(" "));
+      const mine = scriptedTurn({ language, history, question: back }).text;
+      assert.doesNotMatch(mine, /\?/u, mine);
+      for (const line of [next, mine]) assert.ok(childSafe(line) && sentences(line).length <= 2, line);
+      own.add(mine);
+    }
+    assert.equal(own.size, answers.length, language);
+  }
+});
+
+test("a refusal is respected, a short confirmation is not a favourite food, and clarifications change the follow-up", () => {
+  for (const [language, refusal, book, food, yes, own] of [
+    ["ru", "Не хочу отвечать", "Как тебе книжка?", "Какая у тебя любимая еда?", "да", /булоч/],
+    ["kk", "Мен жауап бергім келмейді", "Кітап саған ұнай ма?", "Сенің сүйікті тағамың не?", "иә", /бауырсақ/],
+    ["en", "No, thanks", "Do you like the book?", "What's your favourite food?", "yes", /bread/],
+  ]) {
+    const leave = scriptedTurn({ language, question: refusal, history: [{ role: "shyraq", text: book }] });
+    assert.equal(leave.mood, "calm");
+    assert.doesNotMatch(leave.text, /\?/u);
+    const history = [{ role: "shyraq", text: food }];
+    const first = scriptedTurn({ language, question: "ok", history });
+    assert.match(first.text, /первым|Алдымен|first/);
+    history.push({ role: "child", text: "ok" }, { role: "shyraq", text: first.text });
+    assert.match(scriptedTurn({ language, question: yes, history }).text, own);
+  }
+  for (const [language, text, question, result] of [
+    ["ru", "Кем ты хочешь стать, когда вырастешь?", "врачом", /мишке/],
+    ["kk", "Үлкен болғанда кім болғың келеді?", "дәрігер", /қонжық/],
+    ["en", "What do you want to be when you grow up?", "a firefighter", /ladder/],
+    ["kk", "Бүгін сені не қуантты?", "менің итім бар", /Иттің/],
+    ["en", "How are you?", "Fine, and you?", /together/],
+    ["kk", "Қалың қалай?", "Жақсы, өзің қалай?", /Бірге/],
+  ]) assert.match(scriptedReply({ language, question, history: [{ role: "shyraq", text }] }), result);
+});

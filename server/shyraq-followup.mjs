@@ -1,6 +1,173 @@
 // Small, self-contained continuations for when the conversation service is
 // unavailable. The previous question supplies the missing subject of "yes",
 // "blue", "because…" etc. Never interpolate a child's free text into speech.
+// Keep each open question with a way to follow an unfamiliar answer. Use the
+// same words for asking and matching, even after a short lead-in or a resume.
+// Each entry holds the original question, a follow-up, and Shyraq’s own answer.
+const smallTalk = {
+  ru: [
+    [
+      "Что сегодня было интересного?",
+      "Вот это денёк! Какой момент хочется пережить ещё раз?",
+      "Больше всего мне понравилось, как мы вместе придумываем истории.",
+    ],
+    [
+      "Какое у тебя любимое животное?",
+      "Представим, что это животное умеет говорить. Что оно скажет тебе первым делом?",
+      "Мне нравятся светлячки. Мы бы светили вдвоём!",
+    ],
+    [
+      "Во что ты любишь играть?",
+      "Можно я тоже сыграю? С чего начнём?",
+      "Я люблю прятки, только мой свет всегда меня выдаёт!",
+    ],
+    [
+      "Какая у тебя любимая еда?",
+      "Представляю, как вкусно пахнет! С кем хочется разделить это блюдо?",
+      "Я не ем, но мне очень нравится запах тёплых булочек.",
+    ],
+    [
+      "Какой твой любимый цвет?",
+      "Представь огонёк такого цвета. Где он мог бы жить?",
+      "Мне нравится янтарный. Он похож на тёплый мёд!",
+    ],
+    [
+      "Какие сказки ты любишь?",
+      "Давай придумаем такую сказку вместе! С кого начнём?",
+      "Люблю сказки про путешествия, особенно когда дорогу освещают звёзды.",
+    ],
+    [
+      "Чем ты любишь заниматься в выходные?",
+      "Мне бы тоже понравились такие выходные! Что для этого понадобится?",
+      "Я бы устроил театр теней на стене!",
+    ],
+    [
+      "Кем ты хочешь стать, когда вырастешь?",
+      "Представь свой первый рабочий день. Что ты сделаешь первым делом?",
+      "Я бы стал маяком и помогал кораблям найти дорогу.",
+    ],
+    [
+      "Что тебя сегодня порадовало?",
+      "Вот и я улыбаюсь! С кем хочется поделиться этой радостью?",
+      "Мне радостно, когда мы читаем вместе!",
+    ],
+    [
+      "А какое время года тебе нравится больше всего?",
+      "Я уже представляю это время года. Что тебе больше всего нравится тогда делать?",
+      "Я люблю зиму. На снегу мой свет видно издалека!",
+    ],
+  ],
+  kk: [
+    [
+      "Бүгін не қызық болды?",
+      "Қызық күн болыпты ғой! Қай сәтті тағы бір рет бастан кешіргің келеді?",
+      "Бірге әңгіме ойлап тапқанымыз маған қатты ұнайды.",
+    ],
+    [
+      "Сенің сүйікті жануарың қандай?",
+      "Сол жануар сөйлей алады деп елестетші. Саған алдымен не айтар еді?",
+      "Маған жарқырауық қоңыз ұнайды. Екеуіміз бірге жарқырар едік!",
+    ],
+    [
+      "Қандай ойын ойнағанды ұнатасың?",
+      "Мен де ойнайыншы! Алдымен не істейміз?",
+      "Жасырынбақты жақсы көремін, бірақ жарығым мені бірден ұстап береді!",
+    ],
+    [
+      "Сенің сүйікті тағамың не?",
+      "Иісі қандай тамаша шығар! Бұл тағамды кіммен бөліскің келеді?",
+      "Мен тамақ жемеймін, бірақ жаңа піскен бауырсақтың иісін жақсы көремін.",
+    ],
+    [
+      "Қай түсті жақсы көресің?",
+      "Сол түсті отты елестетші. Ол қайда тұрар еді?",
+      "Маған алтын сары түс ұнайды. Ол балға ұқсайды!",
+    ],
+    [
+      "Қандай ертегілерді ұнатасың?",
+      "Ондай ертегіні бірге ойлап табайық! Алдымен қай кейіпкерді қосамыз?",
+      "Саяхат туралы ертегілерді ұнатамын, әсіресе жолды жұлдыздар жарық қылса!",
+    ],
+    [
+      "Демалыс күні не істегенді ұнатасың?",
+      "Маған да демалысты осылай өткізген ұнар еді! Ол үшін бізге не қажет?",
+      "Мен қабырғада көлеңке театрын көрсетер едім!",
+    ],
+    [
+      "Үлкен болғанда кім болғың келеді?",
+      "Жұмыстағы алғашқы күніңді елестетші. Ең алдымен не істер едің?",
+      "Мен теңіз шамшырағы болып, кемелерге жол көрсетер едім.",
+    ],
+    [
+      "Бүгін сені не қуантты?",
+      "Күлкің маған да жұқты! Бұл қуанышыңды кіммен бөліскің келеді?",
+      "Бірге кітап оқығанда көңілім көтеріледі!",
+    ],
+    [
+      "Жылдың қай мезгілі саған көбірек ұнайды?",
+      "Сол мезгілді елестетіп тұрмын. Ол кезде не істегенді ұнатасың?",
+      "Маған қыс ұнайды. Қар үстінде жарығым алыстан көрінеді!",
+    ],
+  ],
+  en: [
+    [
+      "What was the best part of your day?",
+      "I wish I could have seen that! Which part would you like to do again?",
+      "Making up stories together is my favourite part.",
+    ],
+    [
+      "What's your favourite animal?",
+      "Imagine that animal could talk. What would it say to you first?",
+      "I love fireflies. We could glow together!",
+    ],
+    [
+      "What games do you like to play?",
+      "Can I play too? What do I do first?",
+      "I love hide-and-seek, but my glow always gives me away!",
+    ],
+    [
+      "What's your favourite food?",
+      "That sounds delicious! Who would you share it with?",
+      "I don’t eat, but I love the smell of warm bread.",
+    ],
+    [
+      "What's your favourite colour?",
+      "Imagine a flame that colour. Where would it live?",
+      "I like amber. It reminds me of honey!",
+    ],
+    [
+      "What kind of stories do you like?",
+      "Let’s make up a story like that together! Who should be in it?",
+      "I love adventure stories, especially when the stars light the way.",
+    ],
+    [
+      "What do you like to do at the weekend?",
+      "That sounds like my kind of weekend! What would we need to bring?",
+      "I’d put on a shadow show on the wall!",
+    ],
+    [
+      "What do you want to be when you grow up?",
+      "Imagine your first day on the job. What would you do first?",
+      "I’d be a lighthouse and help ships find their way home.",
+    ],
+    [
+      "What made you smile today?",
+      "Now I’m smiling too! Who would you like to share that with?",
+      "Reading together makes me glow!",
+    ],
+    [
+      "Which season do you like best?",
+      "I can picture that season already. What’s your favourite thing to do then?",
+      "I like winter. My glow shines so far across the snow!",
+    ],
+  ],
+};
+
+export const smallTalkQuestions = language => smallTalk[language].map(([question]) => question);
+
+// Anchor the whole alternative, so a short stem can't mask its longer form
+// (e.g. ит and итім) and partial matches inside another word don't count.
+const wholeWord = ([pattern, ...replies]) => [new RegExp("^(?:" + pattern.source + ")$", "u"), ...replies];
 const colours = [
   [/(?:красн(?:ый|ая|ое|ую|ым|ого)|қызыл|red)/u, "Как спелая клубника!", "Піскен құлпынай сияқты!", "Red like a ripe strawberry!"],
   [/(?:син(?:ий|яя|ее|юю|его|им|ие)|голуб(?:ой|ая|ое)|көк|blue)/u, "Цвет ясного неба!", "Ашық аспанның түсі ғой!", "Blue like a clear sky!"],
@@ -8,7 +175,7 @@ const colours = [
   [/(?:желт(?:ый|ая|ое|ую|ым|ого)|сары|yellow)/u, "У нас с солнышком такой же цвет!", "Күн де, мен де осындай түстіміз!", "Yellow like the sun and my flame!"],
   [/(?:фиолетов(?:ый|ая|ое|ую|ым|ого)|күлгін|purple)/u, "Похоже на цвет спелой сливы!", "Піскен қара өріктің түсі сияқты!", "Purple like a ripe plum!"],
   [/(?:розов(?:ый|ая|ое|ую|ым|ого)|қызғылт|pink)/u, "Как облака на закате!", "Күн батардағы бұлттар сияқты!", "Pink like clouds at sunset!"],
-];
+].map(wholeWord);
 
 const subjects = [
   [/(?:лис(?:а|у|е|ы|ой|ичк\p{L}*)|түлкі\p{L}*|fox(?:es)?)/u,
@@ -19,6 +186,10 @@ const subjects = [
     "Я уже представляю кошачьи усы! А что лучше для игры, клубок или мячик?", "Мұртты мысықты елестетіп тұрмын! Оған жіп орамы ұнай ма, әлде доп па?", "I can just imagine those whiskers! Would a cat prefer yarn or a ball?"],
   [/(?:собак\p{L}*|щен\p{L}*|пес|ит|иті\p{L}*|күші\p{L}*|dogs?|puppy|pup)/u,
     "Представляю, как виляет хвост! А во что любит играть собака?", "Иттің құйрығын бұлғап тұрғанын елестеттім! Ол не ойнағанды жақсы көреді?", "I can imagine that tail wagging! What does the dog like to play?"],
+  [/(?:тигр(?:а|ы|енок)?|жолбарыс\p{L}*|tigers?)/u,
+    "В высокой траве тигру помогают прятаться полоски. А где бы мы его заметили сразу?", "Жолбарыстың жолақтары биік шөпке жасырынуға көмектеседі. Оны қай жерден бірден көрер едік?", "A tiger’s stripes help it hide in tall grass. Where would it be easy to spot?"],
+  [/(?:лев|льва|львенок|арыстан\p{L}*|lions?)/u,
+    "У льва такая пышная грива! Как думаешь, что в ней может застрять?", "Арыстанның жалы қандай қалың! Оған не ілініп қалуы мүмкін?", "A lion has such a fluffy mane! What might get tangled in it?"],
   [/(?:дракон\p{L}*|айдаһар\p{L}*|dragons?)/u,
     "У меня тоже есть огонёк! А твой дракон летает или ходит пешком?", "Мен де кішкентай отпын! Сенің айдаһарың ұша ма, әлде жаяу жүре ме?", "I have a little flame too! Does your dragon fly or walk?"],
   [/(?:мяч\p{L}*|доп\p{L}*|ball|fetch)/u,
@@ -27,7 +198,7 @@ const subjects = [
     "Испечём пиццу в форме звезды! Какую начинку выберем?", "Жұлдыз пішінді пицца пісірейік! Үстіне не саламыз?", "Let’s make a star-shaped pizza! What toppings should we add?"],
   [/(?:футбол\p{L}*|football|soccer)/u,
     "Я бы подсвечивал ворота! Тебе больше нравится забивать голы или ловить мяч?", "Мен қақпаны жарық қылар едім! Гол соққан ұнай ма, әлде допты ұстаған ба?", "I could light up the goal! Would you rather score or make a save?"],
-];
+].map(wholeWord);
 
 const book = /как тебе кни|нравится книжка|кітап саған ұнай|кітабы саған ұнай|how do you like it|do you like the book/u;
 const feeling = /как (у тебя )?дела|как настроение|қалың қалай|көңіл күйің қалай|how are you|how.s your day/u;
@@ -37,6 +208,24 @@ const sad = /что случилось|не болғанын|what happened/u;
 const uncertain = /^(?:не знаю|не уверен|білмеймін|білмедім|i (?:don['’]?t know|am not sure)|not sure)(?!\p{L})/u;
 const negative = /^(?:нет|неа|не |мне не |жоқ|ұнама|ұнаған жоқ|no\b|nope|i (?:don['’]?t|didn['’]?t|dislike))/u;
 const because = /^(?:потому|за то|он[ао]? хитр|хитр|себебі|өйткені|ол қу|because|he.s clever|she.s clever|it.s clever)/u;
+const decline = {
+  ru: /^(?:(?:я )?не (?:хочу|буду)(?: (?:об этом|отвечать|говорить|рассказывать|обсуждать|сейчас))*(?:[., ]+спасибо)?|давай (?:о другом|сменим тему)|нет[, ]+спасибо)$/u,
+  kk: /^(?:(?:мен )?(?:жауап бергім|сөйлескім|әңгімелескім|айтқым) келмейді|басқа тақырып|жоқ[, ]+ра[хқ]мет)$/u,
+  en: /^(?:(?:(?:i )?(?:don['’]?t want to|would rather not)|i['’]d rather not)(?: (?:answer|say|tell you|talk(?: about (?:that|it))?))?|(?:let['’]s )?change the subject|skip(?: it)?|no[, ]+thanks)$/u,
+};
+const acknowledgement = /^(?:ок|окей|ладно|понятно|хорошо|жақсы|жарайды|түсінікті|ok(?:ay)?|alright|sure)$/u;
+
+export function changeSubject(language, asked) {
+  if (!decline[language].test(asked.replace(/[.!?]+$/u, "").trim())) return;
+  const text = {
+    ru: "Хорошо, оставим это. Можешь выбрать другую тему.",
+    kk: "Жарайды, қоя тұрайық. Басқа тақырыпты өзің таңдай аласың.",
+    en: "Sure, we can skip that. You can pick another topic.",
+  };
+  return { text: text[language], mood: "calm" };
+}
+
+const askingBack = /(?:^|[ ,.!]+)(?:а у тебя(?: как(?: дела)?)?|а ты|өзің (?:ше|қалай)|өзіңнің қалың қалай|ал сен(?: ше)?|сен ше|and you|what about you|how about you|how are you)[ ?!.]*$/u;
 const again = /^(?:а у тебя|а ты|өзің ше|ал сен|сен ше|and you|what about you|how about you)[ ?!.]*$/u;
 
 export function continueConversation(language, asked, said, mood) {
@@ -46,8 +235,15 @@ export function continueConversation(language, asked, said, mood) {
   const choose = (ru, kk, en) => [ru, kk, en][index - 1];
   const say = (text, tone = "curious") => ({ text, mood: tone });
   const answer = asked.replace(/[.!?]+$/u, "").trim();
-  if (again.test(asked)) {
-    if (colour.test(last) || colour.test(said.at(-2)?.toLowerCase() ?? "")) return say(choose("Мне нравится янтарный, как мой огонёк.", "Маған өз жалынымдай алтын сары түс ұнайды.", "I like amber, the colour of my flame."), "cheerful");
+  const prompt = line => {
+    const pair = smallTalk[language].find(([question]) => line?.toLowerCase().endsWith(question.toLowerCase()));
+    if (pair) return { followUp: pair[1], ownReply: pair[2] };
+  };
+  const current = prompt(last);
+  if (mood !== "sad" && (again.test(asked) || (feeling.test(last) && askingBack.test(asked)))) {
+    const topic = current ?? (!feeling.test(last) && prompt(said.at(-2)));
+    if (topic) return say(topic.ownReply, "cheerful");
+    if (colour.test(last) || (!feeling.test(last) && colour.test(said.at(-2)?.toLowerCase() ?? ""))) return say(choose("Мне нравится янтарный, как мой огонёк.", "Маған өз жалынымдай алтын сары түс ұнайды.", "I like amber, the colour of my flame."), "cheerful");
     return say(choose("Мне радостно, когда мы читаем вместе!", "Бірге кітап оқығанда көңілім көтеріледі!", "Reading together makes me glow!"), "cheerful");
   }
   if (!last.includes("?") || mood === "asked" || mood === "sad") return;
@@ -56,6 +252,8 @@ export function continueConversation(language, asked, said, mood) {
   }
   if (mood === "yes" && /отвечу первым|мен жауап берейін|me to go first/u.test(last)) {
     const previous = said.at(-2)?.toLowerCase() ?? "";
+    const topic = prompt(previous);
+    if (topic) return say(topic.ownReply, "cheerful");
     if (colour.test(previous)) return say(choose("Мне нравится янтарный. Он похож на тёплый мёд!", "Маған алтын сары түс ұнайды. Ол балға ұқсайды!", "I like amber. It reminds me of honey!"), "cheerful");
     return say(choose("Я бы выбрал что-то тёплое и доброе, как сказка перед сном.", "Мен ұйықтар алдындағы ертегідей жылы нәрсені таңдар едім.", "I’d pick something warm and cosy, like a bedtime story."), "gentle");
   }
@@ -74,7 +272,7 @@ export function continueConversation(language, asked, said, mood) {
   const words = corrected.match(/[\p{L}]+/gu) ?? [];
   const match = rows => {
     for (const word of [...words].reverse()) {
-      const row = rows.find(([pattern]) => pattern.exec(word)?.[0] === word);
+      const row = rows.find(([pattern]) => pattern.test(word));
       if (row) return row[index];
     }
   };
@@ -127,6 +325,15 @@ export function continueConversation(language, asked, said, mood) {
     return say(choose("Рад, что тебе нравится! Кто из героев запомнился больше всего?", "Ұнағанына қуаныштымын! Қай кейіпкер есіңде қалды?", "I’m glad you like it! Which character stood out to you?"), "cheerful");
   }
   if (/что ещё бывает|тағы не осындай|what else is that colour/u.test(last)) return say(choose("А я представил, как всё вокруг стало такого цвета!", "Айналамның бәрі сол түске боялғанын елестеттім!", "I just imagined everything around us turning that colour!"), "cheerful");
-  if (colour.test(last) && !no && mood !== "yes" && words.length <= 2) return say(choose("Представь огонёк такого цвета. Где он мог бы жить?", "Сол түсті отты елестетші. Ол қайда тұрар еді?", "Imagine a flame that colour. Where would it live?"));
+  if (current && acknowledgement.test(answer)) {
+    return say(choose("Хочешь, я отвечу первым?", "Алдымен мен жауап берейін бе?", "Would you like me to go first?"), "gentle");
+  }
+  if (!no && mood !== "yes" && words.length <= 6) {
+    if (/когда вырастешь|үлкен болғанда|when you grow up/u.test(last)) {
+      if (/врач|доктор|дәрігер|doctor/u.test(answer)) return say(choose("В твоей больнице для игрушек очередь! Как поможем мишке, у которого болит лапа?", "Ойыншықтар емханаңа кезекке тұрды! Табаны ауырған қонжыққа қалай көмектесеміз?", "The toys are lining up at your clinic! How can we help a teddy with a sore paw?"));
+      if (/пожарн|өрт сөндір|firefighter/u.test(answer)) return say(choose("Вижу красную пожарную машину! Зачем ей такая длинная лестница?", "Қызыл өрт сөндіру көлігін елестеттім! Оған ұзын саты не үшін керек?", "I can picture a big red fire engine! What would you use its long ladder for?"));
+    }
+    if (current && !said.includes(current.followUp)) return say(current.followUp);
+  }
   if (/кто из героев|кто тебе больше|қай кейіпкер|кім көбірек|which character|who do you like most/u.test(last) && !no) return say(choose("А какой поступок этого героя тебе запомнился?", "Сол кейіпкердің қай ісі есіңде қалды?", "Which part of that character’s story do you remember best?"));
 }

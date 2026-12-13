@@ -14,7 +14,7 @@
  * Shyraq is a small helper flame, not a person. Asked whether he is real, he says so kindly;
  * he never calls himself a model, a network or an intelligence to a child.
  */
-import { continueConversation } from "./shyraq-followup.mjs";
+import { changeSubject, continueConversation, smallTalkQuestions } from "./shyraq-followup.mjs";
 import { hasProfanity } from "./profanity.mjs";
 import { FUN_FACTS, GAMES, RIDDLES, TOPICS } from "./shyraq-topics.mjs";
 
@@ -166,9 +166,7 @@ export const LINES = {
     wantsFact: /(интересн\S* факт|расскажи (что-нибудь|что нибудь|интересное|факт)|что-нибудь интересное)/u,
     wantsGame: /(поиграем|давай играть|давай поиграем|сыграем)/u,
     sadAsk: "Хочешь рассказать, что случилось?",
-    questions: ["Что сегодня было интересного?", "Какое у тебя любимое животное?", "Во что ты любишь играть?", "Какая у тебя любимая еда?",
-      "Какой твой любимый цвет?", "Какие сказки ты любишь?", "Чем ты любишь заниматься в выходные?", "Кем ты хочешь стать, когда вырастешь?",
-      "Что тебя сегодня порадовало?", "А какое время года тебе нравится больше всего?"],
+    questions: smallTalkQuestions("ru"),
     bookQuestions: title => [`Тебе нравится книжка «${title}»?`, "Кто тебе больше всех понравился в книжке?", "Как думаешь, что будет дальше?"],
   },
   kk: {
@@ -206,9 +204,7 @@ export const LINES = {
     wantsFact: /(қызық (дерек|нәрсе)|бірдеңе айт|қызықты айт)/u,
     wantsGame: /(ойнайық|ойын ойна)/u,
     sadAsk: "Не болғанын айтып бересің бе?",
-    questions: ["Бүгін не қызық болды?", "Сенің сүйікті жануарың қандай?", "Қандай ойын ойнағанды ұнатасың?", "Сенің сүйікті тағамың не?",
-      "Қай түсті жақсы көресің?", "Қандай ертегілерді ұнатасың?", "Демалыс күні не істегенді ұнатасың?", "Үлкен болғанда кім болғың келеді?",
-      "Бүгін сені не қуантты?", "Жылдың қай мезгілі саған көбірек ұнайды?"],
+    questions: smallTalkQuestions("kk"),
     bookQuestions: title => [`«${title}» кітабы саған ұнай ма?`, "Кітапта саған кім көбірек ұнады?", "Әрі қарай не болады деп ойлайсың?"],
   },
   en: {
@@ -246,9 +242,7 @@ export const LINES = {
     wantsFact: /(fun fact|tell me something|something interesting)/u,
     wantsGame: /(let'?s play|play a game)/u,
     sadAsk: "Do you want to tell me what happened?",
-    questions: ["What was the best part of your day?", "What's your favourite animal?", "What games do you like to play?", "What's your favourite food?",
-      "What's your favourite colour?", "What kind of stories do you like?", "What do you like to do at the weekend?", "What do you want to be when you grow up?",
-      "What made you smile today?", "Which season do you like best?"],
+    questions: smallTalkQuestions("en"),
     bookQuestions: title => [`Do you like the book "${title}"?`, "Who do you like most in the book?", "What do you think will happen next?"],
   },
 };
@@ -269,7 +263,7 @@ const MOODS = {
     sad: /(мұңды|жаман|қорқамын|қорқынышты|жыладым|ауырады|жалықтым)/u,
     like: /(жақсы көремін|ұнайды|сүйікті|ұнатамын)/u,
     happy: /(көңілді|жақсы|керемет|тамаша|супер|қалыпты)/u,
-    asked: /(\?$|(неге|неліктен|қалай|кім|қайда|қашан|қанша|қандай)(?!\p{L})|(ма|ме|ба|бе|па|пе)\??$)/u,
+    asked: /(\?$|(неге|неліктен|қалай|кім|қайда|қашан|қанша|қандай)(?!\p{L})|(?:^|\s)(ма|ме|ба|бе|па|пе)\??$)/u,
   },
   en: {
     yes: /^(yes|yeah|yep|sure|of course|uh-huh)(?!\p{L})/u,
@@ -546,6 +540,8 @@ export function scriptedTurn(turn) {
   const page = typeof turn.page === "string" ? turn.page.trim() : "";
   const scene = typeof turn.scene === "string" ? turn.scene.trim() : "";
   const quote = page ? shortReply(sentenceAbout(page, question), 1).replace(/[.!?…]+$/u, "") : "";
+  const declined = changeSubject(language, asked);
+  if (declined) return declined;
   if (intents.hello.test(asked)) return { text: freshPick(lines.hello, seed, history), mood: "cheerful" };
   if (intents.who.test(asked)) return { text: lines.who, mood: "cheerful" };
   if (intents.thanks.test(asked)) return { text: lines.thanks, mood: "cheerful" };
