@@ -296,3 +296,20 @@ test("a shared credit failure skips the second provider call and never discloses
   await assert.rejects(chat("family", { language: "ru", question: "Расскажи сказку" }), { status: 503, code: "chat-credits" });
   assert.equal(calls, 1);
 });
+
+test("the flame stays distinct from the child's creation and says colours in the selected language", async () => {
+  for (const language of ["ru", "kk", "en"]) {
+    assert.match(chatInstruction(language), /Never claim its body/);
+    assert.doesNotMatch(chatInstruction(language), /orange is the best/);
+  }
+  assert.match(chatInstruction("kk"), /Тек қазақ тілінде/);
+  const answer = async (language, text) => {
+    const chat = shyraqChat({ apiKey: "test", fetcher: async () => gemini(JSON.stringify({ text, mood: "cheerful" })) });
+    return (await chat("guest", { language, question: "?" })).answer;
+  };
+  assert.equal(await answer("kk", "Маған оранжевый түс ұнайды!"), "Маған қызғылт сары түс ұнайды!");
+  assert.equal(await answer("kk", "Зелёный доп пен жёлтая гүл."), "Жасыл доп пен сары гүл.");
+  assert.equal(await answer("kk", "Қызыл доп қайда кетті?"), "Қызыл доп қайда кетті?");
+  assert.equal(await answer("ru", "Зелёный кот и оранжевый мяч!"), "Зелёный кот и оранжевый мяч!");
+  assert.equal(await answer("ru", "Как благородно с твоей стороны!"), "Как благородно с твоей стороны!");
+});
