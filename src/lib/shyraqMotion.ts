@@ -57,7 +57,8 @@ function pulse(age: number, duration: number) {
 }
 
 /** Blend expressions into the existing blink, gesture and articulation rig. */
-function express(p: Pose, flame: FlameFrame) {
+function express(p: Pose, flame: FlameFrame & { amount: number }) {
+  const base = flame.amount < 1 ? { ...p } : undefined;
   const { heat, frost, joy, tilt, energy, phase, still } = flame;
   const angry = heat * heat;
   const cold = frost * frost;
@@ -123,6 +124,7 @@ function express(p: Pose, flame: FlameFrame) {
       stretch: -.044 - .061 * beat, grin: .56 + 1.04 * beat, smile: 1.34, curve: 1.3,
       lx: 62 - 12 * wobble, ly: 51 - 14 * beat, rx: 62 + 12 * wobble, ry: 51 - 14 * beat }, laugh);
   }
+  if (base) for (const key of keys) p[key] = base[key] + (p[key] - base[key]) * flame.amount;
 }
 
 // One instance per avatar. Time is monotonic, in seconds. No React state or timers on the audio path.
@@ -131,6 +133,7 @@ export function createMotion(random = Math.random) {
   const animateFlame = createFlameMotion();
   const shape = { ...restingMouth };
   let previous: ShyraqMood | undefined;
+  let contour = 0;
   let last = -1, entered = 0, nextBlink = 0, nextLook = 0, nextNod = 0;
   let nodAt = -10, stressAt = -10, lookX = 0, lookY = 0, focus = 0, jaw = 0;
   let lastLevel = 0, side = 1, glanceX = 0, glanceY = 0;
@@ -178,11 +181,14 @@ export function createMotion(random = Math.random) {
     const duration = laughDuration(input.tickle?.language);
     const tickled = ageOfTouch >= 0 && ageOfTouch < duration;
     const reaction = mood === "proud" || mood === "surprised" ? mood : undefined;
-    // Preserve the original painted body outside conversation. Fade the animated
-    // contour in and out for brief, local gestures.
+    // The audio clock disappears on ended/stop, often well after the chuckle.
+    // Keep one continuous visual envelope for the laugh AND its spoken reply.
+    // Reversing during release picks up from the current amount.
     const replying = input.laughTime !== undefined && !tickled;
-    const transient = !input.conversation && !reaction && !replying;
-    const amount = transient ? (reduce ? Number(tickled) : clamp(Math.min(ageOfTouch * 10, (duration + .3 - ageOfTouch) * 4))) : 1;
+    const animated = !!reaction || tickled || replying;
+    contour = reset ? Number(animated)
+      : clamp(contour + (animated ? dt / .22 : -dt / .48));
+    const amount = input.conversation ? 1 : contour * contour * (3 - 2 * contour);
     const signal = input.conversation;
     const cue = replying ? "happy" : signal && signal.cue !== "gold" ? signal.cue : reaction ?? "gold";
     const flame = amount > 0 ? { ...animateFlame({

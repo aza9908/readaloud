@@ -140,7 +140,7 @@ function laughBeat(seconds: number, language?: Language) {
  * Colour changes more slowly so it cannot blink with individual syllables. */
 export function createFlameMotion() {
   let energy = 0, plume = 0, tilt = 0, heat = 0, frost = 0, joy = 0, phase = 0, strong = 0, soft = 0;
-  let wonder = 0, pride = 0, laugh = 0, giggleTime = 0;
+  let wonder = 0, pride = 0, laugh = 0, giggleTime = 0, side = 1;
   return (signal: Pick<ConversationFlame, "energy" | "pitch" | "cue">, jaw: number, dt: number, reduce: boolean, reset: boolean,
     tickle?: Tickle, elapsed = 0) => {
     const level = unit(signal.energy);
@@ -163,7 +163,9 @@ export function createFlameMotion() {
     else if (!reduce) giggleTime += dt;
     laugh = smooth(laugh, cue === "laugh" ? 1 : 0, 13);
     const beat = reduce || cue !== "laugh" ? 0 : laughBeat(giggleTime, tickle?.language);
-    const side = tickle?.side ?? 1;
+    // Keep leaning the same way while the last chuckle settles.
+    if (tickle) side = tickle.side;
+    else if (reset || laugh < .001) side = 1;
     energy = reduce ? 0 : smooth(energy, power, power > energy ? 13 : 5.5);
     plume = reduce ? 0 : smooth(plume, energy, 6);
     tilt = reduce ? 0 : smooth(tilt, signal.pitch * level, 6);

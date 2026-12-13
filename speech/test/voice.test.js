@@ -517,3 +517,34 @@ test("the speak route takes a syllable list and refuses a malformed one", async 
     rmSync(usage, { recursive: true, force: true });
   }
 });
+
+test("пісіріпті uses the reviewed Azhar take without a key, a second synthesis or stale cached audio", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const { mkdirSync, writeFileSync } = require("node:fs");
+  const { kazakhTake, AZHAR } = require("../kk-practice");
+  const word = "пісіріпті", syllables = ["пі", "сі", "ріп", "ті"];
+  const take = kazakhTake(AZHAR, word);
+  const old = createHashOf([AZHAR, "eleven_v3", "kk", "normal", word, "kk-practice-v1"]);
+  assert.notEqual(voice.cacheKey("kk", word, false), old);
+  const directory = path.join(cache, "kk");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, old + ".mp3"), Buffer.from("stale"));
+  const key = process.env.ELEVENLABS_API_KEY;
+  const reserve = () => assert.fail("No charge for a recorded word");
+  try {
+    delete process.env.ELEVENLABS_API_KEY;
+    assert.deepEqual(await voice.synthesizeVoice("kk", word, false, undefined, reserve), take.audio);
+    const slow = await voice.synthesizeVoice("kk", word, true, undefined, reserve);
+    const split = await voice.synthesizeSyllables("kk", syllables, undefined, reserve);
+    assert.ok(measure(slow).voiced > measure(take.audio).voiced * 1.1);
+    assert.equal(innerGaps(slow).length, 0);
+    assert.equal(innerGaps(split).length, 3);
+    process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+    assert.deepEqual(await voice.synthesizeVoice("kk", "Пісіріпті", false, undefined, reserve), take.audio);
+    assert.deepEqual(await voice.synthesizeVoice("kk", word, true, undefined, reserve), slow);
+    assert.deepEqual(await voice.synthesizeSyllables("kk", syllables, undefined, reserve), split);
+    assert.notEqual(voice.cacheKey("kk", word, false, "gentle"), voice.cacheKey("kk", word, false));
+  } finally {
+    if (key === undefined) delete process.env.ELEVENLABS_API_KEY;
+    else process.env.ELEVENLABS_API_KEY = key;
+  }
+});

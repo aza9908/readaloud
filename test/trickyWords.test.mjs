@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { practicePronunciation } from "../src/lib/practicePronunciation.ts";
+import { AZHAR, kazakhTake } from "../speech/kk-practice.js";
 import assert from "node:assert/strict";
 import { syllables, pickTrickyWords, saidWord, hearWord, lettersForgiven, difficulty, plainWord } from "../src/lib/trickyWords.ts";
 
@@ -93,4 +96,37 @@ test("silence or a different word is never accepted", () => {
 
 test("how many letters are forgiven grows with the length of the word", () => {
   assert.deepEqual([3, 4, 5, 8, 9, 14].map(lettersForgiven), [0, 0, 1, 1, 2, 2]);
+});
+
+test("every default Kazakh warm-up uses a single recording for all three buttons", () => {
+  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
+  const titles = books.filter(book => book.language === "kk");
+  assert.ok(titles.length > 0);
+  for (const book of titles) {
+    const cards = pickTrickyWords(book.pages, "kk", {}, 8).slice(0, 3);
+    assert.equal(cards.length, 3, book.title);
+    for (const { word } of cards) {
+      const { spoken, voiceSyllables } = practicePronunciation(word, "kk");
+      const take = kazakhTake(AZHAR, spoken);
+      assert.ok(take, book.title + " / " + spoken);
+      assert.equal(kazakhTake(AZHAR, voiceSyllables.join("·"), true), take, word);
+      assert.equal(take.segments.length, voiceSyllables.length, word);
+    }
+  }
+});
+
+test("all recorded Kazakh words match the actual card spelling, hyphens and syllable plan", () => {
+  const timings = JSON.parse(readFileSync(new URL("../server/deploy/kk-practice/timings.json", import.meta.url), "utf8"));
+  for (const [split, ends] of Object.entries(timings)) {
+    const word = split.replaceAll("·", "");
+    const card = practicePronunciation(word, "kk");
+    assert.equal(card.voiceSyllables.join("·"), split);
+    const take = kazakhTake(AZHAR, word.toUpperCase());
+    assert.ok(take.audio.length > 1500 && take.audio.subarray(0, 3).toString() === "ID3", word);
+    assert.deepEqual(take.segments.map(s => Math.round(1000 * s.end)), ends);
+    assert.ok(take.segments.every(s => s.end - s.start > .055), word);
+  }
+  assert.equal(kazakhTake(AZHAR, "пі·сір·іпті", true), undefined);
+  assert.equal(kazakhTake(AZHAR, "Әжем бауырсақ пісіріпті."), undefined);
+  assert.equal(kazakhTake("other-voice", "пісіріпті"), undefined);
 });

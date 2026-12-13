@@ -309,11 +309,14 @@ function cutFilter(segments, gap, tempo = 1) {
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
   const chains = [];
   let next = 0;
-  const pieces = segments.map(({ gain, nasalEnd }, i) => {
+  const pieces = segments.map(({ gain, nasalEnd, padBeforeTempo }, i) => {
     const volume = Number.isFinite(gain) && gain !== 0 ? `,volume=${gain}dB` : "";
-    const subs = parts[i].map(({ start, end, pace }) => {
+    const subs = parts[i].map(({ start, end, pace }, part) => {
+      // atempo may consume the last few milliseconds of a short fragment.
+      // Flush it only at an actual syllable gap, never inside a vowel.
+      const pad = padBeforeTempo && part === parts[i].length - 1 ? ",apad=pad_dur=0.04" : "";
       const label = next++;
-      chains.push(`[c${label}]atrim=start=${round(start)}:end=${round(end)},asetpts=PTS-STARTPTS${atempo(pace)}[p${label}]`);
+      chains.push(`[c${label}]atrim=start=${round(start)}:end=${round(end)},asetpts=PTS-STARTPTS${pad}${atempo(pace)}[p${label}]`);
       return `[p${label}]`;
     });
     const joined = subs.length > 1 ? `${subs.join("")}concat=n=${subs.length}:v=0:a=1,` : `${subs[0]}`;

@@ -28,7 +28,9 @@ prune 2 /opt/bookser-speech/kazakhstan.js.backup-* /opt/bookser-speech/code-back
 
 echo "Backing up to /opt/bookser-*/backup-$STAMP"
 cp -a "$DATA" "/opt/bookser-data/backup-$STAMP"
-(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts ./*.py)
+voice_assets=()
+if [ -d "$SPEECH/kk-practice" ]; then voice_assets+=(kk-practice); fi
+(cd "$SPEECH" && tar -czf "/opt/bookser-speech/code-backup-$STAMP.tgz" ./*.js ./*.mjs ./*.d.mts ./*.py "${voice_assets[@]}")
 # The site is rebuilt from git; only index.html decides which assets load, so back up just that.
 [ -d "$WORK/web" ] && cp -a "$WEB/index.html" "/var/www/readaloud-index.html.backup"
 
@@ -47,6 +49,10 @@ restore() {
 cp "$DATA/deploy/bookser-data.service" /etc/systemd/system/bookser-data.service
 # Speech: code files only; node_modules, models and voices stay as installed.
 for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do install -m 0644 "$f" "$SPEECH/$(basename "$f")"; done
+
+# Install the same word catalogue used in development, including its syllable timings.
+install -d -m 0755 "$SPEECH/kk-practice"
+install -m 0644 "$WORK/server/deploy/kk-practice/"*.mp3 "$WORK/server/deploy/kk-practice/timings.json" "$SPEECH/kk-practice/"
 
 # Website for bookser.airl.kz. Old hashed assets stay so open tabs keep working.
 if [ -d "$WORK/web" ]; then cp -a "$WORK/web/." "$WEB/"; echo "Website updated in $WEB"; fi

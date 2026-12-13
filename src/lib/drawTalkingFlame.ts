@@ -166,13 +166,13 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
 }
 
 /** Small rising embers, bright four-point glints, or drifting six-point crystals. */
-export function talkingSparks(c: Ctx, f: FlameFrame, paint: FlamePaint) {
+export function talkingSparks(c: Ctx, f: FlameFrame, paint: FlamePaint, opacity = 1) {
   const { heat, frost, joy, plume, phase, pride, wonder, laugh } = f;
-  const strength = Math.min(1, .3 + Math.max(heat, frost, joy, pride, wonder, laugh) * .68 + plume * .6);
+  const strength = opacity * Math.min(1, .3 + Math.max(heat, frost, joy, pride, wonder, laugh) * .68 + plume * .6);
   c.save();
   // A small constellation of three gold stars for a proud moment.
   if (pride > .01) {
-    c.globalAlpha = pride;
+    c.globalAlpha = opacity * pride;
     for (let i = -1; i <= 1; i++) {
       c.save();
       c.translate(192 + 76 * i, 30 + Math.abs(i) * 20 + 4 * Math.sin(phase * 1.7 + i));
@@ -192,7 +192,7 @@ export function talkingSparks(c: Ctx, f: FlameFrame, paint: FlamePaint) {
     }
   }
   if (wonder > .01 || laugh > .01) {
-    c.globalAlpha = Math.max(wonder, laugh);
+    c.globalAlpha = opacity * Math.max(wonder, laugh);
     for (const side of [-1, 1]) {
       c.save();
       c.translate(192 + side * (129 + 4 * Math.sin(phase * 2)), 102 + 78 * laugh);

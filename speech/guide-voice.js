@@ -4,6 +4,7 @@ const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = requi
 const { createHash } = require("node:crypto");
 const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, NASAL_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
+const { AZHAR, kazakhTake } = require("./kk-practice");
 const { kazakhWordEnd } = require("./kk-word-end");
 const { kazakhVerbVowel } = require("./kk-stress.mjs");
 
@@ -61,7 +62,7 @@ function speakable(language, text) {
 // with speech/evaluation/tts-roundtrip.mjs before changing the Russian model, voice or marks.
 const SHYRAQ_VOICES = {
   ru: { voice: process.env.BOOKSER_ELEVEN_VOICE_RU || "GN4wbsbejSnGSa1AzjH5", model: "eleven_multilingual_v2" }, // Ekaterina
-  kk: { voice: process.env.BOOKSER_ELEVEN_VOICE_KK || "biokABXKofsvZPlKbROC", model: "eleven_v3" },              // Azhar
+  kk: { voice: process.env.BOOKSER_ELEVEN_VOICE_KK || AZHAR, model: "eleven_v3" },                                // Azhar
   en: { voice: process.env.BOOKSER_ELEVEN_VOICE_EN || "Gvt0qzlFKLLx6pLJkZoi", model: "eleven_v3" },              // Vexa
 };
 const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/voice-cache";
@@ -77,6 +78,9 @@ const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu,
  */
 const SLOW_SPEED = 0.75;
 const SLOW_TEMPO = 0.8;
+// These takes are read continuously in a list. Allow a little more time
+// for the short syllables on auto-play, without changing the pitch.
+const KK_PRACTICE_TEMPO = 0.78;
 /** Quiet between syllables when a word is said syllable by syllable. */
 const SYLLABLE_GAP = 0.3;
 /**
@@ -183,6 +187,11 @@ function cacheKey(language, text, mode, mood) {
   }
   if (language === "kk") {
     const spoken = sayAs(language, text);
+    const take = !knownMood(mood) && kazakhTake(voice, text, mode === "syllables");
+    if (take) {
+      parts.push("kk-reviewed-v1", take.version);
+      if (mode === true || mode === "slow") parts.push(String(KK_PRACTICE_TEMPO));
+    }
     if (mode === "syllables" || kazakhWord(language, spoken, kind === "normal" ? mood : undefined)) parts.push("kk-practice-v1");
     if ((mode === true || mode === "slow") && kazakhWord(language, spoken)) parts.push("kk-word-end-v1");
     if (/ң/iu.test(spoken) || (mode !== "syllables" && /[!?]/u.test(text))) parts.push("kk-nasal-prosody-v1");
@@ -339,11 +348,21 @@ function sayAs(language, text) {
 
 async function elevenVoice(language, text, slow, signal, reserve, mood) {
   const key = process.env.ELEVENLABS_API_KEY;
-  if (!key) return undefined;
   const clean = text.replace(/\s+/gu, " ").trim();
   if (!clean || clean.length > 1200) return undefined;
+  const take = language === "kk" && !knownMood(mood) && kazakhTake(SHYRAQ_VOICES.kk.voice, clean);
+  if (!take && !key) return undefined;
   const file = voiceCacheFile(language, clean, slow, mood);
   try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
+  if (take) {
+    // Already trimmed and faded. Running the exhalation detector again could
+    // remove a quiet final vowel or ң. Leave atempo enough trailing samples.
+    const audio = slow ? await ffmpeg(["-i", "pipe:0", "-af",
+      `apad=pad_dur=0.04,atempo=${KK_PRACTICE_TEMPO},${PAD_END}`, ...MP3_OUT], take.audio, signal) : take.audio;
+    remember(file, audio);
+    voiceStats.hits++;
+    return audio;
+  }
   if (slow && !speedSupported(SHYRAQ_VOICES[language].model)) {
     // eleven_v3: the normal line (itself cached and shared with normal speech), slowed here.
     const normal = await elevenVoice(language, clean, false, signal, reserve, undefined);
@@ -433,10 +452,25 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
   const parts = syllables.map(part => String(part).replace(/\s+/gu, "").trim()).filter(Boolean);
   if (!parts.length || parts.length > 12) throw new Error("Invalid syllables");
   const word = parts.join("");
-  const file = path.join(voiceCache, language, cacheKey(language, parts.join("\u00b7"), "syllables") + ".mp3");
-  if (process.env.ELEVENLABS_API_KEY) try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
+  const split = parts.join("·");
+  const take = language === "kk" && kazakhTake(SHYRAQ_VOICES.kk.voice, split, true);
+  const file = path.join(voiceCache, language, cacheKey(language, split, "syllables") + ".mp3");
+  if (take || process.env.ELEVENLABS_API_KEY) try { const cached = readFileSync(file); voiceStats.hits++; return cached; } catch { /* Not spoken yet. */ }
   const { model } = SHYRAQ_VOICES[language];
   try {
+    if (take) {
+      // Use the reviewed boundaries, not timings from a fresh rendition.
+      // Give short syllables time to sound without stretching a whole word.
+      const segments = take.segments.map(({ start, end }) => ({
+        start, end, tempo: Math.min(SLOW_TEMPO, Math.max(0.55, (end - start) / 0.24)),
+        padBeforeTempo: true,
+      }));
+      if (/ң$/iu.test(word)) segments.at(-1).nasalEnd = true;
+      const audio = await cutSyllables(take.audio, segments, signal, SYLLABLE_GAP, SLOW_TEMPO);
+      remember(file, audio);
+      voiceStats.hits++;
+      return audio;
+    }
     const timed = await elevenTimed(language, word, signal, reserve);
     if (timed) {
       const tempo = speedSupported(model) ? 1 : SLOW_TEMPO;
@@ -456,7 +490,9 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       remember(file, audio);
       // The same recording is the word said slowly (v2) or normally (v3): keep it for those too.
       const plain = path.join(voiceCache, language, cacheKey(language, word, speedSupported(model)) + ".mp3");
-      if (!existsSync(plain)) remember(plain, timed.audio);
+      // A nonstandard split must not seed the whole-word cache with a different rendition.
+      const reviewed = language === "kk" && kazakhTake(SHYRAQ_VOICES.kk.voice, word);
+      if (!reviewed && !existsSync(plain)) remember(plain, timed.audio);
       if (!segments) console.warn("Shyraq voice: syllable timings did not match, whole slow word instead");
       return audio;
     }

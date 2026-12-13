@@ -338,6 +338,44 @@ test("touch reacts once, follows the chosen recording and restores the previous 
   assert.ok(proud.p.y < -4);
 });
 
+test("tickles fade in and out on the page, even if the voice stops or restarts mid-fade", () => {
+  for (const language of ["kk", "ru", "en"]) {
+    for (const fps of [30, 60, 120]) {
+      const render = createMotion(() => .2);
+      const tickle = tickleAt(undefined, 0, .8, language);
+      let last = 0;
+      render(0, poseInput);
+      for (let n = 1; n <= 2 * fps; ++n) {
+        const t = n / fps;
+        const { flame } = render(t, { ...poseInput, tickle, laughTime: t });
+        assert.ok(flame.amount >= last && flame.amount - last <= 7 / fps);
+        if (t < 1) assert.equal(flame.side, -1);
+        last = flame.amount;
+      }
+      assert.equal(last, 1);
+      for (let n = 1; n <= fps; ++n) {
+        const { flame } = render(2 + n / fps, { ...poseInput, tickle });
+        const weight = flame?.amount ?? 0;
+        assert.ok(weight <= last && last - weight <= 3.2 / fps);
+        if (n === 1) assert.ok(weight > .98);
+        last = weight;
+      }
+      assert.equal(last, 0);
+    }
+    const step = createMotion(() => .4);
+    const right = tickleAt(undefined, 1, .9, language);
+    step(.95, poseInput);
+    step(1, { ...poseInput, tickle: right });
+    const start = step(1.04, { ...poseInput, tickle: right, laughTime: .04 });
+    const stop = step(1.07, poseInput);
+    assert.ok(stop.flame.amount > 0 && stop.flame.amount < start.flame.amount);
+    assert.equal(stop.flame.side, -1);
+    const restart = step(1.10, { ...poseInput, tickle: tickleAt(undefined, 1.1, .1, language) });
+    assert.ok(restart.flame.amount > stop.flame.amount && restart.flame.amount < 1);
+    assert.equal(step(1.12, { ...poseInput, reduce: true }).flame, undefined);
+  }
+});
+
 test("the Kazakh take breathes between its two chuckles and Қойшы", () => {
   const tickle = tickleAt(undefined, 1, .3, "kk");
   const step = createMotion(() => .2);

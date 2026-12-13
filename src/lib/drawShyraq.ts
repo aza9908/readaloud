@@ -188,6 +188,49 @@ function sparkles(c: Ctx, time: number, amount: number) {
   c.restore();
 }
 
+// The animated flame contains several overlapping gradients. Fading each
+// fill individually changes its colour and makes the centre flash. Blend the
+// finished bodies with complementary weights on one reusable transparent layer.
+const transitions = new WeakMap<Ctx, Ctx>();
+function blendBody(c: Ctx, image: CanvasImageSource, f: NonNullable<ShyraqFrame["flame"]>, paint: FlamePaint) {
+  let layer = transitions.get(c);
+  if (!layer) {
+    const canvas = c.canvas.ownerDocument?.createElement("canvas");
+    const buffer = canvas?.getContext("2d");
+    if (buffer) transitions.set(c, layer = buffer);
+  }
+  if (!layer) {
+    c.drawImage(image, -faceX, -faceY, 384, 384);
+    c.save();
+    c.globalAlpha = f.amount;
+    talkingBody(c, f, paint);
+    c.restore();
+    return;
+  }
+  const { width, height } = c.canvas;
+  if (layer.canvas.width !== width) layer.canvas.width = width;
+  if (layer.canvas.height !== height) layer.canvas.height = height;
+  layer.clearRect(0, 0, width, height);
+  layer.save();
+  layer.setTransform(c.getTransform());
+  layer.lineJoin = layer.lineCap = "round";
+  talkingBody(layer, f, paint);
+  layer.save();
+  layer.resetTransform();
+  layer.globalCompositeOperation = "destination-out";
+  layer.globalAlpha = 1 - f.amount;
+  layer.fillRect(0, 0, width, height);
+  layer.restore();
+  layer.globalCompositeOperation = "lighter";
+  layer.globalAlpha = 1 - f.amount;
+  layer.drawImage(image, -faceX, -faceY, 384, 384);
+  layer.restore();
+  c.save();
+  c.resetTransform();
+  c.drawImage(layer.canvas, 0, 0);
+  c.restore();
+}
+
 export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame) {
   const { p, time, blink } = frame;
   const paint = frame.flame && flamePaint(frame.flame);
@@ -205,19 +248,14 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   c.globalAlpha = Math.min(1, p.glow);
   oval(c, faceX, 198, 183, 183, glow);
   c.globalAlpha = 1;
-  if (frame.flame && paint) talkingSparks(c, frame.flame, paint);
+  if (frame.flame && paint) talkingSparks(c, frame.flame, paint, frame.flame.amount);
   c.save();
   c.translate(faceX, faceY - p.lift);
   c.rotate(p.tilt * Math.PI / 180);
   c.scale(1 - p.stretch * .52, 1 + p.stretch);
   if (frame.flame && paint) {
-    if (frame.flame.amount < 1) {
-      c.globalAlpha = 1 - frame.flame.amount;
-      c.drawImage(flame, -faceX, -faceY, 384, 384);
-      c.globalAlpha = frame.flame.amount;
-    }
-    talkingBody(c, frame.flame, paint);
-    c.globalAlpha = 1;
+    if (frame.flame.amount < 1) blendBody(c, flame, frame.flame, paint);
+    else talkingBody(c, frame.flame, paint);
   }
   else c.drawImage(flame, -faceX, -faceY, 384, 384);
   eyes(c, p, blink, paint);
@@ -225,7 +263,7 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   arm(c, -1, p.lx, p.ly, 0, 0, paint);
   arm(c, 1, p.rx, p.ry, p.palm, p.thumb, paint);
   c.restore();
-  if (!frame.flame) sparkles(c, time, p.sparks);
+  sparkles(c, time, p.sparks * (1 - (frame.flame?.amount ?? 0)));
   if (frame.sleep) {
     c.fillStyle = "#9c88c5";
     for (let i = 0; i < 2; i++) {
