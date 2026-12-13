@@ -134,3 +134,15 @@ test("an exact-zero suffix skips the decoder only after every nonzero sample was
   await post({ ...second, id: 4, prevId: 3, pcm: pcm(1, 4000) });
   assert.equal(calls.length, 3, "new speech starts decoding again");
 });
+
+test("a timed reading response reports only server durations, including the CPU queue", async t => {
+  const { server, origin } = await readingServer();
+  t.after(() => server.close());
+  const response = await fetch(origin + "/api/speech/reading", {
+    method: "POST", headers: { Origin: "capacitor://localhost", "Content-Type": "application/json", Authorization: "Bearer fixture" },
+    body: JSON.stringify({ language: "kk", session: "cc".repeat(12), id: 1, prevLength: 0, keep: 0, pcm: pcm(5, 8000) }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-expose-headers"), "Server-Timing, Retry-After");
+  assert.match(response.headers.get("server-timing"), /^prepare;dur=\d+\.\d, queue;dur=\d+\.\d, input;dur=\d+\.\d, asr;dur=\d+\.\d, align;dur=\d+\.\d$/);
+});

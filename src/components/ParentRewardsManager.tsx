@@ -1,5 +1,6 @@
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { unitCount } from "@/lib/childCopy";
+import { coinUnitEn } from "@/lib/coins";
 import { PARENT_COPY, FAMILY_PRIZES, prizeTitle } from "@/lib/parentDashboardCopy";
 import { BookserIcon, iconLabel } from "@/components/BookserIcon";
 /**
@@ -27,6 +28,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
   const toast = useToast();
   const { language } = useGuidePreferences();
   const c = PARENT_COPY[language];
+  const priceText = (price: number) => `${price} ${language === "en" ? coinUnitEn(price) : c.coins}`;
   const [rewards, setRewards] = useState<ParentReward[]>([]);
   const [requests, setRequests] = useState<RewardRequest[]>([]);
   const [adding, setAdding] = useState(false);
@@ -87,7 +89,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
     try {
       const res = await approveRewardRequest(uid, req);
       if (res.ok) {
-        toast({ icon: "✅", title: c.given, description: `${prizeTitle(req, language)} · −${req.price} ${c.coins}` });
+        toast({ icon: "✅", title: c.given, description: `${prizeTitle(req, language)} · −${priceText(req.price)}` });
       } else if (res.reason === "not_enough") {
         toast({ icon: "🪙", title: c.low });
       } else if (res.reason === "already_resolved") {
@@ -133,7 +135,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-ink dark:text-white truncate">{prizeTitle(req, language)}</p>
                 <p className="text-xs text-ink-faint">
-                  {req.profileName} · {req.price} {c.coins}
+                  {req.profileName} · {priceText(req.price)}
                 </p>
               </div>
               <button
@@ -259,7 +261,7 @@ export function ParentRewardsManager({ uid }: { uid: string }) {
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-ink dark:text-white leading-tight">{p.title[language]}</p>
                   <p className="text-xs text-amber-600 dark:text-amber-400">
-                    {p.price} {c.coins} · ≈{unitCount(language, "books", p.books)}
+                    {priceText(p.price)} · ≈{unitCount(language, "books", p.books)}
                   </p>
                 </div>
                 <Plus className="w-4 h-4 text-brand-400 ml-auto shrink-0" strokeWidth={2.6} />

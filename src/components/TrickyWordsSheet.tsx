@@ -5,7 +5,7 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
 import { hearWord, type TrickyWord } from "@/lib/trickyWords";
-import { stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
+import { coachLine, stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
 import { explainWarmupOnce } from "@/lib/firstRun";
 import { maskProfanity } from "../../server/profanity.mjs";
 import { practicePronunciation } from "@/lib/practicePronunciation";
@@ -63,10 +63,10 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
     if (!current) return;
     if (!autoSpeak) { setNeedsTap(true); return; }
     const parts: GuideAudio[] = [];
-    if (!glossary && !introduced.current && explainWarmupOnce()) parts.push({ language: guideLanguage, text: WARMUP_INTRO[guideLanguage] });
+    if (!glossary && !introduced.current && explainWarmupOnce()) parts.push(coachLine(guideLanguage, WARMUP_INTRO[guideLanguage], "welcome"));
     introduced.current = true;
     // Every word is first said at teaching speed, with its stress: at normal pace it went by too fast.
-    parts.push({ language, text: spoken, slow: true }, { language: guideLanguage, text: YOUR_TURN[guideLanguage] });
+    parts.push({ language, text: spoken, slow: true }, coachLine(guideLanguage, YOUR_TURN[guideLanguage], "prompt"));
     let cancelled = false;
     // Automatic: the next word waits for whatever Shyraq is still saying instead of cutting it.
     void play(parts, { automatic: true }).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });
@@ -90,7 +90,7 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
       if (hearing === "silent") {
         // Nothing reached the recogniser: a technical hint, not a miss against the child.
         setNotice(c.silent);
-        void play([{ language: guideLanguage, text: c.silent }]);
+        void play([coachLine(guideLanguage, c.silent, "retry")]);
         return;
       }
       const attempts = misses + 1;
@@ -98,7 +98,7 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
       const said = maskProfanity(transcript).replace(/\[unk\]|\*{3}/gu, " ").replace(/\s+/gu, " ").trim().split(" ").slice(0, 3).join(" ");
       const line = stuckLine(guideLanguage, attempts + 1, index);
       setNotice(said && attempts === 1 ? c.heard(said) + " " + line : line);
-      void play([{ language: guideLanguage, text: line }, { language, text: spoken, slow: true }]);
+      void play([coachLine(guideLanguage, line, "retry"), { language, text: spoken, slow: true }]);
     },
     (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]), { endSilence: END_SILENCE });
 

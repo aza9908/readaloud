@@ -30,7 +30,7 @@ import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ReadingGuide } from "@/components/ReadingGuide";
 import { createComboStore, pageStars } from "@/lib/readingCombo";
-import { MISSION, stuckLine, WALLET } from "@/lib/shyraqLines";
+import { coachLine, MISSION, stuckLine, WALLET } from "@/lib/shyraqLines";
 import { AUTO_TURN_AFTER_LINE_MS, AUTO_TURN_MS, AUTO_TURN_WAIT_LIMIT_MS } from "@/lib/spokenTiming";
 import { completeMission, earnedToday, localDay, markWalletShown, missionActive, missionReward, readFirstRun, shouldShowWallet, writeFirstRun, type FirstRunState } from "@/lib/firstRun";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -672,7 +672,7 @@ function ReadingSessionPage() {
         // The first coins: Shyraq says what they are for instead of the usual praise.
         if (guide.spoken) window.setTimeout(() => {
           const { language, spoken } = guideRef.current;
-          if (spoken && guideRun.current === guideBeforeSave) void playGuide([{ language, text: WALLET[language].line }], { automatic: true }).finally(settle);
+          if (spoken && guideRun.current === guideBeforeSave) void playGuide([coachLine(language, WALLET[language].line, "reward")], { automatic: true }).finally(settle);
           else settle();
         }, earned ? 650 : 0);
         else settle();
@@ -812,7 +812,7 @@ function ReadingSessionPage() {
     activateGuide();
     const audio: GuideAudio[] = [];
     if (discovery && guide.effects) audio.push({ effect: "discovery" });
-    if (!discovery || guide.spoken) audio.push({ language, text });
+    if (!discovery || guide.spoken) audio.push(discovery ? coachLine(language, text, "reward") : { language, text });
     return playGuide(audio);
   }, [activateGuide, guide.effects, guide.spoken, playGuide]);
 
@@ -927,7 +927,7 @@ function ReadingSessionPage() {
       if (!repeat) setGuideMessage("idle");
       const parts: GuideAudio[] = repeat
         ? [repeat.attempts >= 3
-          ? { language: guideLanguage, text: stuckLine(guideLanguage, repeat.attempts, repeat.index) }
+          ? coachLine(guideLanguage, stuckLine(guideLanguage, repeat.attempts, repeat.index), "retry")
           : { language: guideLanguage, line: "retry" }]
         : [{ language: guideLanguage, line: "idle" }];
       if (repeat && book) parts.push({ language: book.language, text: wordPronunciation(repeat.word), slow: true });

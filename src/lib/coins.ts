@@ -294,6 +294,9 @@ export function goldenWordIndexes(
 
 // ───────────────────── Пояснения для ребёнка ─────────────────────
 
+/** English captions and spoken rewards share the same unit, including a single coin. */
+export const coinUnitEn = (amount: number) => amount === 1 ? "coin" : "coins";
+
 export const AWARD_EXPLANATION: Record<string, { ru: string; kk: string; en: string }> = {
   full: {
     ru: "Отлично! Полная награда за книгу.",

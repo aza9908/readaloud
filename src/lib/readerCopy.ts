@@ -3,6 +3,7 @@
  * Pass the book language to the passage, word pronunciation, syllables and recogniser.
  */
 import type { Language } from "./types";
+import { coinUnitEn } from "./coins";
 
 function ruPlural(n: number, one: string, few: string, many: string) {
   const m10 = Math.abs(n) % 10, m100 = Math.abs(n) % 100;
@@ -127,7 +128,7 @@ export const READER_COPY: Record<Language, ReaderCopy> = {
     soundsTitle: "Check how you say a word", stop: "Later", stopTitle: "Stop and continue later", cancel: "Cancel",
     pages: "Book pages", controls: "Reading controls", menu: "Menu", toText: "To text", go: "Next", wellDone: "Well done",
     finishLine: (title, n) => `“${title}” finished: ${n} ${enPlural(n, "word", "words")}`,
-    coins: n => enPlural(n, "coin", "coins"), pace: "words/min", stars: "stars",
+    coins: coinUnitEn, pace: "words/min", stars: "stars",
     streak: n => `${enPlural(n, "day", "days")} in a row`,
     quizAll: "All answers right", quiz: "Questions", practise: "Practise these words", clean: "Not one tricky word. You read like a real champion!",
     share: "Share", review: "Reading review", result: "Reading result", back: "Back", close: "Close",

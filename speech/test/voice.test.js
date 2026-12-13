@@ -253,6 +253,59 @@ test("mood: v2 gets voice settings within the documented ranges, v3 one audio ta
 
 const createHashOf = parts => require("node:crypto").createHash("sha256").update(parts.join("\u0000")).digest("hex");
 
+test("Kazakh ң stays distinct from н, including a letter on its own, in the middle and at the end", async () => {
+  const { phonemize } = await import("@pipedog/espeak-ng");
+  for (const [word, expected] of [
+    ["Ң", "ың."], ["оң", "оң."], ["таң", "таң."], ["тыңда", "тыңда."], ["қасыңдамын", "қасыңдамын."],
+    ["Жарайсың", "Жара́йсың."], ["білесіңдер", "біле́сіңдер."], ["даусың", "даусың."],
+  ]) {
+    const body = voice.elevenRequest("kk", word, false);
+    assert.deepEqual(body, voice.elevenRequest("kk", word, true));
+    assert.equal(body.text, expected);
+    assert.equal(body.apply_text_normalization, "off");
+    assert.deepEqual(body.voice_settings, { stability: 1 });
+    const line = voice.speakable("kk", word);
+    const ipa = await phonemize(line, "kk", { separator: { phone: "|", word: "|" }, strip: true });
+    assert.match(ipa, /ң$/iu.test(word) ? /ŋ$/u : /ŋ/u, word);
+  }
+  assert.equal(voice.speakable("kk", "«Ң» дыбысы. Оң, он."), "«ың» дыбысы. Оң, он.");
+  const { voice: id, model } = voice.SHYRAQ_VOICES.kk;
+  for (const word of ["оң", "он"]) {
+    const old = createHashOf([id, model, "kk", "normal", word, "kk-practice-v1"]);
+    assert.equal(voice.cacheKey("kk", word, false) === old, word === "он", "only affected words expire");
+  }
+});
+
+test("Kazakh speech changes direction within a turn without splitting it or changing the teaching voice", () => {
+  const chat = voice.elevenRequest("kk", "Сәлем! Мен Шырақпын. Қалың қалай?", false, "cheerful");
+  assert.equal(chat.text, "[cheerfully] Сәлем! Мен Шырақпын. [curious] Қалың қалай?");
+  assert.deepEqual(chat.voice_settings, { stability: 0.5 });
+  assert.equal(voice.elevenRequest("kk", "Жарайсың! Қалай ойлайсың?", false, "proud").text,
+    "[excited] Жара́йсың! [curious] Қалай ойла́йсың?");
+  assert.equal(voice.elevenRequest("kk", "Қалың қалай?", false, "calm").text, "[softly] Қалың қалай?");
+  assert.equal(voice.elevenRequest("kk", "Сәлем! Қалайсың?", false).text, "[cheerfully] Сәлем! [curious] Қала́йсың?");
+  assert.equal(voice.elevenRequest("kk", "Абайла!", false).text, "Абайла!");
+  assert.equal(voice.elevenRequest("kk", "Сен қалай ойлайсың?", false).text, "[curious] Сен қалай ойла́йсың?");
+  assert.equal(voice.elevenRequest("kk", "Саған 15:30 ыңғайлы ма?", false).apply_text_normalization, undefined);
+  assert.deepEqual(voice.voiceStyle("kk", true, "curious"), voice.voiceStyle("kk", true, "excited"));
+  assert.notDeepEqual(voice.voiceStyle("kk", false, "calm"), voice.voiceStyle("kk", false, "excited"));
+});
+
+test("a quiet final ң survives both slow playback and syllable trimming", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  // One 250 ms vowel followed by 200 ms below the usual -50 dB gate and 400 ms of silence.
+  const audio = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=0.45",
+    "-af", "volume='if(lt(t,0.25),1,0.02)':eval=frame,apad=pad_dur=0.4",
+    "-c:a", "libmp3lame", "-f", "mp3", "pipe:1"]);
+  assert.equal(audio.status, 0);
+  const ordinary = await voice.slowDown(audio.stdout, undefined, 1);
+  const protectedEnd = await voice.slowDown(audio.stdout, undefined, 1, true);
+  const cut = await voice.cutSyllables(audio.stdout, [{ start: 0, end: 0.85, nasalEnd: true }], undefined, 0.3, 1);
+  for (const clip of [protectedEnd, cut]) {
+    const difference = measure(clip).seconds - measure(ordinary).seconds;
+    assert.ok(difference > 0.15 && difference < 0.36, "retain the soft tail only, added " + difference);
+  }
+});
+
 test("Kazakh word practice keeps і and accents ре in жібереді, never the personal ending", () => {
   for (const slow of [false, true]) {
     for (const [word, expected] of [

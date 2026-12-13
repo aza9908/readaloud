@@ -1,7 +1,7 @@
 /**
- * Personal -ды/-ді in the Kazakh present/future does not take the stress.
- * Reviewed forms in the library only. A suffix check alone would also catch
- * past tense (жеді, жіберді) and nouns in the accusative (айды, биді).
+ * Personal -ды/-ді (present/future) and -сың/-сің do not take the stress.
+ * Reviewed book and guide forms only. A suffix check alone would also catch
+ * past tense (жеді, жіберді) and nouns (айды, биді, даусың, жұмысың).
  * See https://www.kaz-tili.kz/gl_udar.htm §5.
  */
 const verbs = [
@@ -19,6 +19,10 @@ const verbs = [
   "қала́йды", "қара́йды", "қорға́йды", "қыла́ды", "қылма́йды", "құрметте́йді", "үйрете́ді", "үйте́ді",
   "ұйықта́йды", "ұмытпа́йды", "ұмыттыра́ды", "ұсына́ды", "ұқса́йды", "әкеле́ді", "өкіне́ді", "өспе́йді",
   "өте́ді", "өтіне́ді",
+  "айта́сың", "ала́сың", "бара́сың", "бере́сің", "бере́сіңдер", "біле́сің", "біле́сіңдер",
+  "де́йсің", "ете́сің", "жара́йсың", "жү́рсің", "келе́сің", "көре́сің", "күте́сің",
+  "ойла́йсың", "оқи́сың", "сақта́йсың", "сенбе́йсің", "сене́сің", "таңда́йсың",
+  "тұра́сың", "тұ́рсың", "шыға́сың", "қайтара́сың", "қайтала́йсың", "қала́йсың", "ұната́сың",
 ];
 const vowels = new Map(verbs.map(word => [word.replace("\u0301", ""), word.indexOf("\u0301") - 1]));
 

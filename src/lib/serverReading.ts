@@ -31,7 +31,7 @@ interface ReadingEvents {
 interface ReadingSession {
   id: string;
   /** The last window sent to the server (it keeps the last few of a session, by number). */
-  sent?: { utterance: object; offset: number; pcm: Int16Array; id: number };
+  sent?: { utterance: object; offset: number; length: number; id: number };
   looks: number;
   active: number;
   retries: number;
@@ -54,6 +54,14 @@ interface Capture {
   requests: Set<AbortController>;
   retryAt: number;
   inputPaused?: boolean;
+}
+
+async function loadInputWorklet(context: AudioContext) {
+  if (!context.audioWorklet || typeof AudioWorkletNode === "undefined") return false;
+  try {
+    await context.audioWorklet.addModule(workletUrl);
+    return true;
+  } catch { return false; }
 }
 
 /** A single microphone capture feeds the server until the child pauses. */
@@ -92,17 +100,23 @@ export class ServerReading {
     this.capture = run;
     // Open the connection (TLS, sign-in check, CORS preflight) while the microphone starts, so the
     // first look at the child's first word does not pay for it. An empty window is never decoded.
+    const warmStarted = performance.now();
     const warm = new AbortController();
     run.requests.add(warm);
     const warmTimer = window.setTimeout(() => warm.abort(), 9000);
     const expect = expectedWords(events.expected?.() ?? [], this.language);
     void transcribeReading(this.language, { session: run.session.id, prevLength: 0, keep: 0, pcm: "", ...(expect.length ? { expect } : {}) },
-      warm.signal).catch(() => {}).finally(() => { window.clearTimeout(warmTimer); run.requests.delete(warm); });
+      warm.signal).then(() => {
+        if (this.capture === run) run.audio.noteWarmup((performance.now() - warmStarted) / 1000);
+      }).catch(() => {}).finally(() => { window.clearTimeout(warmTimer); run.requests.delete(warm); });
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
     try {
       useForRecording(true, "reading");
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+      const permission = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
+      // Start loading the processor while permission/device startup is pending.
+      const worklet = loadInputWorklet(context);
+      const stream = await permission;
       if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
       run.stream = stream;
       for (const track of stream.getAudioTracks()) {
@@ -133,11 +147,7 @@ export class ServerReading {
           return;
         }
         if (!voiceReported && run.audio.heardVoice) { voiceReported = true; events.voice?.(); }
-        // The server allows two looks per family. A stale request can drain while
-        // the new page starts, but rapid seeks must never queue a third decode.
-        if (run.requests.size >= 2 || run.session.active >= run.audio.looksAllowed || performance.now() < run.retryAt) return;
-        const snapshot = run.audio.snapshot();
-        if (snapshot) void this.send(run, events, snapshot);
+        this.sendReady(run, events);
       };
       const useProcessor = () => {
         if (!current()) return;
@@ -156,10 +166,10 @@ export class ServerReading {
           fail("Не удалось получить звук с микрофона. Попробуй ещё раз.");
         }
       };
-      if (context.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      const canUseWorklet = await worklet;
+      if (!current()) return;
+      if (canUseWorklet) {
         try {
-          await context.audioWorklet.addModule(workletUrl);
-          if (!current()) return;
           const node = run.node = new AudioWorkletNode(context, "bookser-reading-input", {
             channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true },
           });
@@ -178,6 +188,14 @@ export class ServerReading {
     }
   }
 
+  private sendReady(run: Capture, events: ReadingEvents) {
+    // The server allows two looks per family. A stale request can drain while
+    // the new page starts, but rapid seeks must never queue a third decode.
+    if (run.requests.size >= 2 || run.session.active >= run.audio.looksAllowed || performance.now() < run.retryAt) return;
+    const snapshot = run.audio.snapshot();
+    if (snapshot) void this.send(run, events, snapshot);
+  }
+
   private async send(run: Capture, events: ReadingEvents, snapshot: NonNullable<ReturnType<ReadingAudio["snapshot"]>>) {
     const started = performance.now();
     const { session } = run;
@@ -188,7 +206,8 @@ export class ServerReading {
     // The optional look must yield its slot before the normal decode, even if
     // the connection hangs. Leave the usual timeout in place for real attempts.
     const timer = window.setTimeout(() => controller.abort(), snapshot.openingBudgetMs ?? 9000);
-    const pcm = toPcm16(snapshot.samples, run.context.sampleRate);
+    let sentId: number | undefined;
+    let accepted = false;
     try {
       const expect = expectedWords(events.expected?.() ?? [], this.language);
       const ask = (full: boolean) => {
@@ -196,15 +215,17 @@ export class ServerReading {
         // Same phrase as the last window sent: it only lost credited audio at the front and grew at the end.
         const dropped = sent && sent.utterance === snapshot.utterance
           ? Math.round((snapshot.offset - sent.offset) * 16000 / run.context.sampleRate) : -1;
-        const keep = !full && sent && dropped >= 0 ? Math.min(sent.pcm.length - dropped, pcm.length) : 0;
-        const usable = keep > 0 && dropped >= 0;
+        const length = Math.floor(snapshot.samples.length / run.context.sampleRate * 16000);
+        const keep = !full && sent && dropped >= 0 ? Math.max(0, Math.min(sent.length - dropped, length)) : 0;
+        const pcm = toPcm16(snapshot.samples, run.context.sampleRate, keep);
         // Recorded before the answer: the next look may leave while this one is decoded, and the
         // server joins it to this window (it keeps the last few windows of a session).
         const id = ++session.looks;
-        session.sent = { utterance: snapshot.utterance, offset: snapshot.offset, pcm, id };
+        sentId = id;
+        session.sent = { utterance: snapshot.utterance, offset: snapshot.offset, length, id };
         return transcribeReading(this.language, {
-          session: session.id, id, ...(usable ? { prevId: sent!.id } : {}), prevLength: usable ? sent!.pcm.length : 0, keep: usable ? keep : 0,
-          pcm: pcm16Base64(usable ? pcm.subarray(keep) : pcm), ...(expect.length ? { expect } : {}),
+          session: session.id, id, ...(keep ? { prevId: sent!.id } : {}), prevLength: keep ? sent!.length : 0, keep,
+          pcm: pcm16Base64(pcm), ...(expect.length ? { expect } : {}),
         }, controller.signal);
       };
       let result;
@@ -218,18 +239,19 @@ export class ServerReading {
       if (!current()) return;
       session.retries = 0;
       run.audio.accept(snapshot, result, (performance.now() - started) / 1000, events.transcript);
+      accepted = true;
     } catch (error) {
       if (!current()) return;
       run.audio.release(snapshot);
       // The server may not hold this window: the next look goes whole.
-      if (session.sent?.pcm === pcm) session.sent = undefined;
+      if (session.sent?.id === sentId) session.sent = undefined;
       if (snapshot.opening && controller.signal.aborted) return;
       const { code, retryAfterMs } = (error ?? {}) as { code?: string; retryAfterMs?: number };
       if ((code === "busy" || code === "unavailable") && session.retries < 3) {
         // Backpressure: wait as long as the server asks (with jitter, so a class does not return at once);
         // after three refusals the hook reconnects once, then reads on the device.
         const wait = Math.max(350 * 2 ** session.retries++, retryAfterMs ?? 0);
-        run.retryAt = performance.now() + wait * (retryAfterMs ? 0.8 + Math.random() * 0.4 : 1);
+        run.retryAt = performance.now() + wait * (retryAfterMs ? 1 + Math.random() * 0.2 : 1);
       } else {
         events.failed(code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
           code === "resource-exhausted" ? "Время распознавания на этот месяц закончилось." :
@@ -240,6 +262,9 @@ export class ServerReading {
       window.clearTimeout(timer);
       session.active--;
       run.requests.delete(controller);
+      // The next window may already be ready. Free this slot before checking
+      // so a successful reply need not wait for the next microphone callback.
+      if (accepted && current() && !run.inputPaused) this.sendReady(run, events);
     }
   }
 

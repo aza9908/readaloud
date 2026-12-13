@@ -6,7 +6,7 @@ import {
   shouldShowWallet, takeOncePerSession, writeFirstRun, WARMUP_EXPLAINED,
 } from "../src/lib/firstRun.ts";
 import { awardForVerifiedWords, DAILY_SOFT_CAP, OVER_CAP_RATE } from "../src/lib/coins.ts";
-import { FIRST_RUN, idleLine, MISSION, WALLET, WARMUP_INTRO } from "../src/lib/shyraqLines.ts";
+import { coachLine, FIRST_RUN, idleLine, MISSION, WALLET, WARMUP_INTRO } from "../src/lib/shyraqLines.ts";
 
 function memory(initial = {}) {
   const data = new Map(Object.entries(initial));
@@ -150,6 +150,34 @@ test("spoken lines stay short enough to be cached, and the copy agrees with coin
   assert.equal(MISSION.ru.chip(23), "Миссия 1: прочитай первую страницу и получи 23 тиына");
   assert.equal(MISSION.ru.done(14), "Миссия 1 выполнена! +14 тиынов");
   assert.match(WARMUP_INTRO.ru, /три трудных слова/);
+});
+
+test("Kazakh coaching conveys intent without adding any spoken tags to the caption", () => {
+  for (const [cue, phrase, mood] of [
+    ["welcome", FIRST_RUN.kk.hello, "cheerful"],
+    ["reward", WALLET.kk.line, "proud"],
+    ["prompt", "Бірге оқимыз ба?", "curious"],
+    ["retry", "Сәл қалды! Қайталап көр.", "gentle"],
+  ]) {
+    assert.deepEqual(coachLine("kk", phrase, cue), { language: "kk", text: phrase, mood });
+    for (const language of ["ru", "en"]) {
+      const text = FIRST_RUN[language].hello;
+      assert.deepEqual(coachLine(language, text, cue), { language, text });
+    }
+  }
+});
+
+test("English reward lines use coin and coins in speech, captions and the mission", () => {
+  for (const line of [FIRST_RUN.en.tiyn, WALLET.en.line]) {
+    assert.match(line, /\bcoins\b/iu);
+    assert.doesNotMatch(line, /tiyn|тиын/iu);
+  }
+  for (const line of [MISSION.en.chip, MISSION.en.done]) {
+    assert.match(line(1), /\b1 coin$/u);
+    for (const n of [0, 2, 21]) assert.ok(line(n).endsWith(`${n} coins`));
+  }
+  assert.match(FIRST_RUN.kk.tiyn, /тиын/u);
+  assert.match(WALLET.kk.line, /тиын/u);
 });
 
 test("the warm-up explanation is spoken once per session", () => {

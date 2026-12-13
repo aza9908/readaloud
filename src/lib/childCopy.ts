@@ -3,6 +3,7 @@
  * Russian lines addressed to the child avoid past-tense «ты» verbs: the reader's gender is unknown.
  */
 import type { Language } from "./types";
+import { coinUnitEn } from "./coins";
 import type { BadgeProgress } from "./childHome";
 
 export const BADGE_COPY: Record<string, Record<Language, { title: string; goal: string }>> = {
@@ -221,7 +222,7 @@ export const COLLECTION = {
     title: "Collection", count: (n: string) => `${n} cards collected`, sets: (n: number) => `${n} complete ${n === 1 ? "set" : "sets"}`,
     names: { Космос: "Space", Природа: "Nature", Казахстан: "Kazakhstan", Наука: "Science" },
     complete: "Set complete", locked: "Not found yet",
-    hint: (bonus: number) => `Finish books to find cards. Complete a set to earn ${bonus} extra coins.`,
+    hint: (bonus: number) => `Finish books to find cards. Complete a set to earn ${bonus} extra ${coinUnitEn(bonus)}.`,
   },
 };
 

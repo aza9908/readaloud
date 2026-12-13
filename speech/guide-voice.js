@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
+const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, NASAL_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 const { kazakhVerbVowel } = require("./kk-stress.mjs");
 
@@ -16,20 +16,31 @@ const voices = process.env.BOOKSER_GUIDE_VOICES ||
  * rhythm (noise_w) and a slightly raised pitch; "slow" is for teaching a word and stays slow
  * and clear, without the pitch lift.
  */
-function voiceStyle(language, slow) {
+function voiceStyle(language, slow, mood) {
   if (slow) return { speed: language === "ru" ? "1.25" : language === "kk" ? "1.15" : "1.16", pause: "0.24", noise: "0.5", rhythm: "0.6", pitch: 1 };
   // Female voices, clear and unhurried: lower noise keeps every syllable distinct.
   if (language === "ru") return { speed: "0.98", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1.03 };
-  if (language === "kk") return { speed: "1.0", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1.03 };
+  if (language === "kk") {
+    // The same F3 speaker. Match the energy of the line if the primary service is offline.
+    if (mood === "excited" || mood === "cheerful") return { speed: "0.96", pause: "0.16", noise: "0.64", rhythm: "0.82", pitch: 1.045 };
+    if (mood === "curious") return { speed: "1.01", pause: "0.21", noise: "0.62", rhythm: "0.8", pitch: 1.04 };
+    if (mood === "calm" || mood === "gentle") return { speed: "1.04", pause: "0.22", noise: "0.55", rhythm: "0.72", pitch: 1 };
+    return { speed: "1.0", pause: "0.18", noise: "0.6", rhythm: "0.78", pitch: 1.03 };
+  }
   return { speed: "0.97", pause: "0.15", noise: "0.667", rhythm: "0.8", pitch: 1.04 };
 }
 
 // The Russian voice has no Kazakh letters ("Шырақ" would be read with a gap), so fold them
-// to their Russian sounds; Kazakh and English text pass through unchanged.
+// to their Russian sounds for Russian playback only.
 const KAZAKH_TO_RUSSIAN = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и" };
+// A bare letter is read as /ŋə/ by the fallback. Model the sound at the end of
+// «ың» (https://qarlygash.qr-pib.kz/ru/p/2207). Never respell it inside a word.
+const kazakhLetter = text => text.replace(/(?<![\p{L}\p{M}\p{N}-])ң(?![\p{L}\p{M}\p{N}-])/giu, "ың");
+
 function speakable(language, text) {
   // The stress mark (U+0301) is for ElevenLabs; Piper would read it as a pause or drop the letter.
   const clean = spellNumbers(language, text.replace(/\u0301/gu, "").replace(/\s+/gu, " ").trim());
+  if (language === "kk") return kazakhLetter(clean);
   if (language !== "ru") return clean;
   return clean.replace(/[әғқңөұүһі]/giu, (letter) => {
     const plain = KAZAKH_TO_RUSSIAN[letter.toLowerCase()];
@@ -80,8 +91,7 @@ const speedSupported = model => model !== "eleven_v3";
 
 /**
  * How Shyraq feels in a line. The chat model picks one per answer (shyraqChat.mjs) and scripted
- * lines carry their own; lines without a mood (page narration, a taught word) keep the voice's
- * stored settings and sound exactly as before.
+ * lines carry their own. Taught words keep their stable reading preset.
  */
 const MOODS = ["cheerful", "curious", "gentle", "excited", "calm", "proud"];
 
@@ -99,7 +109,7 @@ const V2_MOODS = {
   proud: { stability: 0.4, style: 0.4, speed: 0.98 },
 };
 /**
- * eleven_v3 (Kazakh, English) is directed with one audio tag in front of the line. Stability is
+ * eleven_v3 (Kazakh, English) is directed with audio tags before phrases. Stability is
  * one of three presets there (0 Creative, 0.5 Natural, 1 Robust); Natural follows the tags
  * without the Creative preset's hallucinations.
  */
@@ -118,6 +128,36 @@ const kazakhWord = (language, text, mood) => language === "kk" && !knownMood(moo
 function markedKazakhWord(text) {
   const vowel = kazakhVerbVowel(text);
   return vowel === undefined ? text : text.slice(0, vowel + 1) + "\u0301" + text.slice(vowel + 1);
+}
+
+// A single chat turn may span a greeting, an explanation and a question. Keep
+// the direction in the voice request so it never appears in the child's book.
+function kazakhTone(sentence, mood) {
+  if (mood === "calm") return mood;
+  if (/\?[!?.…»”"')]*$/u.test(sentence)) return "curious";
+  if (/![!.…»”"')]*$/u.test(sentence)) {
+    if (mood === "proud") return "excited";
+    // An exclamation in a story can be a warning. Infer joy only for clear praise or greetings.
+    if (!mood && /^(?:Сәлем|Жара́?йсың|Тамаша|Керемет|Мәссаған)(?!\p{L})/iu.test(sentence)) return "cheerful";
+  }
+  return mood;
+}
+
+function kazakhLine(text, mood) {
+  const cadence = knownMood(mood);
+  const words = kazakhLetter(text).replace(/[\p{L}\p{M}]+/gu, word => /ң/iu.test(word) ? markedKazakhWord(word) : word);
+  if (mood && !cadence) return { text: words };
+  let previous, changes = 0;
+  const line = words.split(/(?<=[.!?…])(\s+)/u).map(sentence => {
+    if (!sentence.trim()) return sentence;
+    const tone = kazakhTone(sentence, cadence) ?? (previous ? "gentle" : undefined);
+    const tag = V3_TAGS[tone];
+    if (!tag || previous === tag || changes >= 3) return sentence;
+    previous = tag;
+    changes++;
+    return tag + " " + sentence;
+  }).join("");
+  return changes ? { text: line, voice_settings: { stability: V3_STABILITY } } : { text: line };
 }
 
 /** Voice settings and the audio tag for a mood on a model. */
@@ -140,8 +180,10 @@ function cacheKey(language, text, mode, mood) {
   if (language === "ru" && (mode === "syllables" || russianWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
     parts.push("ru-practice-v1");
   }
-  if (language === "kk" && (mode === "syllables" || kazakhWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
-    parts.push("kk-practice-v1");
+  if (language === "kk") {
+    const spoken = sayAs(language, text);
+    if (mode === "syllables" || kazakhWord(language, spoken, kind === "normal" ? mood : undefined)) parts.push("kk-practice-v1");
+    if (/ң/iu.test(spoken) || (mode !== "syllables" && /[!?]/u.test(text))) parts.push("kk-nasal-prosody-v1");
   }
   if (knownMood(mood) && kind === "normal") parts.push("mood:" + mood);
   return createHash("sha256").update(parts.join("\u0000")).digest("hex");
@@ -166,18 +208,26 @@ function closed(text) {
  */
 function elevenRequest(language, text, slow, mood) {
   const { model } = SHYRAQ_VOICES[language];
+  // The word already has its native spelling and any number has been expanded.
+  // Protect ң in both normal and timestamped requests. Keep the provider's
+  // normalizer for dates, other unresolved numbers and mixed-script phrases.
+  const native = language === "kk" && /ң/iu.test(text) && !/[\p{N}\p{Script=Latin}]/u.test(text)
+    ? { apply_text_normalization: "off" } : {};
   // The same Azhar voice for taps, slow replay and timed syllables. Keep both
   // Kazakh і in «жібереді», give the model a complete utterance and use its
   // stable reading preset. v3 does not take v2's previous_text.
   if (kazakhWord(language, text, slow ? undefined : mood)) {
-    return { text: closed(markedKazakhWord(text)), model_id: model, language_code: language, voice_settings: { stability: 1 } };
+    return { text: closed(markedKazakhWord(kazakhLetter(text))), model_id: model, language_code: language, voice_settings: { stability: 1 }, ...native };
   }
-  const { tag, settings } = slow ? { tag: "", settings: undefined } : moodVoice(model, mood);
-  const voice_settings = slow && speedSupported(model) ? { speed: SLOW_SPEED } : settings;
   // Multilingual v2 has very little language context in a single word. previous_text
   // is context only. Close the utterance so the model has room to finish its last sound.
   const practice = russianWord(language, text, slow ? undefined : mood);
   const said = practice || (!slow && /\s/u.test(text.trim())) ? closed(text) : text;
+  if (language === "kk" && !slow) {
+    return { ...kazakhLine(said, mood), model_id: model, language_code: language, ...native };
+  }
+  const { tag, settings } = slow ? { tag: "", settings: undefined } : moodVoice(model, mood);
+  const voice_settings = slow && speedSupported(model) ? { speed: SLOW_SPEED } : settings;
   return {
     text: tag ? `${tag} ${said}` : said, model_id: model,
     ...(practice ? { previous_text: "Послушай внимательно." } : {}),
@@ -242,8 +292,8 @@ const MP3_OUT = ["-c:a", "libmp3lame", "-b:a", "64k", "-f", "mp3", "pipe:1"];
  * trimmed to 50 ms: v3 sometimes adds up to two seconds of silence after a single word, and the
  * microphone would wait through it. Then 250 ms of quiet (PAD_END) so the last letter is never lost.
  */
-function slowDown(audio, signal, tempo = SLOW_TEMPO) {
-  return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${TRIM_END},atempo=${tempo},${PAD_END}`, ...MP3_OUT], audio, signal);
+function slowDown(audio, signal, tempo = SLOW_TEMPO, nasalEnd = false) {
+  return ffmpeg(["-i", "pipe:0", "-af", `${TRIM_START},${nasalEnd ? NASAL_END : TRIM_END},atempo=${tempo},${PAD_END}`, ...MP3_OUT], audio, signal);
 }
 
 /** One recording of a word cut at `segments`, each piece slowed by its own tempo or `tempo`, SYLLABLE_GAP between them. */
@@ -280,7 +330,7 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
     // eleven_v3: the normal line (itself cached and shared with normal speech), slowed here.
     const normal = await elevenVoice(language, clean, false, signal, reserve, undefined);
     if (!normal) return undefined;
-    const slowed = await slowDown(normal, signal);
+    const slowed = await slowDown(normal, signal, SLOW_TEMPO, language === "kk" && /ң$/iu.test(clean));
     remember(file, slowed);
     return slowed;
   }
@@ -288,7 +338,7 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   // still spend them this month; when it refuses, the line is spoken by Piper instead.
   const spoken = sayAs(language, clean);
   const body = elevenRequest(language, spoken, slow, mood);
-  if (reserve && !reserve(body.previous_text || kazakhWord(language, spoken, mood) ? body.text.length : clean.length)) return undefined;
+  if (reserve && !reserve((body.previous_text || language === "kk") ? body.text.length : clean.length)) return undefined;
   voiceStats.misses++;
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${SHYRAQ_VOICES[language].voice}?output_format=mp3_44100_64`, {
@@ -369,6 +419,7 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
     const timed = await elevenTimed(language, word, signal, reserve);
     if (timed) {
       const tempo = speedSupported(model) ? 1 : SLOW_TEMPO;
+      const nasalEnd = language === "kk" && /ң$/iu.test(word);
       const spans = parts.length > 1 ? syllableSpans(parts, timed.alignment) : null;
       const cuts = spans && syllableSegments(spans);
       // A syllable with a very short (reduced) vowel is slowed, so it is not heard as another vowel.
@@ -378,8 +429,9 @@ async function synthesizeSyllables(language, syllables, signal, reserve) {
       const shaping = cuts && practiceShaping(language, parts, nuclei, tempo);
       // Only the vowel itself is slowed; the consonants around it keep their pace.
       const segments = cuts && cuts.map((segment, i) => ({ ...segment, ...(shaping?.[i] ?? { tempo }), vowel: nuclei?.[i] ?? undefined }));
+      if (segments && nasalEnd) segments.at(-1).nasalEnd = true;
       const audio = segments ? await cutSyllables(timed.audio, segments, signal, SYLLABLE_GAP, tempo)
-        : tempo !== 1 ? await slowDown(timed.audio, signal, tempo) : timed.audio;
+        : tempo !== 1 ? await slowDown(timed.audio, signal, tempo, nasalEnd) : timed.audio;
       remember(file, audio);
       // The same recording is the word said slowly (v2) or normally (v3): keep it for those too.
       const plain = path.join(voiceCache, language, cacheKey(language, word, speedSupported(model)) + ".mp3");
@@ -403,7 +455,7 @@ async function piperVoice(language, text, slow, signal, mood) {
   const expressive = language === "ru" || language === "kk";
   // Kazakh: the female ISSAI speaker F3, the voice Shyraq has in every language.
   const speaker = language === "kk" ? config.speaker_id_map?.ISSAI_KazakhTTS2_F3 : undefined;
-  const style = voiceStyle(language, slow);
+  const style = voiceStyle(language, slow, language === "kk" ? kazakhTone(text, mood) : mood);
   // Pitch up without changing tempo: resample faster, then stretch back. Keeps phonemes intact.
   const lift = style.pitch !== 1
     ? `asetrate=${Math.round(rate * style.pitch)},aresample=${rate},atempo=${(1 / style.pitch).toFixed(4)},` : "";

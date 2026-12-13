@@ -689,3 +689,39 @@ test("an unfinished word or a transient split without its own vowel cannot move 
     assert.equal(focus.motionTarget, 2);
   }
 });
+
+test("a clipped opener can display its separately spoken first word, without passing the fragment", () => {
+  for (const [lang, text] of [["en", "little children play"], ["kk", "кішкентай балалар ойнайды"]]) {
+    const { cursor, focus } = reader(text, lang);
+    const [first, second] = text.split(" ");
+    focus.predict.setTiming("steady");
+    for (let i = 1; i <= 55; i++) {
+      focus.frame(i < 5 ? -94 : -20, i % 2 ? .08 : .17, .5, i / 100);
+      if (i === 19) focus.nucleus(nucleus(.14));
+      focus.tick(i / 100);
+    }
+    const times = { opening: true, starts: [.04, .32], ends: [.28, .36] };
+    focus.heard(["other", second.slice(0, 2)], false, times);
+    assert.equal(focus.motionTarget, 0);
+    focus.heard([first, second.slice(0, 2)], false, times);
+    assert.equal(focus.motionTarget, 1);
+    assert.equal(cursor.cursor, 0);
+  }
+});
+
+test("a vowel just before a delayed CTC onset must be distinct from the previous word", () => {
+  for (const [lang, page] of [["en", "green dragon"], ["kk", "жасыл айдаһар"]]) {
+    for (const peak of [.39, .405, .475]) {
+      const { cursor, focus } = reader(page, lang);
+      focus.predict.setTiming("steady");
+      for (let i = 1; i <= 78; i++) {
+        focus.frame(i < 5 ? -94 : -20, i % 2 ? .08 : .17, .45, i / 100);
+        if (i === 54) focus.nucleus(nucleus(peak));
+        focus.tick(i / 100);
+      }
+      focus.heard([page.split(" ")[0]], false, { base: .4, starts: [.52], ends: [.6], stableTail: 0 });
+      assert.equal(focus.motionTarget, peak === .475 ? 1 : 0, lang + " " + peak);
+      assert.equal(cursor.cursor, 0);
+    }
+  }
+});

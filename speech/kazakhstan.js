@@ -234,6 +234,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
     if (origin) {
       if (!origins.has(origin)) return send(res, 403, { code: "permission-denied" });
       res.setHeader("Access-Control-Allow-Origin", origin);
+      if (reading) res.setHeader("Access-Control-Expose-Headers", "Server-Timing, Retry-After");
     }
     if (req.method === "OPTIONS") {
       res.setHeader("Access-Control-Allow-Methods", "POST");
@@ -356,13 +357,15 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       }
       audioSeconds.inc({ route }, samples.length / SAMPLE_RATE);
       const refund = charge(uid, reading ? 1 : Math.ceil(samples.length / SAMPLE_RATE));
-      let answer;
+      let answer, asrStart, asrEnd;
       try {
         // The page words around the cursor (optional, older apps send none): the decoder is biased towards them.
         // Swear words never leave the server as text (clean-transcript.js); page words are kept.
         if (reading) {
           const expect = expectedWords(data.expect);
+          asrStart = performance.now();
           answer = cleanReading(await readAloud(samples, data.language, expect), expect);
+          asrEnd = performance.now();
           answer = readingResult(answer, joined);
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
         else answer = { transcript: cleanPhrase(await transcribe(samples, data.language)) };
@@ -370,7 +373,19 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
         refund();
         throw error;
       }
-      const decoded = (performance.now() - decodeStarted) / 1000;
+      const finished = performance.now();
+      const decoded = (finished - decodeStarted) / 1000;
+      if (reading && !res.destroyed) {
+        // Separate upload/session validation, waiting for a CPU slot and recognition.
+        // Durations only. Never expose a transcript or family identifier in headers.
+        res.setHeader("Server-Timing", [
+          "prepare;dur=" + (queued - received).toFixed(1),
+          "queue;dur=" + (decodeStarted - queued).toFixed(1),
+          "input;dur=" + (asrStart - decodeStarted).toFixed(1),
+          "asr;dur=" + (asrEnd - asrStart).toFixed(1),
+          "align;dur=" + (finished - asrEnd).toFixed(1),
+        ].join(", "));
+      }
       decodeTime.observe(decoded, { route });
       decodeEwma = decodeEwma * 0.9 + decoded * 0.1;
       if (!res.destroyed) send(res, 200, answer);

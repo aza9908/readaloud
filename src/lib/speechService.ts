@@ -16,6 +16,8 @@ export interface TimedTranscript {
   timestamps: number[];
   /** Timed words unchanged across consecutive overlapping server windows, including context. */
   stablePrefix?: number;
+  /** CPU queue time on this request, when the reading server reports it. */
+  queueMs?: number;
 }
 
 export function narrationChunks(text: string): string[] {
@@ -84,9 +86,15 @@ export interface ReadingDelta {
 }
 
 export async function transcribeReading(language: Language, segment: RecordedSegment | ReadingDelta, signal: AbortSignal) {
-  const result = "session" in segment
-    ? await (await postSpeech("reading", { language, ...segment }, signal)).json() as TimedTranscript
-    : await requestSpeech<TimedTranscript>("reading", language, segment, signal);
+  let result: TimedTranscript;
+  if ("session" in segment) {
+    const response = await postSpeech("reading", { language, ...segment }, signal);
+    result = await response.json() as TimedTranscript;
+    const queue = /(?:^|,)\s*queue;dur=(\d+(?:\.\d+)?)\s*(?:,|$)/.exec(response.headers.get("Server-Timing") ?? "");
+    if (queue && result && typeof result === "object") result.queueMs = Number(queue[1]);
+  } else {
+    result = await requestSpeech<TimedTranscript>("reading", language, segment, signal);
+  }
   if (typeof result?.text !== "string" || !Array.isArray(result.tokens) ||
       !Array.isArray(result.timestamps) || result.tokens.length !== result.timestamps.length) {
     throw new Error("Invalid reading response");

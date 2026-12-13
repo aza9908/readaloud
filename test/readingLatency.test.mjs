@@ -69,13 +69,13 @@ test("an answer older than one already used is dropped", () => {
 
 // Run the live client with a controllable microphone and network. The audio
 // segmentation, PCM conversion and delta requests are the ones used by the app.
-async function liveReader(t, frame) {
+async function liveReader(t, frame, platform = {}) {
   const source = readFileSync(new URL("../src/lib/serverReading.ts", import.meta.url), "utf8");
   const { code } = await transform(source, { loader: "ts", format: "cjs" });
   const calls = [], failures = [], heard = [];
   const processor = { connect() {}, disconnect() {} };
   const prepareWaveRecorder = () => ({
-    sampleRate: RATE, state: "running", close: async () => {},
+    audioWorklet: platform.worklet, sampleRate: RATE, state: "running", close: async () => {},
     createScriptProcessor: () => processor, createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
   });
   function transcribeReading(language, body, signal) {
@@ -93,7 +93,11 @@ async function liveReader(t, frame) {
   runInNewContext(code, {
     module, require: name => imports[name], crypto, AbortController, performance,
     window: { setTimeout, clearTimeout },
-    navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [] }) } },
+    AudioWorkletNode: platform.worklet ? class {} : undefined,
+    navigator: { mediaDevices: { getUserMedia: async () => {
+      await platform.permission?.();
+      return { getTracks: () => [], getAudioTracks: () => [] };
+    } } },
   });
   const client = new module.exports.ServerReading("ru");
   t.after(() => client.stop());
@@ -106,6 +110,98 @@ async function liveReader(t, frame) {
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("worklet loading overlaps microphone permission and a failed module uses the fallback", async t => {
+  const order = [];
+  const { speak, calls, failures } = await liveReader(t, undefined, {
+    permission: async () => { order.push("prompt"); await settle(); order.push("ready"); },
+    worklet: { async addModule() { order.push("load"); throw Error("offline"); } },
+  });
+  assert.deepEqual(order, ["prompt", "load", "ready"]);
+  speak(0.4);
+  assert.equal(calls.length, 1);
+  calls[0].resolve(answer());
+  assert.deepEqual(failures, []);
+});
+
+test("PCM deltas keep the exact bytes of the full conversion, including fractional rates", () => {
+  for (const rate of [16000, 24000, 32000, 44100, 48000, 96000]) {
+    const input = Float32Array.from({ length: rate }, (_, i) => Math.sin(i * 0.257));
+    const full = toPcm16(input, rate);
+    for (const keep of [0, 1, 3799, 9600, full.length]) {
+      const delta = toPcm16(input, rate, keep);
+      assert.deepEqual(delta, full.subarray(keep));
+      assert.equal(pcm16Base64(delta), Buffer.from(full.buffer, keep * 2).toString("base64"));
+    }
+  }
+});
+
+test("a queued probe takes the freed slot immediately and resends the whole window on a cache miss", async t => {
+  const { calls, speak, failures } = await liveReader(t);
+  speak(1);
+  assert.equal(calls.length, 1, "never overlap live looks");
+  calls[0].resolve(answer());
+  await settle();
+  assert.equal(calls.length, 2, "no microphone callback since the reply");
+  const [opening, probe] = calls.map(call => call.body);
+  const bytes = Buffer.concat([opening, probe].map(body => Buffer.from(body.pcm, "base64")));
+  assert.equal(probe.keep, Buffer.from(opening.pcm, "base64").length / 2);
+  assert.equal(probe.prevLength, probe.keep);
+  assert.equal(bytes.length, RATE * 2);
+  calls[1].reject({ code: "resend" });
+  await settle();
+  const retry = calls[2].body;
+  assert.equal(retry.keep, 0);
+  assert.equal(retry.prevLength, 0);
+  assert.equal(retry.prevId, undefined);
+  assert.equal(retry.pcm, bytes.toString("base64"));
+  calls[2].resolve(answer());
+  assert.deepEqual(failures, []);
+});
+
+test("a warmed link gets two earlier probes during speech, never earlier credit on the opening", () => {
+  const probeTimes = (warmup, reply) => {
+    const audio = new ReadingAudio(RATE);
+    audio.noteWarmup(warmup);
+    audio.onTentative = () => {};
+    const opening = nextLook(audio).look;
+    assert.ok(opening.opening);
+    audio.accept(opening, answer(["кот", 0.1]), 0.12, () => assert.fail("opening is never credited"));
+    const times = [opening.end];
+    for (let i = 0; i < 4; i++) {
+      const probe = nextLook(audio).look;
+      times.push(probe.end);
+      audio.accept(probe, answer(), reply, () => false);
+    }
+    return times.map(time => Math.round(time * 1000));
+  };
+  assert.deepEqual(probeTimes(0.06, 0.12), [400, 840, 1160, 1480, 1840]);
+  assert.deepEqual(probeTimes(0.38, 0.12), [400, 840, 1200, 1560, 1920]);
+  const slow = probeTimes(0.06, 0.55);
+  assert.ok(slow[2] - slow[1] >= 630, "slow replies restore the normal adaptive backoff");
+});
+
+test("a quick response cannot advance into silence or keep the burst after an error", () => {
+  const audio = new ReadingAudio(RATE);
+  audio.noteWarmup(0.08);
+  audio.onTentative = () => {};
+  const opening = nextLook(audio).look;
+  audio.accept(opening, answer(), 0.1, () => false);
+  const regular = nextLook(audio).look;
+  audio.accept(regular, answer(), 0.1, () => false);
+  feed(audio, 0.28);
+  feed(audio, 0.04, false);
+  assert.equal(audio.snapshot(), undefined, "keep the normal interval when the voice pauses");
+  const next = nextLook(audio).look;
+  audio.release(next);
+  audio.reset();
+  const fresh = nextLook(audio).look;
+  assert.equal(fresh.end, .4);
+  audio.accept(fresh, answer(), .1, () => false);
+  const full = nextLook(audio).look;
+  audio.accept(full, answer(), .1, () => false);
+  assert.equal(nextLook(audio).look.end, 1.2, "a failed request cancels fast-link timing across seeks");
+});
 
 test("a new page starts during a stale decode, and repeated seeks respect the two-look family cap", async t => {
   const { client, calls, failures, heard, speak } = await liveReader(t);
@@ -466,4 +562,33 @@ test("a forced end never replays unmatched left context from a trimmed window", 
   reading.closed = [{ text: "cat", start: 2.3, end: 2.6 }];
   const result = reading.read(answer(["fox", .2], ["ran", .9]), 2, 7.2, 0, true, true);
   assert.deepEqual(result, { lostBoundary: true });
+});
+
+test("ongoing voice can use an idle server immediately, with normal backoff for a queue or missing telemetry", () => {
+  for (const queueMs of [0, 3.5, 5, undefined, NaN]) {
+    const audio = new ReadingAudio(RATE);
+    const first = nextLook(audio).look;
+    feed(audio, .6);
+    audio.accept(first, { ...answer(), queueMs }, .6, () => false);
+    assert.equal(!!audio.snapshot(), queueMs < 5);
+  }
+  const audio = new ReadingAudio(RATE);
+  const first = nextLook(audio).look;
+  feed(audio, .12);
+  feed(audio, .4, false);
+  feed(audio, .08);
+  audio.accept(first, { ...answer(), queueMs: 0 }, .6, () => false);
+  assert.equal(audio.snapshot(), undefined, "too little fresh speech to skip backoff");
+});
+
+test("long decodes or late windows never lose the adaptive hold even on an empty queue", () => {
+  for (const [end, elapsed] of [[.84, .8], [2.5, .58]]) {
+    const audio = new ReadingAudio(RATE);
+    feed(audio, end);
+    const first = audio.snapshot();
+    feed(audio, elapsed);
+    audio.accept(first, { ...answer(), queueMs: 0 }, elapsed, () => false);
+    assert.equal(audio.snapshot(), undefined);
+    assert.ok(nextLook(audio).waited >= elapsed * .15 - .02);
+  }
 });

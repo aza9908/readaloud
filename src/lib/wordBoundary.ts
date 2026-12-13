@@ -353,7 +353,8 @@ export class WordBoundary {
       // A fast pair can come from two peaks inside one long word. Before
       // accepting the later boundary, re-score the PREVIOUS one against
       // the audio available now. This is a display check only.
-      if (n > 1 && now - this.movedAt < (this.fast ? 0.22 : 0.32)) {
+      if (n > 1 && (now - this.movedAt < (this.fast ? 0.22 : 0.32) ||
+          n >= 3 || this.page[visible - 1].syllables >= 3)) {
         let confirmed = false;
         const required = this.fast ? (this.en ? 0.9 : 0.93) : 0.97;
         this.samples(now, (_, prior) => {

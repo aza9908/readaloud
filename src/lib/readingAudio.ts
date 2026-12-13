@@ -6,6 +6,10 @@ import { UNKNOWN_WORD } from "./verifiedReading";
 
 const MAX_WINDOW_SECONDS = 7.2;
 const MAX_PENDING_SECONDS = 14;
+// Seconds on the microphone clock. Two advances per capture keep the steady
+// cadence unchanged. Keep a full 400 ms opener: clipping it can lose “the”.
+const QUICK_REPLY = 0.2;
+const PROBE_ADVANCE = 0.04;
 
 interface Utterance {
   start: number;
@@ -21,6 +25,8 @@ interface Utterance {
   opening: boolean;
   /** One probe is sent as soon as the child pauses, so a word read alone is credited quickly. */
   pauseProbed?: boolean;
+  /** Last ordinary partial was answered quickly enough for an earlier follow-up. */
+  canAdvance?: boolean;
   /** End (seconds) of the newest window whose answer was used. */
   answered?: number;
   /** The closing look is on its way; it is taken again only if that request fails (`release`). */
@@ -34,6 +40,8 @@ interface Snapshot {
   samples: Float32Array;
   end: number;
   final: boolean;
+  /** Voiced samples captured through this request, independent of any later trim. */
+  voiced: number;
   /** Display only, independent of the normal verification windows. */
   opening: boolean;
   /** Maximum lifetime of a short look, limited by the next full window. */
@@ -100,6 +108,14 @@ export class ReadingAudio {
 
   /** Round trip of the last answered look, in seconds. */
   private roundTrip = 0;
+
+  // A reset must not grant a fresh burst. A missing warm-up is never fast.
+  private warmLink = false;
+  private earlyProbes = 0;
+
+  noteWarmup(seconds: number) {
+    this.warmLink = seconds <= 0.15;
+  }
 
   /** How many looks may be on their way now: overlapping looks only while the server answers quickly. */
   get looksAllowed() {
@@ -238,10 +254,17 @@ export class ReadingAudio {
     // The initial pace estimate schedules the first full window around 840 ms.
     // Use the gap once if speech continues and a short request should fit. Skip
     // late starts, slow links, pauses and readers without live focus feedback.
+    const fastLink = this.warmLink && this.roundTrip <= QUICK_REPLY;
     const opening = utterance.opening && !!this.onTentative && !utterance.closed && !utterance.quiet &&
       end >= ReadingAudio.tuning.firstProbe && end + Math.max(0.3, this.roundTrip) <= utterance.nextProbe;
-    if (!utterance.closed && !pauseProbe && ((!opening && end < utterance.nextProbe) || utterance.quiet >= this.rate * this.timing().quietHold ||
+    // Only advance a regular follow-up while the child is still speaking.
+    // Never shorten the first verification, a pause or the slow-link backoff.
+    const advance = fastLink && utterance.canAdvance && !utterance.quiet && !utterance.closed &&
+      this.earlyProbes < 2 && end < utterance.nextProbe && end + PROBE_ADVANCE >= utterance.nextProbe;
+    if (!utterance.closed && !pauseProbe && ((!opening && !advance && end < utterance.nextProbe) || utterance.quiet >= this.rate * this.timing().quietHold ||
         utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
+    if (advance) this.earlyProbes++;
+    utterance.canAdvance = false;
     utterance.opening = false;
     if (pauseProbe) utterance.pauseProbed = true;
     if (utterance.closed) utterance.finalTaken = true;
@@ -254,12 +277,13 @@ export class ReadingAudio {
       offset += frame.length;
     }
     const openingBudgetMs = opening ? Math.min(400, Math.floor((utterance.nextProbe - end) * 1000) - 20) : undefined;
-    return { utterance, samples, end, opening, openingBudgetMs, final: utterance.closed, offset: utterance.offset,
+    return { utterance, samples, end, voiced: utterance.voiced, opening, openingBudgetMs, final: utterance.closed, offset: utterance.offset,
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
   /** The look was not answered (network, busy server): its audio may be taken again. */
   release(snapshot: Snapshot) {
+    this.warmLink = false;
     if (snapshot.final) snapshot.utterance.finalTaken = false;
   }
 
@@ -316,7 +340,16 @@ export class ReadingAudio {
 
     // Probe again soon: a fresh partial is what moves the highlight while the child reads.
     // A slow answer spaces the looks out, so one reader never queues more work than the server clears.
-    item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), seconds * this.timing().decodeShare));
+    item.canAdvance = !pause && seconds <= QUICK_REPLY;
+    // A whole new word may already have arrived. Reclaim the extra 15%
+    // hold only on short initial windows with ongoing speech and a free
+    // decoder. Later changes to cadence can perturb the overlap at trims.
+    const wordSamples = this.rate * Math.max(0.24, this.pace.secondsPerWord);
+    const ready = !pause && !item.quiet && item.voiced - snapshot.voiced >= wordSamples &&
+      !snapshot.offset && end <= 2.4 && seconds <= 0.6 &&
+      result.queueMs !== undefined && result.queueMs >= 0 && result.queueMs < 5;
+    const spacing = seconds * (ready ? 1 : this.timing().decodeShare);
+    item.nextProbe = Math.max(item.nextProbe, end + Math.max(this.probeGap(), spacing));
     // Verified words go to the cursor first, then the words heard after them light up.
     const accepted = !!update.verified && !!update.text && !!deliver(update.text, false) && this.pending[0] === item;
     if (this.pending[0] !== item) return;

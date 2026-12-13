@@ -92,23 +92,26 @@ export function encodeWave(buffer: Float32Array, sampleRate: number): RecordedSe
 }
 
 /** 16 kHz PCM16 samples of a window (same averaging resampler as encodeWave). */
-export function toPcm16(buffer: Float32Array, sampleRate: number): Int16Array {
+export function toPcm16(buffer: Float32Array, sampleRate: number, from = 0): Int16Array {
   const length = Math.floor(buffer.length / sampleRate * RATE);
-  const out = new Int16Array(length);
+  // A delta request needs only the tail. Keep the original sample clock to
+  // avoid shifting the averaging boundaries at fractional rates (44.1 kHz).
+  const out = new Int16Array(length - from);
   const ratio = sampleRate / RATE;
-  for (let i = 0; i < length; i++) {
+  for (let i = from; i < length; i++) {
     const first = Math.floor(i * ratio);
     const end = Math.min(buffer.length, Math.max(first + 1, Math.floor((i + 1) * ratio)));
     let sum = 0;
     for (let j = first; j < end; j++) sum += buffer[j];
     const sample = Math.max(-1, Math.min(1, sum / (end - first)));
-    out[i] = Math.round(sample * (sample < 0 ? 32768 : 32767));
+    out[i - from] = Math.round(sample * (sample < 0 ? 32768 : 32767));
   }
   return out;
 }
 
 export function pcm16Base64(samples: Int16Array): string {
   const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+  if ("toBase64" in bytes && typeof bytes.toBase64 === "function") return bytes.toBase64();
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);

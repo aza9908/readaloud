@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { useGuideVoice, VoiceOutcome } from "@/hooks/useGuideVoice";
 import { IDLE_DELAY_MS, idleMaySpeak } from "@/lib/firstRun";
+import { coachLine } from "@/lib/shyraqLines";
 import type { Language } from "@/lib/types";
 
 export type GuideVoice = ReturnType<typeof useGuideVoice>;
@@ -47,7 +48,7 @@ export function useSpokenLine(voice: GuideVoice) {
     await new Promise(resolve => requestAnimationFrame(resolve));
     if (run.current !== id) return "stopped";
     if (caption.current) caption.current.dataset.live = "";
-    const outcome = await speak([{ language, text, follow }], { automatic });
+    const outcome = await speak([{ ...coachLine(language, text, automatic ? "prompt" : "welcome"), follow }], { automatic });
     if (run.current === id) {
       follow(null);
       // Spoken: the whole line stays readable in the bubble.

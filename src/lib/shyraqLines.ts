@@ -7,8 +7,17 @@
  * and the same word does not always get the same phrase.
  */
 import type { Language } from "./types";
+import { coinUnitEn } from "./coins";
 
 type Lines = Record<Language, string[]>;
+
+/** Coach the child with a distinct tone, keeping story words and syllable playback neutral. */
+export function coachLine(language: Language, text: string, tone: "welcome" | "prompt" | "reward" | "retry") {
+  if (language !== "kk") return { language, text };
+  const mood = tone === "retry" ? "gentle" : tone === "reward" ? "proud" :
+    tone === "welcome" || text.includes("!") ? "cheerful" : text.includes("?") ? "curious" : "gentle";
+  return { language, text, mood } as const;
+}
 
 /** Second miss on the same word: a calm "try again" before Shyraq says the word slowly. */
 export const TRY_AGAIN: Lines = {
@@ -54,7 +63,7 @@ export function stuckLine(language: Language, attempts: number, wordIndex: numbe
 /** Shyraq opens the warm-up himself, before any reading: what it is and how it goes, in one line. */
 export const WARMUP_INTRO: Record<Language, string> = {
   ru: "Перед сказкой разогреем язычок: три трудных слова, я скажу, ты повторишь.",
-  kk: "Ертегі алдында тілді жаттықтырайық: үш қиын сөз, мен айтамын, сен қайталайсың.",
+  kk: "Алдымен үш қиын сөзді бірге айтып көрейік! Мен айтамын, сен қайталайсың.",
   en: "Before the story, let's warm up: three tricky words. I say it, you repeat.",
 };
 
@@ -134,14 +143,14 @@ export const FIRST_RUN: Record<Language, { hello: string; tiyn: string; opening:
     title: "Знакомство с Шыраком", next: "Дальше", open: "Открыть сказку", skip: "Пропустить",
   },
   kk: {
-    hello: "Сәлем! Мен Шырақпын, дауыстап оқуға көмектесетін шырақпын.",
-    tiyn: "Әр оқылған бет үшін тиын аласың. Оларға кейіпкерлер мен ата-анаңнан сыйлық алуға болады.",
+    hello: "Сәлем! Мен Шырақпын. Ертегіні бірге оқимыз ба?",
+    tiyn: "Жаңа бетті оқыған сайын тиын аласың. Тиын жинап, жаңа кейіпкер ашуға немесе сыйлық алуға болады!",
     opening: "Алғашқы ертегіңді ашып жатырмын…",
     title: "Шырақпен танысу", next: "Әрі қарай", open: "Ертегіні ашу", skip: "Өткізу",
   },
   en: {
     hello: "Hi! I'm Shyraq, a little flame who helps you read aloud.",
-    tiyn: "Every page you read earns tiyn. Spend them on heroes and on rewards from your parents.",
+    tiyn: "You earn coins for every new page you read. Spend them on heroes or rewards from your parents.",
     opening: "Opening your first story…",
     title: "Meet Shyraq", next: "Next", open: "Open the story", skip: "Skip",
   },
@@ -159,8 +168,8 @@ export const MISSION: Record<Language, { chip: (coins: number) => string; done: 
     finished: "1-миссия орындалды", card: "Миссияны жалғастыру",
   },
   en: {
-    chip: coins => `Mission 1: read the first page and get ${coins} tiyn`,
-    done: coins => `Mission 1 complete! +${coins} tiyn`,
+    chip: coins => `Mission 1: read the first page and earn ${coins} ${coinUnitEn(coins)}`,
+    done: coins => `Mission 1 complete! +${coins} ${coinUnitEn(coins)}`,
     finished: "Mission 1 complete", card: "Continue the mission",
   },
 };
@@ -168,8 +177,8 @@ export const MISSION: Record<Language, { chip: (coins: number) => string; done: 
 /** The one-time bubble at the wallet after the first page pays. */
 export const WALLET: Record<Language, { line: string; show: string; ok: string }> = {
   ru: { line: "Это тиыны. Их можно потратить в магазине героев или на награды от мамы и папы.", show: "Покажи", ok: "Понятно" },
-  kk: { line: "Бұл тиындар. Оларды кейіпкерлер дүкеніне немесе анаң мен әкеңнің сыйлықтарына жұмсауға болады.", show: "Көрсет", ok: "Түсінікті" },
-  en: { line: "These are tiyn. Spend them in the hero shop or on rewards from Mum and Dad.", show: "Show me", ok: "Got it" },
+  kk: { line: "Міне, сенің тиындарың! Оларды жинап, жаңа кейіпкер аш немесе ата-анаңмен бірге сыйлық таңда.", show: "Көрсет", ok: "Түсінікті" },
+  en: { line: "Here are your coins! Save up for a hero or a reward from your parents.", show: "Show me", ok: "Got it" },
 };
 
 /**

@@ -179,11 +179,15 @@ test("Kazakh book taps, cards and syllables share the native spelling and review
       const body = elevenRequest("kk", spoken, true);
       assert.equal(body.language_code, "kk", label);
       assert.equal(body.text.replace(ACUTE, ""), spoken + ".", label);
+      if (/ң/iu.test(word)) {
+        assert.deepEqual(elevenRequest("kk", spoken, false), body, label);
+        assert.equal(elevenRequest("kk", voiceSyllables.join(""), true).text, body.text.toLowerCase(), label);
+      }
       if (body.text.includes(ACUTE)) {
         const index = body.text.indexOf(ACUTE) - 1;
         assert.deepEqual(stressOf(word, "kk").letters, [index], label);
-        assert.match(body.text, /[аеи]́й?д[ыі]\.$/iu, label);
-        assert.ok(plan.at(-2)?.stressed, label);
+        assert.match(body.text, /(?:[аеи]́й?д[ыі]|(?:[аеи]́й?|[үұ]́р)с(?:ың(?:дар)?|ің(?:дер)?))\.$/iu, label);
+        assert.ok(plan.at(/с(?:ыңдар|іңдер)$/iu.test(word) ? -3 : -2)?.stressed, label);
       }
     }
   }
@@ -195,4 +199,7 @@ test("Kazakh book taps, cards and syllables share the native spelling and review
   assert.equal(verb.stressed, 2);
   assert.deepEqual(stressOf("жіберді", "kk").letters, [6], "the past tense keeps its final stress");
   assert.deepEqual(stressOf("айды", "kk").letters, [3], "the accusative keeps its final stress");
+  assert.deepEqual(stressOf("Жарайсың", "kk").letters, [3]);
+  assert.deepEqual(stressOf("білесіңдер", "kk").letters, [3]);
+  assert.deepEqual(stressOf("даусың", "kk").letters, [4], "a possessive noun keeps its final stress");
 });

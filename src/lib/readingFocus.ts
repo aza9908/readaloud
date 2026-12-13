@@ -236,6 +236,13 @@ export class ReadingFocus {
           timing.ends[1] - timing.starts[1] <= 0.041 ? 1 : Math.min(supported, 2);
         const match = cursor.ahead(spoken.slice(0, count));
         this.aheadOf = Math.max(this.shown, Math.min(match, cursor.cursor + count));
+        // An opener can end in a fragment. Release only its first exact
+        // word if it has a separate vowel and the next token has started.
+        if (this.requireText && spoken.length > 1 && count && cursor.ahead(spoken.slice(0, 1)) === cursor.cursor + 1 &&
+            timing.starts[1] >= timing.ends[0] && timing.ends[0] - timing.starts[0] >= 0.12 &&
+            this.predict.voicedNear(timing.starts[0], timing.ends[0], 0)) {
+          this.supported = cursor.cursor + 1;
+        }
         if (spoken.length === 1 && match === cursor.cursor + 1) {
           this.supported = match;
           this.predict.anchorAt(match, timing.ends[0]);
@@ -261,7 +268,11 @@ export class ReadingFocus {
         timing?.starts && timing.ends && (count > 1 || timing.base !== undefined)) {
       const last = count - 1;
       const from = Math.max(timing.starts[last], timing.base ?? 0);
-      if (!this.predict.voicedNear(from, timing.ends[last], 0)) count--;
+      // CTC can place the onset a frame after the vowel. Only use the gap
+      // inside this word, never an earlier word's peak across a boundary.
+      const previous = last ? timing.ends[last - 1] : timing.base!;
+      const margin = Math.min(0.08, Math.max(0, from - previous - 0.04));
+      if (!this.predict.voicedNear(from, timing.ends[last], margin)) count--;
     }
     this.supported = repeated;
     if (timing && exact > repeated) {
@@ -341,6 +352,9 @@ export class ReadingFocus {
         this.predict.voicedNear(starts[last], ends[last], separate ? 0.08 : 0))) return length;
     let count = 0;
     while (count < length && ends[count] <= ends[last] - tuning.contextSeconds) count++;
+    // A clipped suffix need not hold a complete, separately voiced token.
+    while (count < last && ends[count] - starts[count] >= 0.12 && starts[count + 1] - ends[count] >= 0.035 &&
+        this.predict.voicedNear(starts[count], ends[count], 0)) count++;
     return count;
   }
 

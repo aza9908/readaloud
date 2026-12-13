@@ -259,6 +259,9 @@ const FADE = 0.008;
 const TRIM = "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05";
 const TRIM_START = TRIM;
 const TRIM_END = `areverse,${TRIM},areverse`;
+// A fading final ң can continue below the usual silence threshold. Preserve
+// the soft release without keeping the model's long stretches of trailing silence.
+const NASAL_END = "areverse,silenceremove=start_periods=1:start_threshold=-60dB:start_silence=0.12,areverse";
 /**
  * END_PAD of silence after the trimmed, faded word: the next sound or the microphone on iPhone (its
  * switch to recording drops ~200 ms of output) never eats the end of the word.
@@ -306,7 +309,7 @@ function cutFilter(segments, gap, tempo = 1) {
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
   const chains = [];
   let next = 0;
-  const pieces = segments.map(({ gain }, i) => {
+  const pieces = segments.map(({ gain, nasalEnd }, i) => {
     const volume = Number.isFinite(gain) && gain !== 0 ? `,volume=${gain}dB` : "";
     const subs = parts[i].map(({ start, end, pace }) => {
       const label = next++;
@@ -315,12 +318,13 @@ function cutFilter(segments, gap, tempo = 1) {
     });
     const joined = subs.length > 1 ? `${subs.join("")}concat=n=${subs.length}:v=0:a=1,` : `${subs[0]}`;
     const into = subs.length > 1 ? joined : `${subs[0]}anull,`;
-    return `${into}${i === 0 ? `${TRIM_START},` : ""}${i === count - 1 ? `${TRIM_END},` : ""}${volume.slice(1) ? volume.slice(1) + "," : ""}${fade},` +
+    const trimEnd = nasalEnd ? NASAL_END : TRIM_END;
+    return `${into}${i === 0 ? `${TRIM_START},` : ""}${i === count - 1 ? `${trimEnd},` : ""}${volume.slice(1) ? volume.slice(1) + "," : ""}${fade},` +
       `${i < count - 1 ? `apad=pad_dur=${gap}` : PAD_END}[s${i}]`;
   });
   const joined = segments.map((_, i) => `[s${i}]`).join("");
   return [head, ...chains, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, practiceShaping, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, PAD_END,
+module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, practiceShaping, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, NASAL_END, PAD_END,
   LONGEST_LETTER, TAIL, END_PAD, MIN_VOWEL, MAX_STRETCH, MAX_SQUEEZE, STRESS_SHARE, STRESS_LEAD, MAX_CUT };
