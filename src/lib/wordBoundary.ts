@@ -65,6 +65,7 @@ export class WordBoundary {
   private leadAt = -Infinity;
   private leadFrom = 0;
   private lastPeak = -Infinity;
+  private restartAt = -Infinity;
   private lead = 0;
   private textureAt = -Infinity;
   private leadPeak = -Infinity;
@@ -88,6 +89,7 @@ export class WordBoundary {
     this.changedAt = this.proposedAt = this.proposedPeak = -Infinity;
     this.proposed = index;
     this.startIndex = index;
+    this.restartAt = -Infinity;
     this.speechFrames = this.slowdown = 0;
     this.lastVoice = this.quietAt = -Infinity;
     this.frames = [];
@@ -144,6 +146,7 @@ export class WordBoundary {
     // Repeated short gaps suggest a reader sounding words out one by one.
     // Long pauses delimit phrases. Neither silence nor a timer is a word.
     if (db > Math.max(-71, this.loud - 32)) {
+      if (this.hasSpeech && this.silence >= 18 && this.lastPeak > this.anchorTime) this.restartAt = t;
       if (this.hasSpeech && this.silence >= 6 && this.silence <= 23) this.pauses.push(t - (this.silence + 1) / 100);
       if (this.hasSpeech && this.silence >= 5 && this.silence <= 25) this.shortBreaks.push(t);
       this.hasSpeech = true;
@@ -151,6 +154,18 @@ export class WordBoundary {
     } else this.silence++;
     while (this.shortBreaks.length && this.shortBreaks[0] <= t - 6) this.shortBreaks.shift();
     while (this.pauses.length && this.pauses[0] <= t - 5) this.pauses.shift();
+  }
+
+  /** A repeated ASR token is useful only after a fresh, separate voice
+   * segment. A timestamp, a pause or a recycled peak alone is insufficient. */
+  retryEnded(since: number, token: number, now: number, pair: boolean) {
+    if (pair) {
+      if (this.restartAt < since + 0.3) return false;
+      since = this.restartAt;
+    }
+    return token >= since + 0.16 && token >= this.lastVoice - 0.55 && token <= this.lastVoice + 0.32 &&
+      this.lastPeak > since && this.changedAt > since && this.silence >= 12 &&
+      now - this.lastVoice >= 0.12 && now - this.lastVoice <= 0.6;
   }
 
   /** Timed ASR results can still arrive in a pause. Suppress only the
@@ -323,16 +338,19 @@ export class WordBoundary {
 
   advance(now: number, visible: number, cursor: number, live = false) {
     const fluent = live && !this.en && this.shortBreaks.length < 4 && !this.initial && this.slowdown < 0.01;
-    if (now - this.movedAt < (this.fast ? 0.06 : 0.08) || this.pauses.length >= 4 ||
+    // On an established Russian phrase with live word support, use
+    // the fast cadence. Retain the normal previous-word recheck.
+    const quick = this.fast || (fluent && this.shortBreaks.length < 3 && this.slowdown < 0.005);
+    if (now - this.movedAt < (quick ? 0.06 : 0.08) || this.pauses.length >= 4 ||
         visible < this.anchorIndex || visible >= this.page.length - 1 ||
-        visible >= cursor + (this.fast ? 8 : 5) || this.waitingForVoice(now, visible + 1)) return;
+        visible >= cursor + (quick ? 8 : 5) || this.waitingForVoice(now, visible + 1)) return;
     const n = visible - this.anchorIndex + 1;
     // Only fluent speech can use the longer window. Start with a single
     // proposal on long opening words. Each subsequent step needs a new peak.
     const opening = this.fast && this.page[this.origin].letters <= 8;
-    const cap = this.initial ? (opening ? 3 : 1) : (this.fast ? 4 : 3);
+    const cap = this.initial ? (opening ? 3 : 1) : (quick ? 4 : 3);
     if (n > 1 && this.lastPeak < this.movedAt - (this.en && this.fast ? 0.12 : 0.085)) return;
-    if (n > cap || (n > 2 && this.slowdown > (this.fast ? 0.01 : 0.004)) || !this.hasSpeechVariation(now) ||
+    if (n > cap || (n > 2 && this.slowdown > (quick ? 0.01 : 0.004)) || !this.hasSpeechVariation(now) ||
         this.lastPeak <= Math.max(this.leadPeak, this.quietAt)) return;
     this.samples(now, (index, inputs) => {
       if (index !== visible) return;
@@ -348,7 +366,7 @@ export class WordBoundary {
       // Use the lower threshold only close to a recognized Russian
       // anchor. Keep the prior-word recheck below, even at this pace.
       const nearby = fluent && n <= 2 && (n === 1 || word.letters >= 3);
-      const confidence = this.fast ? (this.en ? 0.43 : 0.32) : nearby ? 0.36 : 0.7;
+      const confidence = quick ? (this.en ? 0.43 : 0.32) : nearby ? 0.36 : 0.7;
       // English vowel groups are a less reliable syllable count on long words.
       const caution = this.en && difficult ? 0.12 : 0;
       const paceGuard = this.fast && this.slowdown > 0.005 ? 0.1 : 0;

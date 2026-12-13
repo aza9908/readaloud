@@ -1,6 +1,8 @@
 // The cursor must never get stuck on a word (owner, 2026-12-11): a word recognised on any attempt
 // moves the cursor on, a word missed twice is passed over (one at a time), and the purple focus
 // moves only by the same exact matching as credit.
+import { readFileSync } from "node:fs";
+import { ReadingMotion } from "../src/lib/readingMotion.ts";
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { VerifiedReadingCursor, UNKNOWN_WORD } from "../src/lib/verifiedReading.ts";
@@ -381,17 +383,20 @@ test("phraseRetry: a word passed on a partial result does not drop the words hea
   assert.equal(c.wordAt(c.cursor), "с");
 });
 
-test("tinyMiss: a one- or two-letter word heard as another short sound is passed after that miss", () => {
-  // «А» came back as «да», «с» as «yes», «и» as «ты».
+test("short Russian words also wait for a second attempt", () => {
   const c = page("А лиса ушла.");
+  assert.equal(c.confirm("да").advanced, 0);
+  assert.ok(c.awaitingRetry);
   const r = c.confirm("да");
   assert.deepEqual(r.skipped, [0]);
-  assert.equal(r.matched, 0, "passed, never credited");
+  assert.equal(r.matched, 0);
   assert.equal(c.wordAt(c.cursor), "лиса");
-  const long = page("А лиса ушла.");
-  assert.equal(long.confirm("наверное").advanced, 0, "a long word in its place is an ordinary miss");
-  Object.assign(VerifiedReadingCursor.rules, { tinyMiss: 0 });
-  assert.equal(page("А лиса ушла.").confirm("да").advanced, 0);
+  assert.equal(c.awaitingRetry, false);
+  const fixed = page("На поляне.");
+  fixed.confirm("да");
+  assert.equal(fixed.confirm("на").matched, 1);
+  assert.equal(fixed.cursor, 1);
+  assert.equal(page("А лиса ушла.").confirm("наверное").advanced, 0);
 });
 
 test("misreadOn (off): a misheard word followed by the next page word is a reading, not an omission", () => {
@@ -487,7 +492,8 @@ test("catchUp: a line read again from the cursor word in the same phrase credits
   assert.equal(c.wordAt(c.cursor), "следы.");
 });
 
-test("after a short word passed on its one miss, the reader who left out the next word is followed", () => {
+test("legacy tinyMiss: read on past an omission after a short word passed on its one miss", () => {
+  VerifiedReadingCursor.rules.tinyMiss = 1;
   // Scorecard skip page «Да что до [этого] печали»: «до» heard «да» was passed, then «печали» held
   // the cursor on the left-out «этого»; the release followed on «печали» (gate: pages after a skip).
   const c = page("Да что до этого печали.");
@@ -528,4 +534,240 @@ test("a single unstable omission does not penalize a corrected article", () => {
   const result = c.confirm("the tiny chair was just right", true);
   assert.deepEqual(result.skipped, []);
   assert.equal(result.matched, 6);
+});
+
+const recording = readFileSync(new URL("./fixtures/device-speech/kniga.s16", import.meta.url));
+const kniga = Float32Array.from(new Int16Array(recording.buffer, recording.byteOffset, recording.length / 2), x => x / 32768);
+
+function completeUtterance(audio, cursor, result = answer()) {
+  const snapshot = audio.snapshot();
+  assert.ok(snapshot?.final);
+  let verdict;
+  const deliver = (...args) => {
+    assert.equal(verdict, undefined, "an old response cannot be another try");
+    verdict = cursor.confirm(...args);
+    return verdict.accepted;
+  };
+  audio.accept(snapshot, result, 0.12, deliver);
+  audio.accept(snapshot, result, 0.12, deliver);
+  return verdict;
+}
+
+test("retry keeps the failed attempt, seeking or changing page clears it", () => {
+  const c = page("Бабушка испекла пирог.");
+  c.confirm("бабка");
+  c.beginRecognition();
+  assert.ok(c.awaitingRetry);
+  for (let i = 0; i < 4; i++) assert.equal(c.confirm("дедушка", false, true).advanced, 0);
+  assert.deepEqual(c.confirm("дедушка").skipped, [0]);
+  assert.equal(c.cursor, 1);
+  c.confirm("что");
+  c.seek(1);
+  assert.equal(c.confirm("что").advanced, 0);
+  c.setPage(["Книга", "здесь"], 0, "ru");
+  assert.equal(c.confirm("кошка").advanced, 0);
+  const correct = c.confirm("книга");
+  assert.equal(correct.matched, 1);
+  assert.deepEqual(correct.skipped, []);
+});
+
+test("two fresh spoken attempts with empty ASR results pass one word without awarding it", () => {
+  const c = page("Лиса сидела тихо.");
+  const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+  for (let i = 0; i < 2; i++) {
+    audio.push(kniga);
+    feed(audio, 0.72, false);
+    const verdict = completeUtterance(audio, c);
+    assert.equal(verdict.matched, 0);
+    assert.equal(verdict.advanced, i);
+    assert.equal(c.awaitingRetry, i === 0);
+    assert.deepEqual(verdict.skipped, i ? [0] : []);
+  }
+  assert.equal(c.confirm("сидела").matched, 1);
+  assert.equal(c.cursor, 2);
+});
+
+test("silence, hum, clicks and an unqualified unknown never consume a Russian retry", () => {
+  const c = page("Книга открыта.");
+  c.confirm("кошка");
+  const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+  feed(audio, 1, false);
+  feed(audio, 0.04);
+  feed(audio, 0.7, false);
+  assert.equal(audio.snapshot(), undefined);
+  feed(audio, 0.48);
+  feed(audio, 0.7, false);
+  assert.equal(completeUtterance(audio, c).advanced, 0);
+  assert.equal(c.confirm(UNKNOWN_WORD).advanced, 0);
+  assert.equal(c.confirm("").advanced, 0);
+  assert.equal(c.cursor, 0);
+  assert.equal(c.confirm("книга").matched, 1);
+});
+
+test("the microphone and word times must agree on two distinct attempts in one Russian utterance", () => {
+  const run = (second, gap = 0.24, start = 0.68) => {
+    const c = page("Бабушка испекла пирог.");
+    const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+    feed(audio, 0.4);
+    feed(audio, gap, false);
+    feed(audio, 0.4);
+    feed(audio, 0.8, false);
+    return completeUtterance(audio, c, answer(["бабка", 0.08], [second, start]));
+  };
+  const missed = run("бабка");
+  assert.equal(missed.advanced, 1);
+  assert.equal(missed.matched, 0);
+  assert.deepEqual(missed.skipped, [0]);
+  assert.deepEqual(missed.struggled, [0]);
+  const corrected = run("бабушка");
+  assert.equal(corrected.matched, 1);
+  assert.deepEqual(corrected.skipped, []);
+  assert.equal(run("бабка", 0.06).advanced, 0, "no pause");
+  assert.equal(run("бабка", 0.24, 0.18).advanced, 0, "duplicate token before pause");
+  assert.equal(run("испекла").advanced, 0, "reading on is not repeating");
+  assert.equal(run("баб").advanced, 0, "word fragment");
+});
+
+test("a retry can close after 340 ms of quiet even if the first answer was late", () => {
+  const c = page("Лиса сидела тихо.");
+  const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+  feed(audio, 0.32);
+  c.confirm("лисы");
+  feed(audio, 0.24, false);
+  assert.equal(audio.snapshot(), undefined, "avoid an extra pause probe");
+  feed(audio, 0.10, false);
+  const r = completeUtterance(audio, c, answer(["лисы", 0.06]));
+  assert.deepEqual(r.skipped, [0]);
+  assert.equal(r.matched, 0);
+});
+
+test("one attempt with multiple revised partials cannot become two by itself", () => {
+  const c = page("Бабушка варит суп.");
+  for (let i = 0; i < 3; i++) c.confirm("бабка бабка бабка", false, true, { restarts: [1] });
+  assert.equal(c.confirm("бабка бабка бабка").advanced, 0);
+  assert.ok(c.awaitingRetry);
+  assert.deepEqual(c.confirm("бабка").skipped, [0]);
+  assert.equal(c.cursor, 1);
+});
+
+test("same-phrase retries do not leak across languages or past the end of the book", () => {
+  const c = page("Бабушка.");
+  const r = c.confirm("бабка бабка", true, false, { restarts: [1] });
+  assert.ok(c.isPageComplete);
+  assert.equal(r.matched, 0);
+  assert.deepEqual(r.skipped, [0]);
+  c.setPage(["Ата", "далада"], 0, "kk");
+  assert.equal(c.confirm("ана ана", true, false, { restarts: [1] }).advanced, 0);
+  assert.equal(c.awaitingRetry, false);
+  assert.equal(c.confirm(UNKNOWN_WORD, true, false, { voicedUnknown: true }).advanced, 0);
+});
+
+test("real syllables of one wrong word cannot push the marker past it, then it takes just one step", () => {
+  for (const mode of ["steady", "fast"]) {
+    const words = ["Лиса", "сидела", "тихо"];
+    const c = page(words.join(" "));
+    const f = new ReadingFocus(c), motion = new ReadingMotion();
+    f.setPage(words, "ru");
+    f.predict.setTiming(mode);
+    const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+    audio.tracker.onHop = (...args) => f.frame(...args);
+    audio.tracker.onNucleus = n => f.nucleus(n);
+    for (let i = 0; i < 2; i++) {
+      for (let offset = 0; offset < kniga.length; offset += 160) {
+        audio.push(kniga.subarray(offset, offset + 160));
+        const t = i * 1.3 + (offset + 160) / RATE;
+        f.tick(t);
+        if (offset === 12800) f.streamHint("книга", false, t);
+        motion.aim(f.motionTarget, c.cursor, words.length);
+        const marker = motion.step(t * 1000);
+        if (!i || offset < RATE * 0.96) assert.equal(marker, 0, "never move during either pronunciation");
+        if (i && offset >= RATE * 1.18) assert.equal(marker, 1, "a fresh repeated token plus the second pause suffices");
+        assert.equal(c.cursor, 0, "the marker cannot award credit");
+      }
+      const end = (i + 1) * 1.3;
+      f.streamHint("книга", true, end);
+      c.confirm("книга");
+      f.heard([], true, { base: end });
+      motion.aim(f.motionTarget, c.cursor, words.length);
+      assert.equal(motion.step(end * 1000), i);
+    }
+    f.tick(4);
+    assert.equal(f.motionTarget, 1);
+    assert.equal(c.cursor, 1);
+  }
+});
+
+test("a repeated isolated mistake cannot be spent on a later word with that spelling", () => {
+  const c = page("Лиса сидела там рядом лежала книга.");
+  assert.equal(c.confirm("книга").advanced, 0);
+  const r = c.confirm("книга");
+  assert.deepEqual(r.skipped, [0]);
+  assert.equal(r.matched, 0);
+  assert.equal(c.cursor, 1);
+  assert.equal(c.confirm("сидела").matched, 1);
+});
+
+test("a quick repeat over low background noise is a single step, using captured Russian CTC timings", () => {
+  const c = page("Лиса сидела тихо.");
+  const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+  feed(audio, 0.8, false);
+  audio.push(kniga.subarray(0, RATE));
+  audio.push(kniga.subarray(0, RATE));
+  feed(audio, 0.7, false);
+  const r = completeUtterance(audio, c, {
+    text: "книга книга", tokens: ["кн", "и", "га", " ", "кн", "и", "га"],
+    timestamps: [0.72, 0.88, 1.12, 1.52, 1.8, 1.96, 2.16],
+  });
+  assert.deepEqual(r.skipped, [0]);
+  assert.equal(r.matched, 0);
+  assert.equal(c.cursor, 1);
+});
+
+test("a quick repeated streaming word needs a new voice segment and independent matching speech", () => {
+  const run = (second, primary) => {
+    const words = ["Лиса", "сидела", "тихо."];
+    const c = page(words.join(" "));
+    const f = new ReadingFocus(c);
+    f.setPage(words, "ru");
+    f.predict.setTiming("steady");
+    const audio = new ReadingAudio(RATE, () => c.awaitingRetry);
+    audio.tracker.onHop = (...a) => f.frame(...a);
+    audio.tracker.onNucleus = n => f.nucleus(n);
+    for (let t = 0; t < 222; t++) {
+      const start = (t % 100) * 160, now = (t + 1) / 100;
+      audio.push(t < 100 || (second && t < 200) ? kniga.subarray(start, start + 160) : new Float32Array(160));
+      f.tick(now);
+      if (t === 88) f.heard([primary], false, { starts: [0.32], ends: [0.8], opening: true });
+      if (t === 190) f.streamHint("книга книга", false, now);
+      if (t < 196) assert.equal(f.motionTarget, 0);
+    }
+    assert.equal(c.cursor, 0);
+    return f.motionTarget;
+  };
+  assert.equal(run(true, "книга"), 1);
+  assert.equal(run(false, "книга"), 0, "duplicate hint over silence");
+  assert.equal(run(true, "кошка"), 0, "the two recognizers disagree");
+});
+
+test("an uncertain Russian name can only rejoin on three literal words with agreeing word times", () => {
+  const run = (suffix, shift) => {
+    const words = "Жиренше показал на речку хочу переправиться".split(" ");
+    const c = page(words.join(" ")), f = new ReadingFocus(c);
+    f.setPage(words, "ru");
+    f.predict.setTiming("steady");
+    f.frame(-75, 0, 0, 0);
+    f.frame(-25, 0.14, 0.6, 2);
+    f.frame(-20, 0.06, 0.4, 2.01);
+    f.tick(2.01);
+    f.heard(["жеренщик", "показал", "на", "речку"], false,
+      { starts: [0.1, 0.6, 1, 1.4], ends: [0.48, 0.88, 1.2, 1.8] });
+    assert.equal(f.motionTarget, 0);
+    f.heard(["жрейш", "показал", "на", suffix, "хочу"], false,
+      { starts: [0.1, 0.6, 1, 1.4, 1.9], ends: [0.5, 0.9, 1.22, 1.8 + shift, 2] });
+    assert.equal(c.cursor, 0, "display only");
+    return f.motionTarget;
+  };
+  assert.equal(run("речку", 0), 4);
+  assert.equal(run("речка", 0), 0);
+  assert.equal(run("речку", -0.25), 0);
 });

@@ -32,6 +32,7 @@ import { ReadingFocus, type HeardTiming } from "@/lib/readingFocus";
 import { PredictiveFocus } from "@/lib/predictiveFocus";
 import type { Nucleus } from "@/lib/syllableTracker";
 
+import type { ReadingAttempt } from "@/lib/readingAttempt";
 import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/verifiedReading";
 
 export interface SpeechReaderOptions {
@@ -81,6 +82,7 @@ export interface SpeechReaderApi {
   start: () => void;
   pause: () => void;
   useDevice: (() => void) | null;
+  retryWord: () => void;
   skipWord: () => void;
   skipPage: () => void;
   seek: (index: number) => void;
@@ -292,7 +294,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
-    alignerRef.current.setPage(words, 0);
+    alignerRef.current.setPage(words, 0, language);
     focusRef.current.setPage(words, language);
     resetMotion(alignerRef.current.cursor);
     for (const el of heardRef.current) el.classList.remove("word-heard");
@@ -536,7 +538,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   // ── Speech events ──
   const handleTranscript = useCallback(
-    (text: string, final: boolean, streaming = false, stablePartial = false) => {
+    (text: string, final: boolean, streaming = false, stablePartial = false, attempt?: ReadingAttempt) => {
       if (guideSpeakingRef.current) return false;
       const cursor = alignerRef.current;
       if (!final && !streaming) {
@@ -547,7 +549,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         return;
       }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final, stablePartial);
+      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final, stablePartial, attempt);
       rememberStruggles([...struggled, ...skipped]);
       if (recovered.length) creditLate(recovered);
       if (advanced) {
@@ -693,8 +695,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           focusRef.current.streamHint(text, final, time);
           aimFocus(focusRef.current.motionTarget);
         },
-        transcript: (text, final, stablePartial) => {
-          if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true, stablePartial);
+        retrying: () => alignerRef.current.awaitingRetry,
+        transcript: (text, final, stablePartial, attempt) => {
+          if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true, stablePartial, attempt);
         },
         failed: (message, canFallback) => {
           if (!active || !wantListeningRef.current) return;
@@ -915,6 +918,23 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     syncStateNow();
   }, [words.length, applyAdvance, syncStateNow, showHeard]);
 
+  // The guide's retry button starts a new recording of the same word.
+  // Seeking would erase the first miss and the earlier verification marks.
+  const retryWord = useCallback(() => {
+    const cursor = alignerRef.current;
+    const index = cursor.cursor;
+    if (issueRef.current?.index !== index || cursor.isPageComplete) return;
+    if (device?.resetReading() || server?.resetReading()) cursor.beginRecognition();
+    else cursor.dropPendingSpeech();
+    issueRef.current = null;
+    setIssue(null);
+    setListeningHint(null);
+    wordElsRef.current.get(index)?.classList.remove("word-error");
+    focusRef.current.reset();
+    resetMotion(index);
+    paintFocus(index);
+  }, [device, server, resetMotion, paintFocus]);
+
   const seek = useCallback(
     (index: number) => {
       clearTimeout(pageEndTimer.current);
@@ -966,6 +986,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     useDevice: device && engine === "browser" ? () => stalledNativeRef.current?.() : null,
     start,
     pause,
+    retryWord,
     skipWord: () => skip(false),
     skipPage: () => skip(true),
     seek,

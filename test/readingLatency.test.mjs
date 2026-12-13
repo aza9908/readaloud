@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transform } from "esbuild";
+import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 import { ReadingAudio } from "../src/lib/readingAudio.ts";
 import { expectedWords } from "../src/lib/expectedWords.ts";
 import { pcm16Base64, toPcm16 } from "../src/lib/recordWave.ts";
@@ -104,9 +105,9 @@ async function liveReader(t, frame, platform = {}) {
   t.after(() => client.stop());
   await client.start({
     frame, hint: platform.hint, resetHint: platform.resetHint, ready() {}, failed: message => failures.push(message),
-    transcript: text => heard.push(text), tentative: words => heard.push(words.join(" ")),
+    retrying: platform.retrying, transcript: platform.transcript ?? (text => heard.push(text)), tentative: words => heard.push(words.join(" ")),
   });
-  const speak = seconds => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds);
+  const speak = (seconds, loud) => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds, loud);
   return { client, calls, failures, heard, speak };
 }
 
@@ -637,4 +638,40 @@ test("a page, guide pause and stop isolate live mic hints from credit and from l
   assert.ok(hints[2][2] > hints[0][2], "use the full microphone clock after a pause");
   assert.deepEqual(heard, []);
   assert.deepEqual(failures, []);
+});
+
+test("a Russian retry drops the old final and uses a fresh short endpoint exactly once", async t => {
+  const c = new VerifiedReadingCursor();
+  c.setPage(["Бабушка", "испекла", "пирог."], 0, "ru");
+  const results = [];
+  const { client, calls, failures, speak } = await liveReader(t, undefined, {
+    retrying: () => c.awaitingRetry,
+    transcript: (...args) => {
+      const result = c.confirm(...args);
+      results.push(result);
+      return result.accepted;
+    },
+  });
+  c.confirm("бабка");
+  speak(0.24);
+  speak(0.34, false);
+  assert.equal(calls.length, 1);
+  assert.ok(client.resetReading());
+  c.beginRecognition();
+  calls[0].resolve(answer(["бабушка", 0.02]));
+  await settle();
+  assert.equal(results.length, 0, "stale result cannot count for the retry");
+  assert.ok(c.awaitingRetry);
+  speak(0.24);
+  speak(0.24, false);
+  assert.equal(calls.length, 1, "no competing pause probe");
+  speak(0.10, false);
+  assert.equal(calls.length, 2);
+  calls[1].resolve(answer(["бабка", 0.02]));
+  await settle();
+  assert.deepEqual(failures, []);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].matched, 0);
+  assert.deepEqual(results[0].skipped, [0]);
+  assert.equal(c.cursor, 1);
 });

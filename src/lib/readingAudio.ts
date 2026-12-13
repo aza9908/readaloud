@@ -2,6 +2,7 @@ import { CtcReading, ReadingPace, timedWords } from "./kazakhReadingPace.js";
 import type { HeardTiming } from "./readingFocus";
 import type { TimedTranscript } from "./speechService";
 import { SyllableTracker } from "./syllableTracker";
+import { AttemptPauses, hasWordSound, type ReadingAttempt } from "./readingAttempt";
 import { UNKNOWN_WORD } from "./verifiedReading";
 
 const MAX_WINDOW_SECONDS = 7.2;
@@ -33,6 +34,8 @@ interface Utterance {
   finalTaken?: boolean;
   cut?: number;
   reading: CtcReading;
+  retry: boolean;
+  pauses?: AttemptPauses;
 }
 
 interface Snapshot {
@@ -128,7 +131,13 @@ export class ReadingAudio {
    */
   readonly tracker: SyllableTracker;
 
-  constructor(private rate: number) {
+  private shortRetry(item: Utterance) {
+    // The first result can arrive after the next word has already started.
+    if (item.voiced > this.rate * 1.5 || item.reading.closed.length) return false;
+    return item.retry ||= !!this.retrying?.();
+  }
+
+  constructor(private rate: number, private retrying?: () => boolean) {
     this.tracker = new SyllableTracker(rate);
     this.frameSize = Math.round(rate * 0.02);
     this.frame = new Float32Array(this.frameSize);
@@ -205,7 +214,7 @@ export class ReadingAudio {
       this.current = {
         start: this.clock - frame.length - leadLength - contextLength, frames,
         offset: 0, length: contextLength + leadLength, voiced: 0, quiet: 0, closed: false, forced: false,
-        opening: !contextLength,
+        opening: !contextLength, retry: false, pauses: this.retrying ? new AttemptPauses() : undefined,
         nextProbe: Math.max(ReadingAudio.tuning.firstProbe, this.pace.probeInterval + 0.25) + contextLength / this.rate,
         reading: new CtcReading(this.pace, { leftContext: ReadingAudio.tuning.leftContext, rightContext: 0.4, minWindow: ReadingAudio.tuning.minWindow, contextUntil: contextLength / this.rate }),
       };
@@ -213,11 +222,15 @@ export class ReadingAudio {
       this.lead = [];
     }
     const item = this.current;
+    item.pauses?.frame(item.length / this.rate, rms, speech);
     item.frames.push(frame);
     item.length += frame.length;
     if (speech) { this.heardVoice = true; item.voiced += frame.length; item.quiet = 0; item.pauseProbed = false; }
     else item.quiet += frame.length;
-    const quietEnd = item.quiet >= this.rate * this.pace.waitForPause;
+    // After one miss, avoid queuing a second decode of the same short
+    // retry behind the pause probe. A longer phrase keeps normal timing.
+    const retry = this.shortRetry(item);
+    const quietEnd = item.quiet >= this.rate * (retry ? 0.34 : this.pace.waitForPause);
     if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
       this.current = undefined;
       item.closed = true;
@@ -249,7 +262,8 @@ export class ReadingAudio {
     const utterance = this.pending[0];
     if (!utterance || (utterance.closed && utterance.finalTaken)) return;
     const end = (utterance.offset + utterance.length) / this.rate;
-    const pauseProbe = !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
+    const retry = this.shortRetry(utterance);
+    const pauseProbe = !retry && !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
       utterance.voiced >= this.rate * 0.2;
     // The initial pace estimate schedules the first full window around 840 ms.
     // Use the gap once if speech continues and a short request should fit. Skip
@@ -261,6 +275,7 @@ export class ReadingAudio {
     // Never shorten the first verification, a pause or the slow-link backoff.
     const advance = fastLink && utterance.canAdvance && !utterance.quiet && !utterance.closed &&
       this.earlyProbes < 2 && end < utterance.nextProbe && end + PROBE_ADVANCE >= utterance.nextProbe;
+    if (retry && !utterance.closed && utterance.quiet >= this.rate * 0.12) return;
     if (!utterance.closed && !pauseProbe && ((!opening && !advance && end < utterance.nextProbe) || utterance.quiet >= this.rate * this.timing().quietHold ||
         utterance.voiced < this.rate * ReadingAudio.tuning.minVoiced)) return;
     if (advance) this.earlyProbes++;
@@ -288,7 +303,7 @@ export class ReadingAudio {
   }
 
   accept(snapshot: Snapshot, result: TimedTranscript, seconds: number,
-    deliver: (text: string, final: boolean, stablePartial?: boolean) => boolean | void) {
+    deliver: (text: string, final: boolean, stablePartial?: boolean, attempt?: ReadingAttempt) => boolean | void) {
     const { utterance: item, end, final } = snapshot;
     if (this.pending[0] !== item) return;
     // Looks can overlap: an answer older than one already used would move the phrase backwards.
@@ -317,7 +332,24 @@ export class ReadingAudio {
       // the reader can show the word and, after that, follow the child instead of freezing.
       if (!text.trim() && item.voiced >= this.rate * 0.3) text = UNKNOWN_WORD;
       if (update.lostBoundary && item.offset > 0) text += " " + UNKNOWN_WORD;
-      deliver(text, true);
+      let attempt: ReadingAttempt | undefined;
+      if (this.retrying && !item.forced && !item.offset && !update.lostBoundary) {
+        const context = item.reading.contextUntil;
+        if (!text.trim() || text === UNKNOWN_WORD) {
+          // Exclude any preceding word inserted by keepContext. A real
+          // attempt can be shorter than the old 300 ms unknown-word gate.
+          const fresh = snapshot.samples.subarray(Math.round(context * this.rate));
+          if (item.voiced >= this.rate * 0.16 && hasWordSound(fresh, this.rate)) {
+            text = UNKNOWN_WORD;
+            attempt = { voicedUnknown: true };
+          }
+        } else if (item.pauses) {
+          const words = timedWords(result, 0).filter(word => word.start >= context - 0.02);
+          const restarts = item.pauses.offsets(words, text);
+          if (restarts.length) attempt = { restarts };
+        }
+      }
+      deliver(text, true, false, attempt);
       this.onTentative?.([], true, { base: item.start / this.rate + end });
       return;
     }

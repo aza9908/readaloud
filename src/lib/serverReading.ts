@@ -5,6 +5,7 @@ import { ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
 import { useForRecording } from "./audioSession";
+import type { ReadingAttempt } from "./readingAttempt";
 import type { HeardTiming } from "./readingFocus";
 import type { Nucleus } from "./syllableTracker";
 import type { Language } from "./types";
@@ -14,7 +15,8 @@ interface ReadingEvents {
   /** Unverified streaming words never enter transcript(). */
   hint?: (text: string, final: boolean, time: number) => void;
   resetHint?: () => void;
-  transcript: (text: string, final: boolean, stablePartial?: boolean) => boolean | void;
+  retrying?: () => boolean;
+  transcript: (text: string, final: boolean, stablePartial?: boolean, attempt?: ReadingAttempt) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
   /** Words just heard, not yet verified: shown instantly, never credited (with their audio times). */
   tentative?: (words: string[], settle?: boolean, timing?: HeardTiming) => void;
@@ -111,7 +113,8 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate), requests: new Set(), retryAt: 0, session: freshSession() };
+    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language === "ru" ? events.retrying : undefined),
+      requests: new Set(), retryAt: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
       if (this.capture === run && !run.inputPaused) events.frame?.(db, Math.min(1, zcr * context.sampleRate / 16000), share, time);

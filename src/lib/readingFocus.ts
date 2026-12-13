@@ -54,6 +54,11 @@ export class ReadingFocus {
   // and the Kazakh syllable counter. Only a matching transcript can release
   // a step in these languages. This is independent of the optional timing model.
   private requireText = false;
+  private phraseStart = 0;
+  private retrying = false;
+  private retryStart = 0;
+  private firstToken = "";
+  private repeatedAt = -Infinity;
   // Text-only fallback during a pause and for untimed recognizers.
   private fragmentEnd = -Infinity;
   private untimedInterim = false;
@@ -87,6 +92,19 @@ export class ReadingFocus {
   /** The last decision is cached. Polling the marker cannot spend a peak. */
   get motionTarget() {
     const hinted = this.disputed < 0 && !this.predict.paused ? this.stream.target(this.predict.now) : 0;
+    // A fresh repetition may finish the visible step in the second
+    // pause. Both recognizers and a new voice segment must agree.
+    if (this.repeatedAt > this.retryStart && this.cursor.cursor === this.phraseStart &&
+        this.predict.timing?.retryEnded(this.retryStart, this.repeatedAt, this.predict.now, !this.retrying)) {
+      return this.cursor.cursor + 1;
+    }
+    // During a retry, syllables of the difficult word must not be spent
+    // on later words. Exact speech can still move the marker immediately.
+    if (this.cursor.awaitingRetry) {
+      const at = this.cursor.cursor;
+      if (this.disputed >= 0 || this.predict.paused) return at;
+      return Math.max(at, Math.min(at + 1, Math.max(this.supported, hinted)));
+    }
     return Math.max(this.cursor.cursor, this.target, hinted);
   }
 
@@ -98,6 +116,7 @@ export class ReadingFocus {
    * primary phrase, or give a projection a new acoustic anchor here. */
   streamHint(text: string, final: boolean, seconds: number) {
     if (seconds < this.predict.now - 0.45) return;
+    if (seconds >= this.repeatedAt) this.repeatedAt = this.cursor.sameRetry(text, this.firstToken) ? seconds : -Infinity;
     this.stream.observe(this.cursor, text, final, seconds, this.predict.voicedNear(seconds - 0.65, seconds, 0),
       this.disputed < 0 && !this.predict.paused ? this.supported : this.cursor.cursor);
   }
@@ -106,6 +125,10 @@ export class ReadingFocus {
     const at = this.cursor.cursor;
     const clock = this.predict.timing;
     const supported = Math.max(at, this.supported);
+    // No tempo is established at the beginning of a phrase. Several
+    // syllables may all be one attempt at the very same word.
+    if (!this.requireText && at === this.phraseStart &&
+        Math.max(supported, this.heardThrough, this.stream.target(this.predict.now), this.rejoin) <= at) return at;
     if (!clock) {
       if (this.untimedInterim) return this.heardThrough;
       return this.requireText || this.disputed >= 0 || this.predict.paused ? Math.min(this.regular, supported) : this.regular;
@@ -149,6 +172,11 @@ export class ReadingFocus {
 
   reset() {
     this.resetStream();
+    this.phraseStart = this.cursor.cursor;
+    this.retrying = this.cursor.awaitingRetry;
+    this.retryStart = this.predict.now;
+    this.firstToken = "";
+    this.repeatedAt = -Infinity;
     this.target = this.heardThrough = this.cursor.cursor;
     this.rejoin = 0;
     this.recent = undefined;
@@ -220,8 +248,11 @@ export class ReadingFocus {
         letters += target.length;
         if (run >= 3 && letters >= 8) best = start + i + 1;
       } else {
-        const stem = target.slice(0, 3);
-        if (missed || target.length < 4 || words[i] === UNKNOWN_WORD || previous.tokens[i] === UNKNOWN_WORD ||
+        // Russian proper names can change after their first sound in
+        // consecutive decodes. The three following words must still be
+        // literal, adjacent and aligned in time on both passes.
+        const stem = target.slice(0, this.requireText ? 3 : 1);
+        if (missed || target.length < (this.requireText ? 4 : 2) || words[i] === UNKNOWN_WORD || previous.tokens[i] === UNKNOWN_WORD ||
             !clean(words[i]).startsWith(stem) || !clean(previous.tokens[i]).startsWith(stem)) break;
         missed = true;
       }
@@ -235,10 +266,19 @@ export class ReadingFocus {
     this.fragmentEnd = -Infinity;
     this.untimedInterim = !timing && !settle;
     if (settle) {
+      this.phraseStart = cursor.cursor;
+      if (this.retrying || cursor.awaitingRetry) this.stream.retryBoundary(cursor.cursor);
+      this.retrying = cursor.awaitingRetry;
+      this.retryStart = timing?.base ?? this.predict.now;
+      this.firstToken = "";
+      this.repeatedAt = -Infinity;
       this.disputed = -1;
       this.previousExact = this.supported = this.aheadOf = cursor.cursor;
       this.predict.settle(cursor.cursor, timing?.base ?? this.predict.now);
       return;
+    }
+    if (!this.requireText && timing?.starts && this.phraseStart === cursor.cursor) {
+      this.firstToken = spoken[0] ?? "";
     }
     if (timing?.refused) {
       this.stream.cancel();

@@ -15,6 +15,7 @@ export class StreamFocus {
   private goal = 0;
   private matchedAt = -Infinity;
   private blocked = false;
+  private ended = false;
   private conflict = Infinity;
 
   reset(at: number) {
@@ -23,7 +24,17 @@ export class StreamFocus {
     this.origin = at;
     this.goal = at;
     this.last = -Infinity;
-    this.blocked = false;
+    this.blocked = this.ended = false;
+  }
+
+  // Realign after a failed attempt only between distinct streaming
+  // utterances. A cumulative partial still belongs to its old origin.
+  retryBoundary(at: number) {
+    this.cancel();
+    if (this.ended) {
+      this.origin = at;
+      this.blocked = false;
+    }
   }
 
   cancel() { this.conflict = Infinity; this.goal = 0; this.matchedAt = -Infinity; }
@@ -42,6 +53,7 @@ export class StreamFocus {
     text: string, final: boolean, time: number, voiced: boolean, supported = page.cursor) {
     if (!Number.isFinite(time) || time <= this.last) return;
     this.last = time;
+    this.ended = final;
     this.conflict = Infinity;
     this.matchedAt = -Infinity;
     this.goal = 0;

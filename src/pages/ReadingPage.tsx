@@ -1079,7 +1079,7 @@ function ReadingSessionPage() {
         <ReadingGuide language={guideLanguage} bookLanguage={book.language} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={engineText(guideLanguage, reader.listeningHint)} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
-          retryWord={reader.isListening && reader.issue ? () => reader.seek(reader.getCursor()) : undefined}
+          retryWord={reader.isListening && reader.issue ? reader.retryWord : undefined}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[guideLanguage].title : shyraqCopy[guideLanguage].open, open: openShyraq } : undefined}
           stop={stopGuide} />
