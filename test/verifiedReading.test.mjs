@@ -274,3 +274,26 @@ test("Kazakh repeated particles, compound words and shifted boundaries demand lo
     assert.equal(started("kk", line).confirm(speech.split(" ").slice(0, -2).join(" ")).advanced, 0);
   }
 });
+
+test("a sparse Russian probe keeps the exact neighbours of two misheard endings without paying for either", () => {
+  const line = "На сметане мешён в печку сажён на окошке стужён";
+  const heard = "на сметане мешон в печку сажём на окошке стужен";
+  const c = page(line + " Колобок прыгнул");
+  assert.equal(c.confirm("на сметане", false, true).matched, 2);
+  const result = c.confirm(heard);
+  assert.deepEqual(result.skipped, [2,5]);
+  assert.equal(result.matched, 5);
+  assert.equal(c.cursor, 9);
+  assert.equal(c.confirm("колобок прыгнул").matched, 2);
+  for (const [other, text] of [
+    [line, heard.replace("в печку", "печку")],
+    [line, heard.replace("мешон", "бежит")],
+    [line + " На окошке стужён", heard],
+    [line + " На сметане", heard],
+  ]) {
+    const b = page(other);
+    b.confirm("на сметане", false, true);
+    assert.equal(b.confirm(text).matched, 0);
+    assert.equal(b.cursor, 2);
+  }
+});

@@ -752,7 +752,7 @@ export class VerifiedReadingCursor {
    * Only accept a one-to-one suffix between literal anchors. There is
    * no forward search and the disputed words are always skipped.
    */
-  private alignedEnding(heard: string[], start: number, offset: number, resumed: boolean) {
+  private alignedEnding(heard: string[], start: number, offset: number, resumed: boolean, stablePair: boolean) {
     const literal = (index: number, token: string) =>
       this.parts[index]?.length === 1 && this.parts[index][0] === token;
     if (offset < 2 || !literal(start - 2, heard[offset - 2]) || !literal(start - 1, heard[offset - 1])) return;
@@ -769,7 +769,15 @@ export class VerifiedReadingCursor {
       skipped.push(next);
       run = 0;
     }
-    if (resumed && skipped.length && run >= 3 && new Set(heard.slice(-3)).size === 3) return { next, skipped };
+    if (skipped.length && run >= 3 && new Set(heard.slice(-3)).size === 3) {
+      // A slow probe may have committed only the two words before the
+      // disputed ending. A final with the same pair and a unique literal
+      // tail is sufficient, even without an intermediate repair window.
+      const tail = heard.slice(-3);
+      if (resumed || (stablePair && tail.join("").length >= 12 &&
+          this.uniqueRun(start - 2, heard.slice(offset - 2, offset)) &&
+          this.uniqueRun(next - 3, tail))) return { next, skipped };
+    }
     // «хочу быть столбовою дворянкой» → «хочу быть столбовой
     // дворянкой». A long unique last word after two exact left anchors
     // can survive a single changed final letter. No credit for the change.
@@ -802,7 +810,8 @@ export class VerifiedReadingCursor {
     const resumed = !!phrase.resumed || (this.misses > 0 && result.skipped.includes(before));
     if (final && this.phrase && this.russianPage && !this.discardPending &&
         VerifiedReadingCursor.rules.catchUp && result.mismatch && result.next >= before) {
-      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens, resumed);
+      const stablePair = before === result.next && before - phrase.start >= 2 && phrase.tokens === tokens;
+      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens, resumed, stablePair);
       if (tail) {
         result.matched += tail.next - result.next - tail.skipped.length;
         result.skipped.push(...tail.skipped);

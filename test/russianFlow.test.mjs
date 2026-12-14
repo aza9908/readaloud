@@ -168,3 +168,15 @@ test("no wider matching on a fresh utterance, unknown sound, omission or short t
     assert.deepEqual(result.skipped, [2]);
   }
 });
+
+test("a revised Russian phrase holds its last long word until a following token or endpoint", () => {
+  const f = new RussianFlow("Мышка выглянула в окошко и спросила".split(" "));
+  const phrase = "вышка выглянула в окошко";
+  f.observe(phrase, false, 1.5, 0, 2, true);
+  assert.equal(f.target(1.5), 3);
+  f.observe(phrase + " и", false, 1.7, 0, 2, true);
+  assert.ok(f.target(1.7) >= 4);
+  f.reset(0);
+  f.observe(phrase, true, 2, 0, 2, true);
+  assert.equal(f.target(2), 4);
+});

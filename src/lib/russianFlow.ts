@@ -53,7 +53,13 @@ export class RussianFlow {
     this.liveAt = seconds;
     this.live = 0;
     if (voiced && text.trim()) {
-      this.live = this.locate(text.trim().split(/\s+/u).map(clean), cursor, supported, this.origin, false);
+      const tokens = text.trim().split(/\s+/u).map(clean);
+      this.live = this.locate(tokens, cursor, supported, this.origin, false);
+      // A decoder can complete the spelling on an early vowel. When
+      // rejoining a partial, wait for the next sound on long words.
+      if (!final && this.live > cursor && this.live > supported &&
+          tokens[tokens.length - 1] === this.words[this.live - 1] &&
+          (this.words[this.live - 1].match(/[аеёиоуыэюя]/gu)?.length ?? 0) >= 3) this.live--;
       this.anchor = Math.max(this.anchor, this.live);
     }
     if (final) this.origin = this.anchor = Math.max(this.anchor, cursor);

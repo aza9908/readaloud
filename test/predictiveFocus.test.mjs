@@ -752,3 +752,18 @@ test("late Russian hints cannot spend two acoustic steps across a particle and a
     }
   }
 });
+
+test("a long Russian word opening a sentence cannot use a vowel from before the pause", () => {
+  const clock = new WordBoundary(["медведю.", "Переночуй", "у", "меня"], "ru", [3, 4, 1, 2], false, [99, []]);
+  clock.anchor(1, .01);
+  for (let i = 1; i <= 115; i++) {
+    clock.frame(i <= 4 || (i >= 18 && i < 47) ? -95 : -25, i % 2 ? .1 : .2, .5, i / 100);
+    if ([15, 55, 72, 89, 107].includes(i)) clock.nucleus({ peak:(i - 4) / 100, at:i / 100 });
+    if (i === 96) {
+      clock.advance(.96, 1, 1);
+      assert.ok(clock.index < 2);
+    }
+  }
+  clock.advance(1.15, 1, 1);
+  assert.equal(clock.index, 2);
+});

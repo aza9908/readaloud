@@ -376,6 +376,15 @@ export class WordBoundary {
       if (speech < 0.035 || quiet > 0.095 || elapsed < 0.1 * n || peaks < Math.min(n, 3)) return;
       if (active < weight * (this.secondsPerUnit + this.slowdown) - 0.1) return;
       const difficult = word.syllables >= 3 || word.letters >= 7;
+      // A late boundary on the preceding sentence can include its
+      // last vowel. Do not borrow it across a pause to finish a long
+      // Russian word before the child reaches the final syllable.
+      if (!this.en && word.syllables >= 4 && n === 1 && this.page[index-1]?.stop === 2) {
+        if (peaks < word.syllables) return;
+        const start = this.peaks.length - word.syllables;
+        for (let j = start + 1; j < this.peaks.length; j++)
+          if (this.peaks[j] - this.peaks[j-1] >= .32) return;
+      }
       if (difficult &&
           (peaks < word.syllables - 1 || active < Math.min(0.3, 0.06 * word.syllables))) return;
       if (n > 1 && now - this.movedAt < 0.04 + Math.min(0.35, 0.07 * word.syllables)) return;
