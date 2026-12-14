@@ -100,6 +100,9 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
   const starts = rateLimiter({ rate: 1, burst: 6 });
   const work = metrics.histogram("bookser_stream_frame_seconds", "Audio frame to streaming result including the worker queue.",
     [.005, .01, .02, .04, .06, .1, .2, .5, 1]);
+  const backlog = metrics.histogram("bookser_stream_backlog_seconds", "Age of the oldest queued microphone frame when a waiting batch starts.",
+    [.005, .01, .02, .04, .06, .1, .2, .5, .75, 1, 1.2]);
+  const closures = metrics.counter("bookser_stream_closures_total", "Stream closures by internal reason.");
   metrics.gauge("bookser_stream_sessions", "Open streaming connections.", () => [[{}, sockets.size]]);
   server.once("close", () => decoder.stop());
   server.on("upgrade", (req, socket, head) => {
@@ -119,9 +122,12 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
     let coalesce = false;
     const waiting = [];
     sockets.add(ws);
-    function close() {
+    // Fixed labels only. Never pass an error, remote close reason or
+    // credentials into metrics. The public close code stays generic.
+    function close(reason = "session") {
       if (stage === "closed") return;
       stage = "closed";
+      closures.inc({ reason });
       clearInterval(timer);
       waiting.length = 0;
       sockets.delete(ws);
@@ -138,20 +144,21 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
     }
     const timer = setInterval(() => {
       const now = Date.now();
-      if (state.draining || now - lastFrame > (stage === "live" ? 10000 : 5000)) return close();
+      if (state.draining) return close("drain");
+      if (now - lastFrame > (stage === "live" ? 10000 : 5000)) return close("idle");
       if (stage === "live" && !validating && now - lastCheck >= 25000) {
         validating = true;
         lastCheck = now;
         void verifyToken(token, req.headers.cookie).then(uid => {
           if (uid !== family || !mayRead(uid)) close();
           validating = false;
-        }).catch(close);
+        }).catch(() => close());
       }
     }, 1000);
     timer.unref();
-    socket.once("close", close);
-    ws.on("close", close);
-    ws.on("error", close);
+    socket.once("close", () => close("transport"));
+    ws.on("close", () => close("peer"));
+    ws.on("error", () => close("transport"));
     const handle = async data => {
       if (stage === "hello") {
         stage = "starting";
@@ -180,17 +187,18 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         ws.send(JSON.stringify({ ready: true, ...(frameMs === 20 && { frameMs }) }));
         return;
       }
-      if (stage !== "live" || state.draining || !Buffer.isBuffer(data) ||
-          data.length !== frameMs * BYTES_PER_MS || frames.take(sid) ||
-          (inFlight + waiting.length) * frameMs >= (coalesce ? STREAM_BUFFER_MS : 320)) return close();
+      if (state.draining) return close("drain");
+      if (stage !== "live" || !Buffer.isBuffer(data) || data.length !== frameMs * BYTES_PER_MS) return close("protocol");
+      if (frames.take(sid)) return close("frame_rate");
+      if ((inFlight + waiting.length) * frameMs >= (coalesce ? STREAM_BUFFER_MS : 320)) return close("backlog");
       lastFrame = Date.now();
-      if ((seq * frameMs) % 1000 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close();
+      if ((seq * frameMs) % 1000 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close("unpaired");
       const current = ++seq;
       if (coalesce && inFlight) {
         // Keep one decode in flight. A busy recognizer or a Wi-Fi burst
         // otherwise puts a separate Python request in the queue for every
         // 20 ms of speech. Never wait to form a batch on a healthy link.
-        waiting.push(data);
+        waiting.push({ data, queued: performance.now() });
         return;
       }
       await decode(data, current, 1);
@@ -198,7 +206,8 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         // At most 120 ms per call. Sequence numbers remain on the mic
         // clock, including at second boundaries. No audio is replayed.
         const parts = waiting.splice(0, 6);
-        await decode(Buffer.concat(parts), seq - waiting.length, parts.length);
+        backlog.observe((performance.now() - parts[0].queued) / 1000);
+        await decode(Buffer.concat(parts.map(part => part.data)), seq - waiting.length, parts.length);
       }
     };
     async function decode(data, current, count) {
@@ -220,7 +229,9 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
       }
       last = result.final ? "" : text;
     }
-    ws.on("message", event => { void handle(event.data).catch(close); });
+    ws.on("message", event => {
+      void handle(event.data).catch(() => close(stage === "live" ? "decoder" : "session"));
+    });
   });
   return uid => {
     if (families.has(uid)) activeReading.set(uid, Date.now() + 15000);

@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { transform } from "esbuild";
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const migration = "bookser.local-session-migrated";
+const redirect = "bookser.google-redirect";
+const main = "[DEFAULT]", other = "bookser-guest-old", helper = "bookser-google-sign-in";
+const user = uid => ({ uid, getIdToken: async () => uid });
+const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(async source =>
+  (await transform(readFileSync(new URL("../src/" + source + ".ts", import.meta.url), "utf8"), {
+    loader: "ts", format: "cjs", define: { "import.meta.env": JSON.stringify({
+      VITE_FIREBASE_PROJECT_ID: "fixture", VITE_FIREBASE_AUTH_DOMAIN: "fixture.firebaseapp.com",
+    }) },
+  })).code));
+
+function fixture({ accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false } = {}) {
+  const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
+  if (migrated) values.set(migration, "1");
+  if (returning) values.set(redirect, "1");
+  const storage = { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) };
+  const apps = [], auths = new Map(), warmed = [], calls = [];
+  const popup = Promise.withResolvers(), session = Promise.withResolvers();
+  const live = { user: null, families: [] };
+  let writing = false;
+  function init(app, opts) {
+    const slot = app.name;
+    if (!auths.has(slot)) auths.set(slot, {
+      opts, currentUser: accounts[slot]?.user ?? null,
+      // Simulate iOS getAuth waiting for the remote iframe even on the first run.
+      authStateReady() {
+        calls.push("ready:" + slot);
+        return opts ? accounts[slot]?.ready ?? Promise.resolve() : popup.promise;
+      },
+    });
+    return auths.get(slot);
+  }
+  const deps = {
+    "firebase/app": { getApps: () => apps, initializeApp(_, name) { const app = { name }; apps.push(app); return app; } },
+    "firebase/auth": {
+      indexedDBLocalPersistence: "db", browserLocalPersistence: "local", browserSessionPersistence: "session",
+      initializeAuth: init, getAuth: app => init(app), GoogleAuthProvider: class {},
+      getRedirectResult(auth) {
+        assert.equal(auth, auths.get(helper));
+        calls.push("redirect");
+        return { user: user("parent"), providerId: "apple.com" };
+      },
+      signOut: async () => {},
+    },
+    "firebase/firestore": { getFirestore: () => ({}) },
+    "react": { useSyncExternalStore: (_,snapshot) => snapshot(), useEffect: fn => fn() },
+    "./platform": { isNativeApp: native },
+    "./localData": { LOCAL_DATA: true, LEGACY_HOST: legacy },
+    "./useGuidePreferences": { useGuidePreferences: () => ({ language: "ru" }) },
+    "@/lib/accessCopy": { AUTH_ERRORS: { restored: { ru: "retry" } } },
+    "@/lib/parentSignIn": { rememberProvider: (uid,name) => calls.push(uid + ":" + name) },
+    "@/lib/localData": {
+      async localRequest(route, data) {
+        if (route === "session") { calls.push(route); await session.promise; return live; }
+        assert.equal(route, "auth/exchange");
+        assert.equal(writing, false, "an exchange rotates the cookie");
+        writing = true;
+        calls.push("exchange:" + data.token);
+        await tick();
+        writing = false;
+        const next = { uid: data.token, isAnonymous: !data.account };
+        live.families.push(next);
+        if (data.activate !== false) live.user = next;
+        return { ...live };
+      },
+    },
+  };
+  const load = code => {
+    const module = { exports: {} };
+    runInNewContext(code, {
+      module, require: name => deps[name], localStorage: storage, window: { localStorage: storage, sessionStorage: storage },
+      document: { createElement: () => ({}), head: { append: tag => warmed.push(tag.href) } },
+    });
+    return module.exports;
+  };
+  const firebase = deps["@/lib/firebase"] = load(modules[0]);
+  deps["@/lib/platform"] = deps["./platform"];
+  const view = load(modules[1]).useLocalAuth;
+  return { firebase, view, warmed, calls, auths, values, popup, session };
+}
+
+test("VPS session is ready even if the Google iframe never answers, and warm-up opens no popup", async () => {
+  const f = fixture();
+  f.view(); f.view(); // React StrictMode
+  f.session.resolve();
+  await tick();
+  assert.equal(f.view().loading, false);
+  assert.deepEqual(f.calls, ["ready:" + main, "session"]);
+  assert.deepEqual([...f.auths.get(main).opts.persistence], ["db","local","session"]);
+  assert.equal(f.values.get(migration), "1");
+  assert.equal(f.auths.has(helper), false);
+  f.firebase.prepareWebSignIn();
+  f.firebase.prepareWebSignIn();
+  assert.equal(f.auths.get(helper).opts, undefined);
+  assert.deepEqual(f.warmed, ["https://fixture.firebaseapp.com","https://apis.google.com","https://accounts.google.com"]);
+  assert.equal(f.calls.filter(c => c === "ready:" + helper).length, 1);
+  assert.equal(f.view().busy, false);
+});
+
+test("parallel persistence reads preserve both guest families and the redirected parent", async () => {
+  const a = Promise.withResolvers(), b = Promise.withResolvers();
+  const f = fixture({ slots: [main,other,other], returning: true, accounts: {
+    [main]: { user:user("one"), ready:a.promise }, [other]: { user:user("two"), ready:b.promise },
+  } });
+  f.view();
+  assert.deepEqual(f.calls, ["ready:" + main, "ready:" + other, "session"]);
+  assert.ok(f.auths.has(helper));
+  assert.equal(f.values.get(redirect), "1");
+  f.session.resolve();
+  await tick(); await tick();
+  assert.equal(f.values.has(redirect), false);
+  assert.equal(f.view().user.uid, "parent");
+  assert.ok(f.calls.includes("parent:apple"));
+  b.resolve(); a.resolve();
+  await tick(); await tick(); await tick();
+  assert.equal(f.view().loading, false);
+  assert.equal(f.view().user.uid, "parent");
+  assert.deepEqual(f.view().families.map(family => family.uid), ["parent","one","two"]);
+  assert.equal(f.values.get(migration), "1");
+});
+
+test("one stale Firebase family does not discard a valid one or mark migration complete", async () => {
+  const f = fixture({ slots:[other], accounts:{
+    [main]: { ready:Promise.reject(new Error("offline")) }, [other]: { user:user("valid") },
+  } });
+  f.view(); f.session.resolve();
+  await tick(); await tick();
+  assert.equal(f.view().user.uid, "valid");
+  assert.equal(f.view().loading, false);
+  assert.equal(f.values.has(migration), false);
+});
+
+test("native iOS, migrated sessions and the legacy host do not warm a second provider on startup", async () => {
+  for (const options of [{ native:true }, { migrated:true }]) {
+    const f = fixture(options);
+    f.view(); f.session.resolve(); await tick();
+    assert.deepEqual(f.calls, ["session"]);
+    if (options.native) {
+      f.firebase.prepareWebSignIn();
+      assert.equal(f.auths.get(main).opts.persistence,"db");
+      assert.equal(f.auths.has(helper),false);
+    }
+  }
+  const f = fixture({ legacy:true });
+  f.firebase.prepareWebSignIn();
+  assert.equal(f.auths.get(main).opts,undefined);
+  assert.equal(f.auths.has(helper),false);
+});

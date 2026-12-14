@@ -78,6 +78,21 @@ try {
       await checkArt({ id, page, cover: page, alt, kind: "scene", language: edition.language });
     }
   }
+  const { libraryShelf } = await vite.ssrLoadModule("/src/lib/licensedLibrary.ts");
+  for (const title of libraryShelf) {
+    const art = pageIllustrations(title);
+    for (const [i, url] of (title.pageImages ?? []).entries()) {
+      if (url) assert.deepEqual(art[i].originals, [url], title.id + " page " + (i+1));
+    }
+  }
+  const fables = libraryShelf.find(book => book.id === "bookser-library-pd-krylov-basni-ru");
+  const scenesByPage = [1,1,2,3,4,4,5,5,6,6,7,7,8,8,8];
+  assert.match(fables.pages[3], /^Лебедь, Щука и Рак/);
+  assert.deepEqual(pageIllustrations(fables).map(p => p.originals[0]),
+    scenesByPage.map(n => "/src/assets/library/krylov-fables-0" + n + ".webp"));
+  const prompts = await load("/seed/illustration-prompts.json");
+  assert.deepEqual(prompts.books["pd-krylov-basni-ru"].pages, scenesByPage);
+
   const generated = { title: "Любое название", pages: berryStory, language: "ru", origin: "generated",
     coverUrl: "/paleontology.jpg", pageImages: berryStory.map(() => "/paleontology.jpg") };
   const berry = pageIllustrations(generated);

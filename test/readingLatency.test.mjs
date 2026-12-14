@@ -790,3 +790,45 @@ test("a slow Kazakh phrase closes at the sentence pause before the forced cut, n
   assert.ok(next.utterance.start >= look.utterance.start + look.samples.length);
   assert.equal(next.utterance.reading.contextUntil, 0);
 });
+
+for (const language of ["ru","kk","en"]) test(language + " • a dropped live stream rejoins fluent reading once without scoring, replay or clipped words", async t => {
+  const streams = [], hints = [];
+  class Stream {
+    blocks = 0;
+    constructor(_, __, receive) { this.receive = receive; }
+    start() { streams.push(this); }
+    push() { if (!this.disconnected) this.blocks++; }
+    stop() { this.disconnected = true; }
+  }
+  let retrying = false;
+  const { speak, calls, heard, failures } = await liveReader(t, undefined, {
+    language, Stream, hint: (...args) => hints.push(args), retrying: () => retrying,
+  });
+  speak(.2);
+  streams[0].disconnected = true;
+  speak(.58);
+  assert.equal(streams.length, 1);
+  retrying = true;
+  speak(.08);
+  assert.equal(streams.length, 1, "a second attempt must not start a new stream mid-word");
+  retrying = false;
+  speak(.02);
+  assert.equal(streams.length, 2);
+  assert.equal(streams[1].blocks, 0, "never replay collected PCM into the replacement");
+  assert.ok(calls.length && calls.every(call => !call.signal.aborted));
+  streams[0].receive("stale result", false, .2);
+  speak(.52);
+  for (const [text, final, seconds] of [
+    ["tail", false, .08], ["one one", false, .12], ["[unk] fox", false, .16],
+    ["it was", false, .18], ["it was a fox", false, .22], ["little fox", false, .24],
+    ["little", false, .28], ["fox", true, .32], ["walks", false, .5],
+  ]) streams[1].receive(text, final, seconds);
+  assert.deepEqual(hints.map(([text]) => text), ["", "", "", "", "it was a fox", "little fox", "", "", "walks"]);
+  assert.ok(Math.abs(hints.at(-1)[2] - 1.38) < .001, "stream timestamps stay on the original microphone clock");
+  streams[1].disconnected = true;
+  speak(1.1);
+  speak(.3, false);
+  assert.equal(streams.length, 2, "recovery remains limited to one per page");
+  assert.deepEqual(heard, []);
+  assert.deepEqual(failures, []);
+});

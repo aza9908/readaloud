@@ -305,6 +305,7 @@ for (const language of ["ru", "kk", "en"]) test(language + " • a busy stream d
   assert.deepEqual(Buffer.concat(bytes), Buffer.concat(frames));
   assert.ok(bytes.every(b => b.length <= 6 * 640));
   assert.deepEqual(ws.messages.map(m => m.seq), [1, 7, 10]);
+  assert.match(harness.metrics.text(), /^bookser_stream_backlog_seconds_count 2$/m);
   ws.close();
 });
 
@@ -324,7 +325,7 @@ test("a closed Kazakh stream discards queued samples before a new session", { ti
 test("Kazakh Wi-Fi bursts can only spend time already elapsed, with no extra initial audio", { timeout: 5000 }, async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   let n = 0;
-  const { start, calls } = await fixture(t, { audio: () => ({ text: "сөз" + ++n, final: false }) });
+  const { start, calls, metrics } = await fixture(t, { audio: () => ({ text: "сөз" + ++n, final: false }) });
   const hello = JSON.stringify({ language: "kk", token: "fixture-token", frameMs: 20 });
   const live = await start(hello);
   const packet = frame.subarray(0, 640);
@@ -344,4 +345,31 @@ test("Kazakh Wi-Fi bursts can only spend time already elapsed, with no extra ini
   const fresh = await start(hello);
   for (let i = 0; i < 19; i++) fresh.send(packet);
   assert.equal((await fresh.closed).code, 4000);
+  assert.match(metrics.text(), /^bookser_stream_closures_total\{reason="frame_rate"\} 1$/m);
+});
+
+test("internal close counters distinguish worker failure, backlog and malformed PCM without exposing details", {timeout: 5000}, async t => {
+  const busy = Promise.withResolvers();
+  let fail = true;
+  const { start, metrics } = await fixture(t, {
+    audio: () => { if (fail) throw new Error("private-text"); return busy.promise; },
+  });
+  const broken = await start();
+  broken.send(frame);
+  const closed = await broken.closed;
+  assert.equal(closed.code, 4000);
+  assert.equal(closed.reason, "");
+  fail = false;
+  const full = await start();
+  for (let i = 0; i < 9; ++i) full.send(frame);
+  assert.equal((await full.closed).code, 4000);
+  busy.resolve({text:"private-text",final:true});
+  const invalid = await start();
+  invalid.send("private-text");
+  assert.equal((await invalid.closed).code, 4000);
+  const log = metrics.text();
+  assert.match(log, /^bookser_stream_closures_total\{reason="decoder"\} 1$/m);
+  assert.match(log, /^bookser_stream_closures_total\{reason="backlog"\} 1$/m);
+  assert.match(log, /^bookser_stream_closures_total\{reason="protocol"\} 1$/m);
+  assert.doesNotMatch(log, /private-text|fixture-token|family-/);
 });

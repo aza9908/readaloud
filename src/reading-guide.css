@@ -692,8 +692,13 @@
 .dark .reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
   color: #f7f1ff; background: #49326a; box-shadow: 0 0 0 .04em #49326a;
 }
-.reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped) {
-  color: inherit; background: transparent; box-shadow: none;
+/* A thin lavender line follows the voice while the server checks the
+   phrase. A filled lilac mark is reserved for verified words. */
+.reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) {
+  color: #60448b; background: #f8f3ff; box-shadow: inset 0 -.085em #b59ade;
+}
+.dark .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) {
+  color: #e0d0fa; background: #342946; box-shadow: inset 0 -.085em #ae8ed7;
 }
 .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) {
   color: #941533; background: #ffe4e8; box-shadow: none;

@@ -17,6 +17,7 @@
  *   independently of the verified cursor used for rewards.
  */
 
+import { paintWordMark, savedWordMarks, type WordDecision } from "./wordMarks";
 import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -89,7 +90,7 @@ export interface SpeechReaderApi {
   retryWord: () => void;
   skipWord: () => void;
   skipPage: () => void;
-  seek: (index: number) => void;
+  seek: (index: number, verified?: readonly number[]) => void;
   registerWordEl: (index: number, el: HTMLElement | null) => void;
 }
 
@@ -155,7 +156,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const wantListeningRef = useRef(false);
   const endRef = useRef<(() => void) | null>(null);
   const wordElsRef = useRef(new Map<number, HTMLElement>());
-  const decisions = useRef(new Map<number, "verified" | "skipped">());
+  const decisions = useRef(new Map<number, WordDecision>());
   const currentElRef = useRef<HTMLElement | null>(null);
   const pageEndTimer = useRef<number>();
   const followFrame = useRef<number>();
@@ -209,7 +210,6 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
 
   // ── Instant feedback, as in Google Read Along: a word the recogniser has just heard lights up
   // at once from the partial result. Credit and coins still come only from verified words.
-  const heardRef = useRef<HTMLElement[]>([]);
   // The last word stays current until the verified cursor completes the page.
   const shownFocusRef = useRef(0);
   const motion = useRef(new ReadingMotion(focusRef.current.auditor));
@@ -218,7 +218,6 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
     motionFrame.current = undefined;
     motion.current.reset(index);
-    shownFocusRef.current = index;
   }, []);
   // Keep the cue on the same word as the page, even while the verified cursor
   // catches up. The prediction may point past the last word, the cue cannot.
@@ -239,20 +238,16 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const paintFocus = useCallback((index: number) => {
     const aligner = alignerRef.current;
     const visible = Math.min(index, aligner.length);
-    shownFocusRef.current = index;
-    for (const el of heardRef.current) el.classList.remove("word-heard");
-    heardRef.current = [];
-    for (let i = aligner.cursor; i < visible; i++) {
-      const el = wordElsRef.current.get(i);
-      if (el) { el.classList.add("word-heard"); heardRef.current.push(el); }
-    }
+    const previous = shownFocusRef.current;
+    shownFocusRef.current = visible;
+    // A normal step only repaints the word we left and the new one. A
+    // deliberate retry also clears any tentative trail after the retry.
+    const last = Math.max(previous, visible);
+    for (let i = Math.min(previous, visible); i <= last; i++) paintWord(i);
     // The marker and the prompt move together. Credit still waits for verification.
     if (visible < aligner.length) {
-      paintWord(visible, "current");
       followCursor();
     } else if (aligner.length && aligner.cursor === aligner.length) {
-      const current = currentElRef.current;
-      if (current) paintWord(Number(current.dataset.wordIndex), "read");
       if (!pageDoneRef.current) {
         pageDoneRef.current = true;
         pageEndTimer.current = window.setTimeout(() => {
@@ -295,8 +290,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     alignerRef.current.setPage(words, 0, language);
     focusRef.current.setPage(words, language);
     resetMotion(alignerRef.current.cursor);
-    for (const el of heardRef.current) el.classList.remove("word-heard");
-    heardRef.current = [];
+    shownFocusRef.current = alignerRef.current.cursor;
     if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
     setListeningHint(null);
     issueRef.current = null;
@@ -304,16 +298,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     pageDoneRef.current = false;
     clearTimeout(pageEndTimer.current);
     currentElRef.current = null;
-    for (const [index, el] of wordElsRef.current) {
-      el.classList.remove("word-read", "word-current", "word-pending", "word-error", "word-verified", "word-skipped");
-      el.removeAttribute("aria-current");
-      if (index === alignerRef.current.cursor) {
-        el.classList.add("word-current");
-        el.setAttribute("aria-current", "true");
-        currentElRef.current = el;
-        glideTo(el);
-      } else el.classList.add("word-pending");
-    }
+    for (const index of wordElsRef.current.keys()) paintWord(index);
     setCurrentIndex(alignerRef.current.cursor);
     notifyFocus();
     notifyCursor(alignerRef.current.cursor);
@@ -399,65 +384,30 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, []);
 
   // ── DOM highlighting, with a strict single-cursor invariant ──
-  const paintWord = useCallback((index: number, state: "read" | "current" | "pending") => {
+  const paintWord = useCallback((index: number) => {
     const el = wordElsRef.current.get(index);
     if (!el) return;
-    if (state === "current") {
-      if (currentElRef.current === el) return;
-      const prev = currentElRef.current;
-      if (prev) {
-        prev.classList.remove("word-current");
-        prev.removeAttribute("aria-current");
-        const pi = Number(prev.dataset.wordIndex ?? -1);
-        prev.classList.add(
-          pi > -1 && pi < alignerRef.current.cursor ? "word-read" : "word-pending",
-        );
+    const visible = shownFocusRef.current;
+    el.classList.toggle("word-error", issueRef.current?.index === index);
+    paintWordMark(el, index, visible, alignerRef.current.cursor, decisions.current.get(index));
+    if (index === visible) {
+      if (currentElRef.current !== el) {
+        currentElRef.current = el;
+        glideTo(el);
       }
-      el.classList.remove("word-read", "word-pending");
-      el.classList.add("word-current");
-      el.setAttribute("aria-current", "true");
-      currentElRef.current = el;
-      glideTo(el);
-      return;
-    }
-    if (currentElRef.current === el) currentElRef.current = null;
-    el.classList.remove("word-read", "word-current", "word-pending");
-    el.classList.add(`word-${state}`);
-    el.removeAttribute("aria-current");
-  }, []);
+    } else if (currentElRef.current === el) currentElRef.current = null;
+  }, [glideTo]);
 
   const registerWordEl = useCallback((index: number, el: HTMLElement | null) => {
     if (el) {
       wordElsRef.current.set(index, el);
-      const { cursor, length } = alignerRef.current;
-      const visible = Math.min(shownFocusRef.current, length);
-      el.removeAttribute("aria-current");
-      el.classList.remove("word-read", "word-current", "word-pending");
-      el.classList.toggle("word-error", issueRef.current?.index === index);
-      el.classList.toggle("word-verified", decisions.current.get(index) === "verified");
-      el.classList.toggle("word-skipped", decisions.current.get(index) === "skipped");
       // Refs are reattached on font-size, syllable and keyboard-focus changes.
-      const heard = index >= cursor && index < visible;
-      el.classList.toggle("word-heard", heard);
-      if (heard && !heardRef.current.includes(el)) heardRef.current.push(el);
-      if (index === visible) {
-        const prev = currentElRef.current;
-        if (prev && prev !== el) {
-          prev.classList.remove("word-current");
-          prev.removeAttribute("aria-current");
-        }
-        el.setAttribute("aria-current", "true");
-        el.classList.add("word-current");
-        currentElRef.current = el;
-        glideTo(el);
-      } else {
-        el.classList.add(index < Math.min(cursor, visible) ? "word-read" : "word-pending");
-      }
+      paintWord(index);
     } else {
       if (currentElRef.current === wordElsRef.current.get(index)) currentElRef.current = null;
       wordElsRef.current.delete(index);
     }
-  }, []);
+  }, [paintWord]);
 
   const computeElapsed = () =>
     accumulatedMsRef.current + (startedAtRef.current ? Date.now() - startedAtRef.current : 0);
@@ -497,18 +447,17 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       // Words the engine skipped to follow the child: shown as skipped, never credited.
       const passed = Array.isArray(skipped) ? new Set(skipped) : undefined;
       for (let i = from; i < to; i++) {
-        if (i < shownFocusRef.current) paintWord(i, "read");
-        const element = wordElsRef.current.get(i);
-        element?.classList.remove("word-error", "word-skipped");
-        if (passed?.has(i)) { decisions.current.set(i, "skipped"); element?.classList.add("word-skipped"); continue; }
-        if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+        if (passed?.has(i)) {
+          decisions.current.set(i, "skipped");
+        } else if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
           decisions.current.set(i, "verified");
-          element?.classList.add("word-verified");
           verified.push(i);
         } else if (!passed && (skipped as number) > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
           decisions.current.set(i, "skipped");
-          element?.classList.add("word-skipped");
         }
+        // A late verification may not move the marker. Promote its
+        // tentative mark now, even if no more speech or frames follow.
+        paintWord(i);
       }
       if (verified.length) wordsReadRef.current += verifiedRef.current(verified);
       skippedRef.current += Array.isArray(skipped) ? skipped.length : skipped;
@@ -521,10 +470,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   /** A word passed over after two misses was then heard exactly: shown and credited as read. */
   function creditLate(indices: number[]) {
     for (const index of indices) {
-      const element = wordElsRef.current.get(index);
       decisions.current.set(index, "verified");
-      element?.classList.remove("word-skipped", "word-error");
-      element?.classList.add("word-verified");
+      paintWord(index);
     }
     wordsReadRef.current += verifiedRef.current(indices);
     skippedRef.current = Math.max(0, skippedRef.current - indices.length);
@@ -909,11 +856,10 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     applyAdvance(from, alignerRef.current.cursor - from, 0, skipped);
     if (page) {
       resetMotion(alignerRef.current.cursor);
-      for (let i = from; i < words.length; i++) paintWord(i, "read");
       paintFocus(alignerRef.current.cursor);
     }
     syncStateNow();
-  }, [words, device, server, applyAdvance, syncStateNow, showHeard, resetMotion, paintFocus, paintWord]);
+  }, [words, device, server, applyAdvance, syncStateNow, showHeard, resetMotion, paintFocus]);
 
   const acceptPractice = useCallback((elapsedMs: number) => {
     const from = alignerRef.current.cursor;
@@ -943,25 +889,20 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, [device, server, resetMotion, paintFocus]);
 
   const seek = useCallback(
-    (index: number) => {
+    (index: number, verified?: readonly number[]) => {
       clearTimeout(pageEndTimer.current);
       pageDoneRef.current = false;
-      decisions.current.clear();
       alignerRef.current.seek(index);
       if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
       issueRef.current = null; setIssue(null);
       setListeningHint(null);
       // A focus left ahead of the old position would jump the new one forward on the next partial.
       focusRef.current.reset();
-      for (const el of heardRef.current) el.classList.remove("word-heard");
-      heardRef.current = [];
       const clamped = alignerRef.current.cursor;
+      decisions.current = savedWordMarks(verified, clamped);
       resetMotion(clamped);
-      wordElsRef.current.forEach((_el, i) => {
-        _el.classList.remove("word-error", "word-verified", "word-skipped");
-        if (i !== clamped) paintWord(i, i < clamped ? "read" : "pending");
-      });
-      paintWord(clamped, "current");
+      shownFocusRef.current = clamped;
+      for (const i of wordElsRef.current.keys()) paintWord(i);
       followCursor();
       notifyFocus();
       notifyCursor(clamped);

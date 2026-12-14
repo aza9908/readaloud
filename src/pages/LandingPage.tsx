@@ -1,9 +1,10 @@
 import { PROFILE_COPY } from "@/lib/profileCopy";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
 import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import { useAuth } from "@/hooks/useAuth";
+import { prepareWebSignIn } from "@/lib/firebase";
 import { isNativeApp } from "@/lib/platform";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
@@ -75,6 +76,7 @@ export default function LandingPage() {
   const [intro, setIntro] = useState(() => {
     try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
   });
+  useEffect(() => { if (!intro) prepareWebSignIn(); }, [intro]);
   const [unavailable, setUnavailable] = useState(false);
   const [asked, setAsked] = useState(false);
   const c = labels[language];

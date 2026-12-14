@@ -157,7 +157,7 @@ export class VerifiedReadingCursor {
   private englishPage = false;
   private kazakhPage = false;
   private get tracksAttempts() { return this.russianPage || this.kazakhPage; }
-  private phrase?: { start: number; matched: number; tokens: number; resumed?: boolean };
+  private phrase?: { start: number; tokens: number; resumed?: boolean };
 
   get cursor() { return this.index; }
   get isKazakh() { return this.kazakhPage; }
@@ -425,6 +425,20 @@ export class VerifiedReadingCursor {
       second.startsWith(target.slice(0, 2)));
   }
 
+  /** A stronger anchor for a boundary repair. Never search forward to
+   * another copy of the line, even if the first word is a particle. */
+  private uniqueRun(start: number, anchor: string[]) {
+    const exact = (at: number) => {
+      for (const word of anchor) {
+        const part = this.parts[at];
+        if (part?.length !== 1 || part[0] !== word) return false;
+        at = this.nextWord(at + 1);
+      }
+      return true;
+    };
+    return exact(start) && !this.parts.some((_, i) => i !== start && exact(i));
+  }
+
   /** A Kazakh final can contain one disputed word followed by a clear run.
    * Only resume at the adjacent pair, in order. No phonetic folding, search
    * ahead or credit for the gap. A fused pair needs the same two anchors. */
@@ -433,6 +447,21 @@ export class VerifiedReadingCursor {
     const following = this.nextWord(index + 1);
     const next = this.parts[following]?.join("");
     if (!next || here === next || heard[offset] === UNKNOWN_WORD) return;
+    // A hyphenated word can be returned as two tokens, of which only
+    // the first is right («жеп-жеңіл»). Neither half earns a point.
+    if (final && this.parts[index].length === 2 && this.parts[index][0] === heard[offset] &&
+        heard[offset + 1] && heard[offset + 1] !== UNKNOWN_WORD && !this.pageWords.has(foldWord(heard[offset + 1]))) {
+      const run = heard.slice(offset + 2, offset + 5);
+      if (new Set(run).size === 3 && run.join("").length >= 12 && this.uniqueRun(following, run))
+        return { word: following, offset: offset + 2, skipped: [index] };
+    }
+    // «екен, үйренсем екен деген жан» contains the particle twice.
+    // The next *four* words must pin down which occurrence was omitted.
+    if (final && index > this.verifiedSince && offset === 0 && heard[0] === next && this.repeatsSoon(index)) {
+      const run = heard.slice(0, 4);
+      if (new Set(run).size === 4 && run.join("").length >= 14 && this.uniqueRun(following, run))
+        return { word: following, offset: 0, skipped: [index] };
+    }
     const fused = heard[offset] === here + next;
     // A longer inflection of the exact same stem can change the case
     // («ағаларын» / «ағаларының»). Let the child correct it once.
@@ -466,24 +495,31 @@ export class VerifiedReadingCursor {
     const second = this.nextWord(index + 1), start = this.nextWord(second + 1);
     // At a Russian clause boundary e.g. «в нём» → «днём». Demand
     // three unambiguous following tokens, and never award either loss.
-    const offset = this.russianPage ? 1 : 0;
-    if (offset && (this.parts[index].join("").length > 2 || !this.parts[second] ||
-        this.parts[second].join("").length > 4 || heard.length < 4 ||
-        heard[0] === UNKNOWN_WORD || this.pageWords.has(foldWord(heard[0])))) return;
-    const anchor = heard.slice(offset, offset + 3);
-    if (new Set(anchor).size < 3 || anchor.join("").length < 11 ||
+    if (!this.parts[start]) return;
+    const firstCut = this.parts[index].join(""), secondCut = this.parts[second].join("");
+    // A cut can also move the boundary inside a name and suffix
+    // («Қожанасыр байыппен» → «қожанасырбаев пен»). Neither is
+    // confirmed by a stem alone. Keep the four following literal words.
+    const shifted = this.kazakhPage && firstCut.length >= 5 && heard[0].length > firstCut.length &&
+      heard[0].startsWith(firstCut) && heard[1].length >= 3 && heard[1].length < secondCut.length &&
+      secondCut.endsWith(heard[1]) && !this.pageWords.has(foldWord(heard[1]));
+    const offset = this.parts[start][0] === heard[0] ? 0 : shifted ? 2 : 1;
+    if (offset && (heard[0] === UNKNOWN_WORD || this.pageWords.has(foldWord(heard[0])))) return;
+    if (this.russianPage) {
+      // A recognizer can drop both short words at a new line
+      // («Вот и слышит будто стон»), or fuse the pair as before.
+      if (offset ? firstCut.length > 2 || secondCut.length > 4 :
+          !(this.tiny(index) || isFunctionWord(firstCut)) || !this.tiny(second)) return;
+    }
+    // A lost word plus a mistaken one («бар деп сұрапты» → «ді
+    // сұрапты») needs longer literal evidence than a simple cut.
+    const width = this.kazakhPage && offset ? 4 : 3;
+    const anchor = heard.slice(offset, offset + width);
+    if (new Set(anchor).size < width || anchor.join("").length < 11 ||
         anchor.some(s => s === UNKNOWN_WORD || s.length < 2) ||
         anchor.includes(this.parts[index].join("")) || anchor.includes(this.parts[second]?.join(""))) return;
 
-    const exact = (at: number) => {
-      for (const word of anchor) {
-        const part = this.parts[at];
-        if (part?.length !== 1 || part[0] !== word) return false;
-        at = this.nextWord(at + 1);
-      }
-      return true;
-    };
-    if (!exact(start) || this.parts.some((_, i) => i !== start && exact(i))) return;
+    if (!this.uniqueRun(start, anchor)) return;
     return { word: start, offset, skipped: [index, second] };
   }
 
@@ -493,23 +529,32 @@ export class VerifiedReadingCursor {
   private englishContinuation(index: number, heard: string[], offset: number, final: boolean) {
     const skipped: number[] = [];
     let at = index;
-    for (let loss = 1; loss <= 2; loss++) {
+    const boundary = final && index > this.verifiedSince && !offset;
+    for (let loss = 1; loss <= (boundary ? 3 : 2); loss++) {
       if (!this.parts[at] || this.repeatsSoon(at)) return;
       skipped.push(at);
       at = this.nextWord(at + 1);
-      const width = final && loss === 1 ? 3 : 4;
+      // A new window may begin directly after a clipped short clause
+      // («was I saying?»). Require two function words and five exact neighbours.
+      if (loss === 3 && skipped.filter(i => this.parts[i].length === 1 &&
+        (shortEnglishFunctionWords.has(this.parts[i][0]) || this.parts[i][0] === "i")).length < 2) return;
+      const width = loss === 3 ? 5 : final && loss === 1 ? 3 : 4;
       if (this.parts.length - at < width) return;
-      for (let extra = 0; extra <= loss; extra++) {
+      for (let extra = 0; extra <= (loss === 3 ? 0 : loss); extra++) {
         const head = offset + extra;
         if (head + width > heard.length) break;
         if (extra && (heard[head-1] === UNKNOWN_WORD || this.pageWords.has(foldWord(heard[head-1])))) break;
         const anchor = heard.slice(head, head + width);
-        if (anchor.join("").length < 10 || new Set(anchor).size < 3 ||
+        // «woke up saw» falls one letter short. Extend the evidence
+        // rather than lowering the minimum or crediting a fragment.
+        while (anchor.length < 6 && head + anchor.length < heard.length &&
+          (anchor.join("").length < 10 || !anchor.some(t => t.length >= 4 && !shortEnglishFunctionWords.has(t)))) {
+          anchor.push(heard[head + anchor.length]);
+        }
+        if (anchor.join("").length < 10 || new Set(anchor).size < (loss === 3 ? 5 : 3) ||
             !anchor.some(t => t.length >= 4 && !shortEnglishFunctionWords.has(t)) ||
             skipped.some(k => anchor.includes(this.parts[k].join("")))) continue;
-        const matches = (i: number) => anchor.every((t, j) =>
-          this.parts[i+j]?.length === 1 && this.parts[i+j][0] === t);
-        if (!matches(at) || this.parts.some((_, i) => i !== at && matches(i))) continue;
+        if (!this.uniqueRun(at, anchor)) continue;
         return { word: at, offset: head, skipped };
       }
     }
@@ -579,12 +624,44 @@ export class VerifiedReadingCursor {
         const following = this.nextWord(next + 1);
         if (contractionCovers(heard[offset], [this.parts[next], this.parts[following] ?? []])) {
           offset++;
-          matched += 2;
+          if (next >= this.index) matched++;
+          if (following >= this.index) matched++;
           next = this.nextWord(following + 1);
           continue;
         }
       }
       if (!width) {
+        // A growing Russian transcript may drop a short preposition
+        // from the previously decided prefix («Когда в товарищах»).
+        // Re-anchor there only with literal neighbours. Otherwise the
+        // old token offset would consume the first word of the next line.
+        if (follow && settled && this.russianPage && next > at && next < this.index && this.tiny(next) &&
+            !this.repeatsSoon(next) && this.parts[next - 1]?.[0] === heard[offset - 1]) {
+          const after = this.nextWord(next + 1);
+          if (after <= this.index && this.parts[after]?.length === 1 && this.parts[after][0] === heard[offset] &&
+              heard[offset].length >= 4 && (after < this.index || this.wordWidth(this.nextWord(after + 1), heard, offset + 1))) {
+            next = after;
+            continue;
+          }
+        }
+        // A decoder may expand a verse form («согласья» → «согласия»).
+        // Preserve the following words only at a final with an exact
+        // left neighbour and a unique three-word continuation. The
+        // disputed pronunciation itself never earns credit.
+        if (follow && settled === "final" && this.russianPage && next >= this.index && offset > 0 &&
+            this.parts[next - 1]?.[0] === heard[offset - 1] && heard[offset - 1].length >= 4 &&
+            this.parts[next].length === 1 && /^[а-яё]{4,}ья$/u.test(this.parts[next][0]) &&
+            heard[offset] === this.parts[next][0].slice(0, -2) + "ия" && !this.pageWords.has(foldWord(heard[offset]))) {
+          const run = heard.slice(offset + 1, offset + 4);
+          const exact = (start: number) => run.every((t, i) =>
+            this.parts[start + i]?.length === 1 && this.parts[start + i][0] === t);
+          if (new Set(run).size === 3 && run.join("").length >= 8 && exact(next + 1) &&
+              !this.parts.some((_, i) => i !== next + 1 && exact(i))) {
+            skipped.push(next++);
+            offset++;
+            continue;
+          }
+        }
         // The focus (follow = false) never moves over a word that was not heard.
         const continuation = follow && settled && this.kazakhPage && next >= this.index
           ? this.kazakhContinuation(next, heard, offset, settled === "final") ??
@@ -601,7 +678,9 @@ export class VerifiedReadingCursor {
         continue;
       }
       offset += width;
-      matched++;
+      // Count only new page positions. Revisions to an earlier part
+      // of this same phrase cannot change a previous skip into a point.
+      if (next >= this.index) matched++;
       next = this.nextWord(next+1);
     }
     const mismatch = offset < heard.length && next < this.parts.length ? heard[offset] : "";
@@ -673,7 +752,7 @@ export class VerifiedReadingCursor {
    * Only accept a one-to-one suffix between literal anchors. There is
    * no forward search and the disputed words are always skipped.
    */
-  private alignedEnding(heard: string[], start: number, offset: number) {
+  private alignedEnding(heard: string[], start: number, offset: number, resumed: boolean) {
     const literal = (index: number, token: string) =>
       this.parts[index]?.length === 1 && this.parts[index][0] === token;
     if (offset < 2 || !literal(start - 2, heard[offset - 2]) || !literal(start - 1, heard[offset - 1])) return;
@@ -690,17 +769,23 @@ export class VerifiedReadingCursor {
       skipped.push(next);
       run = 0;
     }
-    if (skipped.length && run >= 3 && new Set(heard.slice(-3)).size === 3) return { next, skipped };
+    if (resumed && skipped.length && run >= 3 && new Set(heard.slice(-3)).size === 3) return { next, skipped };
+    // «хочу быть столбовою дворянкой» → «хочу быть столбовой
+    // дворянкой». A long unique last word after two exact left anchors
+    // can survive a single changed final letter. No credit for the change.
+    if (next === this.parts.length && start === next - 2 && skipped.length === 1 && run === 1 &&
+        heard[offset].length >= 7 && heard[offset].slice(0, -1) === this.parts[start][0].slice(0, -1) &&
+        heard[offset + 1].length >= 7 && this.uniqueRun(next - 1, [heard[offset + 1]])) return { next, skipped };
   }
 
   /** stablePartial is only for the server's two-window agreement, never for live hints. */
   confirm(text: string, final = true, stablePartial = false, attempt?: ReadingAttempt) {
     const before = this.index;
-    const phrase = this.phrase ?? {start: before, matched: 0, tokens: 0};
+    const phrase = this.phrase ?? {start: before, tokens: 0};
     const restarts = final && this.tracksAttempts ? attempt?.restarts : undefined;
     const settled = final ? "final" : stablePartial ? "stable" : undefined;
     let result = this.discardPending
-      ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], retried: -1, repeatedFrom: -1, offset: 0}
+      ? {next: before, matched: 0, mismatch: "", skipped: [] as number[], retried: -1, repeatedFrom: -1, offset: 0}
       : this.compare(text, phrase.start, true, restarts, settled);
     let tokens = result.offset;
     // phraseRetry: the phrase passed a word earlier (a skip or a read-on on a partial result), which
@@ -710,14 +795,14 @@ export class VerifiedReadingCursor {
     if (!this.discardPending && VerifiedReadingCursor.rules.phraseRetry && result.next < before && phrase.tokens > 0) {
       const rest = this.heardTokens(text).slice(phrase.tokens);
       const retry = this.compare(rest, before, true, undefined, settled);
-      if (retry.next >= before) { result = { ...retry, matched: retry.matched + phrase.matched }; tokens = phrase.tokens + retry.offset; }
+      if (retry.next >= before) { result = retry; tokens = phrase.tokens + retry.offset; }
     }
-    // A first mismatch, a fragment or a new attempt still waits. Only
-    // the primary final may continue a phrase that has already resumed.
+    // Only a primary final with preceding partial evidence can retain a
+    // suffix after a changed ending.
     const resumed = !!phrase.resumed || (this.misses > 0 && result.skipped.includes(before));
-    if (final && this.phrase && this.russianPage && resumed && !this.discardPending &&
+    if (final && this.phrase && this.russianPage && !this.discardPending &&
         VerifiedReadingCursor.rules.catchUp && result.mismatch && result.next >= before) {
-      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens);
+      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens, resumed);
       if (tail) {
         result.matched += tail.next - result.next - tail.skipped.length;
         result.skipped.push(...tail.skipped);
@@ -727,7 +812,7 @@ export class VerifiedReadingCursor {
     }
     const accepted = !this.discardPending && !result.mismatch && result.next >= before;
     const advanced = Math.max(0, result.next - before);
-    const matched = advanced ? result.matched - phrase.matched : 0;
+    const matched = advanced ? result.matched : 0;
     // The word passed over a moment ago, heard exactly at the start of this attempt: it was read
     // (on the third try), so it is credited now. Once, and only while the cursor waits right after it.
     const recovered: number[] = [];
@@ -812,7 +897,7 @@ export class VerifiedReadingCursor {
       this.pending ||= !!text.trim();
       // A pass on a partial result: the wrong word heard there was the attempt; the phrase goes on after it.
       const passedHere = passed.length > 0 && passed[0] === missedAt;
-      this.phrase = {start: phrase.start, matched: phrase.matched + matched, resumed, tokens: passedHere ? tokens + 1 : advanced ? tokens : phrase.tokens};
+      this.phrase = {start: phrase.start, resumed, tokens: passedHere ? tokens + 1 : advanced ? tokens : phrase.tokens};
       if (passedHere) this.partialMissAt = -1;
     }
     const total = this.index - before;

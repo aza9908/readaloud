@@ -1,3 +1,4 @@
+import { PhraseAgreement } from "./phraseAgreement";
 import { RussianFlow } from "./russianFlow";
 import { CursorAuditor } from "./cursorAuditor";
 import { StreamFocus } from "./streamFocus";
@@ -65,6 +66,7 @@ export class ReadingFocus {
   private fragmentEnd = -Infinity;
   private untimedInterim = false;
   private rejoin = 0;
+  private aligned = 0;
   private recent?: { cursor: number; tokens: string[]; ends: number[] };
   private target = 0;
   private heardThrough = 0;
@@ -79,6 +81,7 @@ export class ReadingFocus {
   readonly predict = new PredictiveFocus();
   readonly auditor = new CursorAuditor();
   private readonly stream = new StreamFocus();
+  private agreement = new PhraseAgreement([]);
   private flow?: RussianFlow;
   /** Words the focus had passed that the verified cursor then had not: wrong optimistic highlights. */
   rolledBack = 0;
@@ -119,10 +122,11 @@ export class ReadingFocus {
       if (this.disputed >= 0 || this.predict.paused) return at;
       return Math.max(at, Math.min(at + 1, Math.max(this.supported, hinted)));
     }
-    return Math.max(this.cursor.cursor, this.target, hinted, this.flow?.target(this.predict.now) ?? 0);
+    return Math.max(this.cursor.cursor, this.target, this.aligned, hinted, this.agreement.target(this.predict.now), this.flow?.target(this.predict.now) ?? 0);
   }
 
   resetStream() {
+    this.agreement.reset();
     this.flow?.reset(this.cursor.cursor);
     this.stream.reset(this.cursor.cursor);
   }
@@ -131,10 +135,13 @@ export class ReadingFocus {
    * primary phrase, or give a projection a new acoustic anchor here. */
   streamHint(text: string, final: boolean, seconds: number) {
     if (!this.auditor.allowHint(seconds, this.predict.now, this.predict.voicedNear(seconds - .65, seconds, 0))) {
+      this.agreement.reset();
       this.stream.cancel();
       this.flow?.cancel();
       return;
     }
+    if (final || this.cursor.awaitingRetry || !this.predict.voicedNear(seconds - .55, seconds, 0)) this.agreement.reset();
+    else this.agreement.hint(text, seconds);
     if (seconds >= this.repeatedAt) this.repeatedAt = this.cursor.sameRetry(text, this.firstToken) ? seconds : -Infinity;
     if (this.flow && this.predict.timing) {
       const voiced = !this.cursor.awaitingRetry && this.predict.timing.flowing(this.predict.now) &&
@@ -189,6 +196,7 @@ export class ReadingFocus {
 
   /** A new page (the cursor already holds it) in this language. */
   setPage(words: readonly string[], language: Language) {
+    this.agreement = new PhraseAgreement(words);
     this.flow = language === "ru" ? new RussianFlow(words) : undefined;
     this.requireText = language === "kk" || language === "en";
     this.predict.setPage(words, language, this.cursor.cursor);
@@ -204,7 +212,7 @@ export class ReadingFocus {
     this.firstToken = "";
     this.repeatedAt = -Infinity;
     this.target = this.heardThrough = this.cursor.cursor;
-    this.rejoin = 0;
+    this.rejoin = this.aligned = 0;
     this.recent = undefined;
     this.untimedInterim = false;
     this.fragmentEnd = -Infinity;
@@ -241,15 +249,21 @@ export class ReadingFocus {
     this.update(spoken, settle, timing);
     const clock = this.predict.timing;
     this.rejoin = 0;
-    const count = clock && !settle && timing?.starts && timing.ends && !timing.opening && !timing.refused
+    const count = !settle && timing?.starts && timing.ends && !timing.opening && !timing.refused
       ? this.supportedTokens(spoken.length, timing) : 0;
+    if (settle || timing?.refused || this.cursor.awaitingRetry) this.agreement.reset();
+    else if (timing?.ends && !timing.opening) {
+      this.agreement.primary(spoken.slice(0, count), this.cursor.cursor, timing.ends[count-1] ?? -Infinity);
+    }
     if (this.flow && clock) {
       const voiced = count >= 2 && !this.cursor.awaitingRetry && clock.flowing(this.predict.now) &&
         this.predict.voicedNear(this.predict.now - 0.52, this.predict.now, 0);
       this.flow.align(voiced ? spoken.slice(0, count) : [], this.predict.now, this.cursor.cursor, this.supported);
     }
-    if (clock && count && timing?.ends) {
-      if ((this.disputed >= 0 || this.predict.paused) && clock.continuous(this.predict.now)) {
+    this.aligned = count >= 3 && timing?.starts && timing.ends && !this.cursor.awaitingRetry
+      ? this.alignedPassage(spoken.slice(0,count), timing.starts, timing.ends) : 0;
+    if (count && timing?.ends) {
+      if (clock && (this.disputed >= 0 || this.predict.paused) && clock.continuous(this.predict.now)) {
         this.rejoin = this.repeatRun(spoken, timing.ends);
       }
       this.recent = { cursor: this.cursor.cursor, tokens: spoken, ends: timing.ends };
@@ -259,6 +273,35 @@ export class ReadingFocus {
       else if (this.disputed >= 0 || this.predict.paused) clock.cancel();
     }
     return this.show();
+  }
+
+  // A late HTTP answer can arrive in a pause, after the live clock
+  // correctly stopped predicting. Match only words in that recording,
+  // with separate voiced regions and room for the last word to finish.
+  private alignedPassage(tokens: string[], starts: number[], ends: number[]) {
+    const cursor = this.cursor.cursor;
+    const n = tokens.length;
+    const end = ends[n-1];
+    if (end - starts[0] < .48 || end > this.predict.now || end < this.predict.now - 4 ||
+        !this.predict.voicedNear(starts[0], starts[1], 0) ||
+        !this.predict.voicedNear(Math.max(starts[n-2], starts[1]+.16), end, 0)) return 0;
+    const key = (s: string) => s.normalize("NFC").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    const page = (i: number) => key(this.cursor.wordAt(cursor+i));
+    const words = tokens.map(key);
+    if (new Set(words).size < 3 || words.some(w => !w) || words.join("").length < 12) return 0;
+    const prior = this.recent?.cursor === cursor ? this.recent : undefined;
+    const agreed = (i: number) => prior && words[i] === prior.tokens[i] && Math.abs(ends[i]-prior.ends[i]) < .24;
+    // «тұлпар мен» may be decoded as a single instrumental. Require
+    // two growing looks and literal neighbours. No credit for the join.
+    if (this.cursor.isKazakh && /^(мен|пен|бен)$/u.test(page(1)) && page(0).length >= 3 &&
+        words[0] === page(0)+page(1) && words[1] === page(2) && words[2] === page(3) &&
+        words[1] !== words[2] && words[1].length + words[2].length >= 7 &&
+        prior && end > prior.ends[prior.ends.length-1] && [0,1,2].every(agreed)) return Math.min(cursor+4, this.cursor.length-1);
+    if (n < 4 || words.some((word,i) => word !== page(i))) return 0;
+    // A previously rejected prefix cannot reopen on a single guess.
+    if (this.disputed >= 0 && !(prior && end > prior.ends[prior.ends.length-1] &&
+        words.some((_,i) => i >= 2 && agreed(i-2) && agreed(i-1) && agreed(i)))) return 0;
+    return Math.min(cursor+n-1, this.cursor.length-1);
   }
 
   /** Recover only the visible position when the decoder keeps revising

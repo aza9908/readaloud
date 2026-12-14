@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { StreamFocus } from "../src/lib/streamFocus.ts";
+import { PhraseAgreement } from "../src/lib/phraseAgreement.ts";
 import { ReadingFocus } from "../src/lib/readingFocus.ts";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 
@@ -155,4 +156,71 @@ test("a fresh Kazakh stream may recover at the verified word using a unique trip
   const twice = reader("Ол бүгін үйіне ерте қайтып кетті үйіне ерте қайтып кетті");
   twice.cursor.confirm("Ол бүгін");
   assert.equal(twice.hear("үйіне ерте қайтып"), 0);
+});
+
+test("on reconnect, RU and EN hints need a unique voiced triple starting at the confirmed word", () => {
+  for (const [lang, page] of [
+    ["ru", "Лиса тогда убежала вон прямо домой"],
+    ["en", "The fox quickly ran back home"],
+  ]) {
+    const words = page.split(" ");
+    const { cursor, hear } = reader(page);
+    cursor.setPage(words, 0, lang);
+    cursor.confirm(words.slice(0, 2).join(" "));
+    const phrase = words.slice(2, 5).join(" ");
+    assert.equal(hear(words.slice(3).join(" ")), 0);
+    assert.equal(hear(phrase, false, false), 0);
+    assert.equal(hear(phrase), 5);
+    assert.equal(cursor.cursor, 2);
+  }
+});
+
+test("independent hints can settle a disputed name only with a unique continuation and fresh audio", () => {
+  const page = "Nia loved to look up at the night sky";
+  const a = new PhraseAgreement(page.split(" "));
+  const primary = "nee a love to look up".split(" ");
+  const live = "nilo have to look up at";
+  a.hint(live, 1.86);
+  assert.equal(a.target(1.86), 0);
+  a.primary(primary, 0, 1.72);
+  assert.equal(a.target(1.9), 5);
+  assert.equal(a.target(2.45), 0);
+  a.hint("nilo have to look down", 2.5);
+  assert.equal(a.target(2.51), 0);
+  a.reset();
+  a.hint(live, 2.6);
+  assert.equal(a.target(2.61), 0);
+  for (const hint of ["to look up at", "nilo [unk] to look up at", "nee a love to look up at", live + " to look up"]) {
+    const b = new PhraseAgreement(page.split(" "));
+    b.primary(primary, 0, 1.72);
+    b.hint(hint, 1.86);
+    assert.equal(b.target(1.9), 0, hint);
+  }
+  const twice = new PhraseAgreement((page + " to look up").split(" "));
+  twice.primary(primary, 0, 1.72);
+  twice.hint(live, 1.86);
+  assert.equal(twice.target(1.9), 0);
+});
+
+test("a timed Kazakh join requires growing matched audio and only changes the displayed position", () => {
+  const words = "тұлпар мен жол білетін достарға кездеседі".split(" ");
+  const c = new VerifiedReadingCursor();
+  c.setPage(words, 0, "kk");
+  const f = new ReadingFocus(c);
+  f.setPage(words, "kk");
+  for (const t of [.2,.55,.87,1.25]) f.nucleus({at:t+.05,peak:t,strength:18});
+  f.tick(1.6);
+  const tokens = ["тұлпармен","жол","білетін"];
+  const audio = {starts:[.1,.45,.8],ends:[.39,.7,1.07],stableTail:0};
+  f.heard(tokens, false, audio);
+  assert.equal(f.motionTarget, 0);
+  f.heard(tokens, false, audio);
+  assert.equal(f.motionTarget, 0);
+  f.heard([...tokens,"достарға"], false, {
+    starts:[...audio.starts,1.15],ends:[...audio.ends,1.45],stableTail:0,
+  });
+  assert.equal(f.motionTarget, 4);
+  assert.equal(c.cursor, 0);
+  f.restart();
+  assert.equal(f.motionTarget, 0);
 });

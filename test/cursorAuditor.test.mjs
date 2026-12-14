@@ -172,3 +172,54 @@ test("long end pauses keep the same PCM prefix and do not shift the final word",
     assert.equal(text,"oak tree");
   }
 });
+
+import { paintWordMark, savedWordMarks } from "../src/hooks/wordMarks.ts";
+
+function wordMarkElement(textContent) {
+  const classes = new Set();
+  const attributes = new Map();
+  return { textContent, classes, attributes,
+    classList: { toggle: (k, set) => set ? classes.add(k) : classes.delete(k) },
+    setAttribute: (k, v) => attributes.set(k, v),
+    removeAttribute: k => attributes.delete(k),
+  };
+}
+
+test("a provisional line stays visibly distinct until the last result, even with the marker stationary", () => {
+  const words = "На лад их дело не пойдёт, И".split(" ").map(wordMarkElement);
+  function draw(cursor, decisions) {
+    words.forEach((el,i) => paintWordMark(el, i, 6, cursor, decisions[i]));
+    assert.deepEqual(words.map(el => el.attributes.has("aria-current")), [false,false,false,false,false,false,true]);
+  }
+  draw(0, []);
+  assert.ok(words.slice(0,6).every(el => el.classes.has("word-heard") && !el.classes.has("word-read")));
+  const decisions = Array(6).fill("verified");
+  decisions[2] = "skipped";
+  draw(6, decisions);
+  assert.equal(words.filter(el => el.classes.has("word-heard")).length, 0);
+  assert.equal(words.filter(el => el.classes.has("word-read")).length, 5);
+  assert.ok(words[2].classes.has("word-skipped") && !words[2].classes.has("word-read"));
+  decisions[2] = "verified";
+  draw(6, decisions);
+  assert.ok(words[2].classes.has("word-read") && !words[2].classes.has("word-skipped"));
+  // Retrying cleans up transient marks. Confirmation ahead of the visible
+  // marker cannot paint the next word as already read.
+  paintWordMark(words[1], 1, 0, 2, "verified");
+  assert.ok(!words[1].classes.has("word-read"));
+  const dash = wordMarkElement("—");
+  paintWordMark(dash, 0, 1, 0);
+  assert.ok(!dash.classes.has("word-heard"));
+});
+
+test("bookmark restoration paints explicit verified indices only, preserving gaps across remounts", () => {
+  const marks = savedWordMarks([0,1,1,3,5,-1,2.5], 4);
+  assert.deepEqual([...marks.keys()], [0,1,3]);
+  assert.equal(savedWordMarks(undefined, 4).size, 0);
+  for (const text of ["Лебедь, Щука и Рак. Когда", "Көлде балық көп еді. Сол", "The fish was here. When"]) {
+    const words = text.split(" ").map(wordMarkElement);
+    words.forEach((el,i) => paintWordMark(el, i, 4, 4, marks.get(i)));
+    assert.deepEqual(words.map(el => el.classes.has("word-read")), [true,true,false,true,false]);
+    assert.equal(words.filter(el => el.classes.has("word-heard")).length, 0);
+    assert.ok(words[4].classes.has("word-current"));
+  }
+});

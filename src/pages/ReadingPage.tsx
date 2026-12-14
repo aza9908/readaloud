@@ -977,7 +977,7 @@ function ReadingSessionPage() {
     for (const mark of retellMarksRef.current) if (mark < page) chunkStart = Math.max(chunkStart, mark + 1);
     lastRetellPageRef.current = chunkStart;
     positions.current.set(page, index);
-    readerRef.current.seek(index);
+    readerRef.current.seek(index, confirmedPages.current[page]);
     if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(false);
   }, [handlePageComplete]);
 

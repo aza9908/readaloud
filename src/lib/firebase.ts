@@ -1,6 +1,10 @@
 import { getApps, initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth } from "firebase/auth";
+import {
+  browserLocalPersistence, browserSessionPersistence, getAuth, GoogleAuthProvider,
+  indexedDBLocalPersistence, initializeAuth,
+} from "firebase/auth";
 import { getFirestore, initializeFirestore } from "firebase/firestore";
+import { LEGACY_HOST, LOCAL_DATA } from "./localData";
 import { isNativeApp } from "./platform";
 
 const config = {
@@ -38,8 +42,18 @@ function activeSlot(): string {
   return defaultSlot;
 }
 export const app = familyApp(activeSlot());
-// getAuth() loads the popup helper in an iframe, which never opens under capacitor://.
-export const auth = isNativeApp ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app);
+// Safari and mobile getAuth() wait for the provider iframe before reading
+// persisted users. A VPS family only needs persistence for one-time migration.
+// Keep Firebase's full web storage hierarchy for older guest accounts.
+export function familyAuth(slot: string) {
+  const family = familyApp(slot);
+  if (isNativeApp) return initializeAuth(family, { persistence: indexedDBLocalPersistence });
+  if (!LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return getAuth(family);
+  return initializeAuth(family, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+  });
+}
+export const auth = familyAuth(app.name);
 // WebKit buffers the local emulator's open streams. Short polls deliver profile and bookmark updates during browser tests.
 if (import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-bookser") {
   initializeFirestore(app, { experimentalForceLongPolling: true, experimentalLongPollingOptions: { timeoutSeconds: 5 } });
@@ -55,4 +69,26 @@ export function googleSignInAuth() {
   // Same reason as above: under capacitor:// the popup helper iframe never loads, and the
   // helper app only ever holds a token for a moment (see parentSignIn.ts).
   return isNativeApp ? initializeAuth(helper, { persistence: indexedDBLocalPersistence }) : getAuth(helper);
+}
+
+let prepared = false;
+
+/** Start the isolated Firebase helper when sign-in is offered. Opening
+ * the popup still requires the parent's tap. The iOS app uses native sheets. */
+export function prepareWebSignIn() {
+  if (prepared || isNativeApp || !LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return;
+  try {
+    const helper = googleSignInAuth();
+    prepared = true;
+    void helper.authStateReady().catch(() => { prepared = false; });
+    // On desktop the SDK waits for the tap to start its helper. Reuse
+    // connections to the provider and the Google API loader if possible.
+    for (const host of [config.authDomain, "apis.google.com", "accounts.google.com"]) {
+      if (!host) continue;
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = "https://" + host;
+      document.head.append(link);
+    }
+  } catch { /* An optional warm-up must never block the guest or provider button. */ }
 }

@@ -57,6 +57,7 @@ interface Capture {
   hints?: ReadingStream;
   hintRecoveryUsed?: boolean;
   quietFrames?: number;
+  voicedAfterDrop?: number;
   stream?: MediaStream;
   source?: MediaStreamAudioSourceNode;
   node?: AudioWorkletNode | ScriptProcessorNode;
@@ -85,15 +86,23 @@ export class ServerReading {
     return !run || (!run.inputPaused && !run.session.active && run.audio.canPrompt);
   }
 
-  private beginHints(run: Capture) {
+  private beginHints(run: Capture, joiningSpeech = false) {
     const { events } = run;
     if (!events.hint || run.inputPaused || !run.stream) return;
-    run.quietFrames = 0;
+    run.quietFrames = run.voicedAfterDrop = 0;
     events.resetHint?.();
     const start = run.audio.tracker.clock;
     const hints = new ReadingStream(this.language, run.context.sampleRate, (text, final, time) => {
-      if (this.capture === run && run.hints === hints && !run.inputPaused)
-        events.hint?.(text, final, start + time);
+      if (this.capture !== run || run.hints !== hints || run.inputPaused) return;
+      if (joiningSpeech) {
+        // A fresh decoder can start on a clipped syllable. Until its first
+        // endpoint require a pair, even after a revision. Empty updates
+        // revoke any pending prediction without manufacturing a new word.
+        const head = text.trim().toLowerCase().split(/\s+/u, 4);
+        if (head.length < 2 || head[0] === head[1] || head.includes("[unk]") || head.join("").length < 6) text = "";
+        if (final) joiningSpeech = false;
+      }
+      events.hint?.(text, final, start + time);
     });
     run.hints = hints;
     hints.start();
@@ -135,6 +144,7 @@ export class ServerReading {
       events.level?.(Math.min(1, Math.sqrt(rms) * 6));
       if (!run.hintRecoveryUsed && run.hints?.disconnected) {
         run.quietFrames = speech ? 0 : (run.quietFrames ?? 0) + 1;
+        if (speech) run.voicedAfterDrop = (run.voicedAfterDrop ?? 0) + 1;
       }
     };
     let voiceReported = false;
@@ -189,14 +199,15 @@ export class ServerReading {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
         }
-        // Recover once at a pause after a dropped socket. Never
-        // replay buffered audio or restart the primary credit session.
-        // One pause probe (12 × 20 ms) fits between sentences. Waiting
-        // for 600 ms usually meant reopening only after the page ended.
-        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= (events.stalled?.() ? 9 : 12) &&
-            performance.now() >= run.retryAt) {
-          run.hintRecoveryUsed = true;
-          this.beginHints(run);
+        // Recover once, preferably in a pause. A fluent reader may not
+        // pause for several seconds, so allow a guarded rejoin after
+        // 600 ms of new speech, never during a word retry or backoff.
+        if (run.hints?.disconnected && !run.hintRecoveryUsed && performance.now() >= run.retryAt) {
+          const paused = (run.quietFrames ?? 0) >= (events.stalled?.() ? 9 : 12);
+          if (paused || ((run.voicedAfterDrop ?? 0) >= 30 && !events.retrying?.())) {
+            run.hintRecoveryUsed = true;
+            this.beginHints(run, !paused);
+          }
         } else run.hints?.push(samples);
         if (!voiceReported && run.audio.heardVoice) { voiceReported = true; events.voice?.(); }
         this.sendReady(run, events);

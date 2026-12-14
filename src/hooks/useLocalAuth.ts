@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { getAuth, getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
-import { app, auth, familyApp, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
+import { getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
+import { app, auth, familyAuth, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
 import { AUTH_ERRORS, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
@@ -30,38 +30,50 @@ function storageSet(storage: "localStorage" | "sessionStorage", key: string, val
   catch { /* The VPS cookie still controls the signed-in session. */ }
 }
 
-async function restoreFamilies(session: LocalSession) {
-  // The iPhone app never had a Firebase session to bring over.
-  if (isNativeApp || storageGet("localStorage", restoredKey)) return session;
+function previousFamilies() {
+  if (isNativeApp || storageGet("localStorage", restoredKey)) return;
   const slots = new Set([app.name, ...familySlots()]);
-  for (const slot of slots) {
-    const previous = slot === app.name ? auth : getAuth(familyApp(slot));
+  // The local persistence checks are independent. Cookie-changing exchanges
+  // below are deliberately sequential because each grant rotates the key.
+  return Promise.allSettled([...slots].map(async slot => {
+    const previous = slot === app.name ? auth : familyAuth(slot);
     await previous.authStateReady();
-    const user = previous.currentUser;
-    if (!user || session.families.some(family => family.uid === user.uid)) continue;
-    session = await localRequest<LocalSession>("auth/exchange", { token: await user.getIdToken(), activate: !session.user });
-  }
-  storageSet("localStorage", restoredKey, "1");
-  return session;
+    return previous.currentUser;
+  }));
 }
 
 async function boot() {
   try {
+    const previous = previousFamilies();
+    // Begin the provider's redirect handshake concurrently with the cookie
+    // lookup. Do not consume the result if the session lookup itself fails.
+    const providerAuth = !isNativeApp && storageGet("sessionStorage", redirectKey) ? googleSignInAuth() : null;
     let session = await localRequest<LocalSession>("session");
     update(session);
-    // Migrate persisted guest accounts before handling a new Google sign-in.
-    session = await restoreFamilies(session);
-    if (!isNativeApp && storageGet("sessionStorage", redirectKey)) {
+    if (providerAuth) {
       storageSet("sessionStorage", redirectKey, null);
-      const providerAuth = googleSignInAuth();
       const result = await getRedirectResult(providerAuth);
       if (result) {
         session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
         if (session.user) rememberProvider(session.user.uid, result.providerId === "apple.com" ? "apple" : "google");
+        update(session);
         void signOut(providerAuth).catch(() => {});
       }
     }
-    update(session);
+    if (previous) {
+      let complete = true;
+      for (const result of await previous) {
+        if (result.status === "rejected") { complete = false; continue; }
+        const user = result.value;
+        if (!user || session.families.some(family => family.uid === user.uid)) continue;
+        try {
+          session = await localRequest<LocalSession>("auth/exchange", { token: await user.getIdToken(), activate: !session.user });
+          update(session);
+        } catch { complete = false; }
+      }
+      if (complete) storageSet("localStorage", restoredKey, "1");
+      else update({ error: "restored" });
+    }
   } catch {
     update({ error: "restored" });
   } finally { update({ loading: false }); }

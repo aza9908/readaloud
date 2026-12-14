@@ -8,7 +8,7 @@ import { ArrowRight, BookOpen, ChevronRight, Coins, LockKeyhole, LogOut, Plus, X
 import { useAuth } from "@/hooks/useAuth";
 import { chooseLocalFamily } from "@/hooks/useLocalAuth";
 import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
-import { app, familySlots, selectFamily } from "@/lib/firebase";
+import { app, familySlots, prepareWebSignIn, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
 import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
@@ -37,6 +37,7 @@ const parentEntry = {
 export default function ProfileSelectPage() {
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
+  useEffect(() => { if (user?.isAnonymous) prepareWebSignIn(); }, [user?.isAnonymous]);
   const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
   const { profiles, suggested, otherAnimals } = useFamilyReaders();

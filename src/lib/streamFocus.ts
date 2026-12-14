@@ -104,7 +104,7 @@ export class StreamFocus {
         // A new Vosk utterance can omit the preceding pair entirely.
         // Rejoin only AT the verified word, never after it. Require a
         // unique literal run so a repeated line cannot spend old audio.
-        if (offset < 0 && page.isKazakh && voiced && at === page.cursor && at > 0 &&
+        if (offset < 0 && voiced && at === page.cursor && at > 0 &&
             at + 2 < page.length && words.length >= 3) {
           const triple = [word(at), word(at + 1), word(at + 2)];
           const matches = (get: (i: number) => string, pos: number) =>
