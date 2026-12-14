@@ -230,7 +230,13 @@ export class ReadingAudio {
     // After one miss, avoid queuing a second decode of the same short
     // retry behind the pause probe. A longer phrase keeps normal timing.
     const retry = this.shortRetry(item);
-    const quietEnd = item.quiet >= this.rate * (retry ? 0.34 : this.pace.waitForPause);
+    // On a slow connection the pause probe can still be in flight
+    // when the next sentence starts. Prefer a genuine sentence break
+    // over the 7.2 s cutoff, which must discard an unfinished token.
+    // Leave isolated words and short breaths on the normal detector.
+    const sentenceBreak = this.kazakh && this.roundTrip >= 0.55 &&
+      item.voiced >= this.rate * 2 && item.length >= this.rate * 2.8;
+    const quietEnd = item.quiet >= this.rate * (retry || sentenceBreak ? 0.34 : this.pace.waitForPause);
     if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
       this.current = undefined;
       item.closed = true;

@@ -184,7 +184,9 @@ export class ServerReading {
         }
         // Recover once at a pause after a dropped Kazakh socket. Never
         // replay buffered audio or restart the primary credit session.
-        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= 30 &&
+        // One pause probe (12 × 20 ms) fits between sentences. Waiting
+        // for 600 ms usually meant reopening only after the page ended.
+        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= 12 &&
             performance.now() >= run.retryAt) {
           run.hintRecoveryUsed = true;
           this.beginHints(run);

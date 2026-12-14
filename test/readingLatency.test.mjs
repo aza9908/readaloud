@@ -732,7 +732,7 @@ test("a dropped Kazakh hint socket can resume once after silence, with no audio 
   speak(.2);
   streams[0].disconnected = true;
   speak(.1);
-  speak(.58, false);
+  speak(.22, false);
   assert.equal(streams.length, 1);
   speak(.02, false);
   assert.equal(streams.length, 2);
@@ -763,4 +763,30 @@ test("only a slow Kazakh look may trim early, after server agreement and cursor 
   assert.equal(attempt(true, .8, undefined, true), 0);
   assert.equal(attempt(true, .8, 2, true), 0);
   assert.equal(attempt(true, .8, 3, false), 0);
+});
+
+test("a slow Kazakh phrase closes at the sentence pause before the forced cut, never at a short breath", () => {
+  function phrase(kazakh, delay, spoken, pause) {
+    const audio = new ReadingAudio(RATE, undefined, kazakh);
+    feed(audio, 1);
+    const opening = audio.snapshot();
+    audio.accept(opening, answer(), delay, () => false);
+    feed(audio, spoken - 1);
+    feed(audio, pause, false);
+    return { audio, look: audio.snapshot() };
+  }
+  assert.ok(!phrase(false, .8, 6, .36).look?.final);
+  assert.ok(!phrase(true, .2, 6, .36).look?.final);
+  assert.ok(!phrase(true, .8, 1.4, .36).look?.final);
+  assert.ok(!phrase(true, .8, 6, .2).look?.final);
+  const { audio, look } = phrase(true, .8, 6, .36);
+  assert.equal(look.final, true);
+  assert.equal(look.utterance.forced, false);
+  feed(audio, 1.1);
+  const heard = [];
+  audio.accept(look, answer(["сапар", 5.1], ["шегіпті", 5.65]), .9, text => heard.push(text));
+  assert.deepEqual(heard, ["сапар шегіпті"]);
+  const next = audio.snapshot();
+  assert.ok(next.utterance.start >= look.utterance.start + look.samples.length);
+  assert.equal(next.utterance.reading.contextUntil, 0);
 });
