@@ -1,3 +1,5 @@
+import { gradeFourLength, skillsCopy } from "@/lib/literacy";
+import { ModoPractice } from "@/components/ModoPractice";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
@@ -72,6 +74,7 @@ export default function LibraryPage() {
   const [profileUnavailable, setProfileUnavailable] = useState(false);
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
+  const [study, setStudy] = useState<"mode" | "books" | null>(null);
   const [showProgress, setShowProgress] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   // Adding a book is a parent action: the parent code comes first unless it was just entered.
@@ -224,7 +227,7 @@ export default function LibraryPage() {
     ];
   }, [visible, shelfBooks, progressByBook, highlightId, topic, language, firstRun]);
   // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
-  useIdleNudge(!!profile && !!shelves && !chat.active, () => playingRef.current, () => {
+  useIdleNudge(!!profile && !!shelves && !chat.active && !study, () => playingRef.current, () => {
     if (!profile) return;
     const yesterday = localDay(new Date(Date.now() - 86400000));
     const streakAlive = profile.lastReadDay === localDay() || profile.lastReadDay === yesterday;
@@ -250,6 +253,11 @@ export default function LibraryPage() {
   if (profileUnavailable) return <ReaderUnavailable />;
   if (!user || !profile) return <ChildSkeleton cards={2} />;
 
+  const studyCopy = skillsCopy[language];
+  const fourth = (decorated ?? []).flatMap(entry => {
+    const length = entry.book.language === language && entry.band !== "12-14" ? gradeFourLength(entry.book.pages) : 0;
+    return length ? [{ entry, length }] : [];
+  });
   const addStarter = async () => {
     if (!user || installing) return;
     setInstalling(true);
@@ -315,6 +323,22 @@ export default function LibraryPage() {
           </div>
         </div>
 
+          <div className="study-links">
+            <button type="button" className="study-mode" onClick={() => { guideVoice.stop(); setStudy("mode"); }}>
+              <BookOpen size={21} aria-hidden="true" />{studyCopy.practice} · {studyCopy.grade}
+            </button>
+            {fourth.length > 0 && <button type="button" className="study-books" onClick={() => { guideVoice.stop(); setStudy("books"); }}>
+              {studyCopy.grade} · 500–800 {studyCopy.words}
+            </button>}
+          </div>
+          {study === "mode" && <ModoPractice key={user.uid + profile.id} uid={user.uid} profileId={profile.id} language={language} close={() => setStudy(null)} />}
+          {study === "books" && <RoomSheet className="space-y-4 small-sheet" title={studyCopy.books} onClose={() => setStudy(null)} returnFocus=".study-books">
+            <div className="sheet-toolbar"><h2>{studyCopy.books}</h2><CloseButton onClick={() => setStudy(null)} /></div>
+            <div className="task-options">{fourth.map(({ entry, length }) => <button type="button" key={entry.book.id}
+              onClick={() => { setStudy(null); openBook({ ...entry, percent: 0 }); }}>
+              {entry.book.title} · {unitCount(language, "words", length)}
+            </button>)}</div>
+          </RoomSheet>}
           <div className="shelf-topics" lang={language} role="group" aria-label={nav.topics} ref={topicsRow}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
             {shelfTopics.map(({ id, icon: Icon }) => <button key={id} type="button" data-topic={id}

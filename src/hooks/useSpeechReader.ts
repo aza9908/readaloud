@@ -55,6 +55,8 @@ export interface ProgressSnapshot {
   /** Words the child needed several attempts on — for the parent report. */
   struggledWords: string[];
   skippedWords: number;
+  oralConfirmed: number;
+  oralTotal: number;
 }
 
 export interface SpeechReaderApi {
@@ -136,6 +138,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   fastHighlight.current = !!opts.fastHighlight;
   const focusRef = useRef<ReadingFocus>(new ReadingFocus(alignerRef.current));
   const wordsReadRef = useRef(0);
+  // Only voice-driven advances. Page turns, manual skips, provisional words
+  // and the separate pronunciation exercise do not enter oral accuracy.
+  const oral = useRef({ oralConfirmed: 0, oralTotal: 0 });
   const skippedRef = useRef(0);
   /** Words the child struggled on this session (deduped, capped). */
   const struggledRef = useRef<string[]>([]);
@@ -476,6 +481,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       elapsedMs: elapsed,
       wpm: currentWpm,
       struggledWords: struggledRef.current.slice(),
+      ...oral.current,
       skippedWords: skippedRef.current,
     });
   }, [words.length]);
@@ -551,6 +557,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const before = cursor.cursor;
       const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final, stablePartial, attempt);
       rememberStruggles([...struggled, ...skipped]);
+      oral.current.oralTotal += matched + skipped.length;
+      oral.current.oralConfirmed = Math.min(oral.current.oralTotal, oral.current.oralConfirmed + matched + recovered.length);
       if (recovered.length) creditLate(recovered);
       if (advanced) {
         issueRef.current = null; setIssue(null);

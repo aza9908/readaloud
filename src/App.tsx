@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { WebUpdate } from "./components/WebUpdate";
 import { Route, Switch, Redirect } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubscription } from "@/hooks/useSubscription";
@@ -48,7 +49,7 @@ function SignInParentStep({ signedIn, children }: { signedIn: boolean; children:
 }
 
 export default function App() {
-  return <GuidePreferences><AppContent /></GuidePreferences>;
+  return <GuidePreferences><WebUpdate /><AppContent /></GuidePreferences>;
 }
 
 function AppContent() {

@@ -8,6 +8,9 @@
  *                                             pages embedded as string[] (1 read/book)
  */
 
+export type Process = import("../../server/readingPlan.mjs").Process;
+export type SkillScores = Record<Process, { correct: number; total: number; corrected: number }>;
+export type QuizScore = { correct: number; total: number; skills?: SkillScores; corrected?: number };
 export type Language = "en" | "ru" | "kk";
 
 export const LANGUAGES: { value: Language; label: string; flag: string }[] = [
@@ -87,6 +90,7 @@ export interface ChildProfile {
   age: number;
   avatar: string; // emoji
   defaultLanguage: Language;
+  lastPractice?: QuizScore & { language: "ru" | "kk"; finished: number };
   createdAt: number;
   // ── Aggregates (incrementally updated on session save/complete) ──
   totalWords: number;
@@ -148,15 +152,18 @@ export interface ReadingSession {
   verifiedPages?: Record<string, number[]>;
   durationMs: number;
   wpm: number;
-  days?: Record<string, { words?: number; ms?: number; skipped?: number; matched?: number; practice?: number; unclear?: number }>;
+  days?: Record<string, { words?: number; ms?: number; skipped?: number; oralConfirmed?: number; oralTotal?: number; matched?: number; practice?: number; unclear?: number }>;
   legacyDay?: string;
   nextWord?: string;
   readingRevision?: string;
   pageCount?: number;
   positionPct?: number;
   skippedWords?: number;
+  oralConfirmed?: number;
+  oralTotal?: number;
   struggledWords?: string[];
-  quiz?: { correct: number; total: number };
+  quiz?: QuizScore;
+  quizDay?: string;
   /** The last graded retelling of the book (0–100) and the story points it left out. */
   retell?: { score: number; missed: string[] };
   pronunciation?: { matched: number; practice: number; unclear: number; practiceWords?: string[] };

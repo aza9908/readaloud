@@ -1,3 +1,4 @@
+import { skillsCopy } from "@/lib/literacy";
 import { RoomSheet } from "./RoomControls";
 import { BookserIcon } from "@/components/BookserIcon";
 /**
@@ -170,6 +171,7 @@ interface Props {
   /** Shyraq can speak here (the speech service is on), even where the device cannot record clips. */
   speak?: boolean;
   /** "chunk": a few pages in the middle of a book; "book": the whole book, Shyraq's questions follow. */
+  reflect?: "reason" | "predict";
   mode?: "chunk" | "book";
   title?: string;
   age?: number;
@@ -180,8 +182,9 @@ interface Props {
 }
 
 export function RetellDialog({ open, device, engine, chunkText, language, guideLanguage, playing, subscribeVoiceLevel, play, stopAudio, voiceProfile,
-  speak = false, mode = "chunk", title = "", age = 7, onGraded, onContinue }: Props) {
+  reflect, speak = false, mode = "chunk", title = "", age = 7, onGraded, onContinue }: Props) {
   const c = COPY[guideLanguage];
+  const reflection = skillsCopy[guideLanguage];
   const kazakh = language === "kk";
   const speech = useSpeechCapture(SPEECH_LANG_TAGS[language], device, engine === "server" ? "browser" : engine);
   const serverVoice = kazakh || (!!voiceProfile && (engine === "server" || !speech.supported || speech.problem === "model" || speech.problem === "service"));
@@ -253,6 +256,11 @@ export function RetellDialog({ open, device, engine, chunkText, language, guideL
             <div className="text-center">
               <ShyraqAvatar playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
                 mood={clip.stage === "recording" || speech.stage === "listening" ? "listen" : busy || clip.stage === "transcribing" ? "think" : "hello"} />
+              {reflect && <aside className="reading-clue" lang={guideLanguage}>
+                <small>{reflection.think}</small>
+                <blockquote lang={language}>{chunkText.trim().split(/\n+/u).pop()?.split(/(?<=[.!?…])\s+/u).slice(-1)[0]}</blockquote>
+                <p>{reflection[reflect === "reason" && age < 8 ? "younger" : reflect]}</p>
+              </aside>}
               <h2 className="font-display font-extrabold text-2xl text-ink dark:text-white">{c.title}</h2>
               <p className="text-sm text-ink-soft dark:text-ink-faint mt-1">{mode === "book" ? c.subBook : c.sub}</p>
             </div>

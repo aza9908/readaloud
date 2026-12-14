@@ -23,6 +23,8 @@ import { SPEECH_SERVICE_ENABLED, narrationChunks } from "@/lib/speechService";
 import { transferLink } from "@/lib/appAddress";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
+import type { QuizScore } from "@/lib/types";
+import { retellCheckpoints, skillsCopy } from "@/lib/literacy";
 import { ReaderHeader } from "@/components/ReaderHeader";
 import { useToast } from "@/components/Toast";
 import { CurrentWord } from "@/components/CurrentWord";
@@ -69,23 +71,6 @@ import { LOAD_COPY, READER_COPY, engineText } from "@/lib/readerCopy";
 import { BADGE_COPY } from "@/lib/childCopy";
 
 const AUTOSAVE_MS = 15_000; // READ-10
-/**
- * Retelling (пересказ) checkpoints.
- * Books here are short (3-8 pages), so a fixed "every 3 pages" rule never
- * fired on a 3-page book (page 3 is the last page and goes straight to the
- * finish). Instead: one checkpoint at the midpoint of short books, then
- * every 3 pages for longer ones. Never on the final page.
- */
-function retellCheckpoints(totalPages: number): Set<number> {
-  const marks = new Set<number>();
-  if (totalPages < 3) return marks;              // too short to interrupt
-  if (totalPages <= 4) {
-    marks.add(Math.floor(totalPages / 2) - 1);   // midpoint (0-based page just read)
-    return marks;
-  }
-  for (let p = 2; p < totalPages - 1; p += 3) marks.add(p);
-  return marks;
-}
 
 const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
   language: Book["language"];
@@ -198,7 +183,7 @@ function ReadingSessionPage() {
   /** The last graded retelling of this book, kept in the session for the parent's report. */
   const lastRetell = useRef<{ score: number; missed: string[] } | null>(null);
   /** Результат вопросов — влияет на бонус и показывается в итоге. */
-  const [quizResult, setQuizResult] = useState<{ correct: number; total: number } | null>(null);
+  const [quizResult, setQuizResult] = useState<QuizScore | null>(null);
   const [coins, setCoins] = useState(0);
   const [streakInfo, setStreakInfo] = useState<{ streak: number; grew: boolean } | null>(null);
   const [pageAward, setPageAward] = useState<{ page: number; coins: number; origins: CoinOrigin[]; event: number } | null>(null);
@@ -260,6 +245,7 @@ function ReadingSessionPage() {
    * saved*Ref  — totals already written to Firestore (session doc + aggregates)
    * The hook's wordsRead / elapsedMs accumulate across pages within THIS visit,
    * so totals are always: base + hookValue.                                    */
+  const baseOral = useRef({ confirmed: 0, total: 0 });
   const baseWordsRef = useRef(0);
   const baseMsRef = useRef(0);
   const savedWordsRef = useRef(0);
@@ -270,7 +256,7 @@ function ReadingSessionPage() {
     wordsRead: 0,
     elapsedMs: 0,
     wpm: 0,
-    struggledWords: [], skippedWords: 0,
+    struggledWords: [], skippedWords: 0, oralConfirmed: 0, oralTotal: 0,
   });
   const profileBeforeRef = useRef<ChildProfile | null>(null);
   const retellMarksRef = useRef<Set<number>>(new Set());
@@ -305,6 +291,7 @@ function ReadingSessionPage() {
         savedMsRef.current = open.durationMs;
         baseWordsRef.current = open.wordsRead || 0;
         baseMsRef.current = open.durationMs || 0;
+        baseOral.current = { confirmed: open.oralConfirmed ?? 0, total: open.oralTotal ?? 0 };
         priorSkipped.current = open.skippedWords || 0;
         priorStruggles.current = open.struggledWords || [];
         if (open.wordsRead > 0 || open.currentPage > 0 || open.currentWordIndex > 0 || open.durationMs > 0) {
@@ -357,6 +344,7 @@ function ReadingSessionPage() {
         await saveSessionProgress(user.uid, profileId, sessionId, {
           currentPage: pageIndexRef.current, currentWordIndex: s.currentIndex,
           wordsRead, durationMs, wpm: durationMs > 3000 ? Math.round(wordsRead * 60000 / durationMs) : 0,
+          oralConfirmed: baseOral.current.confirmed + s.oralConfirmed, oralTotal: baseOral.current.total + s.oralTotal,
           skippedWords: priorSkipped.current + s.skippedWords,
           verifiedPages: confirmedPages.current,
           ...(book.readingRevision ? { readingRevision: book.readingRevision } : {}),
@@ -405,7 +393,7 @@ function ReadingSessionPage() {
   }, []);
 
   /** Вызывается после вопросов: считаем награду и показываем празднование. */
-  const finalizeBook = useCallback((quizScore?: { correct: number; total: number }) => {
+  const finalizeBook = useCallback((quizScore?: QuizScore) => {
     if (committingCompletion.current || !user || !sessionId || !book || !profile) return;
     committingCompletion.current = true;
     setFinishStep(null);
@@ -425,6 +413,11 @@ function ReadingSessionPage() {
         return;
       }
       setCompletionSave("idle");
+      if (award.quiet) {
+        readyToSave.current = false;
+        navigate("/library?profile=" + encodeURIComponent(profileId));
+        return;
+      }
       setFinished(true);
       setAwardInfo(award);
       if (award.coins > 0) { if (guideRef.current.effects) playEffect("coins"); setCoinBurst(Date.now()); }
@@ -460,7 +453,7 @@ function ReadingSessionPage() {
         ),
       );
     })().catch(() => toast({ title: READER_COPY[guideRef.current.language].extrasError }));
-  }, [user, sessionId, book, profile, profileId, persist, toast]);
+  }, [user, sessionId, book, profile, profileId, persist, toast, navigate]);
 
   const finishBookRef = useRef(finishBook);
   finishBookRef.current = finishBook;
@@ -564,7 +557,10 @@ function ReadingSessionPage() {
     readerRef.current.pause();
     stopGuide();
     positions.current.set(current, readerRef.current.getCursor());
-    restoreRef.current = { wordIndex: positions.current.get(next) ?? 0 };
+    const saved = positions.current.get(next) ?? 0;
+    // Going back to a finished page must not immediately auto-turn it again.
+    const length = book?.pages[next]?.match(/\S+/gu)?.length ?? 0;
+    restoreRef.current = { wordIndex: saved < length ? saved : 0 };
     setPageDone(false);
     setPageAward(null);
     setGuideMessage(null);
@@ -574,7 +570,7 @@ function ReadingSessionPage() {
     if (guide.effects) { activateGuide(); void playGuide([{ effect: "page" }]); }
     setPageIndex(next);
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [activateGuide, guide.effects, playGuide, stopGuide]);
+  }, [activateGuide, guide.effects, playGuide, stopGuide, book]);
 
   const nextPage = useCallback(() => {
     const current = pageIndexRef.current;
@@ -893,6 +889,12 @@ function ReadingSessionPage() {
 
   function forward() {
     if (pageDone) { nextPage(); return; }
+    // Browsing untouched pages should not create missed words or move a saved cursor.
+    if (reader.getCursor() === 0 && !reader.isListening && !reader.isStarting) {
+      if (pageIndex + 1 < pagesLenRef.current) movePage(pageIndex + 1);
+      else { stopGuide(); finishBook(); }
+      return;
+    }
     stopGuide();
     reader.pause();
     advancingManually.current = true;
@@ -1000,6 +1002,8 @@ function ReadingSessionPage() {
     );
   }
 
+  const oralTotal = baseOral.current.total + latestSnapRef.current.oralTotal;
+  const oralCorrect = baseOral.current.confirmed + latestSnapRef.current.oralConfirmed;
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
   let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? ui.continue : ui.read;
   if (reader.engine === "device") startLabel = ui.device;
@@ -1050,6 +1054,7 @@ function ReadingSessionPage() {
       <ReaderHeader book={book} language={guideLanguage} page={pageIndex + 1} progress={progressPct} coins={coins}
         elapsed={fmtClock(baseMsRef.current + reader.elapsedMs)} wpm={reader.wpm}
         fontSize={fontSizePx} adjustType={adjustType} back={stopAndExit}
+        turns={{ prev: () => movePage(pageIndex - 1), next: forward, ready: pageDone }}
         showSource={source ? () => setShowSource(true) : undefined} />
 
       <div className="reader-body">
@@ -1235,6 +1240,7 @@ function ReadingSessionPage() {
           open
           device={reader.device}
           engine={reader.engine}
+          reflect={retellFor.from === 0 ? "reason" : "predict"}
           chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
           language={book.language} guideLanguage={guideLanguage}
           playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
@@ -1262,7 +1268,7 @@ function ReadingSessionPage() {
         />
       )}
       {finishStep === "questions" && book && (
-        <ShyraqQuestions
+        <ShyraqQuestions book={book} illustrations={illustrations}
           language={book.language} guideLanguage={guideLanguage} title={book.title} age={profile?.age ?? 7} text={book.pages.join("\n\n")}
           device={reader.device} engine={reader.engine} voiceProfile={canRecordClips ? profileId : undefined}
           speak={speechServiceEnabled} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
@@ -1345,6 +1351,9 @@ function ReadingSessionPage() {
               {streakInfo && streakInfo.grew && streakInfo.streak > 1 &&
                 <li data-tone="flame"><BookserIcon value="🔥" size={20} /><b>{streakInfo.streak}</b> {ui.streak(streakInfo.streak)}</li>}
               {missionDone && <li data-tone="flame" className="finish-mission" lang={guideLanguage}><Flag size={18} aria-hidden="true" /><b>{MISSION[guideLanguage].finished}</b></li>}
+              {oralTotal > 0 && <li title={skillsCopy[guideLanguage].explanation}>
+                {skillsCopy[guideLanguage].accuracy} <b>{Math.round(100 * oralCorrect / oralTotal)}%</b>
+              </li>}
               {quizResult && <li data-tone={quizResult.correct === quizResult.total ? "good" : undefined}>
                 {quizResult.correct === quizResult.total ? ui.quizAll : ui.quiz}: <b>{quizResult.correct}</b> / {quizResult.total}
               </li>}

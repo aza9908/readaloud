@@ -1,3 +1,4 @@
+import { blankSkills, processes } from "./literacy";
 import { analyzeWord, phoneticForm, PATTERN_TAGS, type PatternTag, type WordPhonetics } from "./phonetics";
 import type { Book, Language, ReadingSession } from "./types";
 
@@ -10,7 +11,7 @@ export function dayBefore(today: Date, days: number) {
 
 export function readingReport(sessions: ReadingSession[], from = "", until = "9999") {
   const inPeriod = (day: string) => day >= from && day <= until;
-  const result = { words:0, ms:0, skipped:0, matched:0, practice:0, unclear:0, correct:0, questions:0, books:0, sessions:0, legacy:false, activeDays:new Set<string>() };
+  const result = { skills: blankSkills(), oralConfirmed: 0, oralTotal: 0, words:0, ms:0, skipped:0, matched:0, practice:0, unclear:0, correct:0, questions:0, books:0, sessions:0, legacy:false, activeDays:new Set<string>() };
   for (const session of sessions) {
     const last = reportDay(new Date(session.updatedAt || session.startedAt));
     let recordedWords=0, recordedMs=0, active=false;
@@ -18,6 +19,7 @@ export function readingReport(sessions: ReadingSession[], from = "", until = "99
       recordedWords += log.words || 0; recordedMs += log.ms || 0;
       if (!inPeriod(day)) continue;
       result.words += log.words || 0; result.ms += log.ms || 0; result.skipped += log.skipped || 0;
+      result.oralConfirmed += log.oralConfirmed || 0; result.oralTotal += log.oralTotal || 0;
       result.matched += log.matched || 0; result.practice += log.practice || 0; result.unclear += log.unclear || 0;
       if (Object.values(log).some(v => v > 0)) { active=true; result.activeDays.add(day); }
     }
@@ -26,13 +28,22 @@ export function readingReport(sessions: ReadingSession[], from = "", until = "99
     if (inPeriod(oldDay) && (oldWords || oldMs)) {
       result.words+=oldWords; result.ms+=oldMs; result.legacy=true; result.activeDays.add(oldDay); active=true;
     }
-    if (inPeriod(last) && session.completed) {
-      result.books++; active=true;
-      if (session.quiz) { result.correct+=session.quiz.correct; result.questions+=session.quiz.total; }
+    if (inPeriod(last) && session.completed) { result.books++; active=true; }
+    if (session.quiz && inPeriod(session.quizDay || last)) {
+      active = true;
+      result.correct += session.quiz.correct;
+      result.questions += session.quiz.total;
+      for (const key of processes) {
+        const row = session.quiz.skills?.[key];
+        if (!row?.total) continue;
+        result.skills[key].total += row.total;
+        result.skills[key].correct += row.correct;
+        result.skills[key].corrected += row.corrected || 0;
+      }
     }
     if (active) result.sessions++;
   }
-  return { ...result, pace: result.ms > 3000 ? Math.round(result.words*60000/result.ms) : null };
+  return { ...result, accuracy: result.oralTotal ? Math.min(100, Math.round(100 * result.oralConfirmed / result.oralTotal)) : null, pace: result.ms > 3000 ? Math.round(result.words*60000/result.ms) : null };
 }
 
 // ───────────────────────── Phonetic breakdown ─────────────────────────

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { maskProfanity } from "./profanity.mjs";
 import { childSafe, trimSpoken } from "./shyraq-talk.mjs";
 import { answerFeedback, checkAnswer, contentWords, gradeRetelling, localQuestions, retellFeedback } from "./retellGrade.mjs";
+import { readingInstruction, readingPlan, readingSchema, validItem } from "./readingPlan.mjs";
 import { RequestError } from "./store.mjs";
 
 /**
@@ -20,7 +21,7 @@ import { RequestError } from "./store.mjs";
  * with the offline grader (retellGrade.mjs): the child always gets a meaningful result.
  */
 const languages = { ru: "Russian", kk: "Kazakh", en: "English" };
-/** Model calls per family per day: a book is one evaluation, one set of questions and up to three checks. */
+/** Model calls per family per day: evaluation, question generation, and checks for free-form answers share this allowance. */
 export const RETELL_DAILY_LIMIT = 40;
 const TEXT_CHARS = 6000;
 const RETELLING_CHARS = 1500;
@@ -195,7 +196,40 @@ export function retellService({ apiKey, model = "gemini-2.5-flash", fallback = "
     return { score, covered, missed, feedback: speakable(said) ? said : retellFeedback(language, score, missed), offline: false };
   }
 
+  async function literacy(uid, body) {
+    const { language, title } = story(body);
+    const promptLanguage = Object.hasOwn(languages, body.guideLanguage) ? body.guideLanguage : language;
+    const age = Math.min(14, Math.max(6, Math.round(Number(body.age) || 7)));
+    const passages = body.passages;
+    if (!Array.isArray(passages) || !passages.length || passages.length > 80 ||
+        !passages.every(p => typeof p === "string" && p.trim() && p.length <= 560) ||
+        passages.join("").length > 12000) throw new RequestError(400, "invalid-argument");
+    const key = createHash("sha256").update(JSON.stringify(["reading-v2", language, promptLanguage, age, title, passages])).digest("hex");
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const cached = questionCache.get(key);
+    if (cached?.day === day) return cached.result;
+    const offline = { items: [], offline: true };
+    if (!allow(uid)) return offline;
+    const data = await askJson(readingInstruction(age, languages[promptLanguage], languages[language]),
+      JSON.stringify({ title, passages: passages.map((text, index) => ({ index, text })) }), readingSchema, 4200);
+    if (!Array.isArray(data?.items)) return offline;
+    const seen = new Set();
+    const items = readingPlan(age).map((slot, i) => {
+      const q = data.items[i];
+      if (!validItem(q, slot, passages, speakable) || seen.has(q.question)) return null;
+      seen.add(q.question);
+      return { task: q.task, question: q.question, answer: q.answer, wrongOne: q.wrongOne, wrongTwo: q.wrongTwo,
+        passage: q.passage, word: q.word || "", otherText: q.otherText || "" };
+    });
+    if (!items.some(Boolean)) return offline;
+    const result = { items, offline: false };
+    if (questionCache.size >= 300) questionCache.clear();
+    questionCache.set(key, { day, result });
+    return result;
+  }
+
   async function questions(uid, body) {
+    if (body?.format === "reading-v2") return literacy(uid, body);
     const { language, text, header } = story(body);
     const age = Math.min(12, Math.max(4, Math.round(Number(body.age) || 7)));
     const cacheKey = createHash("sha256").update(language + "\n" + text).digest("hex");

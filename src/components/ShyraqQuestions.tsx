@@ -6,20 +6,20 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import type { DeviceSpeech } from "@/lib/deviceSpeech";
-import { checkStoryAnswer, storyQuestions, type AnswerCheck, type StoryQuestion } from "@/lib/retell";
+import { checkStoryAnswer, ask, type AnswerCheck } from "@/lib/retell";
 import { PHRASE_SECONDS, transcribePhrase } from "@/lib/speechService";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 import { RECORDING_COPY } from "@/lib/readerCopy";
-import { answerFeedback, checkAnswer, localQuestions, QUESTIONS } from "../../server/retellGrade.mjs";
+import { answerFeedback } from "../../server/retellGrade.mjs";
+import { passagesFor } from "../../server/readingPlan.mjs";
+import { agePicture, readerIllustrationBand } from "@/lib/ageIllustrations";
+import { glossaryFor } from "@/lib/glossary";
+import type { PageIllustration } from "@/lib/pageIllustrations";
+import type { Book, QuizScore } from "@/lib/types";
+import { buildTasks, type StoryTask } from "@/lib/readingTasks";
+import { scoreSkills, skillsCopy } from "@/lib/literacy";
+import { SkillBreakdown } from "./SkillBreakdown";
 
-/**
- * ShyraqQuestions — «Вопросы от Шырақа» at the end of a book: who? what? how?
- *
- * Shyraq asks three simple questions one at a time and says each aloud. The child answers by
- * voice (the same recorder with voice-activity end as the talk sheet, transcribed on the server;
- * or the browser/device recogniser), or types. Each answer is checked by meaning
- * (src/lib/retell.ts) and Shyraq answers: praise, «почти, ещё…», or the right answer, gently.
- */
 const COPY = {
   ru: {
     title: "Вопросы от Шырақа", loading: "Шырақ придумывает вопросы…", of: "{i} из {n}",
@@ -57,6 +57,8 @@ const COPY = {
 } as const;
 
 interface Props {
+  book: Book;
+  illustrations: PageIllustration[];
   language: Language;
   guideLanguage: Language;
   title: string;
@@ -72,14 +74,17 @@ interface Props {
   /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
   play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
   stopAudio: () => void;
-  onFinished: (score?: { correct: number; total: number }) => void;
+  onFinished: (score?: QuizScore) => void;
 }
 
-type Answered = AnswerCheck & { answer: string };
+type Answered = AnswerCheck & { answer: string; retry: boolean };
 
-export function ShyraqQuestions({ language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished }: Props) {
+export function ShyraqQuestions({ book, illustrations, language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished }: Props) {
   const c = COPY[guideLanguage];
-  const [questions, setQuestions] = useState<StoryQuestion[] | null>(null);
+  const [questions, setQuestions] = useState<StoryTask[] | null>(null);
+  const labels = skillsCopy[guideLanguage];
+  const [retry, setRetry] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Answered[]>([]);
   const [checking, setChecking] = useState(false);
@@ -102,15 +107,29 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
 
   useEffect(() => {
     active.current = true;
-    if (language === guideLanguage) {
-      void storyQuestions({ language, age, title, text }).then(list => { if (active.current) setQuestions(list); });
-    } else {
-      // The server generates both halves in one language. Here the prompt follows the
-      // selected language and the answer is still a genuine phrase from the story.
-      setQuestions(localQuestions({ text, language }).map(item => ({ ...item, question: QUESTIONS[guideLanguage][item.kind] })));
-    }
-    return () => { active.current = false; };
-  }, [language, guideLanguage, age, title, text]);
+    let ignore = false;
+    const input = { language, guideLanguage, age, title, text };
+    const passages = passagesFor(text);
+    // Preserve the previous endpoint for older apps. A failed request or an
+    // invalid individual item falls back to the local book and its glossary.
+    const load = async () => {
+      const result = await ask<{ items: unknown[] }>("questions", {
+        format: "reading-v2", ...input, text: passages[0], passages,
+      }, value => Array.isArray(value.items));
+      if (ignore) return;
+      const scenes = illustrations.flatMap(({ art }, i) => {
+        if (art.kind === "initial" || art.language !== language || !art.alt || art.id.startsWith("motif-")) return [];
+        return [{ label: art.alt, src: agePicture(art, readerIllustrationBand(age)), passage: book.pages[i] }];
+      }).filter((scene, i, all) => all.findIndex(s => s.src === scene.src || s.label === scene.label) === i);
+      setQuestions(buildTasks(input, glossaryFor(book), result?.items, scenes));
+    };
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => { active.current = false; ignore = true; clearTimeout(timer); };
+  }, [language, guideLanguage, age, title, text, book, illustrations]);
+
+  useEffect(() => {
+    panel.current?.closest(".room-sheet")?.scrollTo({ top: 0, behavior: "instant" });
+  }, [index, retry, done, answered]);
 
   // Shyraq says each question once, when it appears.
   useEffect(() => {
@@ -119,20 +138,30 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
   }, [question]);
 
   async function submit(said: string) {
-    if (!question || answers[index] || checking) return;
+    if (!question || answers[index] || checking || !active.current) return;
     const answer = said.trim();
     setNotice("");
     setChecking(true);
-    const result = answer
-      ? await checkStoryAnswer({ language, question, answer, text, turn: index })
-      : checkAnswer({ answer: "", expected: question.answer, accepted: question.accepted, language, kind: question.kind, turn: index });
+    stopAudio();
+    const normal = (s: string) => s.toLowerCase().replace(/ё/gu, "е").replace(/[^\p{L}\p{N}]/gu, "");
+    const selected = question.choices.find(choice => normal(choice) === normal(answer));
+    const result: AnswerCheck = selected || !answer
+      ? { verdict: selected === question.answer ? "right" : "wrong", offline: true,
+        feedback: answerFeedback(guideLanguage, selected === question.answer ? "right" : "wrong", question.answer, index) }
+      : await checkStoryAnswer({ language, question, answer, text: question.evidence + "\n" + (question.otherText || ""), turn: index });
     if (!active.current) return;
     setChecking(false);
     setTyped(null);
+    speech.reset();
+    if (result.verdict !== "right" && !retry) {
+      setRetry(true);
+      if (speak) void play([{ language: guideLanguage, text: labels.retry }]);
+      return;
+    }
     const quote = language !== guideLanguage && result.verdict !== "right";
     const feedback = language === guideLanguage ? result.feedback
       : quote ? c[result.verdict] : answerFeedback(guideLanguage, result.verdict, question.answer, index);
-    setAnswers(list => { const next = [...list]; next[index] = { ...result, answer, feedback }; return next; });
+    setAnswers(list => { const next = [...list]; next[index] = { ...result, answer, feedback, retry }; return next; });
     if (speak) {
       const parts: GuideAudio[] = [{ language: guideLanguage, text: feedback }];
       if (quote) parts.push({ language, text: question.answer });
@@ -144,6 +173,7 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
     stopAudio();
     speech.reset();
     setNotice("");
+    setRetry(false);
     if (questions && index + 1 < questions.length) setIndex(index + 1);
     else setDone(true);
   }
@@ -166,6 +196,7 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
   }
 
   const total = questions?.length ?? 0;
+  const score = scoreSkills(questions ?? [], answers.map(a => ({ correct: a.verdict === "right", retry: a.retry })));
   const right = answers.filter(a => a?.verdict === "right").length;
   const partly = answers.filter(a => a?.verdict === "partly").length;
   const stars = total ? Math.max(1, Math.round(((right + partly / 2) / total) * 3)) : 0;
@@ -177,6 +208,7 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
 
   return (
     <RoomSheet title={c.title} className="guide-sheet shyraq-dialog shyraq-questions space-y-4">
+      <div ref={panel} hidden />
       {questions === null ? (
         <div className="text-center py-8" role="status">
           <ShyraqAvatar mood="think" playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
@@ -196,29 +228,37 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
             <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(stars))}>
               {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= stars || undefined} />)}
             </div>
-            <p className="font-display font-bold text-lg">{c.score.replace("{n}", String(right)).replace("{total}", String(total))}</p>
+            <p className="font-display font-bold text-lg">{c.score.replace("{n}", String(score.correct)).replace("{total}", String(total))}</p>
           </div>
+          <SkillBreakdown skills={score.skills} language={guideLanguage} />
+          <button className="btn-primary w-full" onClick={() => { stopAudio(); onFinished(score); }}>{c.finish}</button>
           <ol className="question-summary" lang={guideLanguage}>
             {questions.map((q, i) => <li key={i} data-verdict={answers[i]?.verdict ?? "wrong"}>
               <span className="question-mark" aria-label={c[answers[i]?.verdict ?? "wrong"]}>{answers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : answers[i]?.verdict === "partly" ? "½" : <Lightbulb size={16} strokeWidth={2.4} aria-hidden="true" />}</span>
               <span><b>{q.question}</b><br /><span lang={language}>{q.answer}</span></span>
             </li>)}
           </ol>
-          <button className="btn-primary w-full" onClick={() => { stopAudio(); onFinished({ correct: right, total }); }}>{c.finish}</button>
+          <button className="btn-primary w-full" onClick={() => { stopAudio(); onFinished(score); }}>{c.finish}</button>
         </div>
       ) : question ? (
         <div className="space-y-4">
           <div className="question-progress">
-            <p className="eyebrow">{c.title}</p>
+            <p className="eyebrow">{labels[question.process]}</p>
             <span>{c.of.replace("{i}", String(index + 1)).replace("{n}", String(total))}</span>
           </div>
           <div className="question-dots" aria-hidden="true">
             {questions.map((_, i) => <i key={i} data-state={answers[i]?.verdict ?? (i === index ? "current" : undefined)} />)}
           </div>
-          <div className="text-center">
+          <div className="text-center task-mascot">
             <ShyraqAvatar mood={mood} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel} />
           </div>
           <h2 className="shyraq-reply question-text" lang={guideLanguage}>{question.question}</h2>
+
+          {retry && !answered ? <aside className="reading-clue" role="status">
+            <strong>{labels.retry}</strong>
+            <blockquote lang={language}>{question.evidence}</blockquote>
+          </aside> : question.passageText && <blockquote lang={language} className="task-source">{question.passageText}</blockquote>}
+          {question.otherText && <aside className="task-source"><strong>{labels.extra}</strong><p lang={language}>{question.otherText}</p></aside>}
 
           {answered ? (
             <>
@@ -238,6 +278,12 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
             <p role="status" className="text-center font-bold">{c.checking}</p>
           ) : (
             <>
+              <div className="task-options" data-illustrated={!!question.pictures}>
+                {question.choices.map(choice => <button key={choice} type="button" lang={language}
+                  disabled={listening || busy} onClick={() => void submit(choice)}>
+                  {question.pictures ? <img src={question.pictures[choice]} alt={choice} /> : choice}
+                </button>)}
+              </div>
               {typing ? (
                 <form className="shyraq-form" onSubmit={sendTyped}>
                   <input aria-label={c.placeholder} placeholder={c.placeholder} value={typed ?? ""} maxLength={200} autoFocus={typed !== null}
@@ -261,6 +307,10 @@ export function ShyraqQuestions({ language, guideLanguage, title, age, text, dev
           )}
         </div>
       ) : null}
+      {!done && !checking && !listening && !busy && <button className="btn-ghost w-full" type="button" onClick={() => {
+        active.current = false;
+        stopAudio(); clip.cancel(); speech.cancel(); onFinished();
+      }}>{labels.leave}</button>}
     </RoomSheet>
   );
 }

@@ -55,7 +55,14 @@ install -d -m 0755 "$SPEECH/kk-practice"
 install -m 0644 "$WORK/server/deploy/kk-practice/"*.mp3 "$WORK/server/deploy/kk-practice/timings.json" "$SPEECH/kk-practice/"
 
 # Website for bookser.airl.kz. Old hashed assets stay so open tabs keep working.
-if [ -d "$WORK/web" ]; then cp -a "$WORK/web/." "$WEB/"; echo "Website updated in $WEB"; fi
+if [ -d "$WORK/web" ]; then
+  # Keep the old entry point until every new hashed asset is readable.
+  install -m 0644 "$WORK/web/index.html" "$WEB/.index-$STAMP.tmp"
+  mv "$WORK/web/index.html" "$WORK/website-index.html"
+  cp -a "$WORK/web/." "$WEB/"
+  mv -f "$WEB/.index-$STAMP.tmp" "$WEB/index.html"
+  echo "Website updated in $WEB"
+fi
 
 source "$WORK/server/deploy/iphone.sh"
 install_bookser_keys /etc/bookser-data.env || restore

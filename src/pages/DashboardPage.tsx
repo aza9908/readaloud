@@ -138,7 +138,7 @@ export default function DashboardPage() {
 
           {history?.owner !== owner ? <p role="status">{c.loading}</p>
             : history.error ? <p role="alert">{c.failed} <button className="bar-link" onClick={() => setRetry(n=>n+1)}>{c.retry}</button></p>
-            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport sessions={sessions} />
+            : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport key={profile.id} sessions={sessions} practice={profile.lastPractice} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
           <ReaderSettingsCard profileId={profile.id} age={profile.age} name={profile.name} />
           <TiynExplainer />

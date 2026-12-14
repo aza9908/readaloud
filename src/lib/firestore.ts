@@ -396,7 +396,7 @@ export async function saveSessionProgress(
   uid: string,
   pid: string,
   sessionId: string,
-  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision" | "verifiedPages">,
+  data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "oralConfirmed" | "oralTotal" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision" | "verifiedPages">,
   capturedAt = Date.now(),
 ): Promise<void> {
   if (LOCAL_DATA) {
@@ -415,7 +415,11 @@ export async function saveSessionProgress(
     const ms = Math.max(0, data.durationMs - (previous.get("durationMs") || 0));
     const day = localDay(new Date(capturedAt));
     const skipped = Math.max(0, (data.skippedWords || 0) - (previous.get("skippedWords") || 0));
+    const confirmed = Math.max(0, (data.oralConfirmed ?? 0) - (previous.get("oralConfirmed") || 0));
+    const total = Math.max(0, (data.oralTotal ?? 0) - (previous.get("oralTotal") || 0));
     tx.update(session, { ...data,
+      ...(confirmed || total ? { ["days."+day+".oralConfirmed"]: increment(confirmed), ["days."+day+".oralTotal"]: increment(total),
+        oralConfirmed: increment(confirmed), oralTotal: increment(total) } : {}),
       ...(previous.get("days") || previous.get("legacyDay") ? {} : {legacyDay:localDay(new Date(previous.get("updatedAt") || capturedAt))}),
       ...((words || ms || skipped) ? { ["days."+day+".words"]:increment(words), ["days."+day+".ms"]:increment(ms), ["days."+day+".skipped"]:increment(skipped) } : {}),
       ...credit,
@@ -447,11 +451,11 @@ export async function completeSession(
     wordsRead: number;
     band: AgeBand;
     childAge: number;
-    quiz?: { correct: number; total: number };
+    quiz?: ReadingSession["quiz"];
     /** The last graded retelling of the book: the score and the points the child left out. */
     retell?: { score: number; missed: string[] };
   },
-): Promise<{ coins: number; baseCoins: number; reason: AwardResult["reason"] }> {
+): Promise<{ coins: number; baseCoins: number; reason: AwardResult["reason"]; quiet?: boolean }> {
   const profRef = doc(db, "users", uid, "profiles", pid);
   const sessRef = doc(sessionsCol(uid, pid), sessionId);
   const today = localDay();
@@ -460,6 +464,13 @@ export async function completeSession(
     const [snap, existing] = await Promise.all([tx.get(profRef), tx.get(sessRef)]);
     if (!existing.exists() || !snap.exists()) throw new Error("Reading session unavailable.");
     if (existing.get("completed")) return { coins: 0, baseCoins: 0, reason: "none" as const };
+    // Answering after browsing a story is useful, but is not a read-aloud
+    // completion. Keep the quiz without touching the wallet, streak or cards.
+    if (!(existing.get("wordsRead") > 0) || award.wordsRead <= 0) {
+      tx.update(sessRef, { currentPage: 0, currentWordIndex: 0, positionPct: 0, nextWord: "",
+        ...(award.quiz ? { quiz: award.quiz, quizDay: today } : {}), updatedAt: Date.now() });
+      return { coins: 0, baseCoins: 0, reason: "none" as const, quiet: true };
+    }
     const p = snap.data() as ChildProfile;
 
     const completions = p.bookCompletions ?? {};
@@ -476,7 +487,7 @@ export async function completeSession(
       earnedToday,
     });
 
-    tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz } : {}),
+    tx.update(sessRef, { completed: true, positionPct: 100, ...(award.quiz ? { quiz: award.quiz, quizDay: today } : {}),
       ...(award.retell ? { retell: { score: award.retell.score, missed: award.retell.missed.map(point => maskProfanity(point).slice(0, 120)).slice(0, 3) } } : {}),
       updatedAt: Date.now() });
     tx.update(profRef, {

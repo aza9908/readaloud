@@ -1,4 +1,4 @@
-import { Clock3, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Check, Clock3, ZoomIn, ZoomOut } from "lucide-react";
 import { ReaderTitle } from "./ReaderTitle";
 import type { Book, Language } from "@/lib/types";
 import { READER_COPY } from "@/lib/readerCopy";
@@ -18,10 +18,11 @@ interface ReaderHeaderProps {
   fontSize: number;
   adjustType: (delta: number) => void;
   back: () => void;
+  turns?: { prev: () => void; next: () => void; ready: boolean };
   showSource?: () => void;
 }
 
-export function ReaderHeader({ book, language, page, progress, elapsed, wpm, coins, fontSize, adjustType, back, showSource }: ReaderHeaderProps) {
+export function ReaderHeader({ book, language, page, progress, elapsed, wpm, coins, fontSize, adjustType, back, showSource, turns }: ReaderHeaderProps) {
   const ui = READER_COPY[language];
   return <header className="reader-toolbar sticky z-20" lang={language}>
     <div className="reader-topline">
@@ -45,6 +46,16 @@ export function ReaderHeader({ book, language, page, progress, elapsed, wpm, coi
           <ZoomIn size={22} aria-hidden="true" />
         </button>
       </div>
+      {turns && <nav className="reader-turns" aria-label={ui.pages}>
+        <button type="button" disabled={page === 1} aria-label={ui.prev} onClick={turns.prev}>
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span aria-live="polite" aria-atomic="true">{page} / {book.pages.length}</span>
+        <button type="button" aria-label={page === book.pages.length ? ui.finish : turns.ready ? ui.next : ui.unchecked}
+          onClick={turns.next}>
+          {page === book.pages.length ? <Check aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+        </button>
+      </nav>}
       <ThemeToggle labels={ui.theme} />
       <div className="reader-meter">
         <div className="reader-meter-stats">

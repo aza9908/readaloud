@@ -17,7 +17,7 @@ export type { AnswerCheck, AnswerVerdict, QuestionKind, RetellGrade, StoryQuesti
 export const STORY_CHARS = 6000;
 const WAIT_MS = 20000;
 
-async function ask<T>(route: string, body: unknown, accept: (value: T) => boolean): Promise<T | null> {
+export async function ask<T>(route: string, body: unknown, accept: (value: T) => boolean): Promise<T | null> {
   if (!LOCAL_DATA) return null;
   try {
     const value = await localRequest<T>("retell/" + route, body, AbortSignal.timeout(WAIT_MS));
