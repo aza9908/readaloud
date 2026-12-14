@@ -224,3 +224,30 @@ test("a timed Kazakh join requires growing matched audio and only changes the di
   f.restart();
   assert.equal(f.motionTarget, 0);
 });
+
+test("a voice hint cannot extend a shared triple past a timed rejection or future evidence", () => {
+  const page = "Look towards sun bright light this is green colour blue sky today";
+  const words = page.split(" ");
+  for (const rejected of ["[unk]", "black"]) {
+    const tokens = ["look", "towards", "sun", rejected];
+    const a = new PhraseAgreement(words);
+    a.primary(tokens, 0, 1);
+    assert.equal(a.limit(1), Infinity);
+    a.hint(page, .99);
+    assert.equal(a.limit(1), 3);
+    assert.equal(a.limit(1.5), Infinity);
+    assert.equal(a.target(.99), 0);
+    assert.equal(a.target(1), 3);
+    const c = new VerifiedReadingCursor();
+    c.setPage(words, 0, "en");
+    const f = new ReadingFocus(c);
+    f.setPage(words, "en");
+    for (let i = 1; i <= 100; i++) f.frame(-22, i%2 ? .1 : .2, .5, i/100);
+    for (const at of [.28,.52,.73,.91]) f.nucleus({at,peak:at-.04,strength:18});
+    f.tick(1);
+    f.heard(tokens, false, {starts:[.08,.3,.55,.78],ends:[.25,.49,.72,.97]});
+    f.streamHint(page, false, .99);
+    assert.equal(f.motionTarget, 3);
+    assert.equal(c.cursor, 0);
+  }
+});

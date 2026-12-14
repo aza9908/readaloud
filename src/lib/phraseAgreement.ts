@@ -19,8 +19,9 @@ export class PhraseAgreement {
   private stream: string[] = [];
   private live = -Infinity;
   private timed = -Infinity;
-  private anchors: { at: number; phrase: string[]; prefix: number; disputed?: string }[] = [];
+  private anchors: { at: number; phrase: string[]; prefix: number; limit: number; disputed?: string }[] = [];
   private through = 0;
+  private conflict = Infinity;
 
   constructor(words: readonly string[]) { this.page = words.map(literal); }
 
@@ -28,6 +29,7 @@ export class PhraseAgreement {
     this.stream = [];
     this.anchors = [];
     this.through = 0;
+    this.conflict = Infinity;
     this.live = this.timed = -Infinity;
   }
 
@@ -47,6 +49,7 @@ export class PhraseAgreement {
     const page = this.page;
     let first = 0;
     while (first < words.length && words[first] && words[first] === page[cursor+first]) first++;
+    this.conflict = first >= 3 && first < words.length ? cursor + first : Infinity;
     const save = (at: number, start: number, disputed?: string) => {
       let n = 0;
       while (words[start+n] && words[start+n] === page[at+n]) n++;
@@ -54,7 +57,7 @@ export class PhraseAgreement {
       const phrase = words.slice(start, start+Math.min(5,n));
       if (new Set(phrase).size < 3 || phrase.join("").length < 8 ||
           !phrase.some(s => s.length >= 4) || unique(page, phrase) !== at || unique(words, phrase) !== start) return;
-      this.anchors.push({at, phrase, prefix: at-cursor, disputed});
+      this.anchors.push({at, phrase, prefix: at-cursor, limit: at+n, disputed});
     };
     // Also check a new suffix after a single substitution in the
     // independent stream (for example "knots" heard as "not").
@@ -81,14 +84,14 @@ export class PhraseAgreement {
   private match() {
     this.through = 0;
     if (!this.stream.length || Math.abs(this.live-this.timed) > 3) return;
-    for (const { at, phrase, prefix, disputed } of this.anchors) {
+    for (const { at, phrase, prefix, limit, disputed } of this.anchors) {
       const start = unique(this.stream, phrase);
       if (start < prefix || this.stream.slice(start-prefix,start).some(w => !w)) continue;
       // Two identical substitutions are evidence of a misread, not a
       // disagreement between decoders. Leave it to the retry path.
       if (disputed && disputed === this.stream[start-1]) continue;
       let n = phrase.length;
-      while (this.stream[start+n] && this.stream[start+n] === this.page[at+n]) n++;
+      while (at+n < limit && this.stream[start+n] && this.stream[start+n] === this.page[at+n]) n++;
       // Hold the newest word until another word starts. A revision
       // cancels any remaining steps. Page completion always waits for ASR.
       const stop = Math.min(start+n, this.stream.length-1);
@@ -96,7 +99,16 @@ export class PhraseAgreement {
     }
   }
 
+  // While the same audio is under review, do not let a longer
+  // live-only hypothesis overrule an explicit conflict at its boundary.
+  // Already earned words and later timed recordings remain independent.
+  limit(now: number) {
+    return this.timed <= now && this.live <= now && now - this.live <= .44 &&
+      Math.abs(this.live - this.timed) <= .44 ? this.conflict : Infinity;
+  }
+
   target(now: number) {
-    return now - this.live <= .44 && now - this.timed <= 3 ? this.through : 0;
+    return this.timed <= now && this.live <= now && now - this.live <= .44 && now - this.timed <= 3
+      ? Math.min(this.through, this.limit(now)) : 0;
   }
 }

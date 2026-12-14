@@ -122,7 +122,10 @@ export class ReadingFocus {
       if (this.disputed >= 0 || this.predict.paused) return at;
       return Math.max(at, Math.min(at + 1, Math.max(this.supported, hinted)));
     }
-    return Math.max(this.cursor.cursor, this.target, this.aligned, hinted, this.agreement.target(this.predict.now), this.flow?.target(this.predict.now) ?? 0);
+    const now = this.predict.now;
+    const live = Math.max(hinted, this.flow?.target(now) ?? 0);
+    return Math.max(this.cursor.cursor, this.target, this.aligned, this.agreement.target(now),
+      Math.min(live, this.agreement.limit(now)));
   }
 
   resetStream() {
