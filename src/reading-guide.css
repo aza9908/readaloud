@@ -669,12 +669,10 @@
 }
 .dark .reading-canvas .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }
 
-/* Heard just now, not yet verified: looks exactly like a read word. The only highlight on the
-   page is the purple focus on the word to read next. */
-.reading-canvas .word-heard:not(.word-current) { color: var(--accent-ink); }
-
-/* The focus glides from word to word instead of blinking. */
-.reader-shell .reading-canvas [data-word-index] { transition: color .12s ease, background-color .12s ease; }
+/* Paint the backing and ink together even on a paused word. The
+   highlight itself has one 58 ms edge animation in useSpeechReader. */
+.reader-shell .reading-canvas [data-word-index],
+.reader-shell .reading-canvas .focus-glide { transition: none; }
 
 /* Microphone meter next to «Слушаю»: five bars that rise with the child's voice. */
 .reader-mic-level { --mic: 0; display: inline-flex; align-items: flex-end; gap: 2px; height: .9em; margin-left: .45em; vertical-align: -0.05em; }
@@ -686,18 +684,30 @@
 .reader-mic-level i:nth-child(5) { height: calc(20% + 40% * min(1, var(--mic) * 2)); }
 .reader-mic-level i { opacity: calc(.35 + .65 * min(1, var(--mic) * 2)); }
 
-/* Words already read: the focus colour on a calm lilac band, so the trail behind the purple focus
-   is obvious at arm's length yet never competes with it. The focus (solid purple, white text)
-   still marks the one word to read right now. Never green or yellow here. */
-.reader-shell .reading-canvas .word-read:not(.word-current),
-.reader-shell .reading-canvas .word-heard:not(.word-current) {
-  color: var(--guide-focus); background: var(--guide-lilac); box-shadow: 0 0 0 .04em var(--guide-lilac);
+/* A provisional focus never paints a verified trail. Distinguish missed
+   words by underline as well as colour without changing the line height. */
+.reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
+  color: #482379; background: #eee6ff; box-shadow: 0 0 0 .04em #eee6ff;
 }
-.dark .reader-shell .reading-canvas .word-read:not(.word-current),
-.dark .reader-shell .reading-canvas .word-heard:not(.word-current) {
-  color: #e6daff; background: color-mix(in srgb, var(--guide-focus) 42%, transparent); box-shadow: 0 0 0 .04em color-mix(in srgb, var(--guide-focus) 42%, transparent);
+.dark .reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
+  color: #f7f1ff; background: #49326a; box-shadow: 0 0 0 .04em #49326a;
 }
-.reader-shell .reading-canvas .word-skipped { background: none; box-shadow: none; }
+.reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped) {
+  color: inherit; background: transparent; box-shadow: none;
+}
+.reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) {
+  color: #941533; background: #ffe4e8; box-shadow: none;
+  text-decoration: underline solid; text-decoration-thickness: .105em; text-underline-offset: .18em;
+}
+.dark .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) {
+  color: #fff0f1; background: #741a34;
+}
+.reader-shell .reading-canvas .word-current:is(.word-error, .word-skipped) {
+  color: #fff; background: #a21b34; outline: 2px solid #ffb7bf; outline-offset: 1px;
+  text-decoration: underline solid; text-underline-offset: .15em; box-shadow: none;
+}
+.reader-shell .reading-canvas { overflow-anchor: none; }
+.reader-shell .reader-dock, .reader-shell .reader-controls { overflow-anchor: none; }
 
 /* One big flame button for the child: start, go on, finish. Everything else is quiet paper. */
 .reader-command .reader-go, .finish-sheet .reader-go {

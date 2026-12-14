@@ -19,7 +19,7 @@ import { LANDING } from "@/lib/landingCopy";
 
 const labels = {
   ru: {
-    hello: "Привет, я Шырақ!", initialQuestion: "Что мы будем делать?", listen: "Послушать Шырақа", pause: "Остановить озвучку", next: "Продолжить к входу",
+    hello: "Привет, я Bookser!", initialQuestion: "Что мы будем делать?", listen: "Послушать Bookser", pause: "Остановить озвучку", next: "Продолжить к входу",
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
@@ -27,7 +27,7 @@ const labels = {
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
   },
   kk: {
-    hello: "Сәлем, мен Шырақпын!", initialQuestion: "Не істейміз?", listen: "Шырақты тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
+    hello: "Сәлем, менің атым Bookser!", initialQuestion: "Не істейміз?", listen: "Bookser-ді тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
@@ -35,7 +35,7 @@ const labels = {
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
   },
   en: {
-    hello: "Meet Shyraq", initialQuestion: "What will we do?", listen: "Listen to Shyraq", pause: "Stop audio", next: "Continue to sign-in",
+    hello: "Meet Bookser", initialQuestion: "What will we do?", listen: "Listen to Bookser", pause: "Stop audio", next: "Continue to sign-in",
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",

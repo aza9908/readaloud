@@ -19,20 +19,26 @@ interface SpeechBreak {
  * detector to recognize a word or award credit. */
 export function hasWordSound(samples: Float32Array, rate: number) {
   const tracker = new SyllableTracker(rate);
-  let peak = false, voiced = 0;
+  let peak = false, voiced = 0, valley = Infinity, rise = 0;
   let low = Infinity, high = -Infinity, minZcr = 1, maxZcr = 0;
   tracker.onNucleus = () => { peak = true; };
   tracker.onHop = (db, zcr, share) => {
     const crossings = zcr * rate / 16000;
     if (db < -58 || share < 0.2 || crossings > 0.24) return;
     voiced++;
+    // A bell or notification can produce a vowel-like peak, followed
+    // solely by decay. Ignore the attack in the first two voice hops.
+    if (voiced > 2) {
+      rise = Math.max(rise, db - valley);
+      valley = Math.min(valley, db);
+    }
     low = Math.min(low, db);
     high = Math.max(high, db);
     minZcr = Math.min(minZcr, crossings);
     maxZcr = Math.max(maxZcr, crossings);
   };
   tracker.push(samples);
-  return peak && voiced >= 12 && high - low >= 6 && maxZcr - minZcr >= 0.018;
+  return peak && voiced >= 12 && (voiced < 24 || rise >= .5) && high - low >= 6 && maxZcr - minZcr >= 0.018;
 }
 
 /** Track pauses relative to the speaker's level. A recording can have

@@ -121,11 +121,11 @@ export const HEROES = {
 };
 
 export const REWARD = {
-  ru: { book: "Книга прочитана!", bookText: "Шырақ гордится тобой. Монеты уже в кошельке.", badge: "Новая награда!",
+  ru: { book: "Книга прочитана!", bookText: "Bookser гордится тобой. Монеты уже в кошельке.", badge: "Новая награда!",
     coins: "Монеты за чтение!", coinsText: "Потрать их на героя или копи на большую награду.", hero: "Новый герой открыт!", heroText: "Он уже с тобой." },
-  kk: { book: "Кітап оқылды!", bookText: "Шырақ сені мақтан тұтады. Тиындар әмиянда.", badge: "Жаңа марапат!",
+  kk: { book: "Кітап оқылды!", bookText: "Bookser сені мақтан тұтады. Тиындар әмиянда.", badge: "Жаңа марапат!",
     coins: "Оқуға берілген тиындар!", coinsText: "Оларды кейіпкерге жұмса немесе үлкен сыйлыққа жина.", hero: "Жаңа кейіпкер ашылды!", heroText: "Ол енді сенімен бірге." },
-  en: { book: "Book finished!", bookText: "Shyraq is proud of you. The coins are in your wallet.", badge: "New badge!",
+  en: { book: "Book finished!", bookText: "Bookser is proud of you. The coins are in your wallet.", badge: "New badge!",
     coins: "Coins for reading!", coinsText: "Spend them on a hero or save up for a big reward.", hero: "New hero unlocked!", heroText: "They're with you now." },
 };
 
@@ -165,7 +165,7 @@ export const LIBRARY_COPY = {
     loaded: "Библиотека загружена!", addedCount: (n: number) => `На полке теперь ещё ${n} ${ruPlural(n, "сказка", "сказки", "сказок")}`,
     failed: "Не удалось загрузить", connection: "Проверь соединение и попробуй снова", retry: "Повторить",
     loadError: "Не удалось загрузить книги.", noTopic: "На эту тему пока нет книг на выбранном языке",
-    tryTopic: "Выбери другую тему или подбери книгу с помощью Шырақа.", back: "К моей полке",
+    tryTopic: "Выбери другую тему или подбери книгу с помощью Bookser.", back: "К моей полке",
     empty: "Здесь пока пусто", starter: (n: number) => `Загрузи ${n} сказок на русском, казахском и английском`,
     installing: "Загружаю…", download: (n: number) => `Загрузить ${n} сказок`, ownHint: "Или добавь свою книгу кнопкой ниже.",
     more: (n: number) => `Ещё ${n} сказок от Bookser на трёх языках`, added: "Книга добавлена в библиотеку",
@@ -179,7 +179,7 @@ export const LIBRARY_COPY = {
     loaded: "Кітапхана жүктелді!", addedCount: (n: number) => `${n} ертегі қосылды`,
     failed: "Жүктеу мүмкін болмады", connection: "Интернетті тексеріп, қайталап көр", retry: "Қайталау",
     loadError: "Кітаптар жүктелмеді.", noTopic: "Таңдалған тілде бұл тақырыпқа арналған кітап әзірге жоқ",
-    tryTopic: "Басқа тақырып таңда немесе Шырақпен бірге кітап ізде.", back: "Сөреме оралу",
+    tryTopic: "Басқа тақырып таңда немесе Bookser-мен бірге кітап ізде.", back: "Сөреме оралу",
     empty: "Сөре әзірге бос", starter: (n: number) => `Қазақ, орыс және ағылшын тілдеріндегі ${n} ертегіні жүктеп ал`,
     installing: "Жүктеп жатырмын…", download: (n: number) => `${n} ертегіні жүктеу`, ownHint: "Немесе төмендегі түймемен өз кітабыңды қос.",
     more: (n: number) => `Bookser ұсынған үш тілдегі тағы ${n} ертегі`, added: "Кітап кітапханаға қосылды",
@@ -193,7 +193,7 @@ export const LIBRARY_COPY = {
     loaded: "Library ready!", addedCount: (n: number) => `Added ${n} ${n === 1 ? "story" : "stories"}`,
     failed: "Couldn’t download the stories", connection: "Check your connection and try again", retry: "Try again",
     loadError: "Couldn’t load the books.", noTopic: "No books on this topic in your language yet",
-    tryTopic: "Try a different topic or ask Shyraq to help you pick a book.", back: "Back to my shelf",
+    tryTopic: "Try a different topic or ask Bookser to help you pick a book.", back: "Back to my shelf",
     empty: "Your shelf is empty", starter: (n: number) => `Get ${n} stories in English, Kazakh and Russian`,
     installing: "Downloading…", download: (n: number) => `Get ${n} stories`, ownHint: "Or use the button below to add your own book.",
     more: (n: number) => `${n} more Bookser stories in three languages`, added: "Book added to your library",

@@ -39,7 +39,7 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
 
 const copy = GUIDE_SETTINGS_COPY;
 
-export function GuideSettingsButton({ allowFast }: { allowFast?: boolean } = {}) {
+export function GuideSettingsButton({ allowFast, practice }: { allowFast?: boolean; practice?: { label: string; open: () => void } } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
   const dark = useDarkAppearance();
@@ -82,6 +82,8 @@ export function GuideSettingsButton({ allowFast }: { allowFast?: boolean } = {})
         <span><Moon size={17} aria-hidden="true" />{labels.dark}</span>
         <input type="checkbox" checked={dark} onChange={event => setDarkAppearance(event.target.checked)} />
       </label>
+      {practice && <button type="button" className="btn-ghost w-full study-mode"
+        onClick={() => { setOpen(false); practice.open(); }}>{practice.label}</button>}
     </RoomSheet>}
   </>;
 }

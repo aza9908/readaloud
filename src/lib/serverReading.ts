@@ -11,6 +11,7 @@ import type { Nucleus } from "./syllableTracker";
 import type { Language } from "./types";
 
 interface ReadingEvents {
+  stalled?: () => boolean;
   ready: () => void;
   /** Unverified streaming words never enter transcript(). */
   hint?: (text: string, final: boolean, time: number) => void;
@@ -79,6 +80,11 @@ export class ServerReading {
   private capture?: Capture;
   constructor(private readonly language: Language) {}
 
+  get canPrompt() {
+    const run = this.capture;
+    return !run || (!run.inputPaused && !run.session.active && run.audio.canPrompt);
+  }
+
   private beginHints(run: Capture) {
     const { events } = run;
     if (!events.hint || run.inputPaused || !run.stream) return;
@@ -98,6 +104,7 @@ export class ServerReading {
     // A new page/seek gets its own PCM chain and decoder slot. Keep Retry-After
     // on the capture so resetting cannot bypass a server's backpressure.
     this.capture.session = freshSession();
+    this.capture.hintRecoveryUsed = false;
     this.capture.audio.reset();
     this.capture.hints?.stop();
     this.capture.hints = undefined;
@@ -116,7 +123,7 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, this.language === "kk"),
+    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, this.language !== "en"),
       requests: new Set(), retryAt: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
@@ -126,7 +133,7 @@ export class ServerReading {
     run.audio.onBlock = time => { if (this.capture === run && !run.inputPaused) events.tick?.(time); };
     run.audio.onLevel = (rms, speech) => {
       events.level?.(Math.min(1, Math.sqrt(rms) * 6));
-      if (this.language === "kk" && !run.hintRecoveryUsed && run.hints?.disconnected) {
+      if (this.language !== "en" && !run.hintRecoveryUsed && run.hints?.disconnected) {
         run.quietFrames = speech ? 0 : (run.quietFrames ?? 0) + 1;
       }
     };
@@ -182,11 +189,11 @@ export class ServerReading {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
         }
-        // Recover once at a pause after a dropped Kazakh socket. Never
+        // Recover once at a pause after a dropped socket. Never
         // replay buffered audio or restart the primary credit session.
         // One pause probe (12 × 20 ms) fits between sentences. Waiting
         // for 600 ms usually meant reopening only after the page ended.
-        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= 12 &&
+        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= (events.stalled?.() ? 9 : 12) &&
             performance.now() >= run.retryAt) {
           run.hintRecoveryUsed = true;
           this.beginHints(run);

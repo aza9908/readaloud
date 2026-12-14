@@ -1,3 +1,5 @@
+import type { CursorAuditor } from "./cursorAuditor";
+
 /**
  * A page has one visible word. Hypotheses may be revised in either direction,
  * but only a deliberate navigation action can move this marker backwards.
@@ -5,6 +7,7 @@
  * not a FIFO of stale partial results. No evidence means no further steps.
  */
 export class ReadingMotion {
+  constructor(private readonly audit?: CursorAuditor) {}
   private last = -Infinity;
   private goal = 0;
   private position = 0;
@@ -13,6 +16,7 @@ export class ReadingMotion {
   get pending() { return this.goal > this.position; }
 
   reset(index: number) {
+    this.audit?.resetDisplay(index);
     this.position = this.goal = index;
     this.last = -Infinity;
   }
@@ -27,6 +31,7 @@ export class ReadingMotion {
     // No delay for an isolated step. Space out bursts, including after a
     // suspended tab or a dropped frame. Never jump across a line of text.
     if (debt > 0 && nowMs - this.last >= Math.max(60, intervalMs)) {
+      if (this.audit && !this.audit.allowPaint(this.position + 1, nowMs)) return this.position;
       this.last = nowMs;
       this.position++;
     }

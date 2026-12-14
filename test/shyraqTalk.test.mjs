@@ -84,7 +84,7 @@ test("a model's closing question survives the two-sentence cut", () => {
 test("Shyraq says kindly that he is a helper flame, never a model or a machine", () => {
   for (const [language, question] of [["ru", "ты робот?"], ["ru", "кто ты?"], ["kk", "сен кімсің?"], ["en", "are you real?"]]) {
     const reply = scriptedReply({ language, question });
-    assert.match(reply, /Шырақ|Shyraq/u, reply);
+    assert.match(reply, /Bookser/u, reply);
     assert.doesNotMatch(reply, /модел|интеллект|model|intelligence/iu);
   }
   assert.match(fitForChild("Я большая языковая модель от Google.", { language: "ru", question: "кто ты" }), /огонёк/u);

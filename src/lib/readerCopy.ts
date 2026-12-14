@@ -175,13 +175,13 @@ export const GUIDE_PANEL_COPY: Record<Language, {
   streak: string; listening: string; speaking: string; sleeping: string;
 }> = {
   ru: { ready: "Начни с выделенного слова.", active: "Читай в своём темпе.", complete: "Ты дошёл до конца страницы.",
-    retryWord: "Вернуться к слову", sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Шырақ",
+    retryWord: "Вернуться к слову", sounds: "Послушать слово", stop: "Остановить озвучку", pronounce: "Вот как звучит", title: "Bookser",
     streak: "серия", listening: "слушаю…", speaking: "говорю…", sleeping: "задремал… нажми «Читать вслух»" },
   kk: { ready: "Белгіленген сөзден баста.", active: "Өз қарқыныңмен оқы.", complete: "Беттің соңына жеттің.",
-    retryWord: "Осы сөзге орал", sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Шырақ",
+    retryWord: "Осы сөзге орал", sounds: "Сөзді тыңдау", stop: "Дыбысты тоқтату", pronounce: "Тыңдап көр", title: "Bookser",
     streak: "қатар", listening: "тыңдап тұрмын…", speaking: "айтып тұрмын…", sleeping: "қалғып кеттім… «Дауыстап оқу» бас" },
   en: { ready: "Start with the highlighted word.", active: "Read at your own pace.", complete: "You reached the end of the page.",
-    retryWord: "Go back to", sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Shyraq",
+    retryWord: "Go back to", sounds: "Hear the word", stop: "Stop audio", pronounce: "Listen to", title: "Bookser",
     streak: "streak", listening: "listening…", speaking: "talking…", sleeping: "dozing… tap Read aloud" },
 };
 

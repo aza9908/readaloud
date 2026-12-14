@@ -101,7 +101,7 @@ export function LandingHero({ language, onStart, appleMark, onPreview }: { langu
       </div>
     </div>
     {/* The callouts stand at the sides of the phone, staggered left, right, left. They may touch the
-        frame and a thin edge strip of the screen, never its text, buttons or Shyraq (test/layoutChecks.mjs).
+        frame and a thin edge strip of the screen, never its text, buttons or Bookser (test/layoutChecks.mjs).
         The frame draws the status bar and home indicator around the sample, so the camera island
         sits over the status bar and never over the app. */}
     <figure className="landing-phone">

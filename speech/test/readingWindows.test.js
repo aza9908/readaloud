@@ -144,5 +144,5 @@ test("a timed reading response reports only server durations, including the CPU 
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-expose-headers"), "Server-Timing, Retry-After");
-  assert.match(response.headers.get("server-timing"), /^prepare;dur=\d+\.\d, queue;dur=\d+\.\d, input;dur=\d+\.\d, asr;dur=\d+\.\d, align;dur=\d+\.\d$/);
+  assert.match(response.headers.get("server-timing"), /^prepare;dur=\d+\.\d, queue;dur=\d+\.\d, input;dur=\d+\.\d, asr;dur=\d+\.\d, align;dur=\d+\.\d, processcpu;dur=\d+\.\d$/);
 });

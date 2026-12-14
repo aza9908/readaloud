@@ -45,6 +45,8 @@ interface Snapshot {
   final: boolean;
   /** Voiced samples captured through this request, independent of any later trim. */
   voiced: number;
+  /** End of the most recent speech in this frozen audio buffer. */
+  voiceEnd: number;
   /** Display only, independent of the normal verification windows. */
   opening: boolean;
   /** Maximum lifetime of a short look, limited by the next full window. */
@@ -63,6 +65,22 @@ export class ReadingAudio {
   private filled = 0;
   private clock = 0;
   private roomNoise = 0.00012;
+  // Supplement the full-band meter with a second energy estimate in
+  // the speech band. Laptop fan/charger rumble can otherwise keep the
+  // threshold above the child's voice. Never filter the ASR recording.
+  private hp1 = 0;
+  private hp2 = 0;
+  private lp = 0;
+  private readonly alpha: number;
+  private readonly beta: number;
+  private bandFloor = 0.00012;
+  private voiceUntil = -Infinity;
+  /** A coach prompt would close the microphone and invalidate pending audio. */
+  get canPrompt() {
+    return !this.pending.length && !this.current && this.clock >= this.voiceUntil;
+  }
+  private readonly bandLevels: number[] = [];
+
   private levels: number[] = [];
   private levelTick = 0;
   private lead: Float32Array[] = [];
@@ -137,8 +155,11 @@ export class ReadingAudio {
     return item.retry ||= !!this.retrying?.();
   }
 
-  constructor(private rate: number, private retrying?: () => boolean, private kazakh = false) {
+  constructor(private rate: number, private retrying?: () => boolean, private adaptive = false) {
     this.tracker = new SyllableTracker(rate);
+    this.alpha = 1 - Math.exp(-2 * Math.PI * 200 / rate);
+    this.beta = 1 - Math.exp(-2 * Math.PI * 2800 / rate);
+
     this.frameSize = Math.round(rate * 0.02);
     this.frame = new Float32Array(this.frameSize);
   }
@@ -151,6 +172,8 @@ export class ReadingAudio {
     this.pending = [];
     this.current = undefined;
     this.previousWord = undefined;
+    this.voiceUntil = -Infinity;
+    this.hp1 = this.hp2 = this.lp = 0;
   }
 
   push(samples: Float32Array) {
@@ -187,15 +210,36 @@ export class ReadingAudio {
   private append(frame: Float32Array) {
     let energy = 0;
     let mean = 0;
-    for (const sample of frame) { energy += sample * sample; mean += sample; }
+    let band = 0;
+    let { hp1, hp2, lp, alpha, beta } = this;
+    for (let i = 0; i < frame.length; i++) {
+      const sample = frame[i];
+      energy += sample * sample; mean += sample;
+      hp1 += alpha * (sample - hp1);
+      const hi = sample - hp1;
+      hp2 += alpha * (hi - hp2);
+      lp += beta * (hi - hp2 - lp);
+      band += lp * lp;
+    }
+    this.hp1 = hp1; this.hp2 = hp2; this.lp = lp;
+    const bandRms = Math.sqrt(band / frame.length);
+    this.bandLevels.push(bandRms);
+    if (this.bandLevels.length > 150) this.bandLevels.shift();
     const rms = Math.sqrt(Math.max(0, energy / frame.length - (mean / frame.length) ** 2));
     this.levels.push(rms);
     if (this.levels.length > 150) this.levels.shift();
     if (++this.levelTick % 12 === 0) {
       const levels = [...this.levels].sort((a, b) => a - b);
       this.roomNoise = levels[Math.floor(levels.length * 0.1)];
+      const bandLevels = [...this.bandLevels].sort((a, b) => a - b);
+      this.bandFloor = bandLevels[Math.floor(bandLevels.length * 0.1)];
     }
-    const speech = rms > Math.max(0.00018, Math.min(0.012, this.roomNoise * 2.5));
+    // Before the first noise estimate, low-frequency hum alone used
+    // to be submitted as an isolated attempt on every mic restart.
+    const rumble = this.adaptive && this.levelTick < 12 && bandRms < .12 * rms;
+    const speech = (!rumble && rms > Math.max(0.00018, Math.min(0.012, this.roomNoise * 2.5))) ||
+      (this.levelTick >= 12 && rms > .0001 && bandRms > Math.max(0.00014, this.bandFloor * 2.05));
+    if (speech) this.voiceUntil = this.clock + this.rate * .85;
     this.onLevel?.(rms, speech);
     this.clock += frame.length;
     if (!this.current) {
@@ -234,13 +278,13 @@ export class ReadingAudio {
     // when the next sentence starts. Prefer a genuine sentence break
     // over the 7.2 s cutoff, which must discard an unfinished token.
     // Leave isolated words and short breaths on the normal detector.
-    const sentenceBreak = this.kazakh && this.roundTrip >= 0.55 &&
+    const sentenceBreak = this.adaptive && this.roundTrip >= 0.55 &&
       item.voiced >= this.rate * 2 && item.length >= this.rate * 2.8;
     const quietEnd = item.quiet >= this.rate * (retry || sentenceBreak ? 0.34 : this.pace.waitForPause);
     if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
       this.current = undefined;
       item.closed = true;
-      item.forced = !quietEnd;
+      item.forced = !quietEnd && item.quiet < this.rate * .24;
       this.keepContext(item);
       if (item.voiced < this.rate * 0.095) this.pending.pop();
     }
@@ -298,7 +342,7 @@ export class ReadingAudio {
       offset += frame.length;
     }
     const openingBudgetMs = opening ? Math.min(400, Math.floor((utterance.nextProbe - end) * 1000) - 20) : undefined;
-    return { utterance, samples, end, voiced: utterance.voiced, opening, openingBudgetMs, final: utterance.closed, offset: utterance.offset,
+    return { utterance, samples, end, voiceEnd: (utterance.length - utterance.quiet) / this.rate, voiced: utterance.voiced, opening, openingBudgetMs, final: utterance.closed, offset: utterance.offset,
       pause: pauseProbe ? { length: utterance.length, quiet: utterance.quiet } : undefined };
   }
 
@@ -314,6 +358,18 @@ export class ReadingAudio {
     if (this.pending[0] !== item) return;
     // Looks can overlap: an answer older than one already used would move the phrase backwards.
     if (!final && end <= (item.answered ?? -1)) return;
+    // A delayed result still belongs to its captured speech, never to
+    // microphone activity at response time. Drop entire new words whose
+    // first token falls well into the trailing silence, preserving endings.
+    if (snapshot.samples.length / this.rate - snapshot.voiceEnd > .16) {
+      const words = timedWords(result, 0);
+      const past = words.findIndex(w => w.start > snapshot.voiceEnd + .12);
+      if (past >= 0) {
+        const cut = result.timestamps.findIndex(t => t >= words[past].start);
+        if (cut >= 0) result = { ...result, text: words.slice(0, past).map(w => w.text).join(" "),
+          tokens: result.tokens.slice(0, cut), timestamps: result.timestamps.slice(0, cut) };
+      }
+    }
     this.roundTrip = seconds;
     item.answered = Math.max(item.answered ?? 0, end);
     if (snapshot.opening) {
@@ -321,10 +377,10 @@ export class ReadingAudio {
       // it must not affect the pace, the stable prefix used for credit, or a cut.
       if (item.closed) return;
       const words = timedWords(result, 0);
-      // The 400 ms look can already contain a Kazakh stem. Recheck it
+      // The 400 ms look can already contain a stem. Recheck it
       // sooner on a warm, idle connection, never commit that stem. Keep
       // the normal silence detector, retry rules and slow-link cadence.
-      if (this.kazakh && words.length && this.warmLink && !item.quiet && seconds <= QUICK_REPLY &&
+      if (this.adaptive && words.length && this.warmLink && !item.quiet && seconds <= QUICK_REPLY &&
           result.queueMs !== undefined && result.queueMs >= 0 && result.queueMs < 5) {
         item.nextProbe = Math.min(item.nextProbe, end + 0.24);
       }
@@ -336,7 +392,7 @@ export class ReadingAudio {
     }
     // The window's timestamps count from where it started when it was sent, before any later trim.
     const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate,
-      final, final && item.forced, this.kazakh && seconds >= 0.55);
+      final, final && item.forced, this.adaptive && seconds >= 0.55);
     if (final) {
       this.pending.shift();
       let text = update.text;

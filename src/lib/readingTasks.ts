@@ -130,6 +130,17 @@ export function choicesFor(answer: string, wrong: string[], seed: string) {
   return list;
 }
 
+/** Pause only on an event from the part just read. The same slot
+ * is then removed from the closing questions so it is scored once. */
+export function chapterTask(input: StoryInput, first: boolean) {
+  return buildTasks(input).find(q => q.task === (first ? "opening" : "cause"));
+}
+
+export function remainingTasks(tasks: StoryTask[], attempted: StoryTask[]) {
+  const done = new Set(attempted.map(t => t.task));
+  return tasks.filter(t => !done.has(t.task));
+}
+
 export function buildTasks(input: StoryInput, glossary: GlossaryEntry[] = [], items: unknown[] = [], scenes: Scene[] = []): StoryTask[] {
   const { language, guideLanguage, text, title, age } = input;
   const parts = passagesFor(text);

@@ -137,22 +137,22 @@ function daysRu(n: number) {
 /** The two lines Shyraq says to a new reader, each short enough for the speech cache. */
 export const FIRST_RUN: Record<Language, { hello: string; tiyn: string; opening: string; title: string; next: string; open: string; skip: string}> = {
   ru: {
-    hello: "Привет! Я Шырақ, огонёк, который помогает читать вслух.",
+    hello: "Привет! Я Bookser, огонёк, который помогает читать вслух.",
     tiyn: "За каждую прочитанную страницу ты получаешь тиыны. На них можно взять героев и награды от родителей.",
     opening: "Открываю твою первую сказку…",
-    title: "Знакомство с Шыраком", next: "Дальше", open: "Открыть сказку", skip: "Пропустить",
+    title: "Знакомство с Bookser", next: "Дальше", open: "Открыть сказку", skip: "Пропустить",
   },
   kk: {
-    hello: "Сәлем! Мен Шырақпын. Ертегіні бірге оқимыз ба?",
+    hello: "Сәлем! Менің атым Bookser. Ертегіні бірге оқимыз ба?",
     tiyn: "Жаңа бетті оқыған сайын тиын аласың. Тиын жинап, жаңа кейіпкер ашуға немесе сыйлық алуға болады!",
     opening: "Алғашқы ертегіңді ашып жатырмын…",
-    title: "Шырақпен танысу", next: "Әрі қарай", open: "Ертегіні ашу", skip: "Өткізу",
+    title: "Bookser-мен танысу", next: "Әрі қарай", open: "Ертегіні ашу", skip: "Өткізу",
   },
   en: {
-    hello: "Hi! I'm Shyraq, a little flame who helps you read aloud.",
+    hello: "Hi! I'm Bookser, a little flame who helps you read aloud.",
     tiyn: "You earn coins for every new page you read. Spend them on heroes or rewards from your parents.",
     opening: "Opening your first story…",
-    title: "Meet Shyraq", next: "Next", open: "Open the story", skip: "Skip",
+    title: "Meet Bookser", next: "Next", open: "Open the story", skip: "Skip",
   },
 };
 

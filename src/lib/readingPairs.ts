@@ -9,7 +9,7 @@ const notes: Record<Language, Pair[]> = {
       "Что общего у героев двух историй?", "Вместе восстановили жильё", "Общее дело помогло всем найти место", "Ушли искать другую поляну", "Решили жить поодиночке"],
     ["все разом потянули", "Застрявшие санки не поддавались. Даже малышка взялась за верёвку, и все вместе вытянули санки из снега.",
       "Почему в обеих историях важен самый маленький помощник?", "Его усилие дополнило усилия остальных", "Даже небольшая помощь важна для общего дела", "Он один справился со всей работой", "Остальные ушли до конца работы"],
-    ["шырак светил на тропинку", "Было темно. Сестра зажгла фонарик и проводила брата до подъезда. Рядом с ней ему стало спокойно.",
+    ["буксер светил на тропинку", "Было темно. Сестра зажгла фонарик и проводила брата до подъезда. Рядом с ней ему стало спокойно.",
       "Как в обеих историях помогают тому, кто боится?", "Освещают дорогу и идут рядом", "Забота друг о друге помогает подружиться", "Оставляют одного ждать рассвета", "Учат находить путь по облакам"],
     ["попросила бы, я бы", "Саша спросил, можно ли взять яблоко. Соседка улыбнулась и протянула ему самое спелое.",
       "Чем поступок Саши отличается от поступка лисы?", "Саша сразу спросил разрешения", "Лучше попросить, чем брать чужое без спроса", "Саша спрятал угощение от хозяйки", "Саша взял чужое и убежал"],
@@ -25,7 +25,7 @@ const notes: Record<Language, Pair[]> = {
       "Екі сайыста да жеңіске не жеткізді?", "Қарсыласқа айтпауға тиіс сөзді айтқызу", "Тапқырлық менмендікті жеңеді", "Ең қатты дауыспен сөйлеу", "Сайыс ережесін өзгерту"],
   ],
   en: [
-    ["shyraq lit the path", "In the dark, Mina turned on her torch. She walked beside her little brother until he felt safe.",
+    ["bookser lit the path", "In the dark, Mina turned on her torch. She walked beside her little brother until he felt safe.",
       "How do both helpers calm someone?", "They light the way and stay close", "Looking after someone can start a friendship", "They wait for sunrise", "They use clouds to find the way"],
     ["do not trust flatterers", "A boy praised his sister's new pen again and again. At last he asked to keep it.",
       "What is the hidden aim of the praise in both scenes?", "To get something from the listener", "A fable can warn us about praise with a hidden purpose", "To cheer up a sad friend", "To thank someone for their help"],

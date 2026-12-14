@@ -1,10 +1,11 @@
+import { revealWord } from "@/lib/readerViewport";
 import { resumeWord } from "@/lib/readingEdition";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookJacket } from "@/components/BookJacket";
 import { FloatingGo } from "@/components/FloatingGo";
 import { BookserIcon } from "@/components/BookserIcon";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -24,7 +25,7 @@ import { transferLink } from "@/lib/appAddress";
 import { KaraokeText } from "@/components/KaraokeText";
 import { Fireworks } from "@/components/Fireworks";
 import type { QuizScore } from "@/lib/types";
-import { retellCheckpoints, skillsCopy } from "@/lib/literacy";
+import { canUseGradeFour, retellCheckpoints, skillsCopy } from "@/lib/literacy";
 import { ReaderHeader } from "@/components/ReaderHeader";
 import { useToast } from "@/components/Toast";
 import { CurrentWord } from "@/components/CurrentWord";
@@ -58,7 +59,7 @@ import { drawCard, CARDS } from "@/lib/cards";
 import { CardReveal } from "@/components/CardCollection";
 import { successFeedback } from "@/lib/haptics";
 import { RetellDialog } from "@/components/RetellDialog";
-import { ShyraqQuestions } from "@/components/ShyraqQuestions";
+import { ShyraqQuestions, type ChapterResult } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 import { readerTypeSize, saveReaderTypeSize, syllablesEnabled } from "@/lib/readerSettings";
@@ -71,6 +72,8 @@ import { LOAD_COPY, READER_COPY, engineText } from "@/lib/readerCopy";
 import { BADGE_COPY } from "@/lib/childCopy";
 
 const AUTOSAVE_MS = 15_000; // READ-10
+
+const ModoPractice = lazy(() => import("@/components/ModoPractice"));
 
 const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
   language: Book["language"];
@@ -177,6 +180,8 @@ function ReadingSessionPage() {
   const [finished, setFinished] = useState(false);
   const [completionSave, setCompletionSave] = useState<"idle" | "saving" | "error">("idle");
   const committingCompletion = useRef(false);
+  const [chapters, setChapters] = useState<ChapterResult[]>([]);
+  const [practice, setPractice] = useState(false);
   const [retellFor, setRetellFor] = useState<{ from: number; to: number } | null>(null);
   /** The end of a book: retell the whole story (may be skipped), then Shyraq's questions. */
   const [finishStep, setFinishStep] = useState<"retell" | "questions" | null>(null);
@@ -279,6 +284,8 @@ function ReadingSessionPage() {
       if (!b || !p) { setLoadError("missing"); return; }
       const open = await openReadingSession(user.uid,profileId,b);
       if (cancelled) return;
+      setChapters([]);
+      setPractice(false);
       setBook(b);
       setProfile(p);
       if (p) { baseCoinsRef.current = p.coins ?? 0; coinsRef.current = p.coins ?? 0; setCoins(p.coins ?? 0); }
@@ -579,6 +586,7 @@ function ReadingSessionPage() {
     if (retellMarksRef.current.has(current) && current >= lastRetellPageRef.current &&
         (confirmedPages.current[current]?.length || finishedSavedPage)) {
       stopGuide();
+      readerRef.current.pause();
       setRetellFor({ from: lastRetellPageRef.current, to: current });
       lastRetellPageRef.current = current + 1;
       return;
@@ -728,7 +736,7 @@ function ReadingSessionPage() {
   useEffect(() => { if (guidePlaying && pageDone) spokeAfterDone.current = true; }, [guidePlaying, pageDone]);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || guidePlaying) return;
+    if (!pageDone || finished || practice || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || guidePlaying) return;
     const page = pageIndexRef.current;
     const since = Date.now();
     // Never sooner than AUTO_TURN_MS after the page was done (as before), and when Shyraq spoke,
@@ -747,7 +755,7 @@ function ReadingSessionPage() {
     };
     timer = window.setTimeout(turn, wait);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying]);
+  }, [pageDone, finished, practice, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -855,7 +863,7 @@ function ReadingSessionPage() {
     const el = index === null ? null : document.querySelector<HTMLElement>(`.reading-canvas [data-word-index="${index}"]`);
     el?.classList.add("word-narrated");
     narrated.current = el;
-    el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (el) revealWord(el);
   }, []);
 
   async function listenToPage() {
@@ -923,8 +931,15 @@ function ReadingSessionPage() {
     // Shyraq speaks again at the third attempt with "don't give up", not only once per word.
     const key = [pageIndex, index, repeat ? "retry" + Math.min(repeat.attempts, 3) : "idle"].join("/");
     if (autoHints.current.has(key) || index >= words.length) return;
-    const timer = window.setTimeout(() => {
+    // The displayed cursor can be waiting on a slow decoder while the
+    // child is still speaking. Do not let a hint discard that utterance.
+    let timer: number;
+    const prompt = () => {
       if (readerRef.current.getCursor() !== index || document.hidden) return;
+      if (!readerRef.current.mayPlayHint()) {
+        timer = window.setTimeout(prompt, 500);
+        return;
+      }
       autoHints.current.add(key);
       if (!repeat) setGuideMessage("idle");
       const parts: GuideAudio[] = repeat
@@ -936,7 +951,8 @@ function ReadingSessionPage() {
       void playGuide(parts, { automatic: true });
       // Wait until the child has stopped trying: each new attempt restarts this timer, so Shyraq
       // never talks (and closes the microphone) while the child is still reading the word.
-    }, repeat ? 2800 : 9200);
+    };
+    timer = window.setTimeout(prompt, repeat ? 2800 : 9200);
     return () => clearTimeout(timer);
   }, [reader.isListening, reader.currentIndex, reader.issue, reader.getCursor, guide.spoken, guideLanguage,
     guidePlaying, playGuide, pageIndex, sceneOpen, shyraqOpen, talk, retellFor, finishStep, practiceIndex, book, words.length]);
@@ -1173,12 +1189,20 @@ function ReadingSessionPage() {
             <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
           </button>
           <GuideSettingsButton
+            practice={profile.id === profileId && canUseGradeFour(profile.age) ? {
+              label: skillsCopy[guideLanguage].practice + " · " + skillsCopy[guideLanguage].duration,
+              open: () => { reader.pause(); stopGuide(); setPractice(true); },
+            } : undefined}
             allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
         </div>}
       </div>}
       </div>}
       </div>
 
+      {practice && user && profile.id === profileId && canUseGradeFour(profile.age) &&
+        <Suspense fallback={<span role="status">{skillsCopy[guideLanguage].practice}…</span>}>
+          <ModoPractice key={user.uid + "/" + profile.id} uid={user.uid} profileId={profile.id} language={guideLanguage} close={() => setPractice(false)} />
+        </Suspense>}
       {tricky && book && !resumePrompt && <TrickyWordsSheet language={book.language} guideLanguage={guideLanguage} bookStress={narrationStress}
         words={tricky === "warmup" ? trickyWords.slice(0, 3) : trickyWords} glossary={tricky === "glossary"} autoSpeak={guide.spoken}
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
@@ -1234,22 +1258,19 @@ function ReadingSessionPage() {
         </RoomSheet>
       )}
 
-      {/* Пересказ checkpoint after each chunk of pages */}
+      {/* The opening and cause questions belong to the pages just read. */}
       {retellFor && book && (
-        <RetellDialog
-          open
-          device={reader.device}
-          engine={reader.engine}
-          reflect={retellFor.from === 0 ? "reason" : "predict"}
-          chunkText={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
-          language={book.language} guideLanguage={guideLanguage}
-          playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
-          voiceProfile={canRecordClips ? profileId : undefined}
-          speak={speechServiceEnabled} title={book.title} age={profile?.age ?? 7} onGraded={keepRetell}
-          onContinue={() => {
+        <ShyraqQuestions key={retellFor.to} book={book} illustrations={illustrations}
+          language={book.language} guideLanguage={guideLanguage} title={book.title} age={profile.age ?? 7}
+          text={book.pages.slice(retellFor.from, retellFor.to + 1).join("\n\n")}
+          device={reader.device} engine={reader.engine} voiceProfile={canRecordClips ? profileId : undefined}
+          speak={speechServiceEnabled} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
+          chapter={{ first: retellFor.from === 0, complete(entry) {
+            setChapters(list => [...list.filter(r => r.question.task !== entry.question.task), entry]);
             setRetellFor(null);
-            movePage(Math.min(pageIndex + 1, book.pages.length - 1));
-          }}
+            movePage(retellFor.to + 1);
+          } }}
+          onFinished={() => { setRetellFor(null); movePage(retellFor.to + 1); }}
         />
       )}
 
@@ -1272,7 +1293,7 @@ function ReadingSessionPage() {
           language={book.language} guideLanguage={guideLanguage} title={book.title} age={profile?.age ?? 7} text={book.pages.join("\n\n")}
           device={reader.device} engine={reader.engine} voiceProfile={canRecordClips ? profileId : undefined}
           speak={speechServiceEnabled} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel} play={playShyraq} stopAudio={stopGuide}
-          onFinished={finalizeBook}
+          previous={chapters} onFinished={finalizeBook}
         />
       )}
 

@@ -191,7 +191,9 @@ export class VerifiedReadingCursor {
 
   setPage(words: string[], start = 0, language?: Language) {
     this.words = words;
-    this.parts = words.map(lexicalParts);
+    // Bookser is printed in Latin script even in a Cyrillic sentence.
+    this.parts = words.map(word => lexicalParts(language === "ru" || language === "kk"
+      ? word.replace(/\bBookser\b/giu, "Буксер") : word));
     this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
     const text = words.join(" ").toLowerCase();
     this.kazakhPage = language ? language === "kk" : /[әғқңөұүһі]/u.test(text);
@@ -457,10 +459,16 @@ export class VerifiedReadingCursor {
   /** At a cut between microphone windows, the recognizer may lose the
    * first word after an omission. Rejoin only the exact next three words
    * of an already started passage. A repeated line has no unique location. */
-  private kazakhWindowStart(index: number, heard: string[]) {
+  private windowStart(index: number, heard: string[]) {
     if (index <= this.verifiedSince || heard.length < 3 || this.repeatsSoon(index)) return;
     const second = this.nextWord(index + 1), start = this.nextWord(second + 1);
-    const anchor = heard.slice(0, 3);
+    // At a Russian clause boundary e.g. «в нём» → «днём». Demand
+    // three unambiguous following tokens, and never award either loss.
+    const offset = this.russianPage ? 1 : 0;
+    if (offset && (this.parts[index].join("").length > 2 || !this.parts[second] ||
+        this.parts[second].join("").length > 4 || heard.length < 4 ||
+        heard[0] === UNKNOWN_WORD || this.pageWords.has(foldWord(heard[0])))) return;
+    const anchor = heard.slice(offset, offset + 3);
     if (new Set(anchor).size < 3 || anchor.join("").length < 11 ||
         anchor.some(s => s === UNKNOWN_WORD || s.length < 2) ||
         anchor.includes(this.parts[index].join("")) || anchor.includes(this.parts[second]?.join(""))) return;
@@ -474,7 +482,7 @@ export class VerifiedReadingCursor {
       return true;
     };
     if (!exact(start) || this.parts.some((_, i) => i !== start && exact(i))) return;
-    return { word: start, offset: 0, skipped: [index, second] };
+    return { word: start, offset, skipped: [index, second] };
   }
 
   private compare(text: string | string[], at = this.index, follow = true, restarts?: number[], settled: "final" | "stable" | undefined = undefined) {
@@ -550,8 +558,9 @@ export class VerifiedReadingCursor {
         // The focus (follow = false) never moves over a word that was not heard.
         const continuation = follow && settled && this.kazakhPage && next >= this.index
           ? this.kazakhContinuation(next, heard, offset, settled === "final") ??
-            (offset === 0 && next === this.index ? this.kazakhWindowStart(next, heard) : undefined)
-          : undefined;
+            (offset === 0 && next === this.index ? this.windowStart(next, heard) : undefined)
+          : follow && settled === "final" && this.russianPage && offset === 0 && next === this.index
+            ? this.windowStart(next, heard) : undefined;
         const jump = continuation ?? (follow ? this.resync(heard, offset, next) : undefined);
         if (!jump) break;
         skipped.push(...jump.skipped);

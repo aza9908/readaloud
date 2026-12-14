@@ -159,7 +159,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
   return <span className="shyraq-avatar" aria-hidden="true" data-speaking={playing} data-mood={mood}>
     <span className="shyraq-rig" ref={rig}>
-      <img src={flame} ref={image} width={384} height={384} alt="" draggable={false} />
+      <img src={flame} style={{ scale: "1.12 .87", transformOrigin: "50% 62.76%" }} ref={image} width={384} height={384} alt="" draggable={false} />
       <canvas ref={canvas} width={512} height={512} />
     </span>
     <span className="shyraq-tickle"

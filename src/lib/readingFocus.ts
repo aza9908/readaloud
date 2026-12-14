@@ -1,4 +1,5 @@
 import { RussianFlow } from "./russianFlow";
+import { CursorAuditor } from "./cursorAuditor";
 import { StreamFocus } from "./streamFocus";
 import { normalizeWord } from "./alignment";
 import { PredictiveFocus } from "./predictiveFocus";
@@ -76,6 +77,7 @@ export class ReadingFocus {
   private shown = 0;
   private visible = 0;
   readonly predict = new PredictiveFocus();
+  readonly auditor = new CursorAuditor();
   private readonly stream = new StreamFocus();
   private flow?: RussianFlow;
   /** Words the focus had passed that the verified cursor then had not: wrong optimistic highlights. */
@@ -128,7 +130,11 @@ export class ReadingFocus {
   /** Independent display evidence. Never call heard/confirm, reset the
    * primary phrase, or give a projection a new acoustic anchor here. */
   streamHint(text: string, final: boolean, seconds: number) {
-    if (seconds < this.predict.now - 0.45) return;
+    if (!this.auditor.allowHint(seconds, this.predict.now, this.predict.voicedNear(seconds - .65, seconds, 0))) {
+      this.stream.cancel();
+      this.flow?.cancel();
+      return;
+    }
     if (seconds >= this.repeatedAt) this.repeatedAt = this.cursor.sameRetry(text, this.firstToken) ? seconds : -Infinity;
     if (this.flow && this.predict.timing) {
       const voiced = !this.cursor.awaitingRetry && this.predict.timing.flowing(this.predict.now) &&
@@ -174,6 +180,7 @@ export class ReadingFocus {
   }
 
   frame(db: number, zcr: number, share: number, time: number) {
+    this.auditor.frame(db, zcr < .28 ? share : 0, time, this.cursor.cursor, zcr);
     this.predict.timing?.frame(db, zcr, share, time);
   }
 
@@ -194,6 +201,7 @@ export class ReadingFocus {
   }
 
   reset() {
+    this.auditor.reset(this.cursor.cursor);
     this.resetStream();
     this.phraseStart = this.cursor.cursor;
     this.retrying = this.cursor.awaitingRetry;

@@ -363,15 +363,20 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       }
       audioSeconds.inc({ route }, samples.length / SAMPLE_RATE);
       const refund = charge(uid, reading ? 1 : Math.ceil(samples.length / SAMPLE_RATE));
-      let answer, asrStart, asrEnd;
+      let answer, asrStart, asrEnd, cpuMs;
       try {
         // The page words around the cursor (optional, older apps send none): the decoder is biased towards them.
         // Swear words never leave the server as text (clean-transcript.js); page words are kept.
         if (reading) {
           const expect = expectedWords(data.expect);
+          const beforeCpu = process.cpuUsage();
           asrStart = performance.now();
           answer = cleanReading(await readAloud(samples, data.language, expect), expect);
           asrEnd = performance.now();
+          // All threads of this speech process, including overlapping work.
+          // This is a duration, not host utilisation or per-family CPU time.
+          const cpu = process.cpuUsage(beforeCpu);
+          cpuMs = (cpu.user + cpu.system) / 1000;
           answer = readingResult(answer, joined);
           noteReading?.(uid);
         } else if (sounds) answer = await pronounce(samples, data.word, data.language);
@@ -391,6 +396,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
           "input;dur=" + (asrStart - decodeStarted).toFixed(1),
           "asr;dur=" + (asrEnd - asrStart).toFixed(1),
           "align;dur=" + (finished - asrEnd).toFixed(1),
+          "processcpu;dur=" + cpuMs.toFixed(1),
         ].join(", "));
       }
       decodeTime.observe(decoded, { route });

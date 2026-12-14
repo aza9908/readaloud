@@ -16,13 +16,13 @@ import { agePicture, readerIllustrationBand } from "@/lib/ageIllustrations";
 import { glossaryFor } from "@/lib/glossary";
 import type { PageIllustration } from "@/lib/pageIllustrations";
 import type { Book, QuizScore } from "@/lib/types";
-import { buildTasks, type StoryTask } from "@/lib/readingTasks";
+import { buildTasks, chapterTask, remainingTasks, type StoryTask } from "@/lib/readingTasks";
 import { scoreSkills, skillsCopy } from "@/lib/literacy";
 import { SkillBreakdown } from "./SkillBreakdown";
 
 const COPY = {
   ru: {
-    title: "Вопросы от Шырақа", loading: "Шырақ придумывает вопросы…", of: "{i} из {n}",
+    title: "Вопросы от Bookser", loading: "Bookser придумывает вопросы…", of: "{i} из {n}",
     voice: "Ответить голосом", stop: "Готово", listening: "Слушаю…", transcribing: "Разбираю ответ…",
     type: "Написать ответ", placeholder: "Твой ответ", send: "Ответить", checking: "Проверяю ответ…",
     next: "Следующий вопрос", results: "Итог", skip: "Не знаю", yourAnswer: "Твой ответ",
@@ -33,7 +33,7 @@ const COPY = {
     stars: "{n} из 3 звёзд",
   },
   kk: {
-    title: "Шырақтың сұрақтары", loading: "Шырақ сұрақтар ойлап жатыр…", of: "{n} ішінен {i}",
+    title: "Bookser-дің сұрақтары", loading: "Bookser сұрақтар ойлап жатыр…", of: "{n} ішінен {i}",
     voice: "Дауыспен жауап беру", stop: "Дайын", listening: "Тыңдап тұрмын…", transcribing: "Жауабыңды тыңдап жатырмын…",
     type: "Жауапты жазу", placeholder: "Сенің жауабың", send: "Жауап беру", checking: "Жауабыңды тексеріп жатырмын…",
     next: "Келесі сұрақ", results: "Қорытынды", skip: "Білмеймін", yourAnswer: "Сенің жауабың",
@@ -44,7 +44,7 @@ const COPY = {
     stars: "3 жұлдыздың {n}",
   },
   en: {
-    title: "Questions from Shyraq", loading: "Shyraq is thinking of questions…", of: "{i} of {n}",
+    title: "Questions from Bookser", loading: "Bookser is thinking of questions…", of: "{i} of {n}",
     voice: "Answer by voice", stop: "Done", listening: "Listening…", transcribing: "Listening to your answer…",
     type: "Type my answer", placeholder: "Your answer", send: "Answer", checking: "Checking your answer…",
     next: "Next question", results: "See results", skip: "I don't know", yourAnswer: "Your answer",
@@ -75,12 +75,18 @@ interface Props {
   play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
   stopAudio: () => void;
   onFinished: (score?: QuizScore) => void;
+  chapter?: { first: boolean; complete: (entry: ChapterResult) => void };
+  previous?: ChapterResult[];
 }
 
+export type ChapterResult = { question: StoryTask; answer: Answered };
+const none: ChapterResult[] = [];
 type Answered = AnswerCheck & { answer: string; retry: boolean };
 
-export function ShyraqQuestions({ book, illustrations, language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished }: Props) {
+export function ShyraqQuestions({ book, illustrations, language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished, chapter, previous = none }: Props) {
   const c = COPY[guideLanguage];
+  const first = chapter?.first;
+  const resume = { ru: "Читать дальше", kk: "Оқуды жалғастыру", en: "Keep reading" }[guideLanguage];
   const [questions, setQuestions] = useState<StoryTask[] | null>(null);
   const labels = skillsCopy[guideLanguage];
   const [retry, setRetry] = useState(false);
@@ -113,6 +119,12 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
     // Preserve the previous endpoint for older apps. A failed request or an
     // invalid individual item falls back to the local book and its glossary.
     const load = async () => {
+      if (first !== undefined) {
+        // No network request and no unseen pages at this point.
+        const task = chapterTask(input, first);
+        setQuestions(task ? [task] : []);
+        return;
+      }
       const result = await ask<{ items: unknown[] }>("questions", {
         format: "reading-v2", ...input, text: passages[0], passages,
       }, value => Array.isArray(value.items));
@@ -121,11 +133,11 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
         if (art.kind === "initial" || art.language !== language || !art.alt || art.id.startsWith("motif-")) return [];
         return [{ label: art.alt, src: agePicture(art, readerIllustrationBand(age)), passage: book.pages[i] }];
       }).filter((scene, i, all) => all.findIndex(s => s.src === scene.src || s.label === scene.label) === i);
-      setQuestions(buildTasks(input, glossaryFor(book), result?.items, scenes));
+      setQuestions(remainingTasks(buildTasks(input, glossaryFor(book), result?.items, scenes), previous.map(r => r.question)));
     };
     const timer = window.setTimeout(() => void load(), 0);
     return () => { active.current = false; ignore = true; clearTimeout(timer); };
-  }, [language, guideLanguage, age, title, text, book, illustrations]);
+  }, [language, guideLanguage, age, title, text, book, illustrations, first, previous]);
 
   useEffect(() => {
     panel.current?.closest(".room-sheet")?.scrollTo({ top: 0, behavior: "instant" });
@@ -174,6 +186,7 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
     speech.reset();
     setNotice("");
     setRetry(false);
+    if (chapter && question && answered) { chapter.complete({ question, answer: answered }); return; }
     if (questions && index + 1 < questions.length) setIndex(index + 1);
     else setDone(true);
   }
@@ -196,10 +209,12 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
   }
 
   const total = questions?.length ?? 0;
-  const score = scoreSkills(questions ?? [], answers.map(a => ({ correct: a.verdict === "right", retry: a.retry })));
-  const right = answers.filter(a => a?.verdict === "right").length;
-  const partly = answers.filter(a => a?.verdict === "partly").length;
-  const stars = total ? Math.max(1, Math.round(((right + partly / 2) / total) * 3)) : 0;
+  const allQuestions = [...previous.map(r => r.question), ...questions ?? []];
+  const allAnswers = [...previous.map(r => r.answer), ...answers];
+  const score = scoreSkills(allQuestions, allAnswers.map(a => ({ correct: a.verdict === "right", retry: a.retry })));
+  const right = allAnswers.filter(a => a?.verdict === "right").length;
+  const partly = allAnswers.filter(a => a?.verdict === "partly").length;
+  const stars = total ? Math.max(1, Math.round(((right + partly / 2) / score.total) * 3)) : 0;
   const listening = serverVoice ? clip.stage === "recording" : speech.stage === "listening";
   const busy = serverVoice ? clip.stage === "requesting" || clip.stage === "transcribing" : speech.stage === "model" || speech.stage === "microphone" || speech.stage === "finishing";
   const voiceAvailable = serverVoice || speech.supported;
@@ -207,7 +222,7 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
   const mood = checking || busy ? "think" : listening ? "listen" : answered ? (answered.verdict === "right" ? "celebrate" : "encourage") : "hello";
 
   return (
-    <RoomSheet title={c.title} className="guide-sheet shyraq-dialog shyraq-questions space-y-4">
+    <RoomSheet title={chapter ? labels.think : c.title} className="guide-sheet shyraq-dialog shyraq-questions space-y-4">
       <div ref={panel} hidden />
       {questions === null ? (
         <div className="text-center py-8" role="status">
@@ -228,13 +243,13 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
             <div className="retell-stars" role="img" aria-label={c.stars.replace("{n}", String(stars))}>
               {[1, 2, 3].map(n => <Star key={n} size={34} strokeWidth={2.4} aria-hidden="true" data-on={n <= stars || undefined} />)}
             </div>
-            <p className="font-display font-bold text-lg">{c.score.replace("{n}", String(score.correct)).replace("{total}", String(total))}</p>
+            <p className="font-display font-bold text-lg">{c.score.replace("{n}", String(score.correct)).replace("{total}", String(score.total))}</p>
           </div>
           <SkillBreakdown skills={score.skills} language={guideLanguage} />
           <button className="btn-primary w-full" onClick={() => { stopAudio(); onFinished(score); }}>{c.finish}</button>
           <ol className="question-summary" lang={guideLanguage}>
-            {questions.map((q, i) => <li key={i} data-verdict={answers[i]?.verdict ?? "wrong"}>
-              <span className="question-mark" aria-label={c[answers[i]?.verdict ?? "wrong"]}>{answers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : answers[i]?.verdict === "partly" ? "½" : <Lightbulb size={16} strokeWidth={2.4} aria-hidden="true" />}</span>
+            {allQuestions.map((q, i) => <li key={i} data-verdict={allAnswers[i]?.verdict ?? "wrong"}>
+              <span className="question-mark" aria-label={c[allAnswers[i]?.verdict ?? "wrong"]}>{allAnswers[i]?.verdict === "right" ? <Check size={18} strokeWidth={3} aria-hidden="true" /> : allAnswers[i]?.verdict === "partly" ? "½" : <Lightbulb size={16} strokeWidth={2.4} aria-hidden="true" />}</span>
               <span><b>{q.question}</b><br /><span lang={language}>{q.answer}</span></span>
             </li>)}
           </ol>
@@ -272,7 +287,7 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
                 </p>
                 {answered.answer && <p className="answer-said"><span>{c.yourAnswer}:</span> <span lang={language}>{answered.answer}</span></p>}
               </div>
-              <button className="btn-primary w-full" onClick={next}>{index + 1 < total ? c.next : c.results}</button>
+              <button className="btn-primary w-full" onClick={next}>{chapter ? resume : index + 1 < total ? c.next : c.results}</button>
             </>
           ) : checking ? (
             <p role="status" className="text-center font-bold">{c.checking}</p>
@@ -307,10 +322,10 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
           )}
         </div>
       ) : null}
-      {!done && !checking && !listening && !busy && <button className="btn-ghost w-full" type="button" onClick={() => {
+      {!(chapter && answered) && !done && !checking && !listening && !busy && <button className="btn-ghost w-full" type="button" onClick={() => {
         active.current = false;
         stopAudio(); clip.cancel(); speech.cancel(); onFinished();
-      }}>{labels.leave}</button>}
+      }}>{chapter ? resume : labels.leave}</button>}
     </RoomSheet>
   );
 }

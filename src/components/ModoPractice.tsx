@@ -120,7 +120,7 @@ function PracticeRun({ uid, profileId, language, close }: Props) {
     if (run && !finished) setConfirm(true);
     else close();
   }
-  return <RoomSheet title={t.practice} className="modo-sheet" onClose={exit} returnFocus=".study-mode">
+  return <RoomSheet title={t.practice} className="modo-sheet" onClose={exit} returnFocus=".guide-settings-button">
     <div className="modo-content" ref={root} lang={uiLanguage}>
       <header>
         <strong>{t.practice}<small>{t.grade}</small></strong>

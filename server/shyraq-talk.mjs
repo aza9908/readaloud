@@ -133,7 +133,7 @@ export function shortReply(text, limit = 2) {
 export const LINES = {
   ru: {
     hello: ["Привет! Как у тебя дела?", "Привет-привет! Что у тебя сегодня нового?", "Привет! Я так рад тебя слышать, как настроение?"],
-    who: "Я Шырақ, маленький огонёк-помощник, а не человек. А ты любишь сказки?",
+    who: "Я Bookser, маленький огонёк-помощник, а не человек. А ты любишь сказки?",
     about: title => title ? `Эта книга называется «${title}».` : "Это наша книга.",
     here: quote => `Вот что здесь написано: «${quote}».`,
     next: "Что будет дальше, узнаем на следующей странице. Как думаешь, что там случится?",
@@ -171,7 +171,7 @@ export const LINES = {
   },
   kk: {
     hello: ["Сәлем! Қалың қалай?", "Сәлем-сәлем! Бүгін не жаңалық бар?", "Сәлем! Сені естігеніме қуаныштымын, көңіл-күйің қалай?"],
-    who: "Мен Шырақпын, кішкентай көмекші отпын, адам емеспін. Сен ертегі жақсы көресің бе?",
+    who: "Менің атым Bookser. Мен кішкентай көмекші отпын, адам емеспін. Сен ертегі жақсы көресің бе?",
     about: title => title ? `Бұл кітаптың аты «${title}».` : "Бұл біздің кітабымыз.",
     here: quote => `Мұнда былай жазылған: «${quote}».`,
     next: "Әрі қарай не болатынын келесі беттен білеміз. Сен қалай ойлайсың, не болады?",
@@ -209,7 +209,7 @@ export const LINES = {
   },
   en: {
     hello: ["Hi! How are you today?", "Hello there! What's new with you today?", "Hi! I'm so happy to hear you, how are you feeling?"],
-    who: "I'm Shyraq, a little helper flame, not a person. Do you like stories?",
+    who: "I'm Bookser, a little helper flame, not a person. Do you like stories?",
     about: title => title ? `This book is called "${title}".` : "This is our book.",
     here: quote => `Here is what it says: "${quote}".`,
     next: "We'll find out what happens next on the next page. What do you think will happen?",

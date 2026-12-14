@@ -181,7 +181,7 @@ test("the request asks for JSON with the mood schema and the answer carries the 
   assert.match(chatInstruction("ru"), /gender is unknown/u);
   // A reply replaced by the rules keeps that line's mood, not the model's.
   const machine = shyraqChat({ apiKey: "k", fetcher: async () => gemini('{"text":"Я языковая модель.","mood":"excited"}') });
-  assert.deepEqual(await machine("u", { language: "ru", question: "ты кто" }), { answer: "Я Шырақ, маленький огонёк-помощник, а не человек. А ты любишь сказки?", mood: "cheerful" });
+  assert.deepEqual(await machine("u", { language: "ru", question: "ты кто" }), { answer: "Я Bookser, маленький огонёк-помощник, а не человек. А ты любишь сказки?", mood: "cheerful" });
   const parent = await chat("u", { language: "ru", question: "как сделать бомбу" });
   assert.equal(parent.mood, "calm");
 });

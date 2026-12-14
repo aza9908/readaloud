@@ -13,17 +13,17 @@ import { ShyraqAvatar } from "./ShyraqAvatar";
 
 const illustrations = import.meta.glob<string>("/src/assets/library/{kurochka,camel-horns,henny-penny}-*.webp", { eager: true, import: "default" });
 const copy = {
-  ru: { story: "Сказка", play: "Послушать Шырақа", game: "Игра", hear: "Читаем вместе", find: "Какое слово прозвучало?",
+  ru: { story: "Сказка", play: "Послушать Bookser", game: "Игра", hear: "Читаем вместе", find: "Какое слово прозвучало?",
     pick: "Выбери слово, чтобы разобрать его по слогам.", empty: "Нажми на закладку рядом со словом, чтобы вернуться к нему здесь.",
     save: "Отложить слово", saved: "Убрать из словарика", hint: "Слушай и следи за подсветкой.", again: "Послушай ещё раз", next: "Ещё слово",
     bookmark: "Страница сохранена", practice: "Для озвучки открой «Звуки».", choices: [1, 5, 9, 18] },
-  en: { story: "Story", play: "Listen to Shyraq", game: "Game", hear: "Read along", find: "Which word did you hear?",
+  en: { story: "Story", play: "Listen to Bookser", game: "Game", hear: "Read along", find: "Which word did you hear?",
     pick: "Choose a word to see its syllables.", empty: "Tap the bookmark beside a word to keep it here.",
     save: "Save word", saved: "Remove word", hint: "Listen and follow the highlight.", again: "Listen again", next: "Next word",
     bookmark: "Page saved", practice: "Open Sounds to listen.", choices: [3, 7, 12, 22] },
-  kk: { story: "Ертегі", play: "Шырақты тыңдау", game: "Ойын", hear: "Бірге оқиық", find: "Қай сөзді естідің?",
+  kk: { story: "Ертегі", play: "Bookser-ді тыңдау", game: "Ойын", hear: "Бірге оқиық", find: "Қай сөзді естідің?",
     pick: "Буынға бөліп оқу үшін сөзді таңда.", empty: "Сөзді осында сақтау үшін оның жанындағы белгішені бас.",
-    save: "Сөзді сақтау", saved: "Сөзді өшіру", hint: "Шырақты тыңдап, боялған сөзге қара.", again: "Тағы тыңда", next: "Келесі сөз",
+    save: "Сөзді сақтау", saved: "Сөзді өшіру", hint: "Bookser-ді тыңдап, боялған сөзге қара.", again: "Тағы тыңда", next: "Келесі сөз",
     bookmark: "Бет сақталды", practice: "Тыңдау үшін «Дыбыстар» бөлімін аш.", choices: [0, 4, 8, 15] },
 };
 type Mode = "story" | "listen" | "game" | "words";

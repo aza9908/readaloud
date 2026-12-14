@@ -240,7 +240,7 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   c.lineCap = "round";
   c.lineJoin = "round";
   const height = Math.max(0, p.lift);
-  oval(c, faceX, 367, 74 - height * 1.5, 10 - height * .25, "#45182722");
+  oval(c, faceX, 352, 82 - height * 1.5, 10 - height * .25, "#45182722");
   const glow = c.createRadialGradient(faceX, 198, 40, faceX, 198, 183);
   glow.addColorStop(0, paint?.([255, 172, 54], [253, 45, 34], [86, 201, 255], .69) ?? "#ffac36b0");
   glow.addColorStop(.65, paint?.([255, 184, 51], [255, 79, 45], [71, 178, 255], .39) ?? "#ffb83363");
@@ -253,11 +253,16 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   c.translate(faceX, faceY - p.lift);
   c.rotate(p.tilt * Math.PI / 180);
   c.scale(1 - p.stretch * .52, 1 + p.stretch);
+  // Round both the resting and expressive flame around the same face.
+  // Keep eyes, smile and arms independent of the body proportions.
+  c.save();
+  c.scale(1.12, .87);
   if (frame.flame && paint) {
     if (frame.flame.amount < 1) blendBody(c, flame, frame.flame, paint);
     else talkingBody(c, frame.flame, paint);
   }
   else c.drawImage(flame, -faceX, -faceY, 384, 384);
+  c.restore();
   eyes(c, p, blink, paint);
   mouth(c, frame);
   arm(c, -1, p.lx, p.ly, 0, 0, paint);

@@ -55,9 +55,9 @@ const PAGE_COMMAND: Record<Language, RegExp> = {
 };
 
 const tickleCopy = {
-  ru: { action: "Пощекотать Шырақа", hint: "Давай поболтаем! Коснись меня, и я засмеюсь.", reply: "Хи-хи! Перестань!" },
-  kk: { action: "Шырақты қытықтау", hint: "Сөйлесейік! Мені түртсең, күлемін.", reply: "Хи-хи! Қойшы!" },
-  en: { action: "Tickle Shyraq", hint: "Let’s talk! Tap me to make me giggle.", reply: "Hee hee! Stop it!" },
+  ru: { action: "Пощекотать Bookser", hint: "Давай поболтаем! Коснись меня, и я засмеюсь.", reply: "Хи-хи! Перестань!" },
+  kk: { action: "Bookser-ді қытықтау", hint: "Сөйлесейік! Мені түртсең, күлемін.", reply: "Хи-хи! Қойшы!" },
+  en: { action: "Tickle Bookser", hint: "Let’s talk! Tap me to make me giggle.", reply: "Hee hee! Stop it!" },
 };
 
 const moods: Record<TalkSession["state"], ShyraqMood> = {

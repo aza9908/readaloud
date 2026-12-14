@@ -1,0 +1,129 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { CursorAuditor } from "../src/lib/cursorAuditor.ts";
+import { ReadingFocus } from "../src/lib/readingFocus.ts";
+import { ReadingMotion } from "../src/lib/readingMotion.ts";
+import { ReadingAudio } from "../src/lib/readingAudio.ts";
+import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
+import { hasWordSound } from "../src/lib/readingAttempt.ts";
+
+for (const [language, text] of [["ru","мама мыла раму"], ["kk","қоңыр қаз ұшты"], ["en","a little kitten"]]) {
+  test(language + " • silent or stale streaming packets cannot move the highlight or grant credit", () => {
+    const cursor = new VerifiedReadingCursor();
+    cursor.setPage(text.split(" "), 0, language);
+    const focus = new ReadingFocus(cursor);
+    focus.setPage(text.split(" "), language);
+    for (let i = 1; i <= 150; i++) {
+      focus.frame(-100, 0, 0, i / 100);
+      focus.tick(i / 100);
+      if (i === 72 || i === 82) focus.streamHint(text, i === 82, i / 100);
+      assert.equal(focus.motionTarget, 0);
+    }
+    focus.frame(-23, .09, .6, 1.51);
+    focus.streamHint(text, true, .8);
+    assert.equal(focus.motionTarget, 0);
+    assert.equal(cursor.cursor, 0);
+    assert.equal(focus.auditor.counts.silentHints, 2);
+    assert.equal(focus.auditor.counts.lateHints, 1);
+  });
+}
+
+for (const l of ["ru","kk"]) test(l + " • quiet speech is detected above stationary 60 Hz rumble", () => {
+  const raw = readFileSync(new URL("./fixtures/device-speech/fluent-" + l + ".s16", import.meta.url));
+  const samples = Float32Array.from(new Int16Array(raw.buffer, raw.byteOffset, raw.length/2), n => n/32768);
+  const rms = Math.sqrt(samples.reduce((acc, n) => acc+n*n,0)/samples.length);
+  const capture = new ReadingAudio(16000, () => false, true);
+  let voices = 0;
+  capture.onLevel = (_, voice) => { if (voice) voices++; };
+  const push = start => capture.push(Float32Array.from({length:320},(_,i) =>
+    .005*Math.sin((start+i)*Math.PI*120/16000) + (samples[start+i-16000] ?? 0)*.002/rms));
+  for (let i=0; i<16000; i+=320) push(i);
+  const before = voices;
+  assert.ok(before < 6, "the steady background must not hold the gate open");
+  for (let i=16000; i<samples.length+16000; i+=320) push(i);
+  assert.ok(voices > before + 20);
+  assert.ok(capture.snapshot());
+});
+
+test("a delayed answer keeps a real word but cannot add a second one in the silent tail", () => {
+  const audio = new ReadingAudio(16000, () => false, true);
+  for (let i=0; i<100; i++) audio.push(Float32Array.from({length:320},(_,k) =>
+    i<25 ? .05*Math.sin((i*320+k)*.1) : 0));
+  const s = audio.snapshot();
+  assert.ok(s?.final);
+  let text;
+  audio.accept(s, {text:"дома был", tokens:["дома"," ","был"], timestamps:[.15,.20,s.voiceEnd+.2]}, 2, t => {text=t;});
+  assert.equal(text, "дома");
+});
+
+test("decaying notification sounds cannot stand in for a second try", () => {
+  const bell = Float32Array.from({length:10240}, (_,i)=>Math.exp(-i/5600)*.15*
+    (Math.sin(i*2*Math.PI*360/16000)+Math.sin(i*2*Math.PI*750/16000)));
+  assert.equal(hasWordSound(bell,16000),false);
+});
+
+test("stalls reset only with progress or explicit restart and display never bursts", () => {
+  const audit = new CursorAuditor(), motion = new ReadingMotion(audit);
+  audit.reset(0);
+  for (let i=1; i<310; i++) audit.frame(-32 + i%2*5, .65, i/100, 0);
+  assert.ok(audit.needsRecovery);
+  assert.equal(audit.counts.stalls, 1);
+  audit.frame(-31,.65,3.11,1);
+  assert.ok(!audit.needsRecovery);
+  motion.aim(5,1,8);
+  assert.deepEqual([0,59,60,3000,3000,3060].map(t => motion.step(t)),[1,1,2,3,3,4]);
+  assert.equal(audit.allowPaint(2,4000),false);
+  assert.equal(audit.allowPaint(7,4000),false);
+  motion.reset(0);
+  assert.equal(motion.index,0);
+});
+
+test("a fused Russian preposition at a window cut requires a unique final anchor and gets no credit", () => {
+  const make = tail => {
+    const c = new VerifiedReadingCursor();
+    c.setPage(("Сказка В нём всем хватило места даже медведю"+tail).split(" "),0,"ru");
+    c.confirm("сказка");
+    return c;
+  };
+  const heard = "днём всем хватило места даже медведю";
+  assert.equal(make("").confirm(heard,false).advanced,0);
+  assert.equal(make("").confirm("днём всем хватило").advanced,0);
+  assert.equal(make(" всем хватило места").confirm(heard).advanced,0);
+  const result = make("").confirm(heard);
+  assert.deepEqual(result.skipped,[1,2]);
+  assert.equal(result.matched,5);
+});
+
+import { revealDistance } from "../src/lib/readerViewport.ts";
+import { releaseFromHtml, releasePages, releaseUrl } from "../src/lib/webRelease.ts";
+
+test("a side panel cannot scroll a visible line of verse; a phone dock reveals covered lines", () => {
+  const title = {left:0,right:1300,top:0,bottom:90};
+  const controls = {left:0,right:355,top:160,bottom:610};
+  const line = {left:420,right:535,top:520,bottom:557};
+  assert.equal(revealDistance(line,750,title,controls),0);
+  assert.equal(revealDistance({...line,top:96,bottom:132},750,title,controls),0);
+  assert.ok(revealDistance({...line,top:85,bottom:121},750,title,controls)<0);
+  const phone = {left:0,right:390,top:550,bottom:800};
+  assert.ok(revealDistance({...line,left:40,right:140},800,title,phone)>0);
+  assert.equal(revealDistance({...line,left:40,right:140,top:99,bottom:720},800,title,phone),0);
+});
+
+test("installed web updates preserve the profile and fragment and wait outside reading", () => {
+  const old = "https://bookser.airl.kz/library?profile=kid#books";
+  const v = releaseFromHtml('<script type="module" crossorigin src="/assets/index-a_B-2.js"></script>');
+  assert.equal(v, "a_B-2");
+  assert.equal(releaseFromHtml('<script src="https://elsewhere/assets/index-aa.js"></script>'),undefined);
+  assert.equal(releaseUrl(releaseUrl(old, v)), old);
+  assert.equal(releasePages.has("/read/abc"),false);
+  assert.equal(releasePages.has("/library"),true);
+});
+
+test("Bookser is heard as Буксер in Cyrillic stories", () => {
+  for (const lang of ["ru","kk"]) {
+    const c = new VerifiedReadingCursor();
+    c.setPage(["Bookser."],0,lang);
+    assert.equal(c.confirm("буксер").matched,1);
+  }
+});

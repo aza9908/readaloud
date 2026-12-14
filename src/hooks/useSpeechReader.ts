@@ -17,6 +17,7 @@
  *   independently of the verified cursor used for rewards.
  */
 
+import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
@@ -81,6 +82,7 @@ export interface SpeechReaderApi {
   /** Verified position for rewards, bookmarks and practice. */
   subscribeCursor: (fn: (index: number) => void) => () => void;
   getCursor: () => number;
+  mayPlayHint: () => boolean;
   start: () => void;
   pause: () => void;
   useDevice: (() => void) | null;
@@ -153,6 +155,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const wantListeningRef = useRef(false);
   const endRef = useRef<(() => void) | null>(null);
   const wordElsRef = useRef(new Map<number, HTMLElement>());
+  const decisions = useRef(new Map<number, "verified" | "skipped">());
   const currentElRef = useRef<HTMLElement | null>(null);
   const pageEndTimer = useRef<number>();
   const followFrame = useRef<number>();
@@ -162,19 +165,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if (!listeningRef.current) return;
       const current = currentElRef.current;
       if (!current || !current.isConnected) return;
-      const top = Math.max(0, document.querySelector(".reader-toolbar")?.getBoundingClientRect().bottom ?? 0) + 8;
-      const dock = document.querySelector(".reader-controls")?.getBoundingClientRect();
-      const bottom = Math.min(window.innerHeight, dock && dock.bottom > top ? dock.top : window.innerHeight) - 8;
-      const rect = current.getBoundingClientRect();
-      if (bottom > top && (rect.top < top || rect.bottom > bottom)) {
-        // Leave room for the next line so punctuation, font rounding and
-        // minor height changes in the dock do not cause repeated tiny scrolls.
-        const inset = Math.min(rect.height * 1.25, Math.max(0, (bottom - top - rect.height) / 3));
-        const delta = rect.top < top ? rect.top - top - inset : rect.bottom - bottom + inset;
-        if (Math.abs(delta) > 1) window.scrollBy({
-          top: delta, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-        });
-      }
+      revealWord(current);
     });
   }, []);
   const pageDoneRef = useRef(false);
@@ -195,6 +186,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       cursorSubsRef.current.delete(fn);
     };
   }, []);
+  const mayPlayHint = useCallback(() => !!listeningRef.current && wantListeningRef.current &&
+    !guideSpeakingRef.current && (engine !== "server" || !!server?.canPrompt), [engine, server]);
   const getCursor = useCallback(() => alignerRef.current.cursor, []);
 
   // ── Microphone meter: shows the child (and the parent) that the voice is reaching the reader.
@@ -219,7 +212,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const heardRef = useRef<HTMLElement[]>([]);
   // The last word stays current until the verified cursor completes the page.
   const shownFocusRef = useRef(0);
-  const motion = useRef(new ReadingMotion());
+  const motion = useRef(new ReadingMotion(focusRef.current.auditor));
   const motionFrame = useRef<number>();
   const resetMotion = useCallback((index: number) => {
     if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
@@ -292,13 +285,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     aimFocus(focusRef.current.motionTarget);
   }, [aimFocus]);
   const showTick = useCallback((time: number) => {
-    if (!PredictiveFocus.tuning.passDelay && !focusRef.current.predict.timing) return;
     focusRef.current.tick(time);
     aimFocus(focusRef.current.motionTarget);
   }, [aimFocus]);
 
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
+    decisions.current.clear();
     alignerRef.current.setPage(words, 0, language);
     focusRef.current.setPage(words, language);
     resetMotion(alignerRef.current.cursor);
@@ -441,6 +434,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       el.removeAttribute("aria-current");
       el.classList.remove("word-read", "word-current", "word-pending");
       el.classList.toggle("word-error", issueRef.current?.index === index);
+      el.classList.toggle("word-verified", decisions.current.get(index) === "verified");
+      el.classList.toggle("word-skipped", decisions.current.get(index) === "skipped");
       // Refs are reattached on font-size, syllable and keyboard-focus changes.
       const heard = index >= cursor && index < visible;
       el.classList.toggle("word-heard", heard);
@@ -505,11 +500,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         if (i < shownFocusRef.current) paintWord(i, "read");
         const element = wordElsRef.current.get(i);
         element?.classList.remove("word-error", "word-skipped");
-        if (passed?.has(i)) { element?.classList.add("word-skipped"); continue; }
+        if (passed?.has(i)) { decisions.current.set(i, "skipped"); element?.classList.add("word-skipped"); continue; }
         if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+          decisions.current.set(i, "verified");
           element?.classList.add("word-verified");
           verified.push(i);
         } else if (!passed && (skipped as number) > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+          decisions.current.set(i, "skipped");
           element?.classList.add("word-skipped");
         }
       }
@@ -525,6 +522,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   function creditLate(indices: number[]) {
     for (const index of indices) {
       const element = wordElsRef.current.get(index);
+      decisions.current.set(index, "verified");
       element?.classList.remove("word-skipped", "word-error");
       element?.classList.add("word-verified");
     }
@@ -682,11 +680,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         ready,
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
-        frame: focusRef.current.predict.timing ? (db, zcr, share, time) => {
+        frame: (db, zcr, share, time) => {
           if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) {
             focusRef.current.frame(db, zcr, share, time);
           }
-        } : undefined,
+        },
         nucleus: nucleus => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showNucleus(nucleus); },
         tick: time => { if (wantListeningRef.current && listeningRef.current && !guideSpeakingRef.current) showTick(time); },
         level: showLevel,
@@ -703,6 +701,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           focusRef.current.streamHint(text, final, time);
           aimFocus(focusRef.current.motionTarget);
         },
+        stalled: () => focusRef.current.auditor.needsRecovery,
         retrying: () => alignerRef.current.awaitingRetry,
         transcript: (text, final, stablePartial, attempt) => {
           if (wantListeningRef.current && listeningRef.current) return transcriptRef.current(text, final, true, stablePartial, attempt);
@@ -947,6 +946,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     (index: number) => {
       clearTimeout(pageEndTimer.current);
       pageDoneRef.current = false;
+      decisions.current.clear();
       alignerRef.current.seek(index);
       if (device?.resetReading() || server?.resetReading()) alignerRef.current.beginRecognition();
       issueRef.current = null; setIssue(null);
@@ -987,7 +987,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     wpm,
     elapsedMs,
     isListening,
-    isSupported, isStarting, engine, deviceStage, deviceDownloadMB, speechError, listeningHint, issue, pauseForGuide, acceptPractice,
+    isSupported, isStarting, engine, mayPlayHint, deviceStage, deviceDownloadMB, speechError, listeningHint, issue, pauseForGuide, acceptPractice,
     subscribeFocus,
     subscribeCursor,
     getCursor,

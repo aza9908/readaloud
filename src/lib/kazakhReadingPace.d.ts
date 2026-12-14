@@ -16,7 +16,7 @@ export class CtcReading {
   constructor(pace: ReadingPace, options?: { leftContext?: number; rightContext?: number; minWindow?: number; contextUntil?: number });
   readonly contextUntil: number;
   closed: TimedWord[];
-  read(result: TimedTranscript, offset: number, end: number, segmentStart: number, final: boolean, forced?: boolean, slowKazakh?: boolean): {
+  read(result: TimedTranscript, offset: number, end: number, segmentStart: number, final: boolean, forced?: boolean, slowDecode?: boolean): {
     text?: string;
     lostBoundary?: boolean;
     verified?: TimedWord[];

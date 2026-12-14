@@ -19,7 +19,7 @@ const KAZAKH_ONLY = /[ӘәҒғҚқҢңӨөҰұҮүҺһІі]/u;
 /** Latin words that belong in every language: brand and browser names, units, licences. */
 const LATIN_OK = /\b(?:Bookser|Safari|Chrome|CC|BY|SA|MB)\b/gu;
 /** Words spelt the same in Russian and Kazakh. */
-const SAME_IN_RU_AND_KK = new Set(["Лицензия", "Шырақ"]);
+const SAME_IN_RU_AND_KK = new Set(["Лицензия", "Bookser"]);
 
 /** Every string a table yields, functions called with sample arguments. */
 function strings(value, path = "") {
@@ -55,7 +55,7 @@ function checkTable(name, table) {
   byLanguage.ru.forEach(([path, ru], i) => {
     const kk = byLanguage.kk[i][1];
     if (ru === kk && !SAME_IN_RU_AND_KK.has(ru)) assert.fail(`${path}: the Kazakh text is the Russian one: ${ru}`);
-    if (ru === byLanguage.en[i][1] && /\p{L}/u.test(ru)) assert.fail(`${path}: the English text is the Russian one`);
+    if (ru !== "Bookser" && ru === byLanguage.en[i][1] && /\p{L}/u.test(ru)) assert.fail(`${path}: the English text is the Russian one`);
   });
 }
 

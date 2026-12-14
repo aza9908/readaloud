@@ -102,7 +102,7 @@ export class CtcReading {
     return next[0] && next[0].start < last.end - 0.05 ? null : next;
   }
 
-  read(result, offset, end, segmentStart, final, forced = false, slowKazakh = false) {
+  read(result, offset, end, segmentStart, final, forced = false, slowDecode = false) {
     const timed = timedWords(result, offset);
     const heard = timed.filter(word => word.start >= this.contextUntil - 0.02);
     // Never replay prepended context as a fresh attempt, even on an empty or revised final.
@@ -156,10 +156,10 @@ export class CtcReading {
     const verified = words.slice(0,stable);
     const text = verified.map(word => word.text).join(" ");
     const boundary = verified.at(-1).start - this.leftContext;
-    // Slow Kazakh decodes can run into the forced mid-word cut before
+    // Slow decodes can run into the forced mid-word cut before
     // the next result. Drop only agreed speech, retaining the same left
     // context, pronunciation guard and word-time overlap as a normal cut.
-    const minimum = slowKazakh && agreed > 0 && stable >= 3 ? Math.min(2.8, this.minWindow) : this.minWindow;
+    const minimum = slowDecode && agreed > 0 && stable >= 3 ? Math.min(2.8, this.minWindow) : this.minWindow;
     const cut = end - offset >= minimum && boundary > offset + 0.55 ? boundary : undefined;
     return {text, verified, cut, ...partial};
   }

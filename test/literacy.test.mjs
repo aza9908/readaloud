@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { passagesFor, readingPlan, validItem } from "../server/readingPlan.mjs";
 import { retellService } from "../server/retell.mjs";
 import { saveCheckpoint } from "../server/checkpoint.mjs";
-import { buildTasks } from "../src/lib/readingTasks.ts";
+import { buildTasks, chapterTask, remainingTasks } from "../src/lib/readingTasks.ts";
 import { canUseGradeFour, gradeFourLength, processes, retellCheckpoints, scoreSkills } from "../src/lib/literacy.ts";
 import { MODO_MS, practicePaper, practiceScore, secondsLeft } from "../src/lib/modo.ts";
 import { readingReport } from "../src/lib/readingReport.ts";
@@ -128,4 +128,26 @@ test("server checkpoints do not count a repeated snapshot twice or let manual sk
 test("both grade-four activities require the active reader to be at least ten", () => {
   for (const age of [undefined, null, NaN, Infinity, "10", 6, 7, 8, 9, 9.9]) assert.equal(canUseGradeFour(age), false);
   for (const age of [10, 11, 12, 13, 14]) assert.equal(canUseGradeFour(age), true);
+});
+
+test("in-story checkpoints use only the finished chapter and count once in the same ten tasks", () => {
+  for (const age of [7,10]) for (const book of books) {
+    const full = input(book,age), tasks = buildTasks(full,book.glossary);
+    let from = 0;
+    const attempted = [];
+    for (const to of retellCheckpoints(book.pages.length)) {
+      const chapter = book.pages.slice(from,to+1).join("\n\n");
+      const q = chapterTask({...full, text:chapter},from===0);
+      assert.ok(q, book.title);
+      assert.ok(q.evidence.split("\n\n").every(p => chapter.includes(p)), book.title);
+      assert.ok(q.choices.includes(q.answer), book.title);
+      attempted.push(q);
+      from = to + 1;
+    }
+    const combined = [...attempted,...remainingTasks(tasks, attempted)];
+    assert.equal(combined.length, 10);
+    assert.deepEqual(counts(combined), counts(tasks));
+    assert.equal(new Set(combined.map(q=>q.task)).size,10);
+    assert.equal(remainingTasks(tasks, []).length,10);
+  }
 });

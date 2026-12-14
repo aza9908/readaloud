@@ -5,7 +5,7 @@
  */
 export const shyraqCopy = {
   ru: {
-    open: "Спросить Шырақа", close: "Закрыть", hello: "Помочь со словом или прочитать тебе всю страницу?",
+    open: "Спросить Bookser", close: "Закрыть", hello: "Помочь со словом или прочитать тебе всю страницу?",
     word: "Как звучит слово?", page: "Прочитай страницу", story: "Что на картинке?",
     placeholder: "Спроси о слове, странице или картинке", question: "Напиши свой вопрос", send: "Спросить",
     mic: "Спросить голосом", stopMic: "Готово", listening: "Говори, я слушаю…", wait: "Разбираю вопрос…",
@@ -14,7 +14,7 @@ export const shyraqCopy = {
     wordReply: "Послушай, как звучит", audioError: "Давай ещё раз или выбери вопрос ниже.",
   },
   kk: {
-    open: "Шырақтан сұра", close: "Жабу", hello: "Сөзді айтып берейін бе, әлде бүкіл бетті оқып берейін бе?",
+    open: "Bookser-ден сұра", close: "Жабу", hello: "Сөзді айтып берейін бе, әлде бүкіл бетті оқып берейін бе?",
     word: "Сөз қалай айтылады?", page: "Бетті оқып бер", story: "Суретте не бар?",
     placeholder: "Сөз, бет немесе сурет туралы сұра", question: "Сұрағыңды жаз", send: "Сұрау",
     mic: "Дауыстап сұрау", stopMic: "Дайын", listening: "Айта бер, тыңдап тұрмын…", wait: "Сұрағыңды тыңдап жатырмын…",
@@ -23,7 +23,7 @@ export const shyraqCopy = {
     wordReply: "Қалай айтылатынын тыңдап көр", audioError: "Қайта сұрап көр немесе төменнен сұрақ таңда.",
   },
   en: {
-    open: "Ask Shyraq", close: "Close", hello: "Would you like to hear a word or the whole page?",
+    open: "Ask Bookser", close: "Close", hello: "Would you like to hear a word or the whole page?",
     word: "How do I say this word?", page: "Read the page", story: "What’s in the picture?",
     placeholder: "Ask about the word, page, or picture", question: "Type your question", send: "Ask",
     mic: "Ask by voice", stopMic: "Done", listening: "Go on, I'm listening…", wait: "Listening to your question…",

@@ -77,12 +77,12 @@ function extractRu(text) {
     facts.push({ kind: "pet", value: pet, say: `${RU_PETS[RU_PET_ACC[m[1]]]} ${pet}` });
   }
   m = /я (?:очень |так )?(люблю|обожаю)\s+([^.,!?]{2,40})/u.exec(plain);
-  if (m && !/^(тебя|с тобой|шырак)/u.test(m[2])) {
+  if (m && !/^(тебя|с тобой|шырак|буксер|bookser)/u.test(m[2])) {
     const value = words(m[2], 4);
     facts.push({ kind: "like", value, say: `ты ${m[1] === "люблю" ? "любишь" : "обожаешь"} ${value}` });
   }
   m = /мне (?:очень |так )?(нравится|нравятся)\s+([^.,!?]{2,40})/u.exec(plain);
-  if (m && !/^(с тобой|говорить с тобой|шырак)/u.test(m[2])) {
+  if (m && !/^(с тобой|говорить с тобой|шырак|буксер|bookser)/u.test(m[2])) {
     const value = words(m[2], 4);
     facts.push({ kind: "like", value, say: `тебе ${m[1]} ${value}` });
   }

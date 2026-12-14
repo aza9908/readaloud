@@ -13,10 +13,10 @@ const { rateLimiter, clientAddress } = require("./ops");
 
 const BYTES_PER_MS = 32; // mono 16 kHz signed little-endian PCM
 const MAX_STREAMS = 8;
-// A delayed Kazakh socket can deliver multiple microphone blocks at once.
+// A delayed 20 ms socket can deliver multiple microphone blocks at once.
 // Only real elapsed time earns buffering room beyond the normal 360 ms.
 // Limit the entire backlog to 38.4 KB of PCM per connection.
-const KK_BUFFER_MS = 1200;
+const STREAM_BUFFER_MS = 1200;
 const failure = () => new Error("stream unavailable");
 
 /** One isolated sub-process, three shared models, a separate recognizer per session.
@@ -171,8 +171,8 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         // Negotiate only after authentication. A cached app still sends
         // 40 ms. Keep quotas and silence heartbeats in units of audio time.
         if ((hello.language === "ru" || hello.language === "kk") && hello.frameMs === 20) frameMs = 20;
-        coalesce = hello.language === "kk" && frameMs === 20;
-        const burstMs = coalesce ? KK_BUFFER_MS : 360;
+        coalesce = frameMs === 20;
+        const burstMs = coalesce ? STREAM_BUFFER_MS : 360;
         frames = rateLimiter({ rate: 1040 / frameMs, burst: burstMs / frameMs });
         if (coalesce) frames.take(sid, (burstMs - 360) / frameMs);
         stage = "live";
@@ -182,7 +182,7 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
       }
       if (stage !== "live" || state.draining || !Buffer.isBuffer(data) ||
           data.length !== frameMs * BYTES_PER_MS || frames.take(sid) ||
-          (inFlight + waiting.length) * frameMs >= (coalesce ? KK_BUFFER_MS : 320)) return close();
+          (inFlight + waiting.length) * frameMs >= (coalesce ? STREAM_BUFFER_MS : 320)) return close();
       lastFrame = Date.now();
       if ((seq * frameMs) % 1000 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close();
       const current = ++seq;

@@ -69,8 +69,8 @@ const voiceCache = process.env.BOOKSER_VOICE_CACHE || "/var/lib/bookser-speech/v
 // Respellings so the voice says names the way we say them.
 // «Бу́ксер»: stress on the first syllable and a soft «е» (a plain «Буксер» came out as «Буксиор»,
 // «Буксэр» sounded hard).
-const SAY_AS = { ru: [[/Буксер/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"],
-  [/(?<!\p{L})те́?мно(?=-си́?н)/giu, part => part.replace(/е́?/iu, "ё")]], kk: [], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
+const SAY_AS = { ru: [[/(?:Bookser|Буксер)/gu, "Бу\u0301ксер"], [/Шырақ/gu, "Шырак"],
+  [/(?<!\p{L})те́?мно(?=-си́?н)/giu, part => part.replace(/е́?/iu, "ё")]], kk: [[/Bookser/gu, "Буксер"]], en: [[/Shyraq/gu, "Shuh-rahk"], [/Bookser/gu, "Book-ser"]] };
 
 /**
  * Teaching speed. Pilot testers found warm-up words too fast. Where the model takes a speed

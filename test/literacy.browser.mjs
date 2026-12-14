@@ -75,9 +75,12 @@ try {
     await page.locator(".shelf-topics").waitFor();
     assert.equal(await page.locator(".study-links, .modo-sheet").count(), 0);
     await page.goto(base + "/library?profile=ten");
-    await page.locator(".study-mode").waitFor();
+    assert.equal(await page.locator(".study-mode").count(), 0);
     await page.locator(".study-books").waitFor();
     await shot(engine + "-library");
+    await page.goto(base + "/read/ru-tale?profile=ten");
+    const openSettings = () => page.locator(".guide-settings-button").click();
+    await openSettings();
     await page.locator(".study-mode").click();
     const mode = page.locator(".modo-content");
     await mode.getByText("Начать", { exact: true }).click();
@@ -91,6 +94,7 @@ try {
       if (i === 1) {
         await shot(engine + "-practice");
         await page.reload();
+        await openSettings();
         await page.locator(".study-mode").click();
         await mode.locator(".modo-numbers button[data-filled=true]").first().waitFor();
         assert.equal(await mode.locator(".modo-numbers button[data-filled=true]").count(), 2);
@@ -105,6 +109,7 @@ try {
     await mode.getByText("Верно!").waitFor();
     assert.match(await mode.locator("h2").textContent(), /9 \/ 10/);
     await mode.getByText("Готово", { exact: true }).click();
+    await openSettings();
     await page.locator(".study-mode").click();
     await mode.locator("button[lang=kk]").click();
     await mode.getByText("Бастау", { exact: true }).click();

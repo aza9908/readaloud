@@ -4,6 +4,27 @@
 # Optional: TELEGRAM_BOT_TOKEN=… GEMINI_API_KEY=… bash vps-apply.sh DIR
 set -euo pipefail
 shopt -s nullglob
+# Capture a short pre-restart host sample. Nothing about a child, an
+# address, a process command line or a recording goes into the log.
+# Diagnostics must never block a deployment on a machine without procfs.
+if command -v python3 >/dev/null && [ -r /proc/stat ]; then
+  python3 - <<'PYHOST' || echo "ASR host sample unavailable"
+import os, time
+def cpu():
+    with open("/proc/stat") as f:
+        return [int(v) for v in f.readline().split()[1:9]]
+before = cpu()
+time.sleep(1)
+delta = [b - a for a, b in zip(before, cpu())]
+ticks = max(1, sum(delta))
+with open("/proc/meminfo") as f:
+    mem = {line.split(":")[0]:int(line.split()[1]) // 1024 for line in f}
+print("ASR host vCPU=%d load1=%.2f load5=%.2f idle=%.1f%% iowait=%.1f%% steal=%.1f%% availableMiB=%d totalMiB=%d swapUsedMiB=%d"
+      % (len(os.sched_getaffinity(0)), *os.getloadavg()[:2], 100*delta[3]/ticks,
+         100*delta[4]/ticks, 100*delta[7]/ticks, mem["MemAvailable"], mem["MemTotal"],
+         mem["SwapTotal"] - mem["SwapFree"]))
+PYHOST
+fi
 cd /
 STAMP="$(date +%Y%m%d-%H%M%S)"
 DATA="$(readlink -f /opt/bookser-data/current)"

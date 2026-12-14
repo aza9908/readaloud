@@ -287,11 +287,11 @@ test("only negotiated Russian and Kazakh sessions send 20 ms PCM, with no in-ses
   }
 });
 
-test("a busy Kazakh stream drains short bursts in order and timestamps the last sample", { timeout: 5000 }, async t => {
+for (const language of ["ru", "kk"]) test(language + " • a busy stream drains short bursts in order and timestamps the last sample", { timeout: 5000 }, async t => {
   const first = Promise.withResolvers();
   let calls = 0;
   const harness = await fixture(t, { audio: () => ++calls === 1 ? first.promise : { text: "жаңа" + calls, final: false } });
-  const ws = await harness.start(JSON.stringify({ language: "kk", token: "fixture-token", frameMs: 20 }));
+  const ws = await harness.start(JSON.stringify({ language, token: "fixture-token", frameMs: 20 }));
   const frames = Array.from({length: 10}, (_, i) => Buffer.alloc(640, i + 1));
   const done = new Promise(resolve => ws.on("message", e => {
     if (JSON.parse(e.data).seq === frames.length) resolve();
