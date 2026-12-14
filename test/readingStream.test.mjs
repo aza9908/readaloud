@@ -63,7 +63,7 @@ test("the token appears only in the first text frame; browser cookies need no to
     feed(1);
     assert.equal(socket.sent.length, 1);
     assert.deepEqual(JSON.parse(socket.sent[0]), { language: options.language ?? "kk",
-      ...(options.language !== "en" && { frameMs: 20 }), ...(options.token && { token: options.token }) });
+      frameMs: 20, ...(options.token && { token: options.token }) });
     socket.message({ ready: true });
     assert.equal(timers.size, 0);
     assert.deepEqual(socket.sent.slice(1).map(frame => frame.byteLength), [1280, 1280]);
@@ -167,8 +167,8 @@ test("a withdrawn partial clears the hint but a heartbeat does not", async () =>
   client.stop();
 });
 
-test("the Russian and Kazakh 20 ms streams preserve pre-roll, partial samples, clock and revisions on iPhone rates", async () => {
-  for (const language of ["ru", "kk"]) for (const rate of [16000, 44100, 48000]) {
+test("all three 20 ms streams preserve pre-roll, partial samples, clock and revisions on iPhone rates", async () => {
+  for (const language of ["ru", "kk", "en"]) for (const rate of [16000, 44100, 48000]) {
     const { socket, client, results, feed, advance } = stream({ rate, language, native: true, token: "app" });
     await socket.open();
     assert.equal(JSON.parse(socket.sent[0]).frameMs, 20);

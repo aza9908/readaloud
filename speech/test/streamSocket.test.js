@@ -265,7 +265,7 @@ test("only the same family's metered reading extends a stream beyond the opening
   assert.equal((await ws.closed).code, 4000);
 });
 
-test("only negotiated Russian and Kazakh sessions send 20 ms PCM, with no in-session size changes", { timeout: 5000 }, async t => {
+test("negotiated sessions in all three languages send 20 ms PCM, with no in-session size changes", { timeout: 5000 }, async t => {
   const { calls, connect } = await fixture(t);
   for (const language of ["ru", "en", "kk"]) {
     const ws = connect();
@@ -273,21 +273,20 @@ test("only negotiated Russian and Kazakh sessions send 20 ms PCM, with no in-ses
     const ready = once(ws, "message");
     ws.send(JSON.stringify({ language, token: "fixture-token", frameMs: 20 }));
     await ready;
-    const half = language === "ru" || language === "kk";
-    assert.deepEqual(ws.messages.shift(), half ? { ready: true, frameMs: 20 } : { ready: true });
-    const valid = half ? frame.subarray(0, 640) : frame;
+    assert.deepEqual(ws.messages.shift(), { ready: true, frameMs: 20 });
+    const valid = frame.subarray(0, 640);
     const reply = once(ws, "message");
     ws.send(valid);
     await reply;
     assert.equal(ws.messages[0].seq, 1);
     assert.equal(calls.at(-1).data.pcm, valid.toString("base64"));
-    ws.send(half ? frame : frame.subarray(0, 640));
+    ws.send(frame);
     await ws.closed;
     assert.equal(calls.at(-1).op, "end");
   }
 });
 
-for (const language of ["ru", "kk"]) test(language + " • a busy stream drains short bursts in order and timestamps the last sample", { timeout: 5000 }, async t => {
+for (const language of ["ru", "kk", "en"]) test(language + " • a busy stream drains short bursts in order and timestamps the last sample", { timeout: 5000 }, async t => {
   const first = Promise.withResolvers();
   let calls = 0;
   const harness = await fixture(t, { audio: () => ++calls === 1 ? first.promise : { text: "жаңа" + calls, final: false } });

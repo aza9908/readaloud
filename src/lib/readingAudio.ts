@@ -335,9 +335,15 @@ export class ReadingAudio {
     if (utterance.closed) utterance.finalTaken = true;
     // The next partial look is scheduled when this one is taken, so looks can overlap (`parallel`).
     if (!opening && !utterance.closed) utterance.nextProbe = end + this.probeGap();
-    const samples = new Float32Array(utterance.length);
+    // GigaAM pushes the last token into a long trailing pause. Keep
+    // 220 ms of release for quiet endings. Do this for every look so a
+    // later delta still extends exactly the same PCM prefix. The detector,
+    // retry clock and next utterance keep the original microphone time.
+    const excess = Math.max(0, utterance.quiet - 11 * this.frameSize);
+    const samples = new Float32Array(utterance.length - excess);
     let offset = 0;
     for (const frame of utterance.frames) {
+      if (offset === samples.length) break;
       samples.set(frame, offset);
       offset += frame.length;
     }

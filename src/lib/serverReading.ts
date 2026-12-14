@@ -123,7 +123,7 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, this.language !== "en"),
+    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, true),
       requests: new Set(), retryAt: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
@@ -133,7 +133,7 @@ export class ServerReading {
     run.audio.onBlock = time => { if (this.capture === run && !run.inputPaused) events.tick?.(time); };
     run.audio.onLevel = (rms, speech) => {
       events.level?.(Math.min(1, Math.sqrt(rms) * 6));
-      if (this.language !== "en" && !run.hintRecoveryUsed && run.hints?.disconnected) {
+      if (!run.hintRecoveryUsed && run.hints?.disconnected) {
         run.quietFrames = speech ? 0 : (run.quietFrames ?? 0) + 1;
       }
     };
@@ -223,7 +223,7 @@ export class ServerReading {
       if (canUseWorklet) {
         try {
           const node = run.node = new AudioWorkletNode(context, "bookser-reading-input", {
-            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true, alignHops: this.language !== "en" },
+            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true, alignHops: true },
           });
           node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => receive(data);
           node.onprocessorerror = useProcessor;

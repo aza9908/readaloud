@@ -8,7 +8,7 @@ The same microphone also sends 16 kHz mono signed PCM16LE frames over
 `wss://bookser.airl.kz/api/speech/stream` after microphone permission. Authenticate
 with an allowed Origin and the existing session cookie or a token inside the first
 JSON message with `language` (`ru`, `en` or `kk`). Wait for `ready` before sending
-binary frames. Frames default to 40 ms (1280 bytes). A Russian reader can request
+binary frames. Frames default to 40 ms (1280 bytes). Readers in all three languages can request
 `frameMs: 20` in the first message. Use 640 bytes only if the ready response
 echoes that option. Older clients and servers keep 40 ms frames. The worker
 holds one stateful Vosk decoder per session. A changed

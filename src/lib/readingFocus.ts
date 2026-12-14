@@ -168,14 +168,9 @@ export class ReadingFocus {
     // ("shown") may contain a suffix that has since been retracted.
     const goal = this.requireText ? supported : Math.max(supported, this.predict.index, clock.index);
     const evidence = Math.max(supported, this.heardThrough, this.stream.target(now));
-    // A late stream can retract "ко" in "ко старухе,". The syllables
-    // of "старухе" alone cannot release the next clause. Wait for a
-    // literal match before the second step, even during the retraction.
-    const clause = !this.requireText && goal > evidence + 1 && this.cursor.wordAt(evidence).length <= 2 &&
-      /[.,!?:;…]/u.test(this.cursor.wordAt(evidence + 1));
-    // A short particle also cannot be a third acoustic step.
-    const limit = clause ? 1 : goal > evidence + 2 && this.cursor.wordAt(evidence + 2).length <= 3 ? 2 : 3;
-    const ceiling = Math.min(evidence + limit, Math.max(evidence, this.stream.limit(now)));
+    // One acoustic step at most. The next step must have new lexical
+    // support, not another syllable of the same difficult word.
+    const ceiling = Math.min(evidence + 1, Math.max(evidence, this.stream.limit(now)));
     return clock.proposal(Math.min(goal, ceiling), Math.max(at, this.heardThrough), supported, now);
   }
 

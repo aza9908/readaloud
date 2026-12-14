@@ -170,7 +170,7 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         if (stage !== "starting") return;
         // Negotiate only after authentication. A cached app still sends
         // 40 ms. Keep quotas and silence heartbeats in units of audio time.
-        if ((hello.language === "ru" || hello.language === "kk") && hello.frameMs === 20) frameMs = 20;
+        if (hello.frameMs === 20) frameMs = 20;
         coalesce = frameMs === 20;
         const burstMs = coalesce ? STREAM_BUFFER_MS : 360;
         frames = rateLimiter({ rate: 1040 / frameMs, burst: burstMs / frameMs });

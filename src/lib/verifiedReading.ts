@@ -154,6 +154,7 @@ export class VerifiedReadingCursor {
   private omission?: { index: number; through: number; depth: number; repeated: boolean; insertion?: string[] };
   /** The book language takes precedence over script detection on short pages. */
   private russianPage = false;
+  private englishPage = false;
   private kazakhPage = false;
   private get tracksAttempts() { return this.russianPage || this.kazakhPage; }
   private phrase?: { start: number; matched: number; tokens: number; resumed?: boolean };
@@ -191,6 +192,7 @@ export class VerifiedReadingCursor {
 
   setPage(words: string[], start = 0, language?: Language) {
     this.words = words;
+    this.englishPage = language === "en";
     // Bookser is printed in Latin script even in a Cyrillic sentence.
     this.parts = words.map(word => lexicalParts(language === "ru" || language === "kk"
       ? word.replace(/\bBookser\b/giu, "Буксер") : word));
@@ -485,6 +487,34 @@ export class VerifiedReadingCursor {
     return { word: start, offset, skipped: [index, second] };
   }
 
+  /** A proper name may be split or merged with the next English word.
+   * Rejoin only on primary evidence. Never match a word by its sound or
+   * turn either of the missing words into credit. */
+  private englishContinuation(index: number, heard: string[], offset: number, final: boolean) {
+    const skipped: number[] = [];
+    let at = index;
+    for (let loss = 1; loss <= 2; loss++) {
+      if (!this.parts[at] || this.repeatsSoon(at)) return;
+      skipped.push(at);
+      at = this.nextWord(at + 1);
+      const width = final && loss === 1 ? 3 : 4;
+      if (this.parts.length - at < width) return;
+      for (let extra = 0; extra <= loss; extra++) {
+        const head = offset + extra;
+        if (head + width > heard.length) break;
+        if (extra && (heard[head-1] === UNKNOWN_WORD || this.pageWords.has(foldWord(heard[head-1])))) break;
+        const anchor = heard.slice(head, head + width);
+        if (anchor.join("").length < 10 || new Set(anchor).size < 3 ||
+            !anchor.some(t => t.length >= 4 && !shortEnglishFunctionWords.has(t)) ||
+            skipped.some(k => anchor.includes(this.parts[k].join("")))) continue;
+        const matches = (i: number) => anchor.every((t, j) =>
+          this.parts[i+j]?.length === 1 && this.parts[i+j][0] === t);
+        if (!matches(at) || this.parts.some((_, i) => i !== at && matches(i))) continue;
+        return { word: at, offset: head, skipped };
+      }
+    }
+  }
+
   private compare(text: string | string[], at = this.index, follow = true, restarts?: number[], settled: "final" | "stable" | undefined = undefined) {
     const heard = this.heardTokens(text);
     // An offset from the decoder is meaningful only with the same tokenization.
@@ -560,7 +590,9 @@ export class VerifiedReadingCursor {
           ? this.kazakhContinuation(next, heard, offset, settled === "final") ??
             (offset === 0 && next === this.index ? this.windowStart(next, heard) : undefined)
           : follow && settled === "final" && this.russianPage && offset === 0 && next === this.index
-            ? this.windowStart(next, heard) : undefined;
+            ? this.windowStart(next, heard)
+            : follow && settled && this.englishPage && next >= this.index
+              ? this.englishContinuation(next, heard, offset, settled === "final") : undefined;
         const jump = continuation ?? (follow ? this.resync(heard, offset, next) : undefined);
         if (!jump) break;
         skipped.push(...jump.skipped);

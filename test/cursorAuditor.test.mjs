@@ -127,3 +127,48 @@ test("Bookser is heard as Буксер in Cyrillic stories", () => {
     assert.equal(c.confirm("буксер").matched,1);
   }
 });
+
+test("English misheard opening can rejoin a unique literal run, not a preview or a repeated line", () => {
+  const page = "Nia loved to look up at the night sky";
+  const reader = (line = page) => {
+    const c = new VerifiedReadingCursor();
+    c.setPage(line.split(" "),0,"en");
+    return c;
+  };
+  const phrase = "ne alove to look up at the night";
+  const c = reader();
+  assert.equal(c.preview(phrase),0);
+  assert.equal(c.confirm(phrase,false,false).advanced,0);
+  assert.equal(reader().confirm("ne alove to look up").advanced,0);
+  assert.equal(reader(page+" to look up at the night").confirm(phrase).advanced,0);
+  assert.equal(reader().confirm("ne [unk] to look up at").advanced,0);
+  const result = c.confirm(phrase,false,true);
+  assert.deepEqual(result.skipped,[0,1]);
+  assert.equal(result.matched,6);
+  assert.equal(c.confirm(phrase+" sky").matched,1);
+  assert.equal(c.cursor,9);
+  const gap = reader("It was small and shiny with a friendly light");
+  const read = gap.confirm("it small and shiny with a friendly light");
+  assert.deepEqual(read.skipped,[1]);
+  assert.equal(read.matched,8);
+});
+
+test("long end pauses keep the same PCM prefix and do not shift the final word", () => {
+  for (const rate of [16000, 44100, 48000]) {
+    const audio = new ReadingAudio(rate, () => false, true);
+    const frame = rate / 50;
+    for (let i=0; i<37; i++) audio.push(Float32Array.from({length:frame},(_,k) =>
+      i<25 ? .05*Math.sin((i*frame+k)*2*Math.PI*300/rate) : 0));
+    const pause = audio.snapshot();
+    assert.ok(pause?.pause);
+    for (let i=0; i<20; i++) audio.push(new Float32Array(frame));
+    const end = audio.snapshot();
+    assert.ok(end?.final && end.end > pause.end);
+    assert.equal(end.voiceEnd, .5);
+    assert.equal(end.samples.length, 36*frame);
+    assert.deepEqual(end.samples, pause.samples);
+    let text;
+    audio.accept(end, {text:"oak tree", tokens:["oak"," ","tr","ee"], timestamps:[.3,.42,.58,.66]}, 1, t => {text=t;});
+    assert.equal(text,"oak tree");
+  }
+});

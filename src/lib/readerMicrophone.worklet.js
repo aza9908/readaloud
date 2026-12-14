@@ -1,7 +1,7 @@
 class ReaderMicrophone extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    // Align Russian and Kazakh streaming to the 10 ms acoustic hop. Two messages
+    // Align live reading to the 10 ms acoustic hop. Two messages
     // make one packet at 44.1/48 kHz, with no extra partial block to wait
     // for. process() already carries the remainder of each render quantum.
     const { liveReading, alignHops } = options?.processorOptions ?? {};

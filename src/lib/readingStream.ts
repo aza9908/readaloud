@@ -45,7 +45,7 @@ export class ReadingStream {
     private onResult: (text: string, final: boolean, seconds: number) => void) {
     // Count capture blocks from the first sample, even before the socket
     // opens. A server without short frames receives pairs on that clock.
-    this.blockMs = (language === "ru" || language === "kk") && Number.isInteger(rate / 50) ? 20 : 40;
+    this.blockMs = Number.isInteger(rate / 50) ? 20 : 40;
     this.timestamps = new Float64Array(MAX_LAG_MS / this.blockMs + 1);
     this.input = new Float32Array(Math.round(rate * this.blockMs / 1000));
   }
@@ -110,7 +110,7 @@ export class ReadingStream {
     const now = performance.now();
     if (this.lastPush !== undefined && now - this.lastPush > MAX_LAG_MS) return this.stop();
     this.lastPush = now;
-    // Worklet callbacks are normally 8 ms. Don't replay a suspended tab's backlog.
+    // Worklet callbacks are normally 10 ms. Don't replay a suspended tab's backlog.
     if (this.ready && samples.length > this.input.length * (PRE_ROLL_MS / this.blockMs)) return this.stop();
     for (let i = 0; i < samples.length && !this.stopped;) {
       const n = Math.min(this.input.length - this.filled, samples.length - i);
