@@ -13,6 +13,7 @@ export class CursorAuditor {
   private lastVerified = 0;
   private stalled = false;
   private lastDisplay = 0;
+  private nextWords: readonly number[] = [];
   private lastPaintAt = -Infinity;
   private recentChange = -Infinity;
   private counters = { silentHints: 0, stalls: 0, invalidMoves: 0, lateHints: 0 };
@@ -60,14 +61,16 @@ export class CursorAuditor {
     }
     return true;
   }
-  resetDisplay(index: number) {
+  resetDisplay(index: number, nextWords: readonly number[] = []) {
+    this.nextWords = nextWords;
     this.lastDisplay = index;
     this.lastPaintAt = -Infinity;
   }
   /** Called once per visible move, including a burst after tab suspension. */
   allowPaint(index: number, nowMs: number) {
     if (index === this.lastDisplay) return true;
-    if (index !== this.lastDisplay + 1 || nowMs - this.lastPaintAt < 59.99) {
+    const next = this.nextWords[this.lastDisplay] ?? this.lastDisplay + 1;
+    if (index !== next || nowMs - this.lastPaintAt < 59.99) {
       this.counters.invalidMoves++;
       return false;
     }

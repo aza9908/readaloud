@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CursorAuditor } from "../src/lib/cursorAuditor.ts";
 import { ReadingFocus } from "../src/lib/readingFocus.ts";
+import { handoff } from "../src/hooks/focusGlide.ts";
 import { ReadingMotion } from "../src/lib/readingMotion.ts";
 import { ReadingAudio } from "../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
@@ -77,6 +78,73 @@ test("stalls reset only with progress or explicit restart and display never burs
   assert.equal(audit.allowPaint(7,4000),false);
   motion.reset(0);
   assert.equal(motion.index,0);
+});
+
+for (const [language, text, first] of [
+  ["ru", "Лиса — сестричка моя.", "лиса"],
+  ["kk", "Бұл — менің үйім.", "бұл"],
+  ["en", "Fox — my friend.", "fox"],
+]) test(language + " • the first frame after a verified word never stops on a dialogue dash", () => {
+  const words = text.split(" "), cursor = new VerifiedReadingCursor();
+  cursor.setPage(words, 0, language);
+  const audit = new CursorAuditor(), motion = new ReadingMotion(audit);
+  motion.reset(cursor.cursor, words);
+  const result = cursor.confirm(first);
+  assert.equal(result.matched, 1);
+  assert.equal(cursor.cursor, 2);
+  motion.aim(cursor.cursor, cursor.cursor, cursor.length);
+  assert.equal(motion.step(0), 2);
+  assert.equal(motion.pending, false);
+  assert.equal(motion.step(3000), 2);
+  assert.equal(audit.counts.invalidMoves, 0);
+  assert.equal(cursor.cursor, 2);
+});
+
+test("desktop motion covers only the real gap, speeds up in bursts and never crosses lines", () => {
+  const previous = { x: 10, y: 12, width: 80, height: 42 };
+  for (const width of [12, 43.25, 250]) {
+    const word = { x: 99, y: 12, width, height: 42 };
+    const normal = handoff(previous, word, 265, false);
+    const burst = handoff(previous, word, 265, true);
+    assert.ok(normal.duration > burst.duration && burst.duration < 60);
+    assert.ok(handoff(previous, word, 80, false).duration < 60);
+    // The leading edge never extends into the previous word. The far
+    // edge remains pinned on the right, even for a one-letter preposition.
+    assert.ok(Math.abs(word.x + width - width * normal.scale - 90) < .001);
+    assert.equal(handoff(previous, { ...word, y: 54 }, 300, false), null);
+    assert.equal(handoff(previous, { ...word, x: 9 }, 300, false), null);
+    assert.equal(handoff(previous, { ...word, x: 310 }, 300, false), null);
+    assert.equal(handoff(previous, { ...word, height: 80 }, 300, false), null);
+  }
+});
+
+test("punctuation cannot release a real word early, cancel a dwell or finish the page", () => {
+  const words = ["—", "Жили-были", "—", "«", "дед", "и", "баба.", "»"];
+  const audit = new CursorAuditor(), motion = new ReadingMotion(audit);
+  motion.reset(1, words);
+  assert.equal(motion.lastWord, 6);
+  motion.aim(3, 1, words.length);
+  assert.equal(motion.pending, false, "no frame loop while the target ends on punctuation");
+  assert.equal(motion.step(0), 1);
+  assert.equal(audit.allowPaint(2, 1), false, "a separator is not a word");
+  assert.equal(audit.allowPaint(5, 1), false, "cannot jump over дед");
+  motion.aim(8, 1, words.length);
+  assert.equal(motion.step(2), 4);
+  assert.equal(motion.step(61), 4);
+  motion.aim(1, 1, words.length);
+  assert.equal(motion.step(200), 4, "retraction clears pending moves without rewinding");
+  motion.aim(8, 1, words.length);
+  assert.deepEqual([201, 260, 261, 500].map(t => motion.step(t)), [5, 5, 6, 6]);
+  assert.equal(motion.pending, false, "last word stays lit through trailing quotes");
+  motion.aim(8, 8, words.length);
+  assert.equal(motion.step(501), 8);
+  motion.reset(1);
+  motion.aim(4, 4, words.length);
+  assert.equal(motion.step(502), 4, "retry retains the page layout");
+  motion.reset(0, ["Я", "и", "ты"]);
+  motion.aim(3, 3, 3);
+  assert.deepEqual([503, 563, 623].map(t => motion.step(t)), [1, 2, 3], "new page, no stale gaps");
+  assert.equal(audit.counts.invalidMoves, 2);
 });
 
 test("a fused Russian preposition at a window cut requires a unique final anchor and gets no credit", () => {

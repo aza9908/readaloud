@@ -17,6 +17,7 @@
  *   independently of the verified cursor used for rewards.
  */
 
+import { FocusGlide } from "./focusGlide";
 import { paintWordMark, savedWordMarks, type WordDecision } from "./wordMarks";
 import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
@@ -217,8 +218,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const resetMotion = useCallback((index: number) => {
     if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
     motionFrame.current = undefined;
-    motion.current.reset(index);
-  }, []);
+    motion.current.reset(index, words);
+  }, [words]);
   // Keep the cue on the same word as the page, even while the verified cursor
   // catches up. The prediction may point past the last word, the cue cannot.
   const focusSubsRef = useRef(new Set<(index: number) => void>());
@@ -230,7 +231,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, []);
   const notifyFocus = useCallback(() => {
     const { length } = alignerRef.current;
-    const index = Math.max(0, Math.min(length - 1, shownFocusRef.current));
+    const index = shownFocusRef.current >= length ? motion.current.lastWord : shownFocusRef.current;
     if (index === promptIndexRef.current) return;
     promptIndexRef.current = index;
     focusSubsRef.current.forEach(fn => fn(index));
@@ -243,7 +244,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     // A normal step only repaints the word we left and the new one. A
     // deliberate retry also clears any tentative trail after the retry.
     const last = Math.max(previous, visible);
-    for (let i = Math.min(previous, visible); i <= last; i++) paintWord(i);
+    for (let i = Math.min(previous, visible); i <= last; i++) paintWord(i, visible > previous);
     // The marker and the prompt move together. Credit still waits for verification.
     if (visible < aligner.length) {
       followCursor();
@@ -304,87 +305,11 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     notifyCursor(alignerRef.current.cursor);
   }, [words, language, device, server, notifyCursor, notifyFocus, resetMotion]);
 
-  // ── The gliding highlight: one overlay element per reading surface, moved with a CSS transform
-  // to the word that holds word-current, so even a late or corrected move slides instead of
-  // jumping. The overlay shows only while its word still holds word-current (CSS :has), so a path
-  // that forgets to move it falls back to the plain highlight, never to two highlights.
-  // The overlay is measured on each move and again when its word or the text changes size (fonts
-  // arriving, A−/A+, syllables, rotation), so it never keeps a stale width over the next word.
-  const glideRef = useRef<{ el: HTMLElement; target?: HTMLElement; top?: number; watch?: ResizeObserver } | null>(null);
-  const glideFrame = useRef<number>();
-  const glideTo = useCallback((target: HTMLElement) => {
-    if (!FOCUS_GLIDE || currentElRef.current !== target) return;
-    if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
-    glideFrame.current = requestAnimationFrame(() => {
-      glideFrame.current = undefined;
-      if (currentElRef.current !== target) return;
-      const canvas = target.isConnected ? target.closest<HTMLElement>(".reading-canvas") : null;
-      if (!canvas) return;
-      let glide = glideRef.current;
-      if (!glide || glide.el.parentElement !== canvas) {
-        glide?.el.remove();
-        glide?.watch?.disconnect();
-        const el = document.createElement("div");
-        el.className = "focus-glide";
-        el.setAttribute("aria-hidden", "true");
-        canvas.prepend(el);
-        canvas.classList.add("has-focus-glide");
-        glide = glideRef.current = { el };
-        if (typeof ResizeObserver !== "undefined") {
-          const current = glide;
-          current.watch = new ResizeObserver(() => { if (current.target?.isConnected) glideTo(current.target); });
-          current.watch.observe(canvas);
-        }
-      }
-      const box = canvas.getBoundingClientRect(), rect = target.getBoundingClientRect();
-      const x = rect.left - box.left - canvas.clientLeft, y = rect.top - box.top - canvas.clientTop;
-      // At large text sizes a hyphenated word can cover multiple lines.
-      // Its bounding box would paint unrelated text, so let the inline
-      // background follow each fragment and recheck on the next resize.
-      if (target.getClientRects().length > 1) {
-        glide.el.getAnimations?.().forEach(animation => animation.cancel());
-        glide.target?.removeAttribute("data-glide");
-        if (glide.target !== target) {
-          if (glide.target) glide.watch?.unobserve(glide.target);
-          glide.watch?.observe(target);
-          glide.target = target;
-        }
-        glide.top = undefined;
-        return;
-      }
-      // A new line fades in place. Never slide diagonally across the text.
-      const previous = glide.target;
-      const jump = glide.top === undefined || Math.abs(y - glide.top) > rect.height / 2;
-      const nextWord = previous && Number(previous.dataset.wordIndex) + 1 === Number(target.dataset.wordIndex);
-      if (previous !== target) glide.el.getAnimations?.().forEach(animation => animation.cancel());
-      glide.el.dataset.jump = jump ? "true" : "false";
-      glide.el.style.width = `${rect.width}px`;
-      glide.el.style.height = `${rect.height}px`;
-      glide.el.style.transform = `translate(${x}px, ${y}px)`;
-      // The new word always has a solid backing. Ease its leading edge in
-      // from the preceding gap. At a wrap, soften in place, never diagonally.
-      if (nextWord && glide.el.animate && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-        const at = glide.el.style.transform;
-        const start = jump ? { opacity: 0.8 } : {
-          transform: at + " scaleX(" + (1 + Math.min(0.18, 7 / Math.max(1, rect.width))) + ")",
-          transformOrigin: "right center",
-        };
-        glide.el.animate([start, { transform: at, transformOrigin: "right center", opacity: 1 }],
-          { duration: 58, easing: "cubic-bezier(.2,.75,.35,1)" });
-      }
-      glide.top = y;
-      if (glide.target !== target) {
-        if (glide.target) glide.watch?.unobserve(glide.target);
-        glide.target?.removeAttribute("data-glide");
-        glide.target = target;
-        glide.watch?.observe(target);
-      }
-      target.setAttribute("data-glide", "");
-    });
-  }, []);
-
+  const glide = useRef<FocusGlide>();
+  // Initial refs and layout changes may wait until layout settles. Speech
+  // steps use the current display frame, including steps already inside rAF.
   // ── DOM highlighting, with a strict single-cursor invariant ──
-  const paintWord = useCallback((index: number) => {
+  const paintWord = useCallback((index: number, forward = false) => {
     const el = wordElsRef.current.get(index);
     if (!el) return;
     const visible = shownFocusRef.current;
@@ -393,10 +318,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (index === visible) {
       if (currentElRef.current !== el) {
         currentElRef.current = el;
-        glideTo(el);
+        if (FOCUS_GLIDE) {
+          glide.current ??= new FocusGlide();
+          glide.current.show(el, forward && listeningRef.current, motion.current.pending);
+        }
       }
     } else if (currentElRef.current === el) currentElRef.current = null;
-  }, [glideTo]);
+  }, []);
 
   const registerWordEl = useCallback((index: number, el: HTMLElement | null) => {
     if (el) {
@@ -916,8 +844,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       clearTimeout(pageEndTimer.current);
       if (motionFrame.current !== undefined) cancelAnimationFrame(motionFrame.current);
       if (followFrame.current !== undefined) cancelAnimationFrame(followFrame.current);
-      if (glideFrame.current !== undefined) cancelAnimationFrame(glideFrame.current);
-      glideRef.current?.watch?.disconnect();
+      glide.current?.dispose();
     };
   }, []);
 

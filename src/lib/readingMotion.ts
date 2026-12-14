@@ -11,12 +11,31 @@ export class ReadingMotion {
   private last = -Infinity;
   private goal = 0;
   private position = 0;
+  private nextWords: readonly number[] = [];
 
+  lastWord = 0;
   get index() { return this.position; }
-  get pending() { return this.goal > this.position; }
+  private get next() { return this.nextWords[this.position] ?? this.position + 1; }
+  get pending() { return this.next <= this.goal; }
 
-  reset(index: number) {
-    this.audit?.resetDisplay(index);
+  reset(index: number, words?: readonly string[]) {
+    if (words) {
+      // Page indices include standalone dashes, quotes, etc. They never
+      // consume a frame of their own. Keep all word and bookmark indices
+      // unchanged, and give the auditor only the numeric successor table.
+      const nextWords = new Array<number>(words.length);
+      let next = words.length;
+      this.lastWord = 0;
+      for (let i = words.length - 1; i >= 0; i--) {
+        nextWords[i] = next;
+        if (/[\p{L}\p{M}\p{N}]/u.test(words[i].normalize("NFKC"))) {
+          if (next === words.length) this.lastWord = i;
+          next = i;
+        }
+      }
+      this.nextWords = nextWords;
+    }
+    this.audit?.resetDisplay(index, this.nextWords);
     this.position = this.goal = index;
     this.last = -Infinity;
   }
@@ -27,13 +46,13 @@ export class ReadingMotion {
   }
 
   step(nowMs: number, intervalMs = 60) {
-    const debt = this.goal - this.position;
     // No delay for an isolated step. Space out bursts, including after a
     // suspended tab or a dropped frame. Never jump across a line of text.
-    if (debt > 0 && nowMs - this.last >= Math.max(60, intervalMs)) {
-      if (this.audit && !this.audit.allowPaint(this.position + 1, nowMs)) return this.position;
+    const next = this.next;
+    if (next <= this.goal && nowMs - this.last >= Math.max(60, intervalMs)) {
+      if (this.audit && !this.audit.allowPaint(next, nowMs)) return this.position;
       this.last = nowMs;
-      this.position++;
+      this.position = next;
     }
     return this.position;
   }

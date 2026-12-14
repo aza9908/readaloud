@@ -675,8 +675,15 @@
 }
 .dark .reading-canvas .word-narrated { background: #7a5a1d; color: #fff5d6; box-shadow: 0 0 0 .12em #7a5a1d; }
 
-/* Paint the backing and ink together even on a paused word. The
-   highlight itself has one 58 ms edge animation in useSpeechReader. */
+/* The entire word stays legible as a soft shade travels from left to right.
+   Both ends of the animation are solid, including if a resize interrupts it. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .reader-shell .has-focus-glide .focus-glide {
+    background-image: linear-gradient(90deg, transparent 33%, #21104963 50%, transparent 67%);
+    background-size: 310% 100%;
+  }
+}
+/* No second transition behind the word or on its ink. */
 .reader-shell .reading-canvas [data-word-index],
 .reader-shell .reading-canvas .focus-glide { transition: none; }
 

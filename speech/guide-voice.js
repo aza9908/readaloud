@@ -386,6 +386,13 @@ async function elevenVoice(language, text, slow, signal, reserve, mood) {
   const key = process.env.ELEVENLABS_API_KEY;
   const clean = text.replace(/\s+/gu, " ").trim();
   if (!clean || clean.length > 1200) return undefined;
+  // A tap, the warm-up and the slow replay all use the same two stresses.
+  // Check before the old synthesis cache. Never replace a sentence or an expressive line.
+  if (language === "ru" && SHYRAQ_VOICES.ru.voice === EKATERINA && !knownMood(mood) &&
+      /^лиси́?чка[-‐‑]сестри́?чка$/iu.test(clean)) {
+    const replay = recorded(path.join(replayDir, slow ? "fox-slow.mp3" : "fox-word.mp3"));
+    if (replay) return replay;
+  }
   const take = language === "kk" && !knownMood(mood) && kazakhTake(SHYRAQ_VOICES.kk.voice, clean);
   const file = voiceCacheFile(language, clean, slow, mood);
   const cached = recorded(file);

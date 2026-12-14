@@ -676,3 +676,18 @@ test("reviewed Russian syllables keep the same Ekaterina replay without a provid
     assert.ok(actual.equals(expected), file);
   }
 });
+
+test("fox word, slow tap and syllables each use the reviewed recording, even with a stale synthesis cache", async () => {
+  const fs = require("node:fs");
+  const deny = () => assert.fail("must not call provider");
+  const expected = file => fs.readFileSync(path.join(__dirname, "../../server/deploy/ru-practice", file + ".mp3"));
+  for (const text of ["Лисичка-сестричка", "лиси́чка-сестри́чка", "Лисичка‑Сестричка"]) {
+    for (const slow of [false, true]) {
+      const cache = voice.voiceCacheFile("ru", text, slow);
+      fs.mkdirSync(path.dirname(cache), { recursive: true });
+      fs.writeFileSync(cache, "stale");
+      const actual = await voice.synthesizeVoice("ru", text, slow, undefined, deny);
+      assert.ok(actual.equals(expected(slow ? "fox-slow" : "fox-word")));
+    }
+  }
+});
