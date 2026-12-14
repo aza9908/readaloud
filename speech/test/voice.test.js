@@ -47,6 +47,16 @@ test("slow, normal and syllable audio are cached under different keys", () => {
   assert.equal(voice.cacheKey("ru", "Привет", false), voice.cacheKey("ru", "Привет", "normal"));
 });
 
+test("only the Russian syllable key expires after acoustic boundary adjustment", () => {
+  const { ru, en } = voice.SHYRAQ_VOICES;
+  const ruKey = (kind, text) => createHashOf([ru.voice, ru.model, "ru", kind, text, "ru-practice-v1"]);
+  const oldSplit = speed => `syllables-aligned-v4-${voice.SYLLABLE_GAP}-${speed}`;
+  assert.notEqual(voice.cacheKey("ru", "ко·ро́·ва", "syllables"), ruKey(oldSplit(voice.SLOW_SPEED), "ко·ро́·ва"));
+  assert.equal(voice.cacheKey("ru", "коро́ва", true), ruKey(`slow-${voice.SLOW_SPEED}`, "коро́ва"));
+  assert.equal(voice.cacheKey("ru", "коро́ва", false), ruKey("normal", "коро́ва"));
+  assert.equal(voice.cacheKey("en", "gar·den", "syllables"), createHashOf([en.voice, en.model, "en", oldSplit(voice.SLOW_TEMPO), "gar·den"]));
+});
+
 test("the stress mark reaches ElevenLabs but never Piper", () => {
   assert.equal(voice.speakable("ru", "корзи́нка"), "корзинка");
 });
@@ -142,6 +152,26 @@ test("a word by syllables: ONE slow request for the whole stressed word, cut at 
     await voice.synthesizeSyllables("ru", ["кор", "зи́н", "ка"]);
     await voice.synthesizeVoice("ru", "корзи́нка", true);
     assert.equal(sent.length, 1, "the cut word and the slow word are both served from the cache now");
+  } finally {
+    globalThis.fetch = original;
+    delete process.env.ELEVENLABS_API_KEY;
+  }
+});
+
+test("an uninterrupted vowel across plausible Russian timings keeps the exact slow recording", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const original = globalThis.fetch;
+  const word = toneMp3(.9, .1), parts = ["во", "ро́", "на"];
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(url);
+    return timedResponse(JSON.parse(init.body).text, parts, word);
+  };
+  process.env.ELEVENLABS_API_KEY = "test-key-never-sent";
+  try {
+    assert.deepEqual(await voice.synthesizeSyllables("ru", parts), word);
+    assert.deepEqual(await voice.synthesizeVoice("ru", parts.join(""), true), word);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].includes(voice.SHYRAQ_VOICES.ru.voice + "/with-timestamps"));
   } finally {
     globalThis.fetch = original;
     delete process.env.ELEVENLABS_API_KEY;
@@ -631,5 +661,18 @@ test("reviewed дің, қан and ге use the same Azhar take for the tap, warm
     assert.deepEqual(await voice.synthesizeVoice("kk", word.toUpperCase(), false, undefined, denied), take.audio);
     assert.ok((await voice.synthesizeVoice("kk", word, true, undefined, denied)).length > 2000);
     assert.ok((await voice.synthesizeSyllables("kk", split.split("·"), undefined, denied)).length > 2000);
+  }
+});
+
+test("reviewed Russian syllables keep the same Ekaterina replay without a provider request", async () => {
+  const { readFileSync } = require("node:fs");
+  for (const [file, plan] of [
+    ["bear", "мед·ве́дь"], ["fox", "ли·си́ч·ка-·сес·три́ч·ка"],
+    ["tight", "те́с·на·я-·пре·те́с·на·я"], ["live", "жи́·ли-·бы́·ли"],
+  ]) {
+    const expected = readFileSync(path.join(__dirname, "../../server/deploy/ru-practice", file + ".mp3"));
+    assert.ok(expected.length > 10000);
+    const actual = await voice.synthesizeSyllables("ru", plan.split("·"), undefined, () => assert.fail("no new synthesis"));
+    assert.ok(actual.equals(expected), file);
   }
 });

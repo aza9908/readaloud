@@ -7,7 +7,8 @@ import { ArrowDown, BookA, Bookmark, ChevronDown, ChevronLeft, Coins, Ear, Flame
 import { LANDING } from "@/lib/landingCopy";
 import { GUIDE_PANEL_COPY, GUIDE_SETTINGS_COPY, PAGE_REWARDS_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
 import { ReaderTitle } from "./ReaderTitle";
-import { separatorBefore, syllablePieces } from "@/lib/syllableDisplay";
+import { syllablePieces } from "@/lib/syllableDisplay";
+import { syllableContent } from "./SyllableDisplay";
 import type { Language } from "@/lib/types";
 import { BookserIcon } from "./BookserIcon";
 import { ShyraqAvatar } from "./ShyraqAvatar";
@@ -53,7 +54,7 @@ function ReadingSample({ language }: { language: Language }) {
           const pieces = syllablePieces(word, language);
           return <Fragment key={i}>{i > 0 && " "}
             <span className={(pieces ? "syl-split" : "") + (i === 0 ? " word-current" : "")}>
-              {pieces?.map((piece, j) => <span key={j} className={separatorBefore(pieces, j) ? "syl syl-sep" : "syl"}>{piece}</span>) ?? word}
+              {syllableContent(word, pieces)}
             </span>
           </Fragment>;
         })}</p>

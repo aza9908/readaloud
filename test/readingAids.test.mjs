@@ -2,6 +2,9 @@
 // glossary bubble's data, narration stress and the per-band type size.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { KaraokeText } from "../src/components/KaraokeText.tsx";
 import { syllablePieces, prepareSyllables, separatorBefore, shownWithHyphens, MIN_SYLLABLES, MIN_LETTERS } from "../src/lib/syllableDisplay.ts";
 import { glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "../src/lib/glossary.ts";
 import { narrationText, narrationStressOf, bookStressTable } from "../src/lib/narrationStress.ts";
@@ -47,6 +50,35 @@ test("the owner's examples: при-бе-жа-ла, қа-лам-гер, but-ter-f
 test("short words, numbers and dashes are left whole", () => {
   for (const [token, language] of [["кот", "ru"], ["мама", "ru"], ["Мақта", "kk"], ["sunny", "en"], ["123", "ru"], ["—", "ru"], ["", "ru"]]) {
     assert.equal(syllablePieces(token, language), null, token || "empty");
+  }
+});
+
+test("a printed hyphen is spaced visually, without adding text or a second cursor or playback target", async () => {
+  await prepareSyllables("en");
+  for (const [language, token, expected] of [
+    ["ru", "Жили-были", "Жи-ли - бы-ли"],
+    ["ru", "«Тесная-претесная!»", "«Тес-на-я - пре-тес-на-я!»"],
+    ["ru", "кто-то", "кто - то"],
+    ["kk", "ата‐анасы.", "а-та ‐ а-на-сы."],
+    ["en", "butterfly‑garden", "but-ter-fly ‑ gar-den"],
+  ]) {
+    const render = syllables => renderToStaticMarkup(createElement(KaraokeText, {
+      words: [token], guideLanguage: language, language, fontSizePx: 26, syllables,
+      registerWordEl() {}, onWord() {}, onHoverWord() {}, spokenIndex: null,
+    }));
+    const html = render(true);
+    assert.equal((html.match(/data-word-index=/g) || []).length, 1, token);
+    assert.equal((html.match(/<button /g) || []).length, 1, token);
+    assert.ok(html.includes(`aria-label="${token}"`), token);
+    const body = html.match(/<button [^>]+>(.*?)<\/button>/s)[1];
+    assert.equal(body.replace(/<[^>]*>/g, ""), token, "no inserted whitespace or synthetic hyphen in textContent");
+    if (body.includes('class="syl"')) {
+      assert.equal((body.match(/class="syl-unit"/g) || []).length, 2, token);
+    }
+    const visible = body.replace(/<span class="syl syl-sep"[^>]*>/g, "-")
+      .replace(/<span class="word-hyphen">([-‐‑])<\/span>/gu, " $1 ").replace(/<[^>]*>/g, "");
+    assert.equal(visible, expected, token);
+    assert.doesNotMatch(render(false), /word-hyphen|syl-sep/, "plain reading mode keeps original typography");
   }
 });
 

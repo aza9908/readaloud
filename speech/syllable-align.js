@@ -249,6 +249,75 @@ function syllableSegments(spans, { pad = 0.012, lead = 0.06, tail = TAIL, min = 
 
 const round = value => Math.round(value * 1000) / 1000;
 
+// Two consecutive voiced sounds can have the same level and be reported
+// as one long vowel. Accept a join only at a sharp, sustained change in
+// spectrum. Normalise first-difference energy so a volume change by itself
+// (or an isolated transient) cannot create a boundary.
+function voicedBoundary(samples, rate, low, high) {
+  const frame = Math.round(rate * .01);
+  function texture(start) {
+    let power = 0, change = 0;
+    for (let p = start; p < start + frame; p++) {
+      power += samples[p] ** 2;
+      change += (samples[p] - samples[p - 1]) ** 2;
+    }
+    return power && Math.sqrt(change / power);
+  }
+  let best, score = 0;
+  for (let ms = Math.ceil(low * 1000); ms <= Math.floor(high * 1000); ms++) {
+    const at = Math.round(ms * rate / 1000);
+    if (at <= 2 * frame || at + 2 * frame > samples.length) continue;
+    const a = texture(at - 2 * frame), b = texture(at - frame), c = texture(at), d = texture(at + frame);
+    if (!b || !c || Math.abs(a - b) > .1 * b || Math.abs(c - d) > .1 * c) continue;
+    const step = Math.abs(b - c) / Math.max(b, c);
+    if (step > .24 && step > score) { best = ms / 1000; score = step; }
+  }
+  return best;
+}
+
+/**
+ * Russian letter timestamps can precede the end of a vowel by tens of ms.
+ * Keep the overlap and both fades between distinct nuclei. Search only
+ * within the detector's 50 ms reach plus the overlap, never across a word.
+ * If a seam cannot be placed safely, use the intact slow recording.
+ */
+function russianSyllableCuts(cuts, nuclei, samples, rate) {
+  if (!cuts?.length || !samples?.length || !rate || nuclei?.length !== cuts.length ||
+      nuclei.some(n => !n || !(n.end > n.start))) return null;
+  const result = cuts.map(cut => ({ ...cut }));
+  if (nuclei[0].start < result[0].start || nuclei.at(-1).end > result.at(-1).end) return null;
+  for (let i = 1; i < cuts.length; i++) {
+    const left = nuclei[i - 1], right = nuclei[i];
+    if (left.start >= right.start || left.end >= right.end) return null;
+    const target = (cuts[i - 1].end + cuts[i].start) / 2;
+    let pad = .012, seam;
+    const reach = .05 + pad;
+    if (left.end > right.start) {
+      // At a distinct voiced transition the two short fades share only
+      // their own length. Never repeat a whole slice of voiced audio.
+      seam = voicedBoundary(samples, rate, Math.max(target - reach, right.start), Math.min(target + reach, left.end));
+      pad = FADE / 2;
+    } else {
+      const low = Math.max(left.end + pad, target - reach);
+      const high = Math.min(right.start - pad, target + reach);
+      // Prefer a local minimum in the consonants. On a flat stretch of
+      // silence stay close to the original pronunciation boundary.
+      let best = Infinity;
+      for (let ms = Math.round(low * 1000); ms <= Math.round(high * 1000); ms++) {
+        const at = Math.round(ms * rate / 1000), half = Math.round(FADE * rate);
+        let energy = 0;
+        for (let p = at - half; p < at + half; p++) energy += samples[p] ** 2;
+        const cost = 10 * Math.log10(1 + energy / (2 * half)) + .1 * Math.abs(ms - target * 1000);
+        if (cost < best) { seam = ms / 1000; best = cost; }
+      }
+    }
+    if (seam === undefined) return null;
+    result[i - 1].end = round(seam + pad);
+    result[i].start = round(seam - pad);
+  }
+  return result.every(cut => round(cut.end - cut.start) >= STRETCH_WINDOW) ? result : null;
+}
+
 /** Fade length at each cut, in seconds: long enough to remove the click, short enough to keep the consonant. */
 const FADE = 0.008;
 /**
@@ -329,5 +398,5 @@ function cutFilter(segments, gap, tempo = 1) {
   return [head, ...chains, ...pieces].join(";") + `;${joined}concat=n=${count}:v=0:a=1[out]`;
 }
 
-module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, practiceShaping, syllableSegments, cutFilter, FADE, TRIM_START, TRIM_END, NASAL_END, PAD_END,
+module.exports = { letters, syllableSpans, vowelNuclei, syllableShaping, practiceShaping, syllableSegments, russianSyllableCuts, cutFilter, FADE, TRIM_START, TRIM_END, NASAL_END, PAD_END,
   LONGEST_LETTER, TAIL, END_PAD, MIN_VOWEL, MAX_STRETCH, MAX_SQUEEZE, STRESS_SHARE, STRESS_LEAD, MAX_CUT };

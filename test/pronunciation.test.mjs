@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { practicePronunciation, tappedPronunciation } from "../src/lib/practicePronunciation.ts";
+import { practiceGroups, practicePronunciation, tappedPronunciation } from "../src/lib/practicePronunciation.ts";
 import { bookStressFor } from "../src/lib/glossary.ts";
 import { bookStressTable } from "../src/lib/narrationStress.ts";
 import { pickTrickyWords } from "../src/lib/trickyWords.ts";
-import { practicePool } from "../src/lib/wordPractice.ts";
+import { practicePool, practiceWord } from "../src/lib/wordPractice.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACUTE, spokenWord, stressOf, syllablePlan, teachingSyllables } from "../src/lib/pronunciation.ts";
@@ -68,7 +68,7 @@ test("the syllable plan marks the stressed syllable and carries its acute", () =
 });
 
 test("every starter word of the word game has a known stress: Russian from the dictionary, Kazakh by rule or loanword entry", async () => {
-  const { STARTER_WORDS, practiceWord } = await import("../src/lib/wordPractice.ts");
+  const { STARTER_WORDS } = await import("../src/lib/wordPractice.ts");
   for (const word of STARTER_WORDS.ru) {
     const stress = stressOf(word, "ru");
     assert.equal(stress.source, "dictionary", word + " needs an explicit entry");
@@ -220,5 +220,23 @@ test("Kazakh personal endings and exceptions use the same vowel on the card and 
   }
   for (const text of ["қымыз", "қолғабын", "сәбіз", "жұмысың"]) {
     assert.equal(voice.elevenRequest("kk", text, true).text, text + ".");
+  }
+});
+
+test("the warm-up keeps the two halves of a compound together and sends the matching syllables", () => {
+  for (const [word, printed, spoken] of [
+    ["Медведь", "Мед-ведь", "мед·ве́дь"],
+    ["медведю", "мед-ве-дю", "мед·ве́·дю"],
+    ["лисичка-сестричка", "ли-сич-ка - сес-трич-ка", "ли·си́ч·ка-·сес·три́ч·ка"],
+    ["Тесная‑претесная", "Тес-на-я - пре-тес-на-я", "те́с·на·я-·пре·те́с·на·я"],
+    ["Жили‐были", "Жи-ли - бы-ли", "жи́·ли-·бы́·ли"],
+  ]) {
+    const { plan, stress, voiceSyllables } = practicePronunciation(word, "ru");
+    const groups = practiceGroups(word, plan);
+    assert.equal(groups.map(g => g.text + g.hyphen).join(""), word);
+    assert.equal(groups.map(g => g.tiles.map(t => t.text).join("-")).join(" - "), printed);
+    assert.equal(voiceSyllables.join("·"), spoken);
+    assert.equal(groups.flatMap(g => g.tiles).filter(t => t.stressed).length, stress.letters.length);
+    assert.equal(practiceWord(word, "ru").syllableText, spoken.replaceAll("-·", " - ").replaceAll("·", "-"));
   }
 });

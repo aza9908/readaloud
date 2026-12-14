@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { letters, syllableSpans, vowelNuclei, syllableShaping, syllableSegments, cutFilter, MIN_VOWEL, MAX_SQUEEZE, STRESS_SHARE } = require("../syllable-align");
+const { letters, syllableSpans, vowelNuclei, syllableShaping, syllableSegments, russianSyllableCuts, cutFilter, MIN_VOWEL, MAX_SQUEEZE, STRESS_SHARE } = require("../syllable-align");
 
 /** An ElevenLabs-style alignment: each character lasts `step` seconds from `at`, a combining mark lasts 0. */
 function alignment(text, at = 0.1, step = 0.1) {
@@ -111,6 +111,45 @@ test("vowelNuclei: the voiced loud part of each syllable, not the fricative or t
   assert.deepEqual(vowelNuclei(samples, 16000, [{ start: 0.06, end: 0.12 }]).map(n => [n.start, n.end]), [[0.1, 0.14]]);
   assert.deepEqual(vowelNuclei(pcm([["hiss", 0.2]]), 16000, [{ start: 0, end: 0.2 }]), [null], "no voiced frame");
   assert.equal(vowelNuclei(new Int16Array(0), 16000, []), null);
+});
+
+test("Russian compound: both stressed vowels can continue past the nominal letter cuts without leaking into чка", () => {
+  const parts = ["ли", "си́", "чка-", "се", "стри́", "чка"];
+  const spans = syllableSpans(parts, alignment(parts.join(""), 0));
+  const initial = syllableSegments(spans);
+  const samples = pcm([
+    ["quiet", .13], ["tone", .06], ["quiet", .15], ["tone", .11, 10000], ["quiet", .11], ["tone", .09, 12000],
+    ["quiet", .28], ["tone", .06], ["quiet", .35], ["tone", .11, 10000], ["quiet", .08], ["tone", .12, 12000],
+  ]);
+  const nuclei = vowelNuclei(samples, 16000, spans);
+  const cuts = russianSyllableCuts(initial, nuclei, samples, 16000);
+  assert.deepEqual([nuclei[1].end, nuclei[4].end], [.45, 1.45]);
+  assert.deepEqual([initial[1].end, initial[4].end], [.412, 1.412]);
+  for (let i = 1; i < parts.length; i++) {
+    assert.ok(cuts[i].start >= nuclei[i - 1].end, "no vowel from the previous syllable");
+    assert.ok(cuts[i - 1].end <= nuclei[i].start, "no vowel from the next syllable");
+    assert.ok(cuts[i - 1].end > cuts[i].start, "no gap in the original recording");
+  }
+  assert.equal(cuts[0].start, initial[0].start);
+  assert.equal(cuts.at(-1).end, initial.at(-1).end);
+});
+
+test("Russian cuts protect an early vowel and prefer a nearby dip to a loud consonant", () => {
+  const spans = [{ start: 0, end: .3 }, { start: .3, end: .6 }];
+  const initial = syllableSegments(spans);
+  const replay = samples => russianSyllableCuts(initial, vowelNuclei(samples, 16000, spans), samples, 16000);
+  const early = replay(pcm([["tone", .16, 16000], ["quiet", .10], ["tone", .16], ["quiet", .18]]));
+  assert.ok(early[0].end <= .26 && early[1].start >= .16);
+  const dip = replay(pcm([["tone", .16], ["hiss", .10], ["quiet", .03], ["hiss", .1], ["tone", .21]]));
+  assert.ok(dip[0].end < .31 && dip[1].start > .24);
+});
+
+test("Russian replay keeps the whole take when a nucleus is missing or the same vowel spans both syllables", () => {
+  const spans = [{ start: 0, end: .3 }, { start: .3, end: .6 }];
+  const cuts = syllableSegments(spans);
+  for (const samples of [pcm([["tone", .6]]), pcm([["tone", .1], ["quiet", .5]]), null]) {
+    assert.equal(russianSyllableCuts(cuts, vowelNuclei(samples, 16000, spans), samples, 16000), null);
+  }
 });
 
 const nucleus = (seconds, db = -20) => ({ seconds, start: 0, end: seconds, db });

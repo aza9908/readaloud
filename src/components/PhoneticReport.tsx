@@ -19,6 +19,8 @@ import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { LIBRARY_COPY } from "@/lib/childCopy";
 import { PATTERNS_BY_LANGUAGE, PHONETIC_REPORT, summaryLine } from "@/lib/phoneticCopy";
 import type { PatternTag } from "@/lib/phonetics";
+import { separatorBefore } from "@/lib/syllableDisplay";
+import { wordHyphens } from "./SyllableDisplay";
 import {
   hardWordsOf, phoneticBreakdown, readerBaseline, PHONETIC_EVIDENCE,
   type AnalysedHardWord, type PatternFinding,
@@ -64,13 +66,13 @@ function Syllables({ entry, tag }: { entry: AnalysedHardWord; tag?: PatternTag }
       // Подряд идущие выделенные буквы собираем в один <mark>.
       const runs: { text: string; on: boolean }[] = [];
       [...part].forEach((letter, i) => {
-        const on = letter !== "-" && marked(start + i);
+        const on = !/[-‐‑]/u.test(letter) && marked(start + i);
         const last = runs[runs.length - 1];
         if (last && last.on === on) last.text += letter; else runs.push({ text: letter, on });
       });
       return <span key={at}>
-        {at > 0 && !syllables[at - 1].endsWith("-") && <span className="phonetic-dot">·</span>}
-        {runs.map((run, i) => run.on ? <mark key={i}>{run.text}</mark> : run.text)}
+        {separatorBefore(syllables, at) && <span className="phonetic-dot">·</span>}
+        {runs.map((run, i) => run.on ? <mark key={i}>{run.text}</mark> : wordHyphens(run.text))}
       </span>;
     })}
   </span>;

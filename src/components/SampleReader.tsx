@@ -5,7 +5,8 @@ import type { Language } from "@/lib/types";
 import books from "@/lib/libraryBooks.json";
 import { LANDING } from "@/lib/landingCopy";
 import { GUIDE_PANEL_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
-import { prepareSyllables, shownWithHyphens } from "@/lib/syllableDisplay";
+import { prepareSyllables, syllablePieces } from "@/lib/syllableDisplay";
+import { syllableContent } from "./SyllableDisplay";
 import { sampleVoice } from "@/lib/sampleVoice";
 import { wordAt } from "@/lib/karaokeTiming";
 import { ReaderTitle } from "./ReaderTitle";
@@ -155,7 +156,8 @@ export default function SampleReader({ language, onClose }: { language: Language
     stop(); select(i); setFocus(i);
     if (mode === "listen") void play(i);
   }
-  const spell = (word: string) => split ? shownWithHyphens(word, language) : word;
+  const spell = (word: string) => split
+    ? <span className="sample-spelling">{syllableContent(word, syllablePieces(word, language))}</span> : word;
   const src = illustrations["/src/assets/library/" + story.images!.pages[page] + ".webp"];
   const label = mode === "story" ? story.title : mode === "listen" ? c.hear : mode === "game" ? r.warmup : r.wordsTitle;
   const progress = mode === "listen" ? focus / shown.length : page / story.pages.length;

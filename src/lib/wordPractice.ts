@@ -14,7 +14,7 @@
  */
 import type { Language } from "./types";
 import { isProfane } from "../../server/profanity.mjs";
-import { practicePronunciation } from "./practicePronunciation";
+import { practiceGroups, practicePronunciation } from "./practicePronunciation";
 import { plainWord, type WordHearing } from "./trickyWords";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 
@@ -55,7 +55,7 @@ export function practiceWord(word: string, language: Language, bookStress?: Read
     word, spoken,
     parts: plan.map(part => part.text), stressed: plan.findIndex(part => part.stressed),
     voiceSyllables,
-    syllableText: plan.map(part => part.spoken).join("-"),
+    syllableText: practiceGroups(word, plan).map(g => g.tiles.map(s => s.spoken).join("-")).join(" - "),
   };
 }
 

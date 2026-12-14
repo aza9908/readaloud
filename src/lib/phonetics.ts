@@ -55,7 +55,7 @@ export interface WordPhonetics {
 
 /** The form that is analysed: lower-case letters, inner hyphens kept ("«Жили-были»," → "жили-были"). */
 export function phoneticForm(raw: string): string {
-  return raw.normalize("NFC").toLowerCase().replace(/[^\p{L}-]+/gu, "").replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-");
+  return raw.normalize("NFC").toLowerCase().replace(/[‐‑]/gu, "-").replace(/[^\p{L}-]+/gu, "").replace(/^-+|-+$/g, "").replace(/-{2,}/g, "-");
 }
 
 // ───────────────────────── Syllables ─────────────────────────

@@ -32,6 +32,16 @@ function bare(raw: string): string {
   return raw.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
 }
 
+// Indices of vowels followed by a consonant that finishes a teaching
+// syllable. Match stems so the same division survives a change of case.
+function russianPracticeBreaks(word: string): number[] | undefined {
+  if (/^медве[дж]/iu.test(word)) return [1]; // мед-ведь, мед-ве-жо-нок
+  if (/^тесн/iu.test(word)) return [1]; // тес-на-я
+  if (/^претесн/iu.test(word)) return [4]; // пре-тес-на-я
+  if (/^лисичк/iu.test(word)) return [3]; // ли-сич-ка
+  if (/^сестричк/iu.test(word)) return [1, 5]; // сес-трич-ка
+}
+
 /**
  * Split a word into syllables for display: "корзинка" → ["кор", "зин", "ка"].
  * One vowel per syllable; between two vowels a single consonant opens the next syllable
@@ -45,6 +55,9 @@ export function syllables(word: string, language: Language): string[] {
   const isVowel = (ch: string) => vowels.includes(ch.toLowerCase());
   const at = letters.map((ch, i) => isVowel(ch) ? i : -1).filter(i => i >= 0);
   if (at.length < 2) return [word];
+  // Reading-card boundaries for clusters that are hard to sound out
+  // in isolation. Keep the original letters, case and vowel offsets.
+  const breaks = language === "ru" ? russianPracticeBreaks(word) : undefined;
   const parts: string[] = [];
   let start = 0;
   for (let k = 0; k < at.length - 1; k++) {
@@ -54,6 +67,7 @@ export function syllables(word: string, language: Language): string[] {
     // Russian school rule: syllables stay open, so a consonant group moves to the next syllable
     // (по-слы-шал-ся), unless it starts with a sonorant (кор-зин-ка, боль-шой).
     if (language === "ru" && between >= 2) cut = /[рлмнй]/iu.test(letters[left + 1]) ? left + 2 : left + 1;
+    if (between >= 2 && breaks?.includes(left)) cut = left + 2;
     // Keep й, ь, ъ with the previous syllable.
     while (cut < right && /[йьъ]/iu.test(letters[cut])) cut++;
     parts.push(letters.slice(start, cut).join(""));

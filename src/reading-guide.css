@@ -588,22 +588,28 @@
   border-radius: 1rem; background: radial-gradient(ellipse at 8% 100%, var(--guide-peach), transparent 75%), var(--surface); border: 1px solid var(--edge); }
 .tricky-guide .shyraq-avatar { width: 4.8rem; margin-block: -.5rem -.2rem; }
 .tricky-guide p { flex: 1; font-size: .95rem; line-height: 1.35; color: var(--ink); }
-.tricky-card { position: relative; display: grid; justify-items: center; gap: .55rem; padding: 1.6rem 1rem 1.3rem;
+.tricky-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: .55rem; padding: 1.6rem 1rem 1.3rem;
   border: 3px solid var(--ink); border-radius: 1.2rem; background: #fffdf6; color: #222e34; box-shadow: 0 6px 0 -1px #2b2f3a22;
   transition: border-color .25s ease, background .25s ease; }
 .dark .tricky-card { background: #202d37; color: #f3eee1; border-color: #f3eee1; }
 .tricky-card[data-done="true"] { border-color: #2f9a5c; background: #e9f8ee; }
 .dark .tricky-card[data-done="true"] { background: #1f3b2c; }
-.tricky-word { font: 750 clamp(2.1rem, 8vw, 3.2rem)/1.05 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center;
+.tricky-word { display: flex; flex-wrap: wrap; max-width: 100%; justify-content: center; row-gap: .1em;
+  font: 750 clamp(1.85rem, 8vw, 3.2rem)/1.12 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center;
   color: inherit; background: none; border: 0; padding: .1rem .4rem; border-radius: .6rem; cursor: pointer; }
+.tricky-unit { max-width: 100%; text-wrap: balance; }
 .tricky-word:focus-visible { outline: 3px solid var(--guide-focus); outline-offset: 2px; }
 /* The stressed vowel, in colour on the word and on its syllable. */
 .tricky-stress { color: #c8452f; }
 .dark .tricky-stress { color: #ff9b7a; }
-.tricky-syllables span[data-stressed] { box-shadow: inset 0 -3px 0 #c8452f; }
-.tricky-syllables { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; }
-.tricky-syllables span { padding: .12rem .5rem; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); font: 700 1.05rem/1.3 var(--page-type); }
-.tricky-syllables span:nth-child(even) { background: var(--guide-peach); color: #8a4b1c; }
+.tricky-tile[data-stressed] { box-shadow: inset 0 -3px 0 #c8452f; }
+.tricky-syllables, .tricky-group { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; justify-content: center; gap: .3rem; }
+.tricky-group .word-hyphen { font: 750 1.2rem var(--page-type); }
+.tricky-tile { padding: .12rem .5rem; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); font: 700 1.05rem/1.3 var(--page-type); }
+.tricky-tile:nth-child(even) { background: var(--guide-peach); color: #8a4b1c; }
+.dark .tricky-tile { background: #48366b; color: #f5ecff; }
+.dark .tricky-tile:nth-child(even) { background: #563a2b; color: #ffdaa9; }
+.dark .tricky-tile[data-stressed] { box-shadow: inset 0 -3px 0 #ff9b7a; }
 .tricky-practised { color: var(--guide-error); font-weight: 650; }
 .tricky-check { position: absolute; top: .55rem; right: .55rem; display: grid; place-items: center; width: 2.4rem; height: 2.4rem;
   border-radius: 50%; color: #fff; background: #2f9a5c; animation: bookser-reward-stamp .5s cubic-bezier(.19,.74,.25,1.22) both; }
@@ -902,11 +908,16 @@
 /* Syllables for the youngest readers (a 6–7 child by default, a parent's switch per child): a long
    word is shown «при-бе-жа-ла». The hyphen is CSS content, not text, so the word element keeps
    exactly the word the reading engine matches; `/ ""` keeps screen readers from reading it. The
-   syllables also take turns between the ink and a soft blue. The word never breaks across lines,
-   so the cursor lights it whole. Once the word is the current one or already read, it takes the
+   syllables also take turns between the ink and a soft blue. The cursor lights the whole word,
+   including any syllables that wrap on a narrow screen. Once current or already read, it takes the
    state's colour like any other word. */
 .reading-canvas .syl-split { white-space: nowrap; }
-.reading-canvas .syl-split .syl-sep::before { content: "-"; content: "-" / ""; margin: 0 .04em; color: color-mix(in srgb, currentColor 55%, transparent); font-weight: 500; }
+/* A printed hyphen connects words. Give it a full space on each side visually, keeping one cursor target. */
+.word-hyphen { margin-inline: .23em; }
+.syl-unit, .sample-spelling .syl { display: inline-block; max-width: 100%; }
+.sample-spelling .syl-sep::before,
+.reading-canvas .syl-split .syl-sep::before { content: "-"; content: "-" / ""; margin: 0 .04em; }
+.reading-canvas .syl-split .syl-sep::before { color: color-mix(in srgb, currentColor 55%, transparent); font-weight: 500; }
 .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 45%, #2f6fd6); }
 .dark .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 40%, #8fb8ff); }
 .reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl:nth-child(n) { color: inherit; }

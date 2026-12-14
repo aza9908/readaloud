@@ -8,7 +8,7 @@ import { hearWord, type TrickyWord } from "@/lib/trickyWords";
 import { coachLine, stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN } from "@/lib/shyraqLines";
 import { explainWarmupOnce } from "@/lib/firstRun";
 import { maskProfanity } from "../../server/profanity.mjs";
-import { practicePronunciation } from "@/lib/practicePronunciation";
+import { practiceGroups, practicePronunciation } from "@/lib/practicePronunciation";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 import { WARMUP_COPY as copy } from "@/lib/warmupCopy";
@@ -103,6 +103,7 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
     (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]), { endSilence: END_SILENCE });
 
   if (!current) return null;
+  const groups = practiceGroups(current.word, plan);
   const mood: ShyraqMood = clip.stage === "recording" ? "listen" : clip.stage === "transcribing" ? "think"
     : allDone ? "celebrate" : done.has(index) ? "celebrate" : misses > 0 ? "encourage" : "hello";
 
@@ -127,11 +128,17 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
         <button type="button" className="tricky-word" aria-label={sayCopy[guideLanguage].tapWord(current.word)}
           onClick={() => { setNeedsTap(false); void playSlow(); }}>
-          {[...current.word].map((letter, i) => stress.letters.includes(i) && plan.length > 1
-            ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
+          {groups.map(group => <span key={group.start} className="tricky-unit">
+            {[...group.text].map((letter, i) => stress.letters.includes(group.start + i) && plan.length > 1
+              ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
+            {group.hyphen && <span className="word-hyphen">{group.hyphen}</span>}
+          </span>)}
         </button>
         <span className="tricky-syllables" aria-label={plan.map(part => part.text).join(" ")}>
-          {plan.map((part, i) => <span key={i} data-stressed={part.stressed || undefined}>{part.text}</span>)}
+          {groups.map(group => <span key={group.start} className="tricky-group">
+            {group.tiles.map((part, i) => <span key={i} className="tricky-tile" data-stressed={part.stressed || undefined}>{part.text}</span>)}
+            {group.hyphen && <span className="word-hyphen" aria-hidden="true">{group.hyphen}</span>}
+          </span>)}
         </span>
         {current.practised && <small className="tricky-practised" lang={guideLanguage}>{c.practised}</small>}
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}

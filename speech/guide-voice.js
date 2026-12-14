@@ -2,7 +2,7 @@ const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");
 const { createHash } = require("node:crypto");
-const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter, TRIM_START, TRIM_END, NASAL_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
+const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, russianSyllableCuts, cutFilter, TRIM_START, TRIM_END, NASAL_END, PAD_END, LONGEST_LETTER } = require("./syllable-align");
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 const { AZHAR, kazakhTake } = require("./kk-practice");
 const { kazakhWordEnd } = require("./kk-word-end");
@@ -60,8 +60,9 @@ function speakable(language, text) {
 // Measured 10 Dec 2026 (speech/evaluation/README.md): eleven_v3 with language_code "ru" and a stress
 // mark on every word did no better, and marking every word on v2 added a mispronunciation. Measure
 // with speech/evaluation/tts-roundtrip.mjs before changing the Russian model, voice or marks.
+const EKATERINA = "GN4wbsbejSnGSa1AzjH5";
 const SHYRAQ_VOICES = {
-  ru: { voice: process.env.BOOKSER_ELEVEN_VOICE_RU || "GN4wbsbejSnGSa1AzjH5", model: "eleven_multilingual_v2" }, // Ekaterina
+  ru: { voice: process.env.BOOKSER_ELEVEN_VOICE_RU || EKATERINA, model: "eleven_multilingual_v2" }, // Ekaterina
   kk: { voice: process.env.BOOKSER_ELEVEN_VOICE_KK || AZHAR, model: "eleven_v3" },                                // Azhar
   en: { voice: process.env.BOOKSER_ELEVEN_VOICE_EN || "Gvt0qzlFKLLx6pLJkZoi", model: "eleven_v3" },              // Vexa
 };
@@ -79,6 +80,17 @@ const SAY_AS = { ru: [[/(?:Bookser|Буксер)/gu, "Бу\u0301ксер"], [/Ш
  */
 const SLOW_SPEED = 0.75;
 const SLOW_TEMPO = 0.8;
+// Reviewed, complete Ekaterina replays. Match the exact spelling, stress
+// and syllable plan. A different split or voice uses normal alignment.
+const russianReplays = new Map([
+  ["мед·ве́дь", "bear.mp3"],
+  ["ли·си́ч·ка-·сес·три́ч·ка", "fox.mp3"],
+  ["те́с·на·я-·пре·те́с·на·я", "tight.mp3"],
+  ["жи́·ли-·бы́·ли", "live.mp3"],
+]);
+const replayDir = existsSync(path.join(__dirname, "ru-practice"))
+  ? path.join(__dirname, "ru-practice") : path.join(__dirname, "../server/deploy/ru-practice");
+
 /** Quiet between syllables when a word is said syllable by syllable. */
 const SYLLABLE_GAP = 0.3;
 /**
@@ -186,6 +198,7 @@ function cacheKey(language, text, mode, mood) {
   const parts = [voice, model, language, kind, text];
   if (language === "ru" && (mode === "syllables" || russianWord(language, sayAs(language, text), kind === "normal" ? mood : undefined))) {
     parts.push("ru-practice-v1");
+    if (mode === "syllables") parts.push("ru-acoustic-cuts-v1");
   }
   if (language === "kk") {
     const spoken = sayAs(language, text);
@@ -342,11 +355,6 @@ async function practiceSamples(audio, signal) {
     if (signal?.aborted) throw error;
     return null;
   }
-}
-
-async function vowelLengths(audio, pieces, signal) {
-  const samples = await practiceSamples(audio, signal);
-  return samples && vowelNuclei(samples, 16000, pieces);
 }
 
 async function slowKazakhWord(audio, word, signal) {
@@ -517,6 +525,11 @@ async function synthesizeSyllables(language, syllables, signal, reserve, onTempo
   if (!parts.length || parts.length > 12) throw new Error("Invalid syllables");
   const word = parts.join("");
   const split = parts.join("·");
+  if (language === "ru" && SHYRAQ_VOICES.ru.voice === EKATERINA) {
+    const replay = russianReplays.get(split.toLowerCase());
+    const audio = replay && recorded(path.join(replayDir, replay));
+    if (audio) return audio;
+  }
   const take = language === "kk" && kazakhTake(SHYRAQ_VOICES.kk.voice, split, true);
   const file = path.join(voiceCache, language, cacheKey(language, split, "syllables") + ".mp3");
   const cached = recorded(file);
@@ -541,11 +554,13 @@ async function synthesizeSyllables(language, syllables, signal, reserve, onTempo
       const tempo = speedSupported(model) ? 1 : SLOW_TEMPO;
       const nasalEnd = language === "kk" && /ң$/iu.test(word);
       const spans = parts.length > 1 ? syllableSpans(parts, timed.alignment) : null;
-      const cuts = spans && syllableSegments(spans);
+      const initial = spans && syllableSegments(spans);
       // A syllable with a very short (reduced) vowel is slowed, so it is not heard as another vowel.
       // and the stressed syllable stays the longest and loudest (syllableShaping).
       const letters = spans && spans.map(span => ({ start: span.start, end: Number.isFinite(span.lastStart) ? Math.min(span.end, span.lastStart + LONGEST_LETTER) : span.end }));
-      const nuclei = cuts && await vowelLengths(timed.audio, letters, signal);
+      const samples = initial && await practiceSamples(timed.audio, signal);
+      const nuclei = samples && vowelNuclei(samples, 16000, letters);
+      const cuts = language === "ru" ? russianSyllableCuts(initial, nuclei, samples, 16000) : initial;
       const shaping = cuts && practiceShaping(language, parts, nuclei, tempo);
       // Only the vowel itself is slowed; the consonants around it keep their pace.
       const segments = cuts && cuts.map((segment, i) => ({ ...segment, ...(shaping?.[i] ?? { tempo }), vowel: nuclei?.[i] ?? undefined }));

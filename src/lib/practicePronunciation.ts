@@ -57,6 +57,27 @@ export function practicePronunciation(word: string, language: Language, override
   return { stress, spoken, plan, voiceSyllables: canSplit ? voiceSyllables : [] };
 }
 
+/** Keep a printed hyphen distinct from the gaps between the tiles. Some
+ * splitters carry it on the last syllable, Russian omits it from the plan. */
+export function practiceGroups(word: string, plan: ReturnType<typeof syllablePlan>) {
+  const groups: { text: string; start: number; hyphen: string; tiles: typeof plan }[] = [];
+  let offset = 0;
+  for (const item of plan) {
+    let group = groups[groups.length - 1];
+    if (!group || group.hyphen) {
+      group = { text: "", start: offset, hyphen: "", tiles: [] };
+      groups.push(group);
+    }
+    const text = item.text.replace(/[-‐‑]$/u, "");
+    group.text += word.slice(offset, offset + text.length);
+    group.tiles.push({ ...item, text, spoken: item.spoken.replace(/[-‐‑]$/u, "") });
+    offset += text.length;
+    if (/[-‐‑]/u.test(word[offset] ?? "")) group.hyphen = word[offset++];
+  }
+  // Do not drop punctuation or letters from a custom or irregular word.
+  return offset === word.length ? groups : [{ text: word, start: 0, hyphen: "", tiles: plan }];
+}
+
 /** Tapping a practice word on the page should sound like its card. Keep other tokens intact. */
 export function tappedPronunciation(text: string, language: Language, overrides?: Overrides): string {
   if (language === "kk") return text.replace(/[‐‑]/gu, "-");

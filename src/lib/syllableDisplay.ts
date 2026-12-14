@@ -18,7 +18,8 @@
  *   package, ISC; the patterns are free to copy and redistribute). They are loaded on demand with
  *   `prepareSyllables("en")`, so a Russian or Kazakh reader never downloads them.
  * Leading punctuation joins the first syllable, trailing punctuation the last, a hyphen inside the
- * word stays at the end of the syllable before it (no second hyphen is drawn there).
+ * word stays at the end of the syllable before it. SyllableDisplay gives that printed hyphen
+ * extra space via CSS, so neither a second hyphen nor any whitespace enters the word.
  *
  * Pure apart from the lazily loaded English patterns; covered by test/readingAids.test.mjs.
  */
@@ -104,7 +105,7 @@ export function separatorBefore(pieces: readonly string[], index: number): boole
   return index > 0 && !/[-‐‑]$/u.test(pieces[index - 1]);
 }
 
-/** The word as the eye sees it, with the hyphens the reader draws (for tests and screenshots). */
+/** Plain-text spelling with the generated syllable breaks. Visual margins on real hyphens are CSS only. */
 export function shownWithHyphens(token: string, language: Language): string {
   const pieces = syllablePieces(token, language);
   if (!pieces) return token;

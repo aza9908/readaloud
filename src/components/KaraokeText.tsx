@@ -9,10 +9,11 @@
  * drawn by CSS (`.syl-sep::before`), never written into the text. Both are derived once per page
  * in a memo, never per speech event.
  */
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Volume2 } from "lucide-react";
 import type { Language } from "@/lib/types";
-import { separatorBefore, syllablePieces } from "@/lib/syllableDisplay";
+import { syllablePieces } from "@/lib/syllableDisplay";
+import { syllableContent } from "./SyllableDisplay";
 import { glossaryKey } from "@/lib/glossary";
 import { WORD_HELP_COPY } from "@/lib/readerCopy";
 
@@ -34,14 +35,6 @@ interface KaraokeTextProps {
   glossary?: ReadonlySet<string>;
   /** A glossary word was tapped: open its meaning. */
   onGloss?: (index: number, element: HTMLElement) => void;
-}
-
-/** The word's text: plain, or one span per syllable (the pieces join back to exactly the word). */
-function wordContent(word: string, pieces: string[] | null, labelled: boolean): ReactNode {
-  if (!pieces) return word;
-  // A labelled button announces the whole word; the syllable spans are only what the eye sees.
-  return pieces.map((piece, i) => <span key={i} className={separatorBefore(pieces, i) ? "syl syl-sep" : "syl"}
-    aria-hidden={labelled || undefined}>{piece}</span>);
 }
 
 function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, language, guideLanguage, onWord, onHoverWord, spokenIndex, syllables = false, glossary, onGloss }: KaraokeTextProps) {
@@ -96,12 +89,13 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, l
               const split = pieces?.[wordIndex] ?? null;
               const gloss = glossed[wordIndex] && !!onGloss;
               const playable = (onWord || gloss) && /[\p{L}\p{N}]/u.test(word);
+              const content = syllables ? syllableContent(word, split, playable) : word;
               const classes = "karaoke-word word-pending" + (split ? " syl-split" : "") + (gloss ? " word-gloss" : "");
               return (
                 <span key={wordIndex}>
                   {playable ? <button {...props} type="button" className={classes + " word-play"}
                     tabIndex={(focusedIndex ?? firstWord) === wordIndex ? 0 : -1}
-                    aria-label={split ? word : undefined}
+                    aria-label={typeof content === "string" ? undefined : word}
                     aria-haspopup={gloss ? "dialog" : undefined}
                     data-gloss={gloss ? "" : undefined}
                     data-pronouncing={spokenIndex === wordIndex ? "true" : undefined}
@@ -114,8 +108,8 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, l
                       if (gloss) onGloss!(wordIndex, event.currentTarget);
                       else onWord?.(wordIndex);
                     }}>
-                    {wordContent(word, split, true)}
-                  </button> : <span {...props} className={classes}>{wordContent(word, split, false)}</span>}{" "}
+                    {content}
+                  </button> : <span {...props} className={classes}>{content}</span>}{" "}
                 </span>
               );
             })}
