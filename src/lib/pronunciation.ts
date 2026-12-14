@@ -18,7 +18,7 @@
  *
  * Pure and deterministic, covered by test/pronunciation.test.mjs.
  */
-import { kazakhVerbVowel } from "../../speech/kk-stress.mjs";
+import { kazakhStressVowel } from "../../speech/kk-stress.mjs";
 import { syllables as schoolSyllables } from "./trickyWords";
 import { syllables as phoneticSyllables } from "./phonetics";
 import type { Language } from "./types";
@@ -52,14 +52,6 @@ const RU_DICTIONARY = [
   "игру́шка", "ули́тка", "поду́шка", "каче́ли", "снегови́к", "ёлочка", "кузне́чик", "мя́чик", "таре́лка", "котёнок", "ра́дуга",
 ];
 
-/**
- * Kazakh words whose stress is NOT on the last syllable: loanwords that keep their Russian stress.
- */
-const KK_DICTIONARY = [
-  "маши́на", "авто́бус", "компью́тер", "му́зыка", "ра́дио", "ро́бот", "до́ктор", "тра́ктор", "плане́та", "раке́та", "ка́мера",
-  "ко́смос", "фо́то", "ви́део", "пиани́но", "те́ннис", "во́лейбол", "ба́скетбол", "ки́ло", "ме́тро",
-];
-
 /** Folded key (lower case, ё → е, no acute) → letter index of the stressed vowel in each hyphen part. */
 function stressMap(entries: string[]) {
   const map = new Map<string, number[]>();
@@ -75,7 +67,6 @@ function stressMap(entries: string[]) {
   return map;
 }
 const dictionary = stressMap(RU_DICTIONARY);
-const kkDictionary = stressMap(KK_DICTIONARY);
 
 /** Letter indexes of a dictionary entry placed on the word as given (hyphen parts counted). */
 function fromDictionary(word: string, known: number[] | undefined): number[] | undefined {
@@ -125,10 +116,8 @@ function russianPart(part: string, offset: number): { letter: number; source: St
 export function stressOf(word: string, language: Language): Stress {
   if (language === "en") return { letters: [], source: "default" };
   if (language === "kk") {
-    const verb = kazakhVerbVowel(word);
-    if (verb !== undefined) return { letters: [verb], source: "dictionary" };
-    const loan = fromDictionary(word, kkDictionary.get(word.toLowerCase().replace(/ё/gu, "е")));
-    if (loan) return { letters: loan, source: "dictionary" };
+    const reviewed = kazakhStressVowel(word);
+    if (reviewed !== undefined) return { letters: [reviewed], source: "dictionary" };
     // Kazakh: the last syllable. Its vowel is the last vowel letter (у only after a consonant).
     const letters: number[] = [];
     let offset = 0;

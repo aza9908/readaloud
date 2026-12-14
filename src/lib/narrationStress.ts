@@ -15,7 +15,7 @@
  *
  * Kazakh and English text goes as written: the Kazakh voice (eleven_v3) is not verified to honour
  * the mark, and native Kazakh stress is regular (last syllable). Kazakh loanwords with another
- * stress live in pronunciation.ts KK_DICTIONARY for the syllable cards.
+ * stress live in speech/kk-stress.mjs for the syllable cards.
  *
  * Pure; test/narrationStress.test.mjs checks that every Russian homograph and name in the
  * library has a stress here or in its book.

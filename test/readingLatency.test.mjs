@@ -101,7 +101,7 @@ async function liveReader(t, frame, platform = {}) {
       return { getTracks: () => [], getAudioTracks: () => [] };
     } } },
   });
-  const client = new module.exports.ServerReading("ru");
+  const client = new module.exports.ServerReading(platform.language ?? "ru");
   t.after(() => client.stop());
   await client.start({
     frame, hint: platform.hint, resetHint: platform.resetHint, ready() {}, failed: message => failures.push(message),
@@ -693,4 +693,56 @@ test("aligned Russian worklet releases each 20 ms packet in the first available 
     assert.equal(blocks, 100);
     assert.deepEqual(output, input);
   }
+});
+
+test("Kazakh follow-up is earlier only with continuous speech, a warm link and an idle server", () => {
+  function firstFull(queueMs, warmup = .08, latency = .1) {
+    const audio = new ReadingAudio(RATE, () => false, true);
+    audio.noteWarmup(warmup);
+    audio.onTentative = () => {};
+    const opening = nextLook(audio).look;
+    assert.equal(opening.opening, true);
+    audio.accept(opening, { ...answer(["бала", .12]), queueMs }, latency, () => assert.fail("an opening is not credit"));
+    const probe = nextLook(audio).look;
+    assert.equal(probe.final, false);
+    return Math.round(probe.end * 1000);
+  }
+  assert.equal(firstFull(0), 640);
+  assert.equal(firstFull(10), 840);
+  assert.equal(firstFull(undefined), 840);
+  assert.equal(firstFull(0, .5), 840);
+  assert.equal(firstFull(0, .08, .26), 840);
+});
+
+test("a dropped Kazakh hint socket can resume once after silence, with no audio replay", async t => {
+  const streams = [], hints = [];
+  class Stream {
+    constructor(language, rate, receive) {
+      assert.equal(language, "kk");
+      this.receive = receive;
+      this.blocks = 0;
+    }
+    start() { streams.push(this); }
+    push() { if (!this.disconnected) this.blocks++; }
+    stop() { this.disconnected = true; }
+  }
+  const { speak, heard } = await liveReader(t, undefined, {
+    language: "kk", Stream, hint: text => hints.push(text),
+  });
+  speak(.2);
+  streams[0].disconnected = true;
+  speak(.1);
+  speak(.58, false);
+  assert.equal(streams.length, 1);
+  speak(.02, false);
+  assert.equal(streams.length, 2);
+  assert.equal(streams[1].blocks, 0);
+  streams[0].receive("ескі", false, .8);
+  speak(.12);
+  streams[1].receive("жаңа", false, .1);
+  assert.deepEqual(hints, ["жаңа"]);
+  assert.deepEqual(heard, []);
+  streams[1].disconnected = true;
+  speak(.72, false);
+  assert.equal(streams.length, 2);
 });

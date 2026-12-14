@@ -165,7 +165,7 @@ test("Kazakh ASR word breaks preserve full words and case endings", () => {
   assert.equal(wrong.matched,3);
   assert.equal(wrong.accepted,false);
   assert.equal(c.wordAt(c.cursor),"ағаларын");
-  const second = c.confirm("аға ларын");
+  const second = c.confirm("аға лары");
   assert.equal(second.matched,0);
   // A word that failed twice is left behind, remembered as a struggle and never credited.
   assert.deepEqual(second.skipped,[3]);
@@ -174,6 +174,8 @@ test("Kazakh ASR word breaks preserve full words and case endings", () => {
   assert.equal(c.wordAt(c.cursor),"іздеуге");
   assert.equal(c.confirm("іздеуге шығады").matched,2);
   assert.equal(c.isPageComplete,true);
+  c.seek(3);
+  assert.equal(c.confirm("аға ларын").matched, 1, "the full case ending can arrive in a separate token");
 });
 test("a word that fails twice is passed over so the page keeps moving, in every language", () => {
   const en = new VerifiedReadingCursor(); en.setPage("The squirrel gathered acorns.".split(" "));

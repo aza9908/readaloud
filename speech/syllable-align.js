@@ -15,7 +15,7 @@
  * Pure, covered by test/syllables.test.js.
  */
 
-const { kazakhVerbVowel } = require("./kk-stress.mjs");
+const { kazakhStressVowel } = require("./kk-stress.mjs");
 const MARK = /\p{M}/u;
 const LETTER = /\p{L}/u;
 /** Vowel letters of Russian, Kazakh and English, for the vowel of each syllable. */
@@ -186,7 +186,7 @@ function syllableShaping(nuclei, { base = 1, stressed = -1, minVowel = MIN_VOWEL
  */
 function practiceShaping(language, parts, nuclei, base) {
   if (language === "kk") {
-    const index = kazakhVerbVowel(parts.join(""));
+    const index = kazakhStressVowel(parts.join(""));
     if (index !== undefined) {
       if (!Array.isArray(nuclei) || parts.length !== nuclei.length) return null;
       // The component sends native letters, without an acute. Accentuate

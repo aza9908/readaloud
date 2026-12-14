@@ -5,7 +5,7 @@ import { start, base } from "./fixtures/localApp.mjs";
 import { practicePaper } from "../src/lib/modo.ts";
 
 const engine = process.argv[2] || "chromium";
-const h = await start({ engine });
+const h = await start({ engine, withOlderReader: true });
 const prefs = { language: "ru", spoken: false, effects: false, warmup: false, fastHighlight: true };
 const path = name => base + "/" + name + "?profile=kid";
 const checkLayout = async page => {
@@ -72,7 +72,11 @@ try {
     // Merely turning pages is a quiet comprehension exercise, with no card or book credit.
     await page.waitForURL(path("library"));
     assert.deepEqual(await page.locator(".shelf-stats dd").allTextContents(), ["0","12"]);
+    await page.locator(".shelf-topics").waitFor();
+    assert.equal(await page.locator(".study-links, .modo-sheet").count(), 0);
+    await page.goto(base + "/library?profile=ten");
     await page.locator(".study-mode").waitFor();
+    await page.locator(".study-books").waitFor();
     await shot(engine + "-library");
     await page.locator(".study-mode").click();
     const mode = page.locator(".modo-content");

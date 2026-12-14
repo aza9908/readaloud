@@ -137,7 +137,7 @@ export class ReadingAudio {
     return item.retry ||= !!this.retrying?.();
   }
 
-  constructor(private rate: number, private retrying?: () => boolean) {
+  constructor(private rate: number, private retrying?: () => boolean, private kazakh = false) {
     this.tracker = new SyllableTracker(rate);
     this.frameSize = Math.round(rate * 0.02);
     this.frame = new Float32Array(this.frameSize);
@@ -315,6 +315,13 @@ export class ReadingAudio {
       // it must not affect the pace, the stable prefix used for credit, or a cut.
       if (item.closed) return;
       const words = timedWords(result, 0);
+      // The 400 ms look can already contain a Kazakh stem. Recheck it
+      // sooner on a warm, idle connection, never commit that stem. Keep
+      // the normal silence detector, retry rules and slow-link cadence.
+      if (this.kazakh && words.length && this.warmLink && !item.quiet && seconds <= QUICK_REPLY &&
+          result.queueMs !== undefined && result.queueMs >= 0 && result.queueMs < 5) {
+        item.nextProbe = Math.min(item.nextProbe, end + 0.24);
+      }
       if (words.length) this.onTentative?.(words.map(w => w.text), false, {
         opening: true, starts: words.map(w => w.start + item.start / this.rate),
         ends: words.map(w => w.end + item.start / this.rate),

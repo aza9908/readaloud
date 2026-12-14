@@ -1,5 +1,5 @@
-import { gradeFourLength, skillsCopy } from "@/lib/literacy";
-import { ModoPractice } from "@/components/ModoPractice";
+import { canUseGradeFour, gradeFourLength, skillsCopy } from "@/lib/literacy";
+import { useFamilyReaders } from "@/components/FamilyReaders";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
@@ -10,7 +10,7 @@ import { BookJacket, JacketPreview } from "@/components/BookJacket";
 import { BookCard, BookFeed, feedLabels, type FeedEntry } from "@/components/BookFeed";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { CloseButton, RoomSheet } from "@/components/RoomControls";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useRubberBand } from "@/hooks/useRubberBand";
@@ -32,7 +32,7 @@ import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { ParentGate } from "@/components/ParentGate";
 import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
-import { Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, ClipboardCheck, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -63,6 +63,8 @@ const shelfTopics = [
   { id: "tales", icon: BookOpen },
 ] as const;
 
+const ModoPractice = lazy(() => import("@/components/ModoPractice"));
+
 export default function LibraryPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -75,6 +77,10 @@ export default function LibraryPage() {
   const [sessions, setSessions] = useState<ReadingSession[]>([]);
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [study, setStudy] = useState<"mode" | "books" | null>(null);
+  const { profiles } = useFamilyReaders();
+  const reader = profiles?.find(p => p.id === profileId);
+  const gradeFour = profile?.id === profileId && canUseGradeFour(reader?.age);
+  useEffect(() => { setStudy(null); }, [profileId, user?.uid, gradeFour]);
   const [showProgress, setShowProgress] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   // Adding a book is a parent action: the parent code comes first unless it was just entered.
@@ -251,10 +257,10 @@ export default function LibraryPage() {
   useRubberBand(topicsRow, [!!user && !!profile]);
 
   if (profileUnavailable) return <ReaderUnavailable />;
-  if (!user || !profile) return <ChildSkeleton cards={2} />;
+  if (!user || !profile || profile.id !== profileId) return <ChildSkeleton cards={2} />;
 
   const studyCopy = skillsCopy[language];
-  const fourth = (decorated ?? []).flatMap(entry => {
+  const fourth = (gradeFour ? decorated ?? [] : []).flatMap(entry => {
     const length = entry.book.language === language && entry.band !== "12-14" ? gradeFourLength(entry.book.pages) : 0;
     return length ? [{ entry, length }] : [];
   });
@@ -323,16 +329,20 @@ export default function LibraryPage() {
           </div>
         </div>
 
-          <div className="study-links">
+          {gradeFour && <div className="study-links" role="group" aria-label={studyCopy.grade} lang={language}>
             <button type="button" className="study-mode" onClick={() => { guideVoice.stop(); setStudy("mode"); }}>
-              <BookOpen size={21} aria-hidden="true" />{studyCopy.practice} · {studyCopy.grade}
+              <ClipboardCheck size={22} aria-hidden="true" />
+              <span>{studyCopy.practice}<small>{studyCopy.grade} · {studyCopy.duration}</small></span>
             </button>
             {fourth.length > 0 && <button type="button" className="study-books" onClick={() => { guideVoice.stop(); setStudy("books"); }}>
-              {studyCopy.grade} · 500–800 {studyCopy.words}
+              <BookOpen size={22} aria-hidden="true" />
+              <span>{studyCopy.reading}<small>500–800 {studyCopy.words}</small></span>
             </button>}
-          </div>
-          {study === "mode" && <ModoPractice key={user.uid + profile.id} uid={user.uid} profileId={profile.id} language={language} close={() => setStudy(null)} />}
-          {study === "books" && <RoomSheet className="space-y-4 small-sheet" title={studyCopy.books} onClose={() => setStudy(null)} returnFocus=".study-books">
+          </div>}
+          {gradeFour && study === "mode" && <Suspense fallback={<span role="status">{studyCopy.practice}…</span>}>
+            <ModoPractice key={user.uid + "/" + profile.id} uid={user.uid} profileId={profile.id} language={language} close={() => setStudy(null)} />
+          </Suspense>}
+          {gradeFour && study === "books" && <RoomSheet className="space-y-4 small-sheet" title={studyCopy.books} onClose={() => setStudy(null)} returnFocus=".study-books">
             <div className="sheet-toolbar"><h2>{studyCopy.books}</h2><CloseButton onClick={() => setStudy(null)} /></div>
             <div className="task-options">{fourth.map(({ entry, length }) => <button type="button" key={entry.book.id}
               onClick={() => { setStudy(null); openBook({ ...entry, percent: 0 }); }}>

@@ -650,14 +650,19 @@ test("one attempt with multiple revised partials cannot become two by itself", (
   assert.equal(c.cursor, 1);
 });
 
-test("same-phrase retries do not leak across languages or past the end of the book", () => {
+test("timed retries end the book safely and only apply to supported languages", () => {
   const c = page("Бабушка.");
   const r = c.confirm("бабка бабка", true, false, { restarts: [1] });
   assert.ok(c.isPageComplete);
   assert.equal(r.matched, 0);
   assert.deepEqual(r.skipped, [0]);
   c.setPage(["Ата", "далада"], 0, "kk");
-  assert.equal(c.confirm("ана ана", true, false, { restarts: [1] }).advanced, 0);
+  const kk = c.confirm("ана ана", true, false, { restarts: [1] });
+  assert.deepEqual(kk.skipped, [0]);
+  assert.equal(kk.matched, 0);
+  assert.equal(c.awaitingRetry, false);
+  c.setPage(["Dad", "left"], 0, "en");
+  assert.equal(c.confirm("mom mom", true, false, { restarts: [1] }).advanced, 0);
   assert.equal(c.awaitingRetry, false);
   assert.equal(c.confirm(UNKNOWN_WORD, true, false, { voicedUnknown: true }).advanced, 0);
 });

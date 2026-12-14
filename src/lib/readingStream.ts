@@ -18,11 +18,14 @@ function endpoint() {
   return url.href;
 }
 
-/** Optional live hints only. Each page/capture owns a one-shot socket, with no reconnect or replay. */
+/** Optional live hints only. Each instance owns a one-shot socket, with no reconnect or replay. */
 export class ReadingStream {
   private socket?: WebSocket;
   private timeout?: number;
   private stopped = false;
+  /** Only an authenticated connection that was actually live may be
+   * replaced by the capture. Failed logins and timeouts never retry. */
+  get disconnected() { return this.stopped && this.ready; }
   private helloSent = false;
   private ready = false;
   private input: Float32Array;
@@ -42,7 +45,7 @@ export class ReadingStream {
     private onResult: (text: string, final: boolean, seconds: number) => void) {
     // Count capture blocks from the first sample, even before the socket
     // opens. A server without short frames receives pairs on that clock.
-    this.blockMs = language === "ru" && Number.isInteger(rate / 50) ? 20 : 40;
+    this.blockMs = (language === "ru" || language === "kk") && Number.isInteger(rate / 50) ? 20 : 40;
     this.timestamps = new Float64Array(MAX_LAG_MS / this.blockMs + 1);
     this.input = new Float32Array(Math.round(rate * this.blockMs / 1000));
   }

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Clock3 } from "lucide-react";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { SkillBreakdown } from "./SkillBreakdown";
-import { skillsCopy } from "@/lib/literacy";
+import { useFamilyReaders } from "./FamilyReaders";
+import { canUseGradeFour, skillsCopy } from "@/lib/literacy";
 import { MODO_MS, practicePaper, practiceScore, secondsLeft, type PracticeLanguage } from "@/lib/modo";
 import { db, doc, updateDoc } from "@/lib/bookserStore";
 import type { Language } from "@/lib/types";
@@ -28,12 +29,27 @@ function restore(key: string): Run | null {
   return null;
 }
 
-export function ModoPractice({ uid, profileId, language, close }: { uid: string; profileId: string; language: Language; close: () => void }) {
+type Props = { uid: string; profileId: string; language: Language; close: () => void };
+
+export default function ModoPractice(props: Props) {
+  const { profiles } = useFamilyReaders();
+  // Do not restore a saved timer or write a result before checking the live reader.
+  if (!canUseGradeFour(profiles?.find(p => p.id === props.profileId)?.age)) return null;
+  return <PracticeRun {...props} />;
+}
+
+function PracticeRun({ uid, profileId, language, close }: Props) {
   const key = "bookser.modo.1/" + uid + "/" + profileId;
   const [run, setRun] = useState<Run | null>(() => restore(key));
   const [choice, setChoice] = useState<PracticeLanguage>(language === "kk" ? "kk" : "ru");
   const lang = run?.language ?? choice;
-  const c = labels[lang], t = skillsCopy[lang];
+  const uiLanguage = !run && language === "en" ? "en" : lang;
+  const c = labels[lang], t = skillsCopy[uiLanguage];
+  const intro = uiLanguage === "en" ? {
+    info: "2 texts · 10 questions · 20 minutes",
+    instructions: "Choose Kazakh or Russian for the practice. You can return to the texts at any time.",
+    start: "Start practice",
+  } : c;
   const [source, setSource] = useState<number | null>(run ? null : 0);
   const [confirm, setConfirm] = useState(false);
   const [review, setReview] = useState<Record<number, string>>({});
@@ -105,9 +121,9 @@ export function ModoPractice({ uid, profileId, language, close }: { uid: string;
     else close();
   }
   return <RoomSheet title={t.practice} className="modo-sheet" onClose={exit} returnFocus=".study-mode">
-    <div className="modo-content" ref={root} lang={lang}>
+    <div className="modo-content" ref={root} lang={uiLanguage}>
       <header>
-        <strong>{t.practice} · {t.grade}</strong>
+        <strong>{t.practice}<small>{t.grade}</small></strong>
         {run && !finished && <span className="modo-clock" role="timer"><Clock3 size={17} aria-hidden="true" />
           {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span>}
         <CloseButton onClick={exit} />
@@ -116,10 +132,10 @@ export function ModoPractice({ uid, profileId, language, close }: { uid: string;
         <div className="modo-switch">
           {(["kk","ru"] as const).map(l => <button key={l} lang={l} aria-pressed={lang === l} onClick={() => setChoice(l)}>{l === "ru" ? "Русский" : "Қазақша"}</button>)}
         </div>
-        <h2>{c.info}</h2>
-        <ol>{texts.map((text, i) => <li key={i}>{i+1}. {text.title}</li>)}</ol>
-        <p>{c.instructions}</p>
-        <button className="btn-primary" onClick={start}>{c.start}</button>
+        <h2>{intro.info}</h2>
+        <ol lang={lang}>{texts.map((text, i) => <li key={i}>{i+1}. {text.title}</li>)}</ol>
+        <p>{intro.instructions}</p>
+        <footer><button className="btn-primary" onClick={start}>{intro.start}</button></footer>
       </> : finished && score ? <>
         <h2>{finished === run.deadline ? c.time : c.result} · {score.correct} / 10</h2>
         <SkillBreakdown skills={score.skills} language={lang} />
@@ -135,7 +151,7 @@ export function ModoPractice({ uid, profileId, language, close }: { uid: string;
               <div className="task-options" aria-label={c.again}>{q.choices.map(a =>
                 <button key={a} onClick={() => setReview(old => ({ ...old, [i]: a }))}>{a}</button>)}</div>}
           </details>)}
-        <button className="btn-primary" onClick={close}>{c.end}</button>
+        <footer><button className="btn-primary" onClick={close}>{c.end}</button></footer>
       </> : confirm ? <>
         <h2>{c.confirm}</h2>
         <p>{c.missing} · {missing}</p>

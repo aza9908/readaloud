@@ -618,3 +618,18 @@ test("an outage uses the exact line in the same voice without poisoning the requ
     else process.env.ELEVENLABS_API_KEY = key;
   }
 });
+
+test("reviewed дің, қан and ге use the same Azhar take for the tap, warmup and syllables", { skip: !hasFfmpeg && "no ffmpeg" }, async () => {
+  const { AZHAR, kazakhTake } = require("../kk-practice");
+  assert.equal(voice.SHYRAQ_VOICES.kk.voice, AZHAR);
+  const denied = () => assert.fail("the catalogue should not call live synthesis");
+  for (const split of ["дәу·лер·дің", "дас·тар·қан·да·ғы", "біл·ге·ні·не"]) {
+    const word = split.replaceAll("·", "");
+    const take = kazakhTake(AZHAR, word);
+    assert.equal(take.pronunciationFix, true);
+    assert.equal(kazakhTake(AZHAR, split, true), take);
+    assert.deepEqual(await voice.synthesizeVoice("kk", word.toUpperCase(), false, undefined, denied), take.audio);
+    assert.ok((await voice.synthesizeVoice("kk", word, true, undefined, denied)).length > 2000);
+    assert.ok((await voice.synthesizeSyllables("kk", split.split("·"), undefined, denied)).length > 2000);
+  }
+});

@@ -1,3 +1,4 @@
+import { kazakhSplitWidth } from "./kazakhWord";
 import type { VerifiedReadingCursor } from "./verifiedReading";
 
 // Deliberately narrower than the verifier. Preserve Kazakh letters, hyphens
@@ -49,7 +50,7 @@ export class StreamFocus {
     return now - this.last <= 0.48 ? this.goal : 0;
   }
 
-  observe(page: Pick<VerifiedReadingCursor, "wordAt" | "cursor" | "length">,
+  observe(page: Pick<VerifiedReadingCursor, "wordAt" | "cursor" | "length"> & { isKazakh?: boolean },
     text: string, final: boolean, time: number, voiced: boolean, supported = page.cursor) {
     if (!Number.isFinite(time) || time <= this.last) return;
     this.last = time;
@@ -64,6 +65,17 @@ export class StreamFocus {
     const at = this.blocked ? page.cursor : Math.max(page.cursor, supported);
     let index = this.origin, used = 0;
     const word = (i: number) => clean(page.wordAt(i));
+    // Combine fragments only along the contiguous path from the fixed
+    // origin. Neither a clipped ending nor a revised prefix buys a step.
+    if (page.isKazakh && !this.blocked) {
+      for (let p = 0; p < words.length && index + p < page.length; p++) {
+        const target = word(index + p);
+        if (words[p] === target) continue;
+        const width = kazakhSplitWidth(target, words, p);
+        if (!width) break;
+        words.splice(p, width, target);
+      }
+    }
     if (this.blocked || index < at) {
       const pos = at - index;
       const exact = !this.blocked && pos <= words.length && pos >= 0 &&

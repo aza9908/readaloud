@@ -31,8 +31,8 @@ export function ReaderHeader({ book, language, page, progress, elapsed, wpm, coi
         <h1 className="reader-title" lang={book.language} title={book.title}><ReaderTitle title={book.title} /></h1>
         <p>
           {book.readingCategory === "reference" && <span>{ui.reference} · </span>}
-          <span>{ui.pageOf(page, book.pages.length)}</span>
-          {showSource && <> · <button type="button" className="reader-credit" aria-haspopup="dialog" onClick={showSource}>{ui.source}</button></>}
+          <span className="reader-page-caption">{ui.pageOf(page, book.pages.length)}</span>
+          {showSource && <><span className="reader-page-divider"> · </span><button type="button" className="reader-credit" aria-haspopup="dialog" onClick={showSource}>{ui.source}</button></>}
         </p>
       </div>
       <div className="type-controls" role="group" aria-label={ui.typeSize}>

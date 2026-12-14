@@ -54,6 +54,8 @@ interface Capture {
   audio: ReadingAudio;
   events: ReadingEvents;
   hints?: ReadingStream;
+  hintRecoveryUsed?: boolean;
+  quietFrames?: number;
   stream?: MediaStream;
   source?: MediaStreamAudioSourceNode;
   node?: AudioWorkletNode | ScriptProcessorNode;
@@ -80,6 +82,7 @@ export class ServerReading {
   private beginHints(run: Capture) {
     const { events } = run;
     if (!events.hint || run.inputPaused || !run.stream) return;
+    run.quietFrames = 0;
     events.resetHint?.();
     const start = run.audio.tracker.clock;
     const hints = new ReadingStream(this.language, run.context.sampleRate, (text, final, time) => {
@@ -113,7 +116,7 @@ export class ServerReading {
     this.stop();
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
-    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language === "ru" ? events.retrying : undefined),
+    const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, this.language === "kk"),
       requests: new Set(), retryAt: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
@@ -121,7 +124,12 @@ export class ServerReading {
     };
     run.audio.tracker.onNucleus = nucleus => { if (this.capture === run && !run.inputPaused) events.nucleus?.(nucleus); };
     run.audio.onBlock = time => { if (this.capture === run && !run.inputPaused) events.tick?.(time); };
-    run.audio.onLevel = rms => events.level?.(Math.min(1, Math.sqrt(rms) * 6));
+    run.audio.onLevel = (rms, speech) => {
+      events.level?.(Math.min(1, Math.sqrt(rms) * 6));
+      if (this.language === "kk" && !run.hintRecoveryUsed && run.hints?.disconnected) {
+        run.quietFrames = speech ? 0 : (run.quietFrames ?? 0) + 1;
+      }
+    };
     let voiceReported = false;
     this.capture = run;
     // Open the connection (TLS, sign-in check, CORS preflight) while the microphone starts, so the
@@ -174,7 +182,13 @@ export class ServerReading {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
         }
-        run.hints?.push(samples);
+        // Recover once at a pause after a dropped Kazakh socket. Never
+        // replay buffered audio or restart the primary credit session.
+        if (run.hints?.disconnected && !run.hintRecoveryUsed && (run.quietFrames ?? 0) >= 30 &&
+            performance.now() >= run.retryAt) {
+          run.hintRecoveryUsed = true;
+          this.beginHints(run);
+        } else run.hints?.push(samples);
         if (!voiceReported && run.audio.heardVoice) { voiceReported = true; events.voice?.(); }
         this.sendReady(run, events);
       };
@@ -200,7 +214,7 @@ export class ServerReading {
       if (canUseWorklet) {
         try {
           const node = run.node = new AudioWorkletNode(context, "bookser-reading-input", {
-            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true, alignHops: this.language === "ru" },
+            channelCount: 1, channelCountMode: "explicit", processorOptions: { liveReading: true, alignHops: this.language !== "en" },
           });
           node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => receive(data);
           node.onprocessorerror = useProcessor;

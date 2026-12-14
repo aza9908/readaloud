@@ -117,3 +117,19 @@ test("a long exact live phrase can catch up one step at a time without finishing
   assert.equal(hear("летом дети пошли гулять после обеда"), 5);
   assert.equal(cursor.cursor, 0);
 });
+
+test("Kazakh live hints rejoin exact fragments, independent of verification", () => {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(["Достарының", "көмегімен", "үйіне", "оралды"], 0, "kk");
+  const f = new StreamFocus();
+  f.reset(0);
+  f.observe(cursor, "достары нын", false, 0.8, true);
+  assert.equal(f.target(0.8), 0);
+  f.observe(cursor, "достары ның көмегі мен", false, 1.2, true);
+  assert.equal(f.target(1.2), 2);
+  assert.equal(cursor.cursor, 0);
+  cursor.confirm("достарының");
+  f.observe(cursor, "достары ның көмегі мен үйіне", false, 1.4, true);
+  assert.equal(f.target(1.4), 3);
+  assert.equal(cursor.cursor, 1);
+});

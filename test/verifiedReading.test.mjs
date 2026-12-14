@@ -73,3 +73,55 @@ test("prepended reading context and already skipped particles are never debited 
   assert.deepEqual(final.skipped, []);
   assert.equal(final.matched, 0);
 });
+
+test("Kazakh fragments require all letters and never purchase the following word", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage(["Достарының", "көмегімен", "келіпті"], 0, "kk");
+  for (const prefix of ["достары", "достары ны", "достары нын", "достары [unk] ның"]) {
+    assert.equal(c.ahead(prefix), 0);
+    assert.equal(c.confirm(prefix, false).advanced, 0);
+  }
+  assert.equal(c.confirm("дос тары ның көмегі мен").matched, 2);
+  assert.equal(c.cursor, 2);
+  c.setPage(["Егерде", "білсең"], 0, "kk");
+  assert.equal(c.confirm("егер де").matched, 1);
+  c.setPage(["Егер", "де", "білсең"], 0, "kk");
+  assert.equal(c.confirm("егерде").matched, 0);
+  c.setPage(["Қарлығаш", "үйге"], 0, "kk");
+  assert.equal(c.confirm("карлығаш").matched, 0);
+  assert.equal(c.confirm("қарлығаш").matched, 1);
+  assert.equal(c.awaitingRetry, false);
+});
+
+test("after a disputed Kazakh word, only a confirmed neighbouring pair restores the line", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage(["бір", "тұлпар", "мен", "жол", "білетін", "достарға", "кездеседі"], 0, "kk");
+  assert.equal(c.ahead("бір тұлпармен жол білетін"), 1);
+  assert.equal(c.confirm("бір тұлпармен жол", false, true).advanced, 1);
+  const stable = c.confirm("бір тұлпармен жол білетін", false, true);
+  assert.deepEqual(stable.skipped, [1, 2]);
+  assert.equal(stable.matched, 2);
+  const final = c.confirm("бір тұлпар мен жол білетін достарға кездеседі");
+  assert.equal(final.matched, 2, "an endpoint revision does not pay the old gap");
+  assert.equal(c.isPageComplete, true);
+  c.setPage(["Шығайбай", "деген", "сараң", "бай"], 0, "kk");
+  assert.equal(c.confirm("шайбай деген сараң", false).advanced, 0);
+  const r = c.confirm("шайбай деген сараң бай");
+  assert.equal(r.matched, 3);
+  assert.deepEqual(r.skipped, [0]);
+});
+
+test("a Kazakh retry requires fresh voice evidence and no credit is given for noise or failed tries", () => {
+  const c = new VerifiedReadingCursor();
+  c.setPage(["Ағаларының", "үйі"], 0, "kk");
+  for (let i = 0; i < 3; i++) assert.equal(c.confirm("[unk]").advanced, 0);
+  assert.equal(c.confirm("[unk]", true, false, { voicedUnknown: true }).advanced, 0);
+  assert.equal(c.awaitingRetry, true);
+  assert.equal(c.confirm("[unk]").advanced, 0);
+  const r = c.confirm("[unk]", true, false, { voicedUnknown: true });
+  assert.deepEqual(r.skipped, [0]);
+  assert.equal(r.matched, 0);
+  c.seek(0);
+  assert.equal(c.confirm("ағалар ағаларының", true, false, { restarts: [1] }).matched, 1);
+  assert.equal(c.cursor, 1);
+});

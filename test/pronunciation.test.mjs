@@ -186,8 +186,11 @@ test("Kazakh book taps, cards and syllables share the native spelling and review
       if (body.text.includes(ACUTE)) {
         const index = body.text.indexOf(ACUTE) - 1;
         assert.deepEqual(stressOf(word, "kk").letters, [index], label);
-        assert.match(body.text, /(?:[аеи]́й?д[ыі]|(?:[аеи]́й?|[үұ]́р)с(?:ың(?:дар)?|ің(?:дер)?))\.$/iu, label);
-        assert.ok(plan.at(/с(?:ыңдар|іңдер)$/iu.test(word) ? -3 : -2)?.stressed, label);
+        let start = 0;
+        for (const part of plan) {
+          assert.equal(!!part.stressed, index >= start && index < start + part.text.length, label);
+          start += part.text.length;
+        }
       }
     }
   }
@@ -202,4 +205,20 @@ test("Kazakh book taps, cards and syllables share the native spelling and review
   assert.deepEqual(stressOf("Жарайсың", "kk").letters, [3]);
   assert.deepEqual(stressOf("білесіңдер", "kk").letters, [3]);
   assert.deepEqual(stressOf("даусың", "kk").letters, [4], "a possessive noun keeps its final stress");
+});
+
+test("Kazakh personal endings and exceptions use the same vowel on the card and in speech", async () => {
+  const { default: voice } = await import("../speech/guide-voice.js");
+  for (const annotated of ["біле́мін", "бауырса́қпын", "бара́мыз", "е́шкімге", "бә́ріне", "ә́рқайсысына", "қарға́дай", "авто́бус"]) {
+    const text = annotated.replace(ACUTE, "");
+    const { spoken, voiceSyllables, stress } = practicePronunciation(text, "kk");
+    assert.deepEqual(stress.letters, [annotated.indexOf(ACUTE) - 1]);
+    for (const slow of [true, false]) {
+      assert.equal(voice.elevenRequest("kk", spoken, slow).text, annotated + ".");
+      assert.equal(voice.elevenRequest("kk", voiceSyllables.join(""), slow).text, annotated + ".");
+    }
+  }
+  for (const text of ["қымыз", "қолғабын", "сәбіз", "жұмысың"]) {
+    assert.equal(voice.elevenRequest("kk", text, true).text, text + ".");
+  }
 });

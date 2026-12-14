@@ -6,7 +6,7 @@ const { syllableSpans, vowelNuclei, practiceShaping, syllableSegments, cutFilter
 const { voiceLanguage, spellNumbers } = require("./spoken-text");
 const { AZHAR, kazakhTake } = require("./kk-practice");
 const { kazakhWordEnd } = require("./kk-word-end");
-const { kazakhVerbVowel } = require("./kk-stress.mjs");
+const { kazakhVerbVowel, kazakhStressVowel } = require("./kk-stress.mjs");
 
 const releaseVoices = path.join(__dirname, "guide-voices");
 const voices = process.env.BOOKSER_GUIDE_VOICES ||
@@ -129,7 +129,7 @@ const kazakhWord = (language, text, mood) => language === "kk" && !knownMood(moo
   /^[а-яёәғқңөұүһі]+(?:[-‐‑][а-яёәғқңөұүһі]+)*$/iu.test(text);
 
 function markedKazakhWord(text) {
-  const vowel = kazakhVerbVowel(text);
+  const vowel = kazakhStressVowel(text);
   return vowel === undefined ? text : text.slice(0, vowel + 1) + "\u0301" + text.slice(vowel + 1);
 }
 
@@ -149,10 +149,10 @@ function kazakhTone(sentence, mood) {
 function kazakhLine(text, mood) {
   const cadence = knownMood(mood);
   // A conversational question can contain a verb without ң (e.g. «Ол не дейді?»).
-  // Retain the same reviewed stress as on the card. Leave the page narrator alone.
+  // Share reviewed personal endings and lexical exceptions with the cards.
   const dialogue = cadence && /\s/u.test(text);
   const words = kazakhLetter(text).replace(/[\p{L}\p{M}]+/gu, word =>
-    dialogue || /ң/iu.test(word) ? markedKazakhWord(word) : word);
+    dialogue || /ң/iu.test(word) || kazakhVerbVowel(word) === undefined ? markedKazakhWord(word) : word);
   if (mood && !cadence) return { text: words };
   let previous, changes = 0;
   const line = words.split(/(?<=[.!?…])(\s+)/u).map(sentence => {
@@ -190,6 +190,12 @@ function cacheKey(language, text, mode, mood) {
   if (language === "kk") {
     const spoken = sayAs(language, text);
     const take = !knownMood(mood) && kazakhTake(voice, text, mode === "syllables");
+    const word = mode === "syllables" ? text.replaceAll("·", "") : spoken;
+    // Invalidate only the newly directed practice forms. Other words
+    // and saved conversations keep the family's original Azhar audio.
+    if (!knownMood(mood) && kazakhVerbVowel(word) === undefined && kazakhStressVowel(word) !== undefined) {
+      parts.push("kk-stress-v2", markedKazakhWord(word));
+    }
     if (take?.pronunciationFix) {
       parts.push("kk-reviewed-v1", take.version);
       if (mode === true || mode === "slow") parts.push(String(take.practiceTempo ?? SLOW_TEMPO));

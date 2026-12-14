@@ -5,7 +5,7 @@ import { passagesFor, readingPlan, validItem } from "../server/readingPlan.mjs";
 import { retellService } from "../server/retell.mjs";
 import { saveCheckpoint } from "../server/checkpoint.mjs";
 import { buildTasks } from "../src/lib/readingTasks.ts";
-import { gradeFourLength, processes, retellCheckpoints, scoreSkills } from "../src/lib/literacy.ts";
+import { canUseGradeFour, gradeFourLength, processes, retellCheckpoints, scoreSkills } from "../src/lib/literacy.ts";
 import { MODO_MS, practicePaper, practiceScore, secondsLeft } from "../src/lib/modo.ts";
 import { readingReport } from "../src/lib/readingReport.ts";
 
@@ -123,4 +123,9 @@ test("server checkpoints do not count a repeated snapshot twice or let manual sk
   saveCheckpoint(store,"u",snapshot);
   assert.equal(saved["days.2026-12-14.oralTotal"],undefined);
   assert.throws(()=>saveCheckpoint(store,"u",{...snapshot,data:{...data,oralConfirmed:5}}));
+});
+
+test("both grade-four activities require the active reader to be at least ten", () => {
+  for (const age of [undefined, null, NaN, Infinity, "10", 6, 7, 8, 9, 9.9]) assert.equal(canUseGradeFour(age), false);
+  for (const age of [10, 11, 12, 13, 14]) assert.equal(canUseGradeFour(age), true);
 });

@@ -265,7 +265,7 @@ test("only the same family's metered reading extends a stream beyond the opening
   assert.equal((await ws.closed).code, 4000);
 });
 
-test("only negotiated Russian sessions send 20 ms PCM, with no in-session size changes", { timeout: 5000 }, async t => {
+test("only negotiated Russian and Kazakh sessions send 20 ms PCM, with no in-session size changes", { timeout: 5000 }, async t => {
   const { calls, connect } = await fixture(t);
   for (const language of ["ru", "en", "kk"]) {
     const ws = connect();
@@ -273,7 +273,7 @@ test("only negotiated Russian sessions send 20 ms PCM, with no in-session size c
     const ready = once(ws, "message");
     ws.send(JSON.stringify({ language, token: "fixture-token", frameMs: 20 }));
     await ready;
-    const half = language === "ru";
+    const half = language === "ru" || language === "kk";
     assert.deepEqual(ws.messages.shift(), half ? { ready: true, frameMs: 20 } : { ready: true });
     const valid = half ? frame.subarray(0, 640) : frame;
     const reply = once(ws, "message");
@@ -285,4 +285,39 @@ test("only negotiated Russian sessions send 20 ms PCM, with no in-session size c
     await ws.closed;
     assert.equal(calls.at(-1).op, "end");
   }
+});
+
+test("a busy Kazakh stream drains short bursts in order and timestamps the last sample", { timeout: 5000 }, async t => {
+  const first = Promise.withResolvers();
+  let calls = 0;
+  const harness = await fixture(t, { audio: () => ++calls === 1 ? first.promise : { text: "жаңа" + calls, final: false } });
+  const ws = await harness.start(JSON.stringify({ language: "kk", token: "fixture-token", frameMs: 20 }));
+  const frames = Array.from({length: 10}, (_, i) => Buffer.alloc(640, i + 1));
+  const done = new Promise(resolve => ws.on("message", e => {
+    if (JSON.parse(e.data).seq === frames.length) resolve();
+  }));
+  for (const packet of frames) ws.send(packet);
+  // The artificial stall must not delay dispatch of the first packet.
+  await new Promise(resolve => setTimeout(resolve, 90));
+  assert.equal(calls, 1);
+  first.resolve({ text: "бір", final: false });
+  await done;
+  const bytes = harness.calls.filter(c => c.op === "audio").map(c => Buffer.from(c.data.pcm,"base64"));
+  assert.deepEqual(Buffer.concat(bytes), Buffer.concat(frames));
+  assert.ok(bytes.every(b => b.length <= 6 * 640));
+  assert.deepEqual(ws.messages.map(m => m.seq), [1, 7, 10]);
+  ws.close();
+});
+
+test("a closed Kazakh stream discards queued samples before a new session", { timeout: 5000 }, async t => {
+  const first = Promise.withResolvers();
+  const { start, calls } = await fixture(t, { audio: () => first.promise });
+  const ws = await start(JSON.stringify({ language: "kk", token: "fixture-token", frameMs: 20 }));
+  for (let i = 0; i < 8; i++) ws.send(frame.subarray(0, 640));
+  ws.send(frame); // malformed for this connection
+  await ws.closed;
+  first.resolve({ text: "ескі", final: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(c => c.op === "audio").length, 1);
+  assert.deepEqual(ws.messages, []);
 });

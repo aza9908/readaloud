@@ -112,11 +112,14 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
     let stage = "hello", family, token, seq = 0, inFlight = 0, last = "", validating = false;
     let lastFrame = Date.now(), lastCheck = lastFrame;
     let frameMs = 40, frames;
+    let coalesce = false;
+    const waiting = [];
     sockets.add(ws);
     function close() {
       if (stage === "closed") return;
       stage = "closed";
       clearInterval(timer);
+      waiting.length = 0;
       sockets.delete(ws);
       if (family) {
         const n = families.get(family) - 1;
@@ -163,7 +166,8 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         if (stage !== "starting") return;
         // Negotiate only after authentication. A cached app still sends
         // 40 ms. Keep quotas and silence heartbeats in units of audio time.
-        if (hello.language === "ru" && hello.frameMs === 20) frameMs = 20;
+        if ((hello.language === "ru" || hello.language === "kk") && hello.frameMs === 20) frameMs = 20;
+        coalesce = hello.language === "kk" && frameMs === 20;
         frames = rateLimiter({ rate: 1040 / frameMs, burst: 360 / frameMs });
         stage = "live";
         lastFrame = Date.now();
@@ -171,27 +175,45 @@ function attachReadingStream(server, { decoder, verifyToken, mayRead, origins, c
         return;
       }
       if (stage !== "live" || state.draining || !Buffer.isBuffer(data) ||
-          data.length !== frameMs * BYTES_PER_MS || frames.take(sid) || inFlight * frameMs >= 320) return close();
+          data.length !== frameMs * BYTES_PER_MS || frames.take(sid) ||
+          (inFlight + waiting.length) * frameMs >= (coalesce ? 480 : 320)) return close();
       lastFrame = Date.now();
       if ((seq * frameMs) % 1000 === 0 && (activeReading.get(family) ?? -Infinity) < lastFrame && unpaired.take(family)) return close();
-      const current = ++seq, started = performance.now();
-      inFlight++;
+      const current = ++seq;
+      if (coalesce && inFlight) {
+        // Keep one decode in flight. A busy recognizer or a Wi-Fi burst
+        // otherwise puts a separate Python request in the queue for every
+        // 20 ms of speech. Never wait to form a batch on a healthy link.
+        waiting.push(data);
+        return;
+      }
+      await decode(data, current, 1);
+      while (waiting.length && stage === "live" && !state.draining) {
+        // At most 120 ms per call. Sequence numbers remain on the mic
+        // clock, including at second boundaries. No audio is replayed.
+        const parts = waiting.splice(0, 6);
+        await decode(Buffer.concat(parts), seq - waiting.length, parts.length);
+      }
+    };
+    async function decode(data, current, count) {
+      const started = performance.now();
+      inFlight += count;
       const result = await decoder.send(sid, "audio", { pcm: data.toString("base64") });
-      inFlight--;
+      inFlight -= count;
       if (stage !== "live") return;
       const ms = performance.now() - started;
       work.observe(ms / 1000, {});
       const text = result.text.split(/\s+/u).map(w => isProfane(w) ? "[unk]" : w).join(" ");
       const changed = text !== last || result.final;
-      if (changed || current === 1 || (current * frameMs) % 1000 === 0) {
-        // A heartbeat reports the true packet cost even during silence. Do
-        // not present a duplicate hypothesis as independent recognition.
+      const heartbeat = Math.floor(current * frameMs / 1000) > Math.floor((current - count) * frameMs / 1000);
+      if (changed || current === 1 || heartbeat) {
+        // Silence heartbeats and duplicate hypotheses carry no evidence.
         const retracted = changed && !text && !result.final;
         ws.send(JSON.stringify({ seq: current, text: changed ? text : "", final: result.final,
           ...(retracted && { retracted: true }), ms: +ms.toFixed(2) }));
       }
       last = result.final ? "" : text;
-    };
+    }
     ws.on("message", event => { void handle(event.data).catch(close); });
   });
   return uid => {

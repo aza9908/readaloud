@@ -1,3 +1,4 @@
+import { kazakhSplitWidth } from "./kazakhWord";
 import { foldWord, isProfane } from "../../server/profanity.mjs";
 import type { ReadingAttempt } from "./readingAttempt";
 import type { Language } from "./types";
@@ -153,11 +154,14 @@ export class VerifiedReadingCursor {
   private omission?: { index: number; through: number; depth: number; repeated: boolean; insertion?: string[] };
   /** The book language takes precedence over script detection on short pages. */
   private russianPage = false;
+  private kazakhPage = false;
+  private get tracksAttempts() { return this.russianPage || this.kazakhPage; }
   private phrase?: { start: number; matched: number; tokens: number; resumed?: boolean };
 
   get cursor() { return this.index; }
+  get isKazakh() { return this.kazakhPage; }
   get length() { return this.words.length; }
-  get awaitingRetry() { return this.russianPage && this.misses === 1 && this.partialMissAt !== this.index; }
+  get awaitingRetry() { return this.tracksAttempts && this.misses === 1 && this.partialMissAt !== this.index; }
   /** Isolated, repeated evidence for the marker only. Never match a
    * previous line, a filler, a fragment or a token elsewhere on this page. */
   sameRetry(text: string, first: string) {
@@ -190,6 +194,7 @@ export class VerifiedReadingCursor {
     this.parts = words.map(lexicalParts);
     this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
     const text = words.join(" ").toLowerCase();
+    this.kazakhPage = language ? language === "kk" : /[әғқңөұүһі]/u.test(text);
     this.russianPage = language ? language === "ru" : /[а-яё]/u.test(text) && !/[әғқңөұүһі]/u.test(text);
     this.seek(start);
   }
@@ -217,6 +222,12 @@ export class VerifiedReadingCursor {
     const parts = this.parts[index];
     if (!parts?.length) return 0;
     if (parts.join("") === heard[offset]) return 1;
+    if (this.kazakhPage) {
+      // A decoder space inside a long inflected word («егер де», «достары ның»)
+      // is harmless only if ALL letters, including the ending, are present.
+      const width = kazakhSplitWidth(parts.join(""), heard, offset);
+      if (width) return width;
+    }
     if (this.russianPage) {
       // Russian ASR modernizes the verse spelling «нейдёт» into two
       // tokens. Both sounds are required, never «не» or «идёт» alone.
@@ -230,7 +241,7 @@ export class VerifiedReadingCursor {
     }
     if (parts.length === 1 && heard[offset] && sameNumber(parts[0], heard[offset])) return 1;
     if (parts.every((part,i) => part === heard[offset+i])) return parts.length;
-    if (VerifiedReadingCursor.rules.ruSounds && parts.length === 1 && heard[offset] && russianSounds(parts[0], heard[offset])) return 1;
+    if (!this.kazakhPage && VerifiedReadingCursor.rules.ruSounds && parts.length === 1 && heard[offset] && russianSounds(parts[0], heard[offset])) return 1;
     // English: the same word in the recogniser's spelling (dont, do not, two, color).
     return englishWidth(parts, heard, offset);
   }
@@ -304,7 +315,7 @@ export class VerifiedReadingCursor {
     const ru = this.russianPage;
     // The same sound on the retry cannot be evidence for a distant
     // occurrence on the page. A following anchor can disambiguate it.
-    if (ru && failed && this.missedPhrase.length === 1 && heard.length === offset + 1 && heard[offset] === this.missedPhrase[0]) return;
+    if (this.tracksAttempts && failed && this.missedPhrase.length === 1 && heard.length === offset + 1 && heard[offset] === this.missedPhrase[0]) return;
     const readOn = !ru ? 0 : rules.readOn && rules.ruReadOn ? 2 : rules.readOn;
     const tried = failed || (atCursor && this.unheard);
     // misreadOn: a word of 3+ letters heard in place of the cursor word, then the next page word: the
@@ -346,7 +357,7 @@ export class VerifiedReadingCursor {
         const word = this.parts[target].join("");
         // Retrying a miss cannot disambiguate a later occurrence of the same
         // word. Require its following word as well, even on a later attempt.
-        let unique = word.length >= 5 && !(this.russianPage && this.repeatsSoon(target));
+        let unique = word.length >= 5 && !(this.tracksAttempts && this.repeatsSoon(target));
         for (let i = next; unique && i < target; i++) if (this.parts[i].join("") === word) unique = false;
         if (confirmed || unique) {
           const skipped: number[] = [];
@@ -410,7 +421,40 @@ export class VerifiedReadingCursor {
       second.startsWith(target.slice(0, 2)));
   }
 
-  private compare(text: string | string[], at = this.index, follow = true, restarts?: number[]) {
+  /** A Kazakh final can contain one disputed word followed by a clear run.
+   * Only resume at the adjacent pair, in order. No phonetic folding, search
+   * ahead or credit for the gap. A fused pair needs the same two anchors. */
+  private kazakhContinuation(index: number, heard: string[], offset: number, final: boolean) {
+    const here = this.parts[index].join("");
+    const following = this.nextWord(index + 1);
+    const next = this.parts[following]?.join("");
+    if (!next || here === next || heard[offset] === UNKNOWN_WORD) return;
+    const fused = heard[offset] === here + next;
+    // A longer inflection of the exact same stem can change the case
+    // («ағаларын» / «ағаларының»). Let the child correct it once.
+    if (!fused && here.length >= 4 && heard[offset].startsWith(here)) return;
+    const start = fused ? this.nextWord(following + 1) : following;
+    const second = this.nextWord(start + 1);
+    const a = this.parts[start], b = this.parts[second];
+    if (a?.length !== 1 || b?.length !== 1 || a[0] === b[0] ||
+        this.repeatsSoon(start) || this.repeatsSoon(index)) return;
+    const at = heard[offset] === a[0] ? offset : offset + 1;
+    if (heard[at] !== a[0] || heard[at + 1] !== b[0]) return;
+    if (a[0].length + b[0].length < 7 || a[0].length < 2 || b[0].length < 2) {
+      // With short particles wait for a third distinct literal word.
+      const third = this.parts[this.nextWord(second + 1)];
+      if (third?.length !== 1 || third[0].length < 3 || third[0] !== heard[at + 2] ||
+          third[0] === a[0] || third[0] === b[0]) return;
+    }
+    // A short missing particle can reappear in the final transcript. Keep
+    // the existing two-look omission check in charge of that case.
+    if (!final && at === offset && here.length <= 3) return;
+    // One ASR token for two book words («тұлпармен»). Its grammatical
+    // interpretation is ambiguous. Neither word earns a coin from a guess.
+    return { word: start, offset: at, skipped: fused ? [index, following] : [index] };
+  }
+
+  private compare(text: string | string[], at = this.index, follow = true, restarts?: number[], settled: "final" | "stable" | undefined = undefined) {
     const heard = this.heardTokens(text);
     // An offset from the decoder is meaningful only with the same tokenization.
     const timed = restarts?.length && typeof text === "string" && heard.length === text.trim().split(/\s+/u).length
@@ -448,6 +492,20 @@ export class VerifiedReadingCursor {
         offset++;
         width = this.wordWidth(next, heard, offset);
       }
+      // The decoder sometimes inserts an extra token. Keep the correct
+      // word only with two more literal neighbours. Never spend an echo
+      // of the previous line or a future page word as an insertion.
+      if (!width && settled && this.kazakhPage && follow && next >= this.index &&
+          !this.pageWords.has(foldWord(heard[offset])) && this.parts[next].length === 1 &&
+          this.parts[next][0] === heard[offset + 1] && !this.repeatsSoon(next)) {
+        const second = this.nextWord(next + 1), third = this.nextWord(second + 1);
+        const a = this.parts[second], b = this.parts[third];
+        if (a?.length === 1 && b?.length === 1 && a[0] !== b[0] &&
+            a[0] === heard[offset + 2] && b[0] === heard[offset + 3]) {
+          offset++;
+          width = 1;
+        }
+      }
       // A stray short sound between words ("с", "в", "э", "ну") is not a reading error the child
       // made on the page: skip that one token when the very next heard word IS the page word.
       // Nothing is credited that was not heard exactly.
@@ -467,7 +525,9 @@ export class VerifiedReadingCursor {
       }
       if (!width) {
         // The focus (follow = false) never moves over a word that was not heard.
-        const jump = follow ? this.resync(heard, offset, next) : undefined;
+        const continuation = follow && settled && this.kazakhPage && next >= this.index
+          ? this.kazakhContinuation(next, heard, offset, settled === "final") : undefined;
+        const jump = continuation ?? (follow ? this.resync(heard, offset, next) : undefined);
         if (!jump) break;
         skipped.push(...jump.skipped);
         next = jump.word;
@@ -571,10 +631,11 @@ export class VerifiedReadingCursor {
   confirm(text: string, final = true, stablePartial = false, attempt?: ReadingAttempt) {
     const before = this.index;
     const phrase = this.phrase ?? {start: before, matched: 0, tokens: 0};
-    const restarts = final && this.russianPage ? attempt?.restarts : undefined;
+    const restarts = final && this.tracksAttempts ? attempt?.restarts : undefined;
+    const settled = final ? "final" : stablePartial ? "stable" : undefined;
     let result = this.discardPending
       ? {next: before, matched: phrase.matched, mismatch: "", skipped: [] as number[], retried: -1, repeatedFrom: -1, offset: 0}
-      : this.compare(text, phrase.start, true, restarts);
+      : this.compare(text, phrase.start, true, restarts, settled);
     let tokens = result.offset;
     // phraseRetry: the phrase passed a word earlier (a skip or a read-on on a partial result), which
     // the replay from its start no longer repeats (the cursor has moved), so the words heard after it
@@ -582,7 +643,7 @@ export class VerifiedReadingCursor {
     // words heard after those already taken.
     if (!this.discardPending && VerifiedReadingCursor.rules.phraseRetry && result.next < before && phrase.tokens > 0) {
       const rest = this.heardTokens(text).slice(phrase.tokens);
-      const retry = this.compare(rest, before);
+      const retry = this.compare(rest, before, true, undefined, settled);
       if (retry.next >= before) { result = { ...retry, matched: retry.matched + phrase.matched }; tokens = phrase.tokens + retry.offset; }
     }
     // A first mismatch, a fragment or a new attempt still waits. Only
@@ -647,12 +708,12 @@ export class VerifiedReadingCursor {
     const missedAt = this.index;
     // A bare [unk] can be noise, context, a cut or a lost boundary. Only
     // a new isolated phrase with fresh voice evidence can use up a retry.
-    const voicedUnknown = this.russianPage && final && attempt?.voicedUnknown &&
+    const voicedUnknown = this.tracksAttempts && final && attempt?.voicedUnknown &&
       mismatch === UNKNOWN_WORD && !advanced && r.heard?.length === 1;
     if (mismatch && (mismatch !== UNKNOWN_WORD || voicedUnknown)) {
       this.misses++;
       const short = final && r.offset === 0 && r.heard && r.heard.length <= 3 ? r.heard : undefined;
-      const token = this.russianPage && mismatch !== UNKNOWN_WORD && !isStray(mismatch) &&
+      const token = this.tracksAttempts && mismatch !== UNKNOWN_WORD && !isStray(mismatch) &&
         !this.parts[this.index]?.join("").startsWith(mismatch);
       this.missedPhrase = token ? short ?? (alone ? [mismatch] : []) : [];
     }
@@ -697,7 +758,9 @@ export class VerifiedReadingCursor {
     const inserted = gap && (gap.repeated || lateInsertion) && gap.index >= before &&
       result.next >= gap.through && !skipped.includes(gap.index);
     if (inserted) skipped.push(gap.index);
-    const credited = inserted ? Math.max(0, matched - 1) : matched;
+    // Revisions to an already skipped prefix cannot pay for it again.
+    const newlyMatched = inserted ? Math.max(0, matched - 1) : matched;
+    const credited = this.kazakhPage ? Math.max(0, Math.min(newlyMatched, total - skipped.length)) : newlyMatched;
     return {advanced: total, matched: credited, mismatch, struggled, accepted, skipped, recovered};
   }
 }

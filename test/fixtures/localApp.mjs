@@ -30,7 +30,7 @@ export const pagesRu = [
 ];
 export const pagesKk = ["Балалар аулада ұзақ ойнады. Күн көрінді. Құстар ән салды, жел ақырын соқты.", "Балалар үйге қайтты. Олар шай ішті."];
 
-export async function start({ books, engine = "chromium" } = {}) {
+export async function start({ books, withOlderReader = false, engine = "chromium" } = {}) {
   const dir = await mkdtemp(join(tmpdir(), "bookser-ux-"));
   const file = join(dir, "records.sqlite");
   const db = openDatabase(file);
@@ -49,6 +49,13 @@ export async function start({ books, engine = "chromium" } = {}) {
       currentPage: 0, currentWordIndex: 9, wordsRead: 9, durationMs: 42000, wpm: 16, completed: false, updatedAt: now, startedAt: now, pageCount: pagesRu.length, positionPct: 12 } },
     ...(books || []),
   ];
+  if (withOlderReader) {
+    writes.push({ kind: "set", path: "users/" + uid + "/profiles/ten", data: {
+      name: "Марат", age: 10, defaultLanguage: "ru", avatar: "🦁", coins: 12,
+      totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: now,
+    } });
+    writes.push({ kind: "set", path: "books/ru-long", data: mk("Длинная сказка", "ru", Array(8).fill(pagesRu.join(" "))) });
+  }
   createStore(db).commit(uid, [], writes);
   db.close();
   const app = createApp({ file, origin: base, verifyIdentity: async (token, googleOnly) => {
