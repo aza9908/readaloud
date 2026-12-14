@@ -5,6 +5,8 @@ import { SyllableTracker } from "./syllableTracker";
 export interface ReadingAttempt {
   voicedUnknown?: boolean;
   restarts?: number[];
+  /** All fresh words agreed twice at the same timestamps on a natural final. */
+  agreedWords?: number;
 }
 
 interface SpeechBreak {

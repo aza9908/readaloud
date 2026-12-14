@@ -42,41 +42,80 @@ function previousFamilies() {
   }));
 }
 
+// Reading old Firebase slots can take indefinitely on WebKit. A confirmed
+// session never depends on that read. An explicit account action wins over
+// a late import, and only the current write can rotate the cookie at a time.
+let manualAction = false;
+let importWrite: Promise<LocalSession> | undefined;
+
+async function changeSession(route: string, data: unknown) {
+  manualAction = true;
+  if (importWrite) await importWrite.catch(() => {});
+  return localRequest<LocalSession>(route, data);
+}
+
+async function importPrevious(previous: NonNullable<ReturnType<typeof previousFamilies>>, session: LocalSession) {
+  let complete = true;
+  for (const result of await previous) {
+    if (manualAction) return;
+    if (result.status === "rejected") { complete = false; continue; }
+    const user = result.value;
+    if (!user || session.families.some(family => family.uid === user.uid)) continue;
+    try {
+      const token = await user.getIdToken();
+      if (manualAction) return;
+      importWrite = localRequest<LocalSession>("auth/exchange", { token, activate: !session.user });
+      session = await importWrite;
+      if (!manualAction) update(session);
+    } catch { complete = false; }
+    finally { importWrite = undefined; }
+  }
+  if (manualAction) return;
+  if (complete) storageSet("localStorage", restoredKey, "1");
+  else if (!session.user) update({ error: "restored" });
+}
+
+// Bound reads only. An abandoned read cannot later commit an auth exchange.
+function readWithTimeout<T>(start: (signal: AbortSignal) => Promise<T>) {
+  const controller = new AbortController();
+  let timer: number;
+  const expiry = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      controller.abort();
+      reject(new Error("Session lookup timed out"));
+    }, 12000);
+  });
+  return Promise.race([start(controller.signal), expiry]).finally(() => window.clearTimeout(timer));
+}
+
 async function boot() {
   try {
     const previous = previousFamilies();
-    // Begin the provider's redirect handshake concurrently with the cookie
-    // lookup. Do not consume the result if the session lookup itself fails.
     const providerAuth = !isNativeApp && storageGet("sessionStorage", redirectKey) ? googleSignInAuth() : null;
-    let session = await localRequest<LocalSession>("session");
-    update(session);
+    let session = await readWithTimeout(signal => localRequest<LocalSession>("session", undefined, signal));
     if (providerAuth) {
       storageSet("sessionStorage", redirectKey, null);
-      const result = await getRedirectResult(providerAuth);
+      let result;
+      try {
+        result = await readWithTimeout(() => getRedirectResult(providerAuth));
+      } catch {
+        // The provider failed before any exchange. The cookie is still
+        // valid, and a late helper result can no longer change accounts.
+        update({ ...session, loading: false, error: "login" });
+        return;
+      }
       if (result) {
         session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
         if (session.user) rememberProvider(session.user.uid, result.providerId === "apple.com" ? "apple" : "google");
-        update(session);
         void signOut(providerAuth).catch(() => {});
       }
     }
-    if (previous) {
-      let complete = true;
-      for (const result of await previous) {
-        if (result.status === "rejected") { complete = false; continue; }
-        const user = result.value;
-        if (!user || session.families.some(family => family.uid === user.uid)) continue;
-        try {
-          session = await localRequest<LocalSession>("auth/exchange", { token: await user.getIdToken(), activate: !session.user });
-          update(session);
-        } catch { complete = false; }
-      }
-      if (complete) storageSet("localStorage", restoredKey, "1");
-      else update({ error: "restored" });
-    }
+    // Publish the final identity once, even when redirecting from a guest.
+    update({ ...session, loading: false });
+    if (previous) await importPrevious(previous, session);
   } catch {
-    update({ error: "restored" });
-  } finally { update({ loading: false }); }
+    update({ loading: false, error: "restored" });
+  }
 }
 
 const failure: Record<AccountProvider, AuthProblem> = isNativeApp
@@ -84,23 +123,25 @@ const failure: Record<AccountProvider, AuthProblem> = isNativeApp
   : { google: "google", apple: "apple", telegram: "telegram" };
 
 async function login(provider: AccountProvider = "google") {
+  if (state.loading || state.busy) return;
+  manualAction = true;
   update({ error: null, busy: true });
   if (provider === "telegram") {
     try {
       const proof = await telegramProof();
       if (!proof) return;
-      const session = await localRequest<LocalSession>("auth/telegram", { telegram: proof });
+      const session = await changeSession("auth/telegram", { telegram: proof });
       update(session);
     } catch { update({ error: failure.telegram }); }
     finally { update({ busy: false }); }
     return;
   }
-  const providerAuth = googleSignInAuth();
-  const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
   try {
+    const providerAuth = googleSignInAuth();
+    const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
     // In the iPhone app this is the native Apple / Google sheet; on the website, the popup.
     const result = await firebaseSignIn(providerAuth, provider, authProvider);
-    const session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
+    const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
     if (session.user) rememberProvider(session.user.uid, provider);
     update(session);
     void signOut(providerAuth).catch(() => {});
@@ -109,7 +150,7 @@ async function login(provider: AccountProvider = "google") {
     if (!isNativeApp && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
       try {
         storageSet("sessionStorage", redirectKey, "1");
-        await signInWithRedirect(providerAuth, authProvider);
+        await signInWithRedirect(googleSignInAuth(), provider === "apple" ? firebaseProvider("apple") : googleProvider);
         return;
       } catch { storageSet("sessionStorage", redirectKey, null); }
     }
@@ -122,22 +163,23 @@ async function login(provider: AccountProvider = "google") {
 }
 
 async function loginAsGuest() {
+  if (state.loading || state.busy) return;
   update({ error: null, busy: true });
-  try { update(await localRequest<LocalSession>("auth/guest", {})); }
+  try { update(await changeSession("auth/guest", {})); }
   catch { update({ error: "guest" }); }
   finally { update({ busy: false }); }
 }
 
 async function logout() {
   try {
-    update(await localRequest<LocalSession>("auth/logout", {}));
+    update(await changeSession("auth/logout", {}));
     storageSet("localStorage", restoredKey, "1");
   } catch { update({ error: "logout" }); }
 }
 
 /** The server erases the family and returns whichever one stays open in this browser. */
 export async function finishAccountDeletion(uid: string, proof?: { token?: string; telegram?: unknown }) {
-  const session = await localRequest<LocalSession>("account/delete", { uid, ...proof });
+  const session = await changeSession("account/delete", { uid, ...proof });
   // Otherwise the next start would exchange an old Firebase guest for the same, now empty, family.
   storageSet("localStorage", restoredKey, "1");
   update(session);
@@ -145,7 +187,7 @@ export async function finishAccountDeletion(uid: string, proof?: { token?: strin
 
 export function currentLocalUser() { return state.user; }
 export async function chooseLocalFamily(uid: string) {
-  update(await localRequest<LocalSession>("auth/select", { uid }));
+  update(await changeSession("auth/select", { uid }));
 }
 
 export function useLocalAuth() {

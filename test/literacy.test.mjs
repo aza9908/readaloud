@@ -125,7 +125,7 @@ test("server checkpoints do not count a repeated snapshot twice or let manual sk
   assert.throws(()=>saveCheckpoint(store,"u",{...snapshot,data:{...data,oralConfirmed:5}}));
 });
 
-test("both grade-four activities require the active reader to be at least ten", () => {
+test("grade-four practice requires the active reader to be at least ten", () => {
   for (const age of [undefined, null, NaN, Infinity, "10", 6, 7, 8, 9, 9.9]) assert.equal(canUseGradeFour(age), false);
   for (const age of [10, 11, 12, 13, 14]) assert.equal(canUseGradeFour(age), true);
 });

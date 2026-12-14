@@ -1,6 +1,6 @@
 import { getApps, initializeApp } from "firebase/app";
 import {
-  browserLocalPersistence, browserSessionPersistence, getAuth, GoogleAuthProvider,
+  browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence, getAuth, GoogleAuthProvider,
   indexedDBLocalPersistence, initializeAuth,
 } from "firebase/auth";
 import { getFirestore, initializeFirestore } from "firebase/firestore";
@@ -66,9 +66,12 @@ export function googleSignInAuth() {
   const existing = getApps().find(candidate => candidate.name === name);
   if (existing) return getAuth(existing);
   const helper = initializeApp(config, name);
-  // Same reason as above: under capacitor:// the popup helper iframe never loads, and the
-  // helper app only ever holds a token for a moment (see parentSignIn.ts).
-  return isNativeApp ? initializeAuth(helper, { persistence: indexedDBLocalPersistence }) : getAuth(helper);
+  if (isNativeApp) return initializeAuth(helper, { persistence: indexedDBLocalPersistence });
+  // This temporary web identity only lives through the popup/redirect.
+  // Its sign-in must not queue behind a blocked legacy IndexedDB upgrade.
+  return initializeAuth(helper, {
+    persistence: browserSessionPersistence, popupRedirectResolver: browserPopupRedirectResolver,
+  });
 }
 
 let prepared = false;

@@ -121,7 +121,7 @@ function express(p: Pose, flame: FlameFrame & { amount: number }) {
   if (laugh > .001) {
     const wobble = still ? 0 : Math.sin(phase * 3.2) * flame.side;
     blend({ ...poses.celebrate, tilt: 5 * flame.side + wobble * 7, lift: 4 + 10 * beat,
-      stretch: -.044 - .061 * beat, grin: .56 + 1.04 * beat, smile: 1.34, curve: 1.3,
+      stretch: -.012 - .017 * beat, grin: .56 + 1.04 * beat, smile: 1.34, curve: 1.3,
       lx: 62 - 12 * wobble, ly: 51 - 14 * beat, rx: 62 + 12 * wobble, ry: 51 - 14 * beat }, laugh);
   }
   if (base) for (const key of keys) p[key] = base[key] + (p[key] - base[key]) * flame.amount;

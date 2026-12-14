@@ -540,6 +540,26 @@ export class VerifiedReadingCursor {
         (shortEnglishFunctionWords.has(this.parts[i][0]) || this.parts[i][0] === "i")).length < 2) return;
       const width = loss === 3 ? 5 : final && loss === 1 ? 3 : 4;
       if (this.parts.length - at < width) return;
+      // A short name can become two tokens and a verb can lose its
+      // inflection. Recover the following phrase only on a final result.
+      // Neither the name nor the stem is a confirmed reading.
+      if (final && loss === 2 && offset + 8 <= heard.length) {
+        const split = heard.slice(offset, offset + 3);
+        const [first, last, stem] = split;
+        const name = this.parts[index][0], verb = this.parts[skipped[1]][0];
+        const run = heard.slice(offset + 3, offset + 8);
+        if (this.parts[index].length === 1 && this.parts[skipped[1]].length === 1 &&
+            name.length >= 3 && first.length >= 2 && stem.length >= 4 &&
+            Math.abs(first.length + last.length - name.length) <= 1 &&
+            first[0] === name[0] && name.endsWith(last.slice(-1)) &&
+            (verb === stem + "d" || verb === stem + "ed" || verb === stem + "s") &&
+            split.every(w => /^[a-z]+$/u.test(w) && !this.pageWords.has(foldWord(w))) &&
+            new Set(run).size === 5 && run.join("").length >= 12 &&
+            run.some(t => t.length >= 4 && !shortEnglishFunctionWords.has(t)) &&
+            !run.includes(name) && !run.includes(verb) && this.uniqueRun(at, run)) {
+          return { word: at, offset: offset + 3, skipped };
+        }
+      }
       for (let extra = 0; extra <= (loss === 3 ? 0 : loss); extra++) {
         const head = offset + extra;
         if (head + width > heard.length) break;
@@ -756,6 +776,18 @@ export class VerifiedReadingCursor {
     const literal = (index: number, token: string) =>
       this.parts[index]?.length === 1 && this.parts[index][0] === token;
     if (offset < 2 || !literal(start - 2, heard[offset - 2]) || !literal(start - 1, heard[offset - 1])) return;
+    // A dropped word, sometimes with a short conjunction, followed
+    // by the complete rest of the page. Require a confirmed left pair
+    // and a unique literal ending. Do not scan ahead or credit the gap.
+    const missing = this.parts.length - start - (heard.length - offset);
+    if (stablePair && (missing === 1 || (missing === 2 && this.tiny(start))) &&
+        heard.length - offset >= 4 && this.uniqueRun(start - 2, heard.slice(offset - 2, offset))) {
+      const tail = heard.slice(offset);
+      const gap = Array.from({ length: missing }, (_, i) => start + i);
+      if (new Set(tail).size >= 4 && tail.join("").length >= 15 &&
+          gap.every(i => this.parts[i].length === 1 && !tail.includes(this.parts[i][0]) && !this.repeatsSoon(i)) &&
+          this.uniqueRun(start + missing, tail)) return { next: this.parts.length, skipped: gap };
+    }
     const skipped: number[] = [];
     let run = 0, next = start;
     for (let i = offset; i < heard.length; i++, next++) {
@@ -778,12 +810,16 @@ export class VerifiedReadingCursor {
           this.uniqueRun(start - 2, heard.slice(offset - 2, offset)) &&
           this.uniqueRun(next - 3, tail))) return { next, skipped };
     }
-    // «хочу быть столбовою дворянкой» → «хочу быть столбовой
-    // дворянкой». A long unique last word after two exact left anchors
-    // can survive a single changed final letter. No credit for the change.
+    // A changed ending («столбовой» / «столбовою», «старый» /
+    // «старая») need not discard an exact, unique final noun.
+    // A two-letter change also requires a unique preceding pair.
     if (next === this.parts.length && start === next - 2 && skipped.length === 1 && run === 1 &&
-        heard[offset].length >= 7 && heard[offset].slice(0, -1) === this.parts[start][0].slice(0, -1) &&
-        heard[offset + 1].length >= 7 && this.uniqueRun(next - 1, [heard[offset + 1]])) return { next, skipped };
+        heard[offset + 1].length >= 7 && this.uniqueRun(next - 1, [heard[offset + 1]])) {
+      const said = heard[offset];
+      const single = said.length >= 7 && said.slice(0, -1) === this.parts[start][0].slice(0, -1);
+      if (single || (said.length >= 6 && this.uniqueRun(start - 2, heard.slice(offset - 2, offset))))
+        return { next, skipped };
+    }
   }
 
   /** stablePartial is only for the server's two-window agreement, never for live hints. */
@@ -808,10 +844,15 @@ export class VerifiedReadingCursor {
     // Only a primary final with preceding partial evidence can retain a
     // suffix after a changed ending.
     const resumed = !!phrase.resumed || (this.misses > 0 && result.skipped.includes(before));
-    if (final && this.phrase && this.russianPage && !this.discardPending &&
+    if (final && this.russianPage && !this.discardPending &&
         VerifiedReadingCursor.rules.catchUp && result.mismatch && result.next >= before) {
+      const heard = this.heardTokens(text);
       const stablePair = before === result.next && before - phrase.start >= 2 && phrase.tokens === tokens;
-      const tail = this.alignedEnding(this.heardTokens(text), result.next, tokens, resumed, stablePair);
+      // With no delivered partial, a complete two-window agreement can
+      // still anchor the final pair. Only the literal noun earns credit.
+      const agreedEnd = attempt?.agreedWords === heard.length && heard.length >= 4 &&
+        result.next === this.parts.length - 2 && tokens === heard.length - 2 && !result.skipped.length;
+      const tail = (this.phrase || agreedEnd) && this.alignedEnding(heard, result.next, tokens, resumed, stablePair);
       if (tail) {
         result.matched += tail.next - result.next - tail.skipped.length;
         result.skipped.push(...tail.skipped);

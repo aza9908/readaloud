@@ -1,9 +1,8 @@
-import { flamePaint, talkingBody, talkingSparks, type FlamePaint } from "./drawTalkingFlame";
+import { bodyMotion, flamePaint, talkingBody, talkingSparks, type FlamePaint } from "./drawTalkingFlame";
 import type { Pose, ShyraqFrame } from "./shyraqMotion";
 
 type Ctx = CanvasRenderingContext2D;
 const ink = "#421e21";
-const gold = "#ffbb38";
 const tau = Math.PI * 2;
 const faceX = 192, faceY = 241;
 
@@ -14,7 +13,7 @@ function oval(c: Ctx, x: number, y: number, rx: number, ry: number, fill: string
   c.fill();
 }
 
-function eyes(c: Ctx, p: Pose, blink: number, paint?: FlamePaint) {
+function eyes(c: Ctx, p: Pose, blink: number, paint: FlamePaint) {
   for (const side of [-1, 1]) {
     const shut = Math.max(p.lids, blink, side > 0 ? p.wink : 0);
     const half = Math.min(1, shut);
@@ -25,8 +24,8 @@ function eyes(c: Ctx, p: Pose, blink: number, paint?: FlamePaint) {
     c.translate(cheekX, cheekY);
     c.scale(1, .59);
     const blush = c.createRadialGradient(0, 0, 2, 0, 0, 23);
-    blush.addColorStop(0, paint?.([255, 103, 81], [255, 48, 46], [132, 127, 250]) ?? "#ff6751");
-    blush.addColorStop(.57, paint?.([255, 112, 75], [254, 43, 55], [136, 145, 251], .65) ?? "#ff704baf");
+    blush.addColorStop(0, paint([255, 103, 81], [255, 48, 46], [132, 127, 250]));
+    blush.addColorStop(.57, paint([255, 112, 75], [254, 43, 55], [136, 145, 251], .65));
     blush.addColorStop(1, "#ff7c3900");
     c.globalAlpha = .42 + .49 * p.blush;
     oval(c, 0, 0, 23, 23, blush);
@@ -45,7 +44,7 @@ function eyes(c: Ctx, p: Pose, blink: number, paint?: FlamePaint) {
       const iris = c.createLinearGradient(0, -h, 0, h);
       iris.addColorStop(0, "#2b1621");
       iris.addColorStop(.58, "#48202a");
-      iris.addColorStop(1, paint?.([170, 71, 30], [194, 41, 56], [56, 98, 183]) ?? "#aa471e");
+      iris.addColorStop(1, paint([170, 71, 30], [194, 41, 56], [56, 98, 183]));
       oval(c, 0, 0, w, h, iris);
       c.strokeStyle = "#492124";
       c.lineWidth = 2.25;
@@ -74,7 +73,7 @@ function eyes(c: Ctx, p: Pose, blink: number, paint?: FlamePaint) {
     c.scale(side, 1);
     c.rotate(.09 + p.slope * .57);
     c.globalAlpha = Math.min(1, p.brows + .23);
-    c.fillStyle = paint?.([115, 48, 26], [94, 15, 36], [19, 57, 112]) ?? "#73301a";
+    c.fillStyle = paint([115, 48, 26], [94, 15, 36], [19, 57, 112]);
     c.beginPath();
     c.moveTo(-13, 1);
     c.bezierCurveTo(-9, -8, 6, -9, 14, 1);
@@ -122,16 +121,16 @@ function mouth(c: Ctx, { p, jaw, shape }: ShyraqFrame) {
   c.restore();
 }
 
-function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: number, paint?: FlamePaint) {
+function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: number, paint: FlamePaint) {
   c.save();
   c.scale(side, 1);
   const raised = Math.max(0, Math.min(1, (54 - y) / 70));
   const elbowX = Math.max(88, (95 + x) * .5 + 24 - 7 * raised);
   const elbowY = 74 - 44 * raised;
   const skin = c.createLinearGradient(95, 30, x, y);
-  const outlineColor = paint?.([200, 82, 25], [173, 16, 45], [25, 101, 185]) ?? "#c85219";
-  skin.addColorStop(0, paint?.([255, 159, 36], [243, 43, 36], [60, 163, 249]) ?? "#ff9f24");
-  skin.addColorStop(1, paint?.([255, 203, 76], [255, 91, 62], [97, 226, 255]) ?? "#ffcb4c");
+  const outlineColor = paint([200, 82, 25], [173, 16, 45], [25, 101, 185]);
+  skin.addColorStop(0, paint([255, 159, 36], [243, 43, 36], [60, 163, 249]));
+  skin.addColorStop(1, paint([255, 203, 76], [255, 91, 62], [97, 226, 255]));
   c.beginPath();
   c.moveTo(96, 32);
   c.quadraticCurveTo(elbowX, elbowY, x, y);
@@ -145,9 +144,9 @@ function arm(c: Ctx, side: number, x: number, y: number, palm: number, thumb: nu
   c.translate(x, y);
   c.rotate((x - 132) * .023 * raised);
   const glove = c.createLinearGradient(-4, -20, 6, 14);
-  glove.addColorStop(0, paint?.([255, 237, 134], [255, 163, 112], [214, 254, 255]) ?? "#ffed86");
-  glove.addColorStop(.55, paint?.([255, 213, 83], [255, 89, 65], [111, 226, 255]) ?? "#ffd553");
-  glove.addColorStop(1, paint?.([255, 187, 56], [244, 47, 45], [55, 172, 254]) ?? gold);
+  glove.addColorStop(0, paint([255, 237, 134], [255, 163, 112], [214, 254, 255]));
+  glove.addColorStop(.55, paint([255, 213, 83], [255, 89, 65], [111, 226, 255]));
+  glove.addColorStop(1, paint([255, 187, 56], [244, 47, 45], [55, 172, 254]));
   // Draw the contours together so the thumb flows into a single soft mitten.
   for (const outline of [true, false]) {
     c.fillStyle = glove;
@@ -188,52 +187,29 @@ function sparkles(c: Ctx, time: number, amount: number) {
   c.restore();
 }
 
-// The animated flame contains several overlapping gradients. Fading each
-// fill individually changes its colour and makes the centre flash. Blend the
-// finished bodies with complementary weights on one reusable transparent layer.
-const transitions = new WeakMap<Ctx, Ctx>();
-function blendBody(c: Ctx, image: CanvasImageSource, f: NonNullable<ShyraqFrame["flame"]>, paint: FlamePaint) {
-  let layer = transitions.get(c);
-  if (!layer) {
-    const canvas = c.canvas.ownerDocument?.createElement("canvas");
-    const buffer = canvas?.getContext("2d");
-    if (buffer) transitions.set(c, layer = buffer);
+// Reuse one transparent body while a child is reading. Animating the face,
+// hands and breathing should not rebuild all the gradients on every frame.
+let stillBody: HTMLCanvasElement | undefined;
+function drawBody(c: Ctx, body: ReturnType<typeof bodyMotion>, paint: FlamePaint, resting: boolean) {
+  if (!resting || !c.canvas.ownerDocument) return talkingBody(c, body, paint);
+  if (!stillBody) {
+    const layer = c.canvas.ownerDocument.createElement("canvas");
+    layer.width = layer.height = 512;
+    const ctx = layer.getContext("2d");
+    if (!ctx) return talkingBody(c, body, paint);
+    ctx.scale(layer.width / 384, layer.height / 384);
+    ctx.translate(faceX, faceY);
+    ctx.lineCap = ctx.lineJoin = "round";
+    talkingBody(ctx, body, paint);
+    stillBody = layer;
   }
-  if (!layer) {
-    c.drawImage(image, -faceX, -faceY, 384, 384);
-    c.save();
-    c.globalAlpha = f.amount;
-    talkingBody(c, f, paint);
-    c.restore();
-    return;
-  }
-  const { width, height } = c.canvas;
-  if (layer.canvas.width !== width) layer.canvas.width = width;
-  if (layer.canvas.height !== height) layer.canvas.height = height;
-  layer.clearRect(0, 0, width, height);
-  layer.save();
-  layer.setTransform(c.getTransform());
-  layer.lineJoin = layer.lineCap = "round";
-  talkingBody(layer, f, paint);
-  layer.save();
-  layer.resetTransform();
-  layer.globalCompositeOperation = "destination-out";
-  layer.globalAlpha = 1 - f.amount;
-  layer.fillRect(0, 0, width, height);
-  layer.restore();
-  layer.globalCompositeOperation = "lighter";
-  layer.globalAlpha = 1 - f.amount;
-  layer.drawImage(image, -faceX, -faceY, 384, 384);
-  layer.restore();
-  c.save();
-  c.resetTransform();
-  c.drawImage(layer.canvas, 0, 0);
-  c.restore();
+  c.drawImage(stillBody, -faceX, -faceY, 384, 384);
 }
 
-export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame) {
+export function drawShyraq(c: Ctx, frame: ShyraqFrame) {
   const { p, time, blink } = frame;
-  const paint = frame.flame && flamePaint(frame.flame);
+  const body = bodyMotion(frame.flame);
+  const paint = flamePaint(body);
   c.save();
   c.scale(c.canvas.width / 384, c.canvas.height / 384);
   c.clearRect(0, 0, 384, 384);
@@ -242,27 +218,18 @@ export function drawShyraq(c: Ctx, flame: CanvasImageSource, frame: ShyraqFrame)
   const height = Math.max(0, p.lift);
   oval(c, faceX, 352, 82 - height * 1.5, 10 - height * .25, "#45182722");
   const glow = c.createRadialGradient(faceX, 198, 40, faceX, 198, 183);
-  glow.addColorStop(0, paint?.([255, 172, 54], [253, 45, 34], [86, 201, 255], .69) ?? "#ffac36b0");
-  glow.addColorStop(.65, paint?.([255, 184, 51], [255, 79, 45], [71, 178, 255], .39) ?? "#ffb83363");
+  glow.addColorStop(0, paint([255, 172, 54], [253, 45, 34], [86, 201, 255], .69));
+  glow.addColorStop(.65, paint([255, 184, 51], [255, 79, 45], [71, 178, 255], .39));
   glow.addColorStop(1, "#ff942300");
   c.globalAlpha = Math.min(1, p.glow);
   oval(c, faceX, 198, 183, 183, glow);
   c.globalAlpha = 1;
-  if (frame.flame && paint) talkingSparks(c, frame.flame, paint, frame.flame.amount);
+  if (frame.flame) talkingSparks(c, frame.flame, paint, frame.flame.amount);
   c.save();
   c.translate(faceX, faceY - p.lift);
   c.rotate(p.tilt * Math.PI / 180);
   c.scale(1 - p.stretch * .52, 1 + p.stretch);
-  // Round both the resting and expressive flame around the same face.
-  // Keep eyes, smile and arms independent of the body proportions.
-  c.save();
-  c.scale(1.12, .87);
-  if (frame.flame && paint) {
-    if (frame.flame.amount < 1) blendBody(c, flame, frame.flame, paint);
-    else talkingBody(c, frame.flame, paint);
-  }
-  else c.drawImage(flame, -faceX, -faceY, 384, 384);
-  c.restore();
+  drawBody(c, body, paint, !frame.flame);
   eyes(c, p, blink, paint);
   mouth(c, frame);
   arm(c, -1, p.lx, p.ly, 0, 0, paint);

@@ -6,6 +6,7 @@ import { AttemptPauses, hasWordSound, type ReadingAttempt } from "./readingAttem
 import { UNKNOWN_WORD } from "./verifiedReading";
 
 const MAX_WINDOW_SECONDS = 7.2;
+const FINAL_PAUSE_SECONDS = 0.24;
 const MAX_PENDING_SECONDS = 14;
 // Seconds on the microphone clock. Two advances per capture keep the steady
 // cadence unchanged. Keep a full 400 ms opener: clipping it can lose “the”.
@@ -207,6 +208,14 @@ export class ReadingAudio {
       ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 
+  private closeWindow(item: Utterance, forced: boolean) {
+    this.current = undefined;
+    item.closed = true;
+    item.forced = forced;
+    this.keepContext(item);
+    if (item.voiced < this.rate * 0.095) this.pending.pop();
+  }
+
   private append(frame: Float32Array) {
     let energy = 0;
     let mean = 0;
@@ -241,6 +250,11 @@ export class ReadingAudio {
       (this.levelTick >= 12 && rms > .0001 && bandRms > Math.max(0.00014, this.bandFloor * 2.05));
     if (speech) this.voiceUntil = this.clock + this.rate * .85;
     this.onLevel?.(rms, speech);
+    // A short gap at the limit was not a pause after all. Start the
+    // next window with this very frame, keeping the cut-word guard.
+    if (speech && this.current && this.current.length >= this.rate * MAX_WINDOW_SECONDS) {
+      this.closeWindow(this.current, true);
+    }
     this.clock += frame.length;
     if (!this.current) {
       if (!speech) {
@@ -281,12 +295,13 @@ export class ReadingAudio {
     const sentenceBreak = this.adaptive && this.roundTrip >= 0.55 &&
       item.voiced >= this.rate * 2 && item.length >= this.rate * 2.8;
     const quietEnd = item.quiet >= this.rate * (retry || sentenceBreak ? 0.34 : this.pace.waitForPause);
-    if (quietEnd || item.length >= this.rate * MAX_WINDOW_SECONDS) {
-      this.current = undefined;
-      item.closed = true;
-      item.forced = !quietEnd && item.quiet < this.rate * .24;
-      this.keepContext(item);
-      if (item.voiced < this.rate * 0.095) this.pending.pop();
+    const atLimit = item.length >= this.rate * MAX_WINDOW_SECONDS;
+    const paused = item.quiet >= this.rate * FINAL_PAUSE_SECONDS;
+    // If the cut lands in silence, finish measuring the existing pause
+    // before discarding a possibly complete last word. At most 220 ms
+    // of additional silence at 20 ms per frame, below the server's 7.5 s.
+    if (quietEnd || (atLimit && (!this.adaptive || !item.quiet || paused))) {
+      this.closeWindow(item, !quietEnd && !paused);
     }
   }
 
@@ -311,6 +326,9 @@ export class ReadingAudio {
   snapshot(): Snapshot | undefined {
     const utterance = this.pending[0];
     if (!utterance || (utterance.closed && utterance.finalTaken)) return;
+    // No fresh speech while measuring the last pause. Reserve the next
+    // request for the final rather than queue it behind a partial.
+    if (!utterance.closed && utterance.length >= this.rate * MAX_WINDOW_SECONDS) return;
     const end = (utterance.offset + utterance.length) / this.rate;
     const retry = this.shortRetry(utterance);
     const pauseProbe = !retry && !utterance.closed && !utterance.pauseProbed && utterance.quiet >= this.rate * ReadingAudio.tuning.pauseProbe &&
@@ -419,9 +437,16 @@ export class ReadingAudio {
             attempt = { voicedUnknown: true };
           }
         } else if (item.pauses) {
-          const words = timedWords(result, 0).filter(word => word.start >= context - 0.02);
+          const timed = timedWords(result, 0);
+          const words = timed.filter(word => word.start >= context - 0.02);
           const restarts = item.pauses.offsets(words, text);
           if (restarts.length) attempt = { restarts };
+          // On a slow link a fully agreed final may arrive before any
+          // verified partial. Count only this utterance, never its context.
+          if (result.stablePrefix === timed.length && words.length >= 4 &&
+              !item.reading.closed.length && words.map(w => w.text).join(" ") === text) {
+            attempt = { ...attempt, agreedWords: words.length };
+          }
         }
       }
       deliver(text, true, false, attempt);

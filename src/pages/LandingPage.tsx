@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
 import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
-import { useAuth } from "@/hooks/useAuth";
+import type { useAuth } from "@/hooks/useAuth";
 import { prepareWebSignIn } from "@/lib/firebase";
 import { isNativeApp } from "@/lib/platform";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
@@ -69,8 +69,10 @@ function TelegramMark() {
   </svg>;
 }
 
-export default function LandingPage() {
-  const { login, loginAsGuest, busy, error } = useAuth();
+export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { login, loginAsGuest, error } = auth;
+  // A second sign-in must not replace a session being restored.
+  const busy = auth.loading || auth.busy;
   const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
   const [intro, setIntro] = useState(() => {

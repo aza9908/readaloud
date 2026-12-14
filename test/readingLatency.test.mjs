@@ -558,6 +558,53 @@ test("a hard time limit retains completed speech with a revised prefix and drops
   assert.deepEqual(answers, [["воротись рыбке", true]]);
 });
 
+test("a real pause starting just before the live window limit preserves the last word within the server budget", () => {
+  for (const rate of [RATE, 44100, 48000]) {
+    const audio = new ReadingAudio(rate, () => false, true);
+    const voice = Float32Array.from({ length: rate * .02 }, (_, i) => .2 * Math.sin(2 * Math.PI * 180 * i / rate));
+    const quiet = new Float32Array(voice.length);
+    for (let i = 0; i < 359; i++) audio.push(voice);
+    for (let i = 0; i < 11; i++) {
+      audio.push(quiet);
+      assert.equal(audio.snapshot(), undefined, "no extra partial or premature final");
+    }
+    audio.push(quiet);
+    const last = audio.snapshot();
+    assert.ok(last.final && !last.utterance.forced);
+    assert.equal(last.voiceEnd, 7.18);
+    assert.equal(last.end, 7.42);
+    assert.equal(toPcm16(last.samples, rate).length, RATE * 7.4);
+    const heard = [];
+    audio.accept(last, answer(["сапар", 6.1], ["шегіпті", 6.64], ["артық", 7.34]), .3, text => heard.push(text));
+    assert.deepEqual(heard, ["сапар шегіпті"], "keep the ending but reject a token starting in silence");
+  }
+});
+
+test("speech resuming before a full pause keeps the cut-word guard and starts with the first new frame", () => {
+  for (const gap of [0, .02, .22]) {
+    const audio = new ReadingAudio(RATE, () => false, true);
+    const spoken = gap ? 7.18 : 7.2;
+    feed(audio, spoken);
+    feed(audio, gap, false);
+    if (gap) assert.equal(audio.snapshot(), undefined);
+    feed(audio, .5);
+    const first = audio.snapshot();
+    assert.ok(first.final && first.utterance.forced);
+    assert.equal(first.samples.length, spoken * RATE + gap * RATE);
+    const heard = [];
+    audio.accept(first, answer(["сапар", 6.1], ["шегіпті", 6.64]), .3, text => heard.push(text));
+    assert.deepEqual(heard, ["сапар"]);
+    feed(audio, 1.2, false);
+    const next = audio.snapshot();
+    assert.ok(next.final && !next.utterance.forced);
+    assert.equal(next.utterance.start, first.samples.length);
+    assert.equal(next.voiced, .5 * RATE);
+    assert.equal(next.voiceEnd, .5);
+    audio.accept(next, answer(["келді", .1]), .3, text => heard.push(text));
+    assert.deepEqual(heard, ["сапар", "келді"]);
+  }
+});
+
 test("a forced end never replays unmatched left context from a trimmed window", async () => {
   const { CtcReading, ReadingPace } = await import("../src/lib/kazakhReadingPace.js");
   const reading = new CtcReading(new ReadingPace());
@@ -831,4 +878,24 @@ for (const language of ["ru","kk","en"]) test(language + " • a dropped live st
   assert.equal(streams.length, 2, "recovery remains limited to one per page");
   assert.deepEqual(heard, []);
   assert.deepEqual(failures, []);
+});
+
+test("full server agreement at a natural pause rescues a unique noun without accepting a wrong ending", () => {
+  for (const count of [undefined, 0, 3, 4, 5]) {
+    const audio = new ReadingAudio(RATE, () => false, true);
+    const cursor = new VerifiedReadingCursor();
+    cursor.setPage(["испеки", "мне", "старая", "колобок"], 0, "ru");
+    feed(audio, 2.8);
+    feed(audio, 1, false);
+    const final = audio.snapshot();
+    assert.ok(final.final && !final.utterance.forced);
+    let accepted;
+    const result = answer(["испеки", .1], ["мне", .88], ["старый", 1.38], ["колобок", 2.1]);
+    audio.accept(final, { ...result, stablePrefix: count }, .8, (text, done, stable, attempt) => {
+      accepted = cursor.confirm(text, done, stable, attempt);
+    });
+    assert.equal(cursor.cursor, count === 4 ? 4 : 2);
+    assert.equal(accepted.matched, count === 4 ? 3 : 2);
+    assert.deepEqual(accepted.skipped, count === 4 ? [2] : []);
+  }
 });

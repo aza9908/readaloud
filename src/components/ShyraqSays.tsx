@@ -23,7 +23,7 @@ export function ShyraqSays({ id, title, mood = "hello", voice, talk, action, chi
   children?: ReactNode;
 }) {
   const { effects, spoken, language } = useGuidePreferences();
-  const avatar = <ShyraqAvatar paintedBody tickleSound={effects && spoken && language} subscribeVoiceLevel={voice?.subscribeVoiceLevel ?? quiet} playing={voice?.playing ?? false} mood={mood} />;
+  const avatar = <ShyraqAvatar steadyBody tickleSound={effects && spoken && language} subscribeVoiceLevel={voice?.subscribeVoiceLevel ?? quiet} playing={voice?.playing ?? false} mood={mood} />;
   const tapBubble = talk && ((event: MouseEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("button, a, input, label")) return;
     talk.open();

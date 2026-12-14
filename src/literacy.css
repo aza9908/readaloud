@@ -84,7 +84,7 @@ body:has([role=dialog]) .web-update { display: none; }
 .practice-result, .modo-content details { padding-block: .5rem; }
 .practice-result summary, .modo-content summary { cursor: pointer; font-weight: 700; padding-block: .65rem; }
 .task-options { display: grid; gap: .55rem; min-width: 0; }
-.task-options button, .modo-switch button, .modo-numbers button, .study-links button {
+.task-options button, .modo-switch button, .modo-numbers button {
   min-height: 48px; border-radius: 1rem; border: 2px solid var(--edge); padding: .6rem .8rem;
   color: var(--ink); background: var(--surface); font-weight: 700; line-height: 1.35; text-align: start;
   transition: border-color .15s ease; overflow-wrap: anywhere; touch-action: manipulation;
@@ -97,17 +97,13 @@ body:has([role=dialog]) .web-update { display: none; }
 .task-options[data-illustrated=true] button { min-width: 0; flex: 1; padding: .2rem; }
 .task-options img { width: 100%; border-radius: .7rem; object-fit: contain; }
 @media (hover:hover) {
-  .task-options button:enabled:hover, .study-links button:hover, .modo-numbers button:hover { border-color: var(--accent-ink); }
+  .task-options button:enabled:hover, .modo-numbers button:hover { border-color: var(--accent-ink); }
 }
-.study-links, .modo-switch, .modo-content header, .modo-content footer {
+.modo-switch, .modo-content header, .modo-content footer {
   display: flex; align-items: center; gap: .5rem; justify-content: space-between;
 }
-.study-links { flex-wrap: wrap; justify-content: start; margin-top: .55rem; }
-.study-links button { display: inline-flex; align-items: center; gap: .65rem; color: var(--accent-ink); text-wrap: balance; }
-.study-links svg, .modo-clock { flex: none; }
-.study-links small, .modo-content header small { display: block; font-size: .84rem; font-weight: 600; margin-top: .18rem; color: var(--ink-soft, var(--ink)); }
-.study-links button:active { border-color: var(--accent-ink); }
-.study-links .study-mode { background: var(--pressed); }
+.modo-clock { flex: none; }
+.modo-content header small { display: block; font-size: .84rem; font-weight: 600; margin-top: .18rem; color: var(--ink-soft, var(--ink)); }
 .modo-sheet.room-sheet { width: min(96vw, 42rem); max-height: 94dvh; padding-block: 0; overscroll-behavior: contain; }
 .modo-content { display: grid; gap: 1rem; color: var(--ink); font-size: 1.05rem; padding-bottom: 1.35rem; min-width: 0; }
 .modo-content header, .modo-content footer {
@@ -127,9 +123,6 @@ body:has([role=dialog]) .web-update { display: none; }
 .modo-numbers button { text-align: center; padding: .25rem; min-height: 44px; }
 .modo-numbers button[data-filled=true] { box-shadow: inset 0 -4px #218479; }
 @media (max-width: 40rem) {
-  .study-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,8.5rem),1fr)); align-items: stretch; }
-  .study-links button { flex-direction: column; justify-content: center; text-align: center; gap: .35rem; font-size: .97rem; line-height: 1.16; padding: .62rem .35rem; }
-  .study-links small { font-size: .8rem; margin-top: .32rem; }
   .modo-sheet.room-sheet { width: 100%; max-height: calc(100dvh - max(.65rem,env(safe-area-inset-top))); }
   .modo-content { grid-template-columns: minmax(0,1fr); gap: .8rem; overflow-wrap: anywhere; padding-bottom: 0; }
   .modo-content header, .modo-content footer { padding-top: .5rem; }

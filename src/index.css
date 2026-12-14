@@ -338,17 +338,6 @@ html {
   outline: 3px solid var(--accent-ink);
   outline-offset: 3px;
 }
-.bookser-loading {
-  min-height: 100dvh;
-  display: flex;
-  gap: .9rem;
-  flex-flow: column;
-  justify-content: center;
-  align-items: center;
-  color: var(--muted);
-  font-weight: 600;
-}
-.bookser-loading img { border-radius: 1.3rem; }
 .reader-toolbar { top: env(safe-area-inset-top); background: var(--canvas); border-bottom: 1px solid var(--edge); }
 .reader-toolbar button { min-width: 48px; min-height: 48px; }
 .reader-page { width: min(100%, 45rem); margin-inline: auto; padding: 1.25rem 1rem 1rem; }

@@ -297,3 +297,50 @@ test("a sparse Russian probe keeps the exact neighbours of two misheard endings 
     assert.equal(b.cursor, 2);
   }
 });
+
+test("a split English name and changed verb can recover only an unambiguous literal continuation", () => {
+  const text = "Nia loved to look up at the night sky";
+  const read = (heard, line = text, final = true) => {
+    const c = new VerifiedReadingCursor();
+    c.setPage(line.split(" "), 0, "en");
+    return c.confirm(heard, final, !final);
+  };
+  const heard = "ne a love to look up at the night sky";
+  const result = read(heard);
+  assert.deepEqual(result.skipped, [0, 1]);
+  assert.equal(result.matched, 7);
+  assert.equal(result.advanced, 9);
+  assert.equal(read(heard, text, false).advanced, 0);
+  assert.equal(read(heard, text + " to look up at the").advanced, 0);
+  for (const spoken of [
+    "ne a love to look up at", "[unk] a love to look up at the night sky",
+    "they are both to look at the dark star", "we a love to look up at the night sky",
+    "ne a lost to look up at the night sky", "ne a love to look at the night sky",
+  ]) assert.equal(read(spoken).advanced, 0, spoken);
+});
+
+test("a confirmed Russian prefix can keep a unique final phrase without paying for missing words", () => {
+  const prefix = "захотелось старику колобка вот он";
+  const ending = "испеки мне старая колобок";
+  const text = prefix + " и просит " + ending;
+  for (const left of [prefix, prefix + " и"]) {
+    const c = page(text);
+    c.confirm(left, false, true);
+    const r = c.confirm(left + " " + ending);
+    assert.equal(r.matched, 4);
+    assert.deepEqual(r.skipped, left === prefix ? [5, 6] : [6]);
+    assert.equal(c.isPageComplete, true);
+  }
+  const c = page(text);
+  c.confirm(prefix + " и просит", false, true);
+  const changed = c.confirm(text.replace("старая", "старый"));
+  assert.deepEqual(changed.skipped, [9]);
+  assert.equal(changed.matched, 3);
+  assert.equal(c.isPageComplete, true);
+  const partial = page(text);
+  partial.confirm(prefix + " и", false, true);
+  assert.equal(partial.confirm(prefix + " и испеки мне старая").advanced, 0);
+  const ambiguous = page(text + " " + ending);
+  ambiguous.confirm(prefix + " и", false, true);
+  assert.equal(ambiguous.confirm(prefix + " и " + ending).advanced, 0);
+});

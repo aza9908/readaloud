@@ -1,5 +1,6 @@
 import { playTickle } from "../src/lib/ticklePlayback.ts";
 import { ConversationFlame, conversationTones, flameCue, flameTone, laughDuration, tickleAt, voicePitch } from "../src/lib/flameResponse.ts";
+import { bodyMotion, bodyShape } from "../src/lib/drawTalkingFlame.ts";
 import { createMotion } from "../src/lib/shyraqMotion.ts";
 import { restingMouth } from "../src/lib/guideArticulation.ts";
 import { test } from "node:test";
@@ -434,4 +435,21 @@ test("Russian and Kazakh replies follow the sentence and the child without chang
   assert.deepEqual(tones("Не спеши. Я подожду.", "angry", "excited"), ["calm", "calm"]);
   assert.deepEqual(tones("Это правда?!", "proud", "gentle"), ["curious"]);
   assert.deepEqual(tones("Огород большой!", "gold", "gentle"), ["gentle"]);
+});
+
+test("Bookser keeps a short crown and round body through speech, tickles and reduced motion", () => {
+  const resting = bodyShape(bodyMotion());
+  for (const cue of ["gold", "happy", "angry", "cold", "surprised", "proud", "laugh"]) {
+    const step = createMotion(() => .5);
+    for (let frame = 0; frame <= 120; frame++) {
+      const energy = frame < 60 ? frame / 60 : 1;
+      const { p, flame } = step(frame / 60, { ...poseInput, reduce: frame === 120,
+        conversation: { cue, energy, pitch: Math.sin(frame / 21) } });
+      const { tipY, scaleX, scaleY } = bodyShape(bodyMotion(flame));
+      assert.ok(tipY >= -207 && tipY <= -165);
+      const ratio = (116 - tipY) * scaleY * (1 + p.stretch) / (250 * scaleX * (1 - p.stretch * .52));
+      assert.ok(ratio > .94 && ratio < 1.24, cue + " " + ratio);
+      assert.deepEqual(bodyShape(bodyMotion({ ...flame, amount: 0 })), resting);
+    }
+  }
 });

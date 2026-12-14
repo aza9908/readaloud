@@ -12,7 +12,7 @@ import { ParentGate } from "@/components/ParentGate";
 import { needsSetupAtSignIn } from "@/lib/parentGate";
 import LandingPage from "@/pages/LandingPage";
 import PaywallPage from "@/pages/PaywallPage";
-import ProfileSelectPage from "@/pages/ProfileSelectPage";
+import ProfileSelectPage, { ReaderWelcome } from "@/pages/ProfileSelectPage";
 import LibraryPage from "@/pages/LibraryPage";
 import ReadingPage from "@/pages/ReadingPage";
 import DashboardPage from "@/pages/DashboardPage";
@@ -21,9 +21,8 @@ import LocalGuestTransferPage from "@/pages/LocalGuestTransferPage";
 import { LOCAL_DATA } from "@/lib/localData";
 import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { GuidePreferences, useGuidePreferences } from "@/components/GuidePreferences";
+import { GuidePreferences } from "@/components/GuidePreferences";
 import { ChildSkeleton } from "@/components/ChildShell";
-import pagePal from "@/assets/avatars/page-pal.webp";
 
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
@@ -39,9 +38,8 @@ const ProgressPage = lazy(() => import("@/pages/ProgressPage"));
 function SignInParentStep({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
   const { profiles } = useFamilyReaders();
   const { access } = useParentAccess();
-  if (signedIn && (access === undefined || profiles === null)) {
-    return <div className="bookser-loading" role="status"><img src={pagePal} width={68} height={68} alt="" /></div>;
-  }
+  if (signedIn && access === null) return <ParentGate purpose="setup" />;
+  if (signedIn && (access === undefined || profiles === null)) return <ReaderWelcome />;
   if (needsSetupAtSignIn({ signedIn, pinHash: access?.pinHash, profileCount: profiles?.length ?? null })) {
     return <div className="world-shell profile-shell"><ParentGate purpose="setup" /></div>;
   }
@@ -53,8 +51,8 @@ export default function App() {
 }
 
 function AppContent() {
-  const { language } = useGuidePreferences();
-  const { user, loading } = useAuth();
+  const auth = useAuth();
+  const { user, loading } = auth;
   // Без подписки дальше экрана подписки не пройти, но только в iOS-приложении:
   // на сайте и без ключа RevenueCat access всегда "open".
   const { access, refresh, markSubscribed } = useSubscription(user?.uid ?? null);
@@ -63,16 +61,12 @@ function AppContent() {
     if (destination) window.location.replace(destination);
   }, [destination]);
 
-  if (loading || destination || access === "checking") {
-    return (
-      <div className="bookser-loading" role="status">
-        <img src={pagePal} width={68} height={68} alt="" />
-        <span>{{ ru: "Открываем Bookser…", kk: "Bookser ашылып жатыр…", en: "Opening Bookser…" }[language]}</span>
-      </div>
-    );
-  }
+  // Keep the ordinary welcome screen mounted during sign-in. Deep links
+  // show only public chrome until the account and entitlement are known.
+  const pending = loading || !!destination || access === "checking";
+  if (pending && (user || destination || window.location.pathname !== "/")) return <ReaderWelcome />;
 
-  if (window.location.pathname === transferPath && [bookserOrigin, "https://" + oldBookserHost].includes(window.location.origin)) {
+  if (!pending && window.location.pathname === transferPath && [bookserOrigin, "https://" + oldBookserHost].includes(window.location.origin)) {
     return LOCAL_DATA ? <LocalGuestTransferPage /> : <GuestTransferPage user={user} />;
   }
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
@@ -104,7 +98,7 @@ function AppContent() {
         </FamilyReaders>
         </ParentAccessProvider>
       ) : (
-        <LandingPage />
+        <LandingPage auth={auth} />
       )}
     </ToastProvider>
   );

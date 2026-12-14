@@ -375,7 +375,6 @@ html:has(.child-tabs) {
 .skeleton-ticket { height: 6.5rem; border-radius: 1.35rem; }
 .skeleton-line { height: 1.25rem; border-radius: var(--radius-s); }
 .skeleton-line-small { height: .9rem; margin-top: .5rem; }
-.profile-loading { display: grid; gap: var(--s1); align-self: stretch; }
 .feed-card-placeholder .feed-cover.skeleton { border-radius: inherit; }
 
 @media (prefers-reduced-motion: reduce) {

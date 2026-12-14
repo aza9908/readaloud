@@ -12,26 +12,25 @@ import flame from "@/assets/companions/shyraq-flame.webp";
 export type { ShyraqBeat, ShyraqMood } from "@/lib/shyraqMotion";
 export type SubscribeBeat = (listener: (beat: ShyraqBeat) => void) => () => void;
 
-export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, paintedBody = false }: {
+export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
   subscribeVoiceLevel: SubscribeVoiceLevel;
   playing: boolean;
   mood?: ShyraqMood;
   subscribeBeat?: SubscribeBeat;
   listeningLevel?: { readonly current: number };
   conversation?: ConversationFlame;
-  /** Keep the illustrated gold body on greeting cards, even when the face changes. */
-  paintedBody?: boolean;
+  /** Keep the gold silhouette steady on greeting cards, even when the face changes. */
+  steadyBody?: boolean;
   /** The talk button owns taps and keyboard activation. Only pause an empty turn. */
   listeningTickle?: { tap: Ref<() => void>; pause: () => false | ((played: boolean) => void) };
   tickleSound?: Language | false;
 }) {
   const rig = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const image = useRef<HTMLImageElement>(null);
   const voice = useRef({ level: 0, shape: restingMouth, tone: undefined as ShyraqMood | undefined });
   const canLaugh = !playing && tickleSound;
-  const state = useRef({ playing, mood, listeningLevel, conversation, canLaugh, paintedBody });
-  state.current = { playing, mood, listeningLevel, conversation, canLaugh, paintedBody };
+  const state = useRef({ playing, mood, listeningLevel, conversation, canLaugh, steadyBody });
+  state.current = { playing, mood, listeningLevel, conversation, canLaugh, steadyBody };
   const tickle = useRef<Tickle>();
   const laugh = useRef<HTMLAudioElement>();
   const blocked = useRef(false);
@@ -109,9 +108,8 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
   useEffect(() => {
     const element = canvas.current;
-    const texture = image.current;
     const ctx = element?.getContext("2d");
-    if (!element || !texture || !ctx) return;
+    if (!element || !ctx) return;
     const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const step = createMotion();
     let frame = 0, lastDraw = -100;
@@ -122,8 +120,8 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
     const paint = (now: number) => {
       frame = requestAnimationFrame(paint);
-      const { playing, mood, listeningLevel, conversation, canLaugh, paintedBody } = state.current;
-      if ((!conversation && !texture.naturalWidth) || !visible || document.hidden || now - lastDraw < 14) return;
+      const { playing, mood, listeningLevel, conversation, canLaugh, steadyBody } = state.current;
+      if (!visible || document.hidden || now - lastDraw < 14) return;
       const reduce = preference.matches;
       const { level, shape, tone } = voice.current;
       // The audible part wins over the screen's default pose, including in a multi-part reply.
@@ -143,7 +141,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
         mood: reply ? "cheerful" : shown, level: playing ? level : reply?.level ?? 0, shape: reply?.shape ?? shape, listening: listeningLevel?.current ?? 0,
         hit: beats.current.hit, miss: beats.current.miss, reduce, conversation, tickle: tickle.current, laughTime,
       });
-      drawShyraq(ctx, texture, paintedBody && pose.flame ? { ...pose, flame: undefined } : pose);
+      drawShyraq(ctx, steadyBody && pose.flame ? { ...pose, flame: undefined } : pose);
       const expression = touched ? "laugh" : reply ? "cheerful" : conversation && conversation.cue !== "gold" ? conversation.cue : shown;
       if (element.dataset.expression !== expression) element.dataset.expression = expression;
       if (!element.dataset.ready) element.dataset.ready = "true";
@@ -159,7 +157,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
 
   return <span className="shyraq-avatar" aria-hidden="true" data-speaking={playing} data-mood={mood}>
     <span className="shyraq-rig" ref={rig}>
-      <img src={flame} style={{ scale: "1.12 .87", transformOrigin: "50% 62.76%" }} ref={image} width={384} height={384} alt="" draggable={false} />
+      <img src={flame} width={384} height={384} alt="" draggable={false} />
       <canvas ref={canvas} width={512} height={512} />
     </span>
     <span className="shyraq-tickle"

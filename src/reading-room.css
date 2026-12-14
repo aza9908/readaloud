@@ -105,7 +105,6 @@
 .ticket-chevron { flex: none; color: var(--muted); }
 .ticket-add { color: var(--accent-ink); font-weight: 630; background: transparent; border: 1px dashed var(--accent-ink); box-shadow: none; }
 .add-portrait { width: 3.45rem; height: 3.45rem; background: var(--accent-panel); }
-.profile-loading { align-self: center; font-size: .9rem; color: var(--muted); }
 .install-offer { max-width: 29rem; margin: 0 auto 1.5rem; padding-inline: 1rem; }
 
 .room-scrim { position: fixed; inset: 0; z-index: 80; background: rgb(23 16 41 / .58); }

@@ -75,8 +75,8 @@ try {
     await page.locator(".shelf-topics").waitFor();
     assert.equal(await page.locator(".study-links, .modo-sheet").count(), 0);
     await page.goto(base + "/library?profile=ten");
-    assert.equal(await page.locator(".study-mode").count(), 0);
-    await page.locator(".study-books").waitFor();
+    await page.locator(".library-tools + .shelf-topics").waitFor();
+    assert.equal(await page.locator(".study-mode, .study-links, .study-books").count(), 0);
     await shot(engine + "-library");
     await page.goto(base + "/read/ru-tale?profile=ten");
     const openSettings = () => page.locator(".guide-settings-button").click();

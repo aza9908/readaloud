@@ -42,7 +42,8 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   const { language } = useGuidePreferences();
   const c = gateCopy[language];
 
-  const [stage, setStage] = useState<Stage | null>(null);
+  const [stage, setStage] = useState<Stage | null>(() =>
+    !access ? null : access.pinHash ? "enter" : "create");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   /** Новый код после «Забыли код?»: другой заголовок, вопрос уже есть. */

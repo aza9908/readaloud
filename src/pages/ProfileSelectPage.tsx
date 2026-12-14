@@ -34,6 +34,29 @@ const parentEntry = {
   en: { label: "I’m a parent", hint: "Reports, rewards and billing. Opens with the parent code." },
 };
 
+/** The public part of the reader picker. Never read a cached name,
+ * profile, balance, or family selector before checking access. */
+export function ReaderWelcome() {
+  const { language } = useGuidePreferences();
+  const [retry, setRetry] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRetry(true), 10000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <div className="world-shell profile-shell">
+    <header className="world-bar">
+      <BookserWordmark />
+      <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
+    </header>
+    <main>
+      <ShyraqSays id="profiles-title" title={PROFILE_COPY[language].title} />
+      {retry && <button className="world-secondary" onClick={() => window.location.reload()}>
+        {{ ru: "Попробовать снова", kk: "Қайталап көру", en: "Try again" }[language]}
+      </button>}
+    </main>
+  </div>;
+}
+
 export default function ProfileSelectPage() {
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
@@ -82,6 +105,7 @@ export default function ProfileSelectPage() {
   }, [profiles]);
 
   if (!user) return null;
+  if (profiles === null) return <ReaderWelcome />;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -141,10 +165,6 @@ export default function ProfileSelectPage() {
         <section className="reader-collection" aria-labelledby="readers-title">
           <h2 id="readers-title" className="sr-only">{c.readers}</h2>
           <div className="profile-grid">
-            {profiles === null && <div className="profile-loading" role="status">
-              <span className="sr-only">{c.loading}</span>
-              <span className="skeleton skeleton-ticket" aria-hidden="true" /><span className="skeleton skeleton-ticket" aria-hidden="true" />
-            </div>}
             {profiles?.map(p => (
               <button key={p.id} className="reader-ticket" onClick={() => openReader(p)}>
                 <span className="reader-portrait" aria-hidden="true"><ProfileAvatar language={language} profileId={p.id} value={p.avatar} size={72} /></span>

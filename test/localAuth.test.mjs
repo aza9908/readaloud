@@ -16,14 +16,14 @@ const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(asy
     }) },
   })).code));
 
-function fixture({ accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false } = {}) {
+function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false } = {}) {
   const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
   if (migrated) values.set(migration, "1");
   if (returning) values.set(redirect, "1");
   const storage = { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) };
   const apps = [], auths = new Map(), warmed = [], calls = [];
   const popup = Promise.withResolvers(), session = Promise.withResolvers();
-  const live = { user: null, families: [] };
+  const live = { user: active, families: active ? [active] : [] };
   let writing = false;
   function init(app, opts) {
     const slot = app.name;
@@ -40,12 +40,12 @@ function fixture({ accounts = {}, slots = [], native = false, legacy = false, mi
   const deps = {
     "firebase/app": { getApps: () => apps, initializeApp(_, name) { const app = { name }; apps.push(app); return app; } },
     "firebase/auth": {
-      indexedDBLocalPersistence: "db", browserLocalPersistence: "local", browserSessionPersistence: "session",
+      browserPopupRedirectResolver: "resolver", indexedDBLocalPersistence: "db", browserLocalPersistence: "local", browserSessionPersistence: "session",
       initializeAuth: init, getAuth: app => init(app), GoogleAuthProvider: class {},
       getRedirectResult(auth) {
         assert.equal(auth, auths.get(helper));
         calls.push("redirect");
-        return { user: user("parent"), providerId: "apple.com" };
+        return result ?? { user: user("parent"), providerId: "apple.com" };
       },
       signOut: async () => {},
     },
@@ -54,11 +54,16 @@ function fixture({ accounts = {}, slots = [], native = false, legacy = false, mi
     "./platform": { isNativeApp: native },
     "./localData": { LOCAL_DATA: true, LEGACY_HOST: legacy },
     "./useGuidePreferences": { useGuidePreferences: () => ({ language: "ru" }) },
-    "@/lib/accessCopy": { AUTH_ERRORS: { restored: { ru: "retry" } } },
-    "@/lib/parentSignIn": { rememberProvider: (uid,name) => calls.push(uid + ":" + name) },
+    "@/lib/accessCopy": { AUTH_ERRORS: { restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, guest: { ru: "guest error" } } },
+    "@/lib/parentSignIn": { firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name) },
     "@/lib/localData": {
       async localRequest(route, data) {
         if (route === "session") { calls.push(route); await session.promise; return live; }
+        if (route === "auth/guest") {
+          calls.push("guest");
+          const guest = { uid: "guest", isAnonymous: true };
+          return { user: guest, families: [guest] };
+        }
         assert.equal(route, "auth/exchange");
         assert.equal(writing, false, "an exchange rotates the cookie");
         writing = true;
@@ -75,7 +80,7 @@ function fixture({ accounts = {}, slots = [], native = false, legacy = false, mi
   const load = code => {
     const module = { exports: {} };
     runInNewContext(code, {
-      module, require: name => deps[name], localStorage: storage, window: { localStorage: storage, sessionStorage: storage },
+      module, require: name => deps[name], AbortController, localStorage: storage, window: { localStorage: storage, sessionStorage: storage, setTimeout, clearTimeout },
       document: { createElement: () => ({}), head: { append: tag => warmed.push(tag.href) } },
     });
     return module.exports;
@@ -98,7 +103,8 @@ test("VPS session is ready even if the Google iframe never answers, and warm-up 
   assert.equal(f.auths.has(helper), false);
   f.firebase.prepareWebSignIn();
   f.firebase.prepareWebSignIn();
-  assert.equal(f.auths.get(helper).opts, undefined);
+  assert.equal(f.auths.get(helper).opts.persistence, "session");
+  assert.equal(f.auths.get(helper).opts.popupRedirectResolver, "resolver");
   assert.deepEqual(f.warmed, ["https://fixture.firebaseapp.com","https://apis.google.com","https://accounts.google.com"]);
   assert.equal(f.calls.filter(c => c === "ready:" + helper).length, 1);
   assert.equal(f.view().busy, false);
@@ -152,4 +158,51 @@ test("native iOS, migrated sessions and the legacy host do not warm a second pro
   f.firebase.prepareWebSignIn();
   assert.equal(f.auths.get(main).opts,undefined);
   assert.equal(f.auths.has(helper),false);
+});
+
+test("an authenticated family does not wait for legacy Firebase storage", async () => {
+  const active = { uid: "active", isAnonymous: false };
+  const pending = Promise.withResolvers();
+  const f = fixture({ active, accounts: { [main]: { ready: pending.promise, user: user("archived") } } });
+  f.view(); f.session.resolve();
+  await tick();
+  assert.equal(f.view().loading, false);
+  assert.equal(f.view().user.uid, "active");
+  assert.equal(f.values.has(migration), false);
+  pending.resolve(); await tick(); await tick();
+  assert.equal(f.view().user.uid, "active");
+  assert.deepEqual(f.view().families.map(x => x.uid), ["active","archived"]);
+});
+
+test("late legacy reads cannot change a guest selected after startup or steal a provider login", async () => {
+  for (const provider of ["guest", "google"]) {
+    const pending = Promise.withResolvers(), proof = Promise.withResolvers();
+    const f = fixture({ accounts: { [main]: { ready: pending.promise, user:user("old") } },
+      signIn: () => proof.promise });
+    await f.view().loginAsGuest();
+    assert(!f.calls.includes("guest"), "wait for cookie validation before writing a guest");
+    f.session.resolve(); await tick();
+    const action = provider === "guest" ? f.view().loginAsGuest() : f.view().login("google");
+    pending.resolve();
+    await tick();
+    proof.resolve({user: user("new")});
+    await action;
+    assert(!f.calls.includes("exchange:old"));
+    assert.equal(f.view().user.uid, provider === "guest" ? "guest" : "new");
+    assert.equal(f.view().loading, false);
+  }
+});
+
+test("a failed redirect cannot reveal the previous family early or discard a verified session", async () => {
+  const active = { uid: "existing", isAnonymous: false };
+  const result = Promise.withResolvers();
+  const f = fixture({ returning:true, active, result:result.promise });
+  f.view(); f.session.resolve(); await tick();
+  assert.equal(f.view().user, null);
+  assert.equal(f.view().loading, true);
+  result.reject(new Error("offline")); await tick();
+  assert.equal(f.view().user.uid, "existing");
+  assert.equal(f.view().loading, false);
+  assert.equal(f.view().error, "login error");
+  assert(!f.calls.some(c => c.startsWith("exchange:")));
 });

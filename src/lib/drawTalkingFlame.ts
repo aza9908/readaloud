@@ -32,62 +32,85 @@ function glint(c: Ctx, x: number, y: number, r: number, color: string) {
   c.fill();
 }
 
-/** The contour is attached at the cheeks. Two secondary flames and the main tip
- * travel at different speeds. Wider at the base on a beat, then taller above it. */
-export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
+const resting: FlameFrame = {
+  heat: 0, frost: 0, joy: 0, wonder: 0, pride: 0, laugh: 0, beat: 0, side: 1,
+  energy: 0, plume: 0, tilt: 0, phase: 0, still: true,
+};
+
+// One contour for the welcome card, reader and conversation. Ease its controls
+// from rest instead of cross-fading two different silhouettes on a tickle.
+export function bodyMotion(f?: FlameFrame & { amount: number }): FlameFrame {
+  if (!f || f.amount <= 0) return resting;
+  const a = f.amount;
+  if (a >= 1) return f;
+  return {
+    ...f, energy: f.energy * a, plume: f.plume * a, tilt: f.tilt * a,
+    heat: f.heat * a, frost: f.frost * a, joy: f.joy * a, wonder: f.wonder * a,
+    pride: f.pride * a, laugh: f.laugh * a, beat: f.beat * a,
+  };
+}
+
+// Keep the round cheeks and chin anchored to the face. Most of the
+// movement belongs to the short curl, with a little lift at the sides.
+export function bodyShape(f: FlameFrame) {
   const { energy, plume, tilt, heat, frost, joy, wonder, pride, laugh, beat, phase: t, still } = f;
   const wave = (a: number) => still ? 0 : Math.sin(a);
-  const active = .4 + .72 * plume + .43 * heat;
-  const bend = active * (22 * wave(t) + 8 * wave(t * 1.8 - .8)) + tilt * 35;
+  const active = Math.min(1, plume + heat + frost + joy + wonder + pride + laugh);
   const chuckle = laugh * wave(4 * t - .55);
-  const tipX = 5 + bend - frost * 42 - 21 * wonder - 23 * pride + 41 * chuckle;
-  const tipY = Math.max(-211 + wonder * 8 + 49 * pride, 14 * laugh + beat * 17 - 12 * wonder - 193 - plume * 22 - heat * 14 + frost * 40 - joy * 7 + 6 * wave(t + .9) - tilt * 10);
-  const sideX = -89 - wonder * 13 + 10 * chuckle - heat * 13 + 13 * active * wave(t * 1.3 + 2);
-  const sideY = -111 - 22 * pride - 14 * wonder - 36 * laugh + 26 * chuckle - heat * 45 - plume * 23 + frost * 37 + 10 * wave(t * 1.5 + .9);
-  const right = Math.min(1, .09 + heat * .94 + plume * .53 + joy * .19 + .68 * pride + .51 * wonder + .62 * laugh);
-  const rx = 92 + 13 * right + 6 * wave(t * 1.6 - .7);
-  const ry = -65 - 76 * right - 24 * chuckle + 5 * wave(t * 1.8);
-  const arc = 6 * active * wave(t * 1.2 - .5);
-  const edge = paint([228 + 18 * laugh, 69 - 17 * laugh, 9 + 69 * laugh], [182, 9, 44], [31, 85, 204]);
-  const skin = paint([255, 126 + 27 * pride, 15 + 25 * laugh], [248, 24, 37], [36, 150, 255]);
-  const light = paint([255, 209 + 13 * pride, 32 + 38 * wonder], [255, 50, 29], [72, 222, 255]);
-  const gleam = paint([255, 250, 177], [255, 222, 174], [224, 255, 255]);
-  const core = paint([255, 247, 157], [255, 111, 95], [176, 249, 255]);
-  c.save();
-  const inflate = 1 + energy * .117 + heat * .041 - frost * .048 + joy * .025 + .046 * wonder + .055 * pride + laugh * (.045 + .08 * beat) + .013 * wave(t - .38);
-  c.scale(inflate, 1 - .056 * energy + .045 * plume - .047 * frost);
+  const tipX = 3 + active * (12 * wave(t) + 5 * wave(t * 1.8 - .8))
+    + tilt * 17 - frost * 20 - 10 * wonder - 12 * pride + 18 * chuckle;
+  const tipY = Math.max(-207, -193 - plume * 7 - heat * 6 + frost * 9 - joy * 3
+    + 17 * pride + 5 * beat + active * 3 * wave(t + .9));
+  const sideX = -84 - wonder * 5 + 6 * chuckle - heat * 5 + 5 * active * wave(t * 1.3 + 2);
+  const sideY = -104 - 8 * pride - 6 * wonder - 13 * laugh + 8 * chuckle
+    - heat * 20 - plume * 9 + frost * 8 + 5 * active * wave(t * 1.5 + .9);
+  const right = Math.min(1, heat + plume * .36 + joy * .16 + .55 * pride + .43 * wonder + .72 * laugh);
+  const arc = 4 * active * wave(t * 1.2 - .5);
+  // A breath adds volume in both axes, including at the peak of a laugh.
+  const breath = .032 * energy + .009 * heat - .017 * frost + .008 * joy
+    + .013 * wonder + .011 * pride + laugh * (.012 + .022 * beat) + .005 * active * wave(t - .38);
+  return { tipX, tipY, sideX, sideY, right, arc, scaleX: 1.10 * (1 + breath), scaleY: .92 * (1 + breath) };
+}
 
-  // A rounded, asymmetric silhouette. Keep a curved return even at the tip,
-  // so that the crest looks like a lick of fire rather than a pointed hat.
+export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
+  const { frost } = f;
+  const { tipX, tipY, sideX, sideY, right, arc, scaleX, scaleY } = bodyShape(f);
+  const edge = paint([234, 73, 14], [182, 9, 44], [31, 85, 204]);
+  const skin = paint([255, 130, 12], [248, 24, 37], [36, 150, 255]);
+  const light = paint([255, 206, 33], [255, 50, 29], [72, 222, 255]);
+  const gleam = paint([255, 250, 177], [255, 222, 174], [224, 255, 255]);
+  const core = paint([255, 242, 133], [255, 111, 95], [176, 249, 255]);
+  c.save();
+  c.scale(scaleX, scaleY);
   c.beginPath();
   c.moveTo(-3, 116);
-  c.bezierCurveTo(-81, 116, -136, 54, -124, -10);
-  c.bezierCurveTo(-116, -58, sideX + 25, sideY + 42, sideX, sideY);
-  c.bezierCurveTo(sideX - 7, sideY - 11, sideX + 28, sideY - 2, -64 + arc, -85 - 7 * heat + frost * 26);
-  c.bezierCurveTo(-58 + arc, -122 + frost * 22, tipX + 62 - frost * 20, tipY + 50, tipX, tipY);
-  c.bezierCurveTo(tipX - 14, tipY - 12, tipX + 35, tipY - 8, tipX + 56, tipY + 24);
-  c.bezierCurveTo(102 + arc - 59 * frost, -125 + frost * 38, 52 + arc, -97 + 20 * frost, 83, -60 + frost * 10);
-  c.bezierCurveTo(89 + 5 * right, -54 - 3 * right + frost * 9, rx + 5, ry + 14, rx, ry);
-  c.bezierCurveTo(rx - 3, ry - 10, 130 + arc * .5, -50, 124, 4);
-  c.bezierCurveTo(126, 64, 71, 116, -3, 116);
+  c.bezierCurveTo(-76, 116, -125, 64, -125, -2);
+  c.bezierCurveTo(-125, -64, sideX + 26, sideY + 38, sideX, sideY);
+  c.bezierCurveTo(sideX - 6, sideY - 9, sideX + 19, sideY - 4, -63 + arc, -95);
+  c.bezierCurveTo(-51 + arc, -127, tipX + 55, tipY + 54, tipX, tipY);
+  c.bezierCurveTo(tipX - 10, tipY - 9, tipX + 21, tipY - 5, tipX + 42, tipY + 16);
+  c.bezierCurveTo(tipX + 80, tipY + 54, 58 + arc, -110, 81, -88);
+  c.bezierCurveTo(86, -83, 90 + arc, -81 - 9 * right, 95 + arc, -76 - 42 * right);
+  c.bezierCurveTo(109 + arc, -62 - 30 * right, 125, -37, 125, -2);
+  c.bezierCurveTo(125, 66, 73, 116, -3, 116);
   c.closePath();
   const rim = c.createLinearGradient(-28, tipY, 18, 115);
   rim.addColorStop(0, light); rim.addColorStop(.12, skin);
   rim.addColorStop(.47, edge); rim.addColorStop(.72, skin); rim.addColorStop(1, edge);
   c.fillStyle = rim;
   c.fill();
-  c.lineWidth = 2.4;
+  c.lineWidth = 1.4;
   c.strokeStyle = paint([244, 131, 20], [221, 27, 53], [67, 151, 251]);
   c.stroke();
   c.clip();
 
   // Light flows up through the middle of the flame. The tip and wisps lag
   // behind the lower body, while the area holding the face stays quiet.
-  const pool = c.createRadialGradient(-7, 4, 12, 0, 5, 139);
+  const pool = c.createRadialGradient(-8, -6, 12, 0, 1, 134);
   pool.addColorStop(0, gleam);
-  pool.addColorStop(.44, core);
-  pool.addColorStop(.68, light);
-  pool.addColorStop(.83, skin);
+  pool.addColorStop(.36, core);
+  pool.addColorStop(.64, light);
+  pool.addColorStop(.84, skin);
   pool.addColorStop(1, paint([255, 112, 4], [255, 18, 56], [42, 103, 255], 0));
   c.fillStyle = pool;
   c.fillRect(-144, -144, 288, 269);
@@ -97,6 +120,7 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
   stream.addColorStop(.4, light);
   stream.addColorStop(.72, core);
   stream.addColorStop(1, paint([255, 250, 152], [255, 154, 94], [167, 249, 255], 0));
+  c.globalAlpha = .63;
   c.fillStyle = stream;
   c.beginPath();
   c.moveTo(-99, 14);
@@ -106,27 +130,40 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
   c.quadraticCurveTo(-4, 80, -99, 14);
   c.fill();
 
+  c.globalAlpha = 1;
+  // A soft band of light follows the curl down to the brow.
+  c.save();
+  c.translate(tipX * .55 + 12, tipY + 72);
+  c.rotate(-.68);
+  c.scale(1, .47);
+  const crown = c.createRadialGradient(0, 0, 1, 0, 0, 73);
+  crown.addColorStop(0, paint([255, 217, 47], [255, 85, 55], [106, 236, 255], .82));
+  crown.addColorStop(1, paint([255, 183, 14], [255, 74, 44], [80, 208, 255], 0));
+  c.fillStyle = crown;
+  c.fillRect(-74, -74, 148, 148);
+  c.restore();
+
   // A moving reflection along the left edge and a smaller one inside the crest.
-  c.fillStyle = paint([255, 235, 113], [255, 140, 76], [158, 248, 255], .67);
+  c.fillStyle = paint([255, 235, 113], [255, 140, 76], [158, 248, 255], .41);
   c.beginPath();
   c.moveTo(-120, 7);
   c.bezierCurveTo(-123, -48, sideX + 22, sideY + 39, sideX + 5, sideY + 7);
   c.bezierCurveTo(sideX + 46, sideY + 41, -104, -54, -120, 7);
   c.fill();
-  c.fillStyle = paint([255, 241, 116], [255, 157, 81], [205, 255, 255], .63);
+  c.fillStyle = paint([255, 241, 116], [255, 157, 81], [205, 255, 255], .51);
   c.beginPath();
   c.moveTo(tipX + 6, tipY + 1);
   c.bezierCurveTo(tipX + 62, tipY + 36, -9 + arc, -131 + frost * 26, -48 + arc, -88 + frost * 20);
   c.bezierCurveTo(-35 + arc, -126 + frost * 20, tipX + 44, tipY + 41, tipX + 6, tipY + 1);
   c.fill();
 
-  const bounce = c.createRadialGradient(-17, 6, 9, 0, 3, 103);
-  bounce.addColorStop(0, paint([255, 253, 191], [255, 168, 141], [229, 255, 255], .95));
+  const bounce = c.createRadialGradient(-11, 14, 10, 0, 3, 98);
+  bounce.addColorStop(0, paint([255, 253, 211], [255, 168, 141], [229, 255, 255], .95));
   bounce.addColorStop(.68, paint([255, 234, 81], [255, 105, 101], [117, 230, 255], .42));
   bounce.addColorStop(1, paint([255, 225, 46], [255, 101, 87], [117, 230, 255], 0));
   c.fillStyle = bounce;
   c.fillRect(-122, -106, 244, 230);
-  c.fillStyle = paint([255, 161, 0], [245, 8, 48], [18, 108, 246], .46);
+  c.fillStyle = paint([255, 161, 0], [245, 8, 48], [18, 108, 246], .28);
   c.beginPath();
   c.moveTo(-117, 32);
   c.bezierCurveTo(-82, 111, 54, 145, 117, 20);
@@ -136,8 +173,8 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
   // A translucent rim on the shadow side curves back under the chin.
   const rimLight = c.createRadialGradient(-12, -6, 76, -4, -5, 133);
   rimLight.addColorStop(0, paint([255, 205, 54], [255, 57, 40], [65, 207, 255], 0));
-  rimLight.addColorStop(.52, paint([255, 121, 21], [226, 2, 58], [28, 113, 244], .38));
-  rimLight.addColorStop(.81, paint([250, 71, 13], [199, 4, 46], [42, 75, 204], .56));
+  rimLight.addColorStop(.52, paint([255, 121, 21], [226, 2, 58], [28, 113, 244], .25));
+  rimLight.addColorStop(.81, paint([250, 71, 13], [199, 4, 46], [42, 75, 204], .50));
   rimLight.addColorStop(1, paint([255, 183, 77], [255, 64, 33], [79, 219, 253], .23));
   c.fillStyle = rimLight;
   c.beginPath();
@@ -146,16 +183,18 @@ export function talkingBody(c: Ctx, f: FlameFrame, paint: FlamePaint) {
   c.bezierCurveTo(98, 78, 104, -21, 126, -72);
   c.lineTo(142, 120); c.lineTo(-140, 120);
   c.fill();
-  c.fillStyle = paint([255, 234, 98], [255, 143, 84], [174, 247, 255], .56);
+  c.fillStyle = paint([255, 234, 98], [255, 143, 84], [174, 247, 255], .38);
   c.beginPath();
   c.moveTo(-87, 66);
   c.bezierCurveTo(-36, 108, 15, 116, 65, 78);
   c.bezierCurveTo(22, 126, -56, 109, -87, 66);
   c.fill();
+  c.globalAlpha = .75;
   fleck(c, -93, -32, 4.3, 12, .55, "#fffef8ad");
   fleck(c, -83, -47, 2.8, 4, .65, "#fffef8ab");
   fleck(c, 80, 53, 3.6, 11, .83, "#fffef869");
   fleck(c, 68, 64, 2.6, 2.6, 0, "#fffef878");
+  c.globalAlpha = 1;
   if (frost > .01) {
     c.globalAlpha = frost;
     glint(c, 75, -40, 8, "#f8ffff");
