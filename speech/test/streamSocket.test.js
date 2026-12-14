@@ -321,3 +321,28 @@ test("a closed Kazakh stream discards queued samples before a new session", { ti
   assert.equal(calls.filter(c => c.op === "audio").length, 1);
   assert.deepEqual(ws.messages, []);
 });
+
+test("Kazakh Wi-Fi bursts can only spend time already elapsed, with no extra initial audio", { timeout: 5000 }, async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let n = 0;
+  const { start, calls } = await fixture(t, { audio: () => ({ text: "сөз" + ++n, final: false }) });
+  const hello = JSON.stringify({ language: "kk", token: "fixture-token", frameMs: 20 });
+  const live = await start(hello);
+  const packet = frame.subarray(0, 640);
+  const reply = once(live, "message");
+  live.send(packet);
+  await reply;
+  t.mock.timers.tick(800);
+  const done = new Promise(resolve => live.on("message", e => {
+    if (JSON.parse(e.data).seq === 41) resolve();
+  }));
+  for (let i = 0; i < 40; i++) live.send(packet);
+  await done;
+  assert.equal(calls.filter(c => c.op === "audio").reduce((n,c) => n + Buffer.from(c.data.pcm, "base64").length, 0), 41 * 640);
+  live.close();
+  await live.closed;
+
+  const fresh = await start(hello);
+  for (let i = 0; i < 19; i++) fresh.send(packet);
+  assert.equal((await fresh.closed).code, 4000);
+});

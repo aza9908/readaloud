@@ -330,7 +330,7 @@ export class ReadingAudio {
     }
     // The window's timestamps count from where it started when it was sent, before any later trim.
     const update = item.reading.read(result, snapshot.offset / this.rate, end, item.start / this.rate,
-      final, final && item.forced);
+      final, final && item.forced, this.kazakh && seconds >= 0.55);
     if (final) {
       this.pending.shift();
       let text = update.text;

@@ -71,6 +71,16 @@ export class StreamFocus {
       for (let p = 0; p < words.length && index + p < page.length; p++) {
         const target = word(index + p);
         if (words[p] === target) continue;
+        // The instrumental ending may also be the conjunction on
+        // the page. Only follow it visually after two more exact words.
+        const joiner = word(index + p + 1);
+        if (target.length >= 3 && /^(мен|бен|пен)$/u.test(joiner) && words[p] === target + joiner &&
+            words[p + 1] && words[p + 2] && words[p + 1] !== words[p + 2] &&
+            words[p + 1].length + words[p + 2].length >= 7 &&
+            words[p + 1] === word(index + p + 2) && words[p + 2] === word(index + p + 3)) {
+          words.splice(p, 1, target, joiner);
+          continue;
+        }
         const width = kazakhSplitWidth(target, words, p);
         if (!width) break;
         words.splice(p, width, target);
@@ -83,12 +93,32 @@ export class StreamFocus {
       if (exact) { index = at; used = pos; }
       else {
         const a = word(at - 2), b = word(at - 1);
-        if (at < 2 || !a || !b || a === b || a.length + b.length < 6) return this.finish(final, at, false);
         let offset = -1;
-        for (let i = 1; i < words.length; i++) {
-          if (words[i - 1] !== a || words[i] !== b) continue;
-          if (offset >= 0) return this.finish(final, at, false);
-          offset = i + 1;
+        if (at >= 2 && a && b && a !== b && a.length + b.length >= 6) {
+          for (let i = 1; i < words.length; i++) {
+            if (words[i - 1] !== a || words[i] !== b) continue;
+            if (offset >= 0) return this.finish(final, at, false);
+            offset = i + 1;
+          }
+        }
+        // A new Vosk utterance can omit the preceding pair entirely.
+        // Rejoin only AT the verified word, never after it. Require a
+        // unique literal run so a repeated line cannot spend old audio.
+        if (offset < 0 && page.isKazakh && voiced && at === page.cursor && at > 0 &&
+            at + 2 < page.length && words.length >= 3) {
+          const triple = [word(at), word(at + 1), word(at + 2)];
+          const matches = (get: (i: number) => string, pos: number) =>
+            triple.every((token, j) => token === get(pos + j));
+          if (new Set(triple).size === 3 && triple.every(t => t.length >= 2) && triple.join("").length >= 11) {
+            for (let i = 0; i <= page.length - 3; i++) {
+              if (i !== at && matches(word, i)) return this.finish(final, at, false);
+            }
+            for (let i = 0; i <= words.length - 3; i++) {
+              if (!matches(j => words[j], i)) continue;
+              if (offset >= 0) return this.finish(final, at, false);
+              offset = i;
+            }
+          }
         }
         if (offset < 0) return this.finish(final, at, false);
         index = at;

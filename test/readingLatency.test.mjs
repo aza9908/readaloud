@@ -746,3 +746,21 @@ test("a dropped Kazakh hint socket can resume once after silence, with no audio 
   speak(.72, false);
   assert.equal(streams.length, 2);
 });
+
+test("only a slow Kazakh look may trim early, after server agreement and cursor acceptance", () => {
+  const sample = answer(["Ол", .25], ["жолға", 1], ["ерте", 1.85], ["шықты", 2.45]);
+  function attempt(kazakh, seconds, stablePrefix, accepted) {
+    const audio = new ReadingAudio(RATE, undefined, kazakh);
+    feed(audio, 3.3);
+    const shot = audio.snapshot();
+    audio.accept(shot, { ...sample, stablePrefix }, seconds, () => accepted);
+    return shot.utterance.offset / RATE;
+  }
+  const drop = attempt(true, .8, 3, true);
+  assert.ok(drop > .55 && drop <= 1.85 - tuning.leftContext, "keeps the last word and its acoustic context");
+  assert.equal(attempt(false, .8, 3, true), 0);
+  assert.equal(attempt(true, .2, 3, true), 0);
+  assert.equal(attempt(true, .8, undefined, true), 0);
+  assert.equal(attempt(true, .8, 2, true), 0);
+  assert.equal(attempt(true, .8, 3, false), 0);
+});

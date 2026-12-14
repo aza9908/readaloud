@@ -125,3 +125,30 @@ test("a Kazakh retry requires fresh voice evidence and no credit is given for no
   assert.equal(c.confirm("ағалар ағаларының", true, false, { restarts: [1] }).matched, 1);
   assert.equal(c.cursor, 1);
 });
+
+test("Kazakh reading reacquires a unique three-word phrase across a lost boundary without awarding either missing word", () => {
+  const c = new VerifiedReadingCursor();
+  const start = ["Ер", "Төстік", "төмен", "түсіп", "бір", "тұлпар", "мен", "жол"];
+  c.setPage(start, 0, "kk");
+  assert.equal(c.confirm("Ер").matched, 1);
+  assert.equal(c.ahead("түсіп бір тұлпар"), 1);
+  assert.equal(c.confirm("түсіп бір", false, true).advanced, 0);
+  assert.equal(c.confirm("түсіп бір тұлпар", false, false).advanced, 0);
+  const taken = c.confirm("түсіп бір тұлпар", false, true);
+  assert.deepEqual(taken.skipped, [1, 2]);
+  assert.equal(taken.matched, 3);
+  assert.equal(c.cursor, 6);
+  const later = c.confirm("түсіп бір тұлпар мен жол");
+  assert.equal(later.matched, 2);
+  assert.deepEqual(later.skipped, []);
+  assert.equal(c.cursor, start.length);
+
+  c.setPage([...start, "түсіп", "бір", "тұлпар"], 0, "kk");
+  c.confirm("Ер");
+  assert.equal(c.confirm("түсіп бір тұлпар").advanced, 0, "repeated evidence");
+  c.setPage(start, 1, "kk");
+  assert.equal(c.confirm("түсіп бір тұлпар").advanced, 0, "no preceding speech");
+  c.setPage(start, 0, "kk");
+  c.confirm("Ер");
+  assert.equal(c.confirm("түсі бір тұлпар").advanced, 0, "incomplete ending");
+});

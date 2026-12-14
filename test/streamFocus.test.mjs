@@ -133,3 +133,26 @@ test("Kazakh live hints rejoin exact fragments, independent of verification", ()
   assert.equal(f.target(1.4), 3);
   assert.equal(cursor.cursor, 1);
 });
+
+test("a Kazakh hint with a fused conjunction needs two more literal neighbours and cannot score", () => {
+  const { cursor, hear } = reader("Бір тұлпар мен жол білетін достарға кездесті");
+  assert.equal(hear("бір тұлпармен"), 0);
+  assert.equal(hear("бір тұлпармен жол"), 0);
+  assert.equal(hear("бір тұлпармен жол бiлетін"), 0);
+  assert.equal(hear("бір тұлпармен жол білетін"), 5);
+  assert.equal(cursor.cursor, 0);
+});
+
+test("a fresh Kazakh stream may recover at the verified word using a unique triple, never ahead of it", () => {
+  const { cursor, hear } = reader("Ол бүгін үйіне ерте қайтып кетті ғой");
+  cursor.confirm("Ол бүгін");
+  assert.equal(hear("ерте қайтып кетті"), 0);
+  assert.equal(hear("үйіне ерте"), 0);
+  assert.equal(hear("үйіне ерте қайтып", false, false), 0);
+  assert.equal(hear("үйіне ерте қайтып үйіне ерте қайтып"), 0);
+  assert.equal(hear("үйіне ерте қайтып"), 5);
+  assert.equal(cursor.cursor, 2);
+  const twice = reader("Ол бүгін үйіне ерте қайтып кетті үйіне ерте қайтып кетті");
+  twice.cursor.confirm("Ол бүгін");
+  assert.equal(twice.hear("үйіне ерте қайтып"), 0);
+});
