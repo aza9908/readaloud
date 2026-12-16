@@ -113,6 +113,7 @@ export class ReadingAudio {
     parallel: 1,       // looks of one reader the server may decode at the same time
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
+    lostTail: 1,       // 1: words heard after a lost boundary still move the focus (display only); 0 = the release rule
   };
 
   /**
@@ -489,6 +490,7 @@ export class ReadingAudio {
     const verifiedWords = accepted ? update.verified! : item.reading.closed;
     const lastVerified = verifiedWords[verifiedWords.length - 1];
     // Verified words the cursor refused: the tail does not follow the cursor, no timing.
+    if (update.lostBoundary && !ReadingAudio.tuning.lostTail) { update.tail = undefined; update.tailTimes = undefined; }
     const timed = update.tailTimes && (accepted || !update.verified);
     // Verified words refused by the cursor (a word heard wrong): the predictive focus may not pass it.
     this.onTentative?.(update.tail ?? [], false, update.verified && !accepted ? { refused: true } : timed ? {

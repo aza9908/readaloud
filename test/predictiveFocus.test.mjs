@@ -605,6 +605,10 @@ test("two peaks from one long word need a confident earlier boundary", () => {
 });
 
 test("a difficult spelling needs a growing, aligned repeat of three following words for visual recovery", () => {
+  // The repeat rule on its own; with the run catch-up (test/runCatchUp.test.mjs) the three exact words
+  // after any first word move the focus on the first look.
+  const saved = ReadingFocus.tuning.runCatchUp;
+  ReadingFocus.tuning.runCatchUp = 0;
   for (const first of ["goldiloks", "rabbit", "[unk]"]) {
     const { cursor, focus } = reader("goldilocks walked past home again today", "en");
     focus.predict.setTiming("fast", [-99, []]);
@@ -623,6 +627,7 @@ test("a difficult spelling needs a growing, aligned repeat of three following wo
     focus.heard([], false, { refused: true });
     assert.equal(focus.motionTarget, 0);
   }
+  ReadingFocus.tuning.runCatchUp = saved;
 });
 
 test("English and Kazakh: a single word with two peaks and a pause cannot spend the next word", () => {
