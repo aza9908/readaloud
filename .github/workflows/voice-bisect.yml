@@ -18,9 +18,7 @@ jobs:
         with:
           node-version: 22
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && ffmpeg -version | head -1
-      - name: Trace the syllable cut of the failing test (numbers only)
+      - name: The fix branch's speech tests on this ffmpeg
         run: |
-          npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1
-          sed -i 's|^      const segments = cuts \&\& cuts.map|      console.error("TRACE", JSON.stringify({ initial, nuclei, cuts, shaping }));\n      const segments = cuts \&\& cuts.map|' speech/guide-voice.js
-          grep -n 'TRACE' speech/guide-voice.js
-          node --test --test-name-pattern="ONE slow request" speech/test/voice.test.js 2>&1 | grep -E 'TRACE|not ok|error:|^# (pass|fail)'
+          git fetch -q origin codex/fix-release-ci && git worktree add -q /tmp/f FETCH_HEAD
+          cd /tmp/f && npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 && npm --prefix speech test 2>&1 | grep -E '^not ok|error:|^# (pass|fail)'
