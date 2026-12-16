@@ -8,6 +8,10 @@
 //   GUARD_BASELINE=file   stored release numbers (default speech/evaluation/cursor-baseline.json)
 //   GUARD_WRITE=file      write the control's numbers as a new baseline (after a release changed them)
 //   GUARD_FAIL=1          exit 1 when the gate says FAIL
+//   GUARD_SCORECARD=file  also check an ASR scorecard JSON (scorecard.mjs collect, or the SCORECARD_JSON log
+//                         line) against the stored release scorecard: FA at most +0.5 point, credit, accept
+//                         and pages not lower, stalls not higher, decode p95 and 16-reader load at most +10 %.
+//                         A FAIL only when its audio is the stored one (same hashes); otherwise warnings.
 // Prints a Markdown report (for $GITHUB_STEP_SUMMARY) and a last line "CURSOR-GUARD PASS|FAIL ...".
 //
 // The gate (owner, 16 Dec 2026: «только не потеряй нынешние показатели»), per language and set:
@@ -21,7 +25,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const files = process.argv.slice(2);
+const main = !!process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+const files = main ? process.argv.slice(2) : [];
 const CANDIDATE = process.env.GUARD_CANDIDATE ?? "after";
 const CONTROL = process.env.GUARD_CONTROL ?? "before";
 const BASELINE = process.env.GUARD_BASELINE ?? join(here, "cursor-baseline.json");
@@ -78,8 +83,28 @@ export function drift(stored, control) {
   return out;
 }
 
+/** An ASR scorecard against the stored release scorecard (cursor-baseline.json "scorecard"). */
+export function scorecardCheck(stored, card) {
+  const out = [];
+  if (!stored || !card?.languages) return out;
+  for (const language of ["ru", "kk", "en"]) {
+    const before = stored[language], now = card.languages[language]?.metrics;
+    if (!before || !now) continue;
+    for (const [name, value] of Object.entries(before)) {
+      const current = now[name];
+      if (!Number.isFinite(value) || !Number.isFinite(current)) continue;
+      const bad = name.startsWith("fa.") ? current > value + 0.5 : name.startsWith("stalls.") ? current > value + 0.05 :
+        name === "latency.p95" ? current > value * 1.1 : current < value - 1e-9;
+      out.push({ language, name, stored: value, now: current, ok: !bad });
+    }
+  }
+  const load = card.shared?.metrics?.["load.p95"];
+  if (Number.isFinite(stored["load.p95"]) && Number.isFinite(load)) out.push({ language: "all", name: "load.p95", stored: stored["load.p95"], now: load, ok: load <= stored["load.p95"] * 1.1 });
+  return out;
+}
+
 const fmt = value => value === undefined || value === null || Number.isNaN(value) ? "–" : String(value);
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (main) {
   const languages = [...new Set(rows.map(row => row.language))];
   const sets = [...new Set(rows.map(row => row.set))];
   let stored;
@@ -102,6 +127,19 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       }
     }
     lines.push("");
+  }
+  if (process.env.GUARD_SCORECARD) {
+    const text = readFileSync(process.env.GUARD_SCORECARD, "utf8");
+    const card = JSON.parse(text.includes("SCORECARD_JSON ") ? text.slice(text.indexOf("SCORECARD_JSON ") + 15).split("\n")[0] : text);
+    const same = JSON.stringify(card.data?.audio ?? {}) === JSON.stringify(stored?.scorecard?.audio ?? {});
+    lines.push(`## ASR scorecard ${card.commit ?? ""} vs the stored release scorecard (${same ? "same audio" : "other audio: warnings only"})`, "",
+      "| Language | Metric | Release | Now | |", "| --- | --- | ---: | ---: | --- |");
+    for (const item of scorecardCheck(stored?.scorecard, card)) {
+      if (!item.ok) { if (same) failed++; else warnings++; }
+      lines.push(`| ${item.language} | ${item.name} | ${fmt(item.stored)} | ${fmt(item.now)} | ${item.ok ? "ok" : same ? "**FAIL**" : "warn"} |`);
+    }
+    lines.push("");
+    compared++;
   }
   if (process.env.GUARD_WRITE) {
     const out = { source: `LATENCY lines labelled "${CONTROL}"`, written: new Date().toISOString().slice(0, 10) };

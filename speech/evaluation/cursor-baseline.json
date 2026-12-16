@@ -135,5 +135,71 @@
       "requestsPerSecond": 1.77,
       "decodeCpuPerSecond": 0.825
     }
+  },
+  "scorecard": {
+    "source": "ASR scorecard run 49828036596 on release cde6541 (2026-12-16), production only. The 2026-12-10 baseline used other audio (the library changed): compare a scorecard with these numbers only when its audio hashes match, otherwise as a warning.",
+    "audio": {
+      "en.book": "a53a451d8ac509e8",
+      "en.words": "ae2a92043ed29e46",
+      "kk.book": "6f170dd3e8c77608",
+      "kk.words": "4d1c7379ce8ae5c4",
+      "ru.book": "a59de052c6e12deb",
+      "ru.words": "75efc4c8c890943c"
+    },
+    "load.p95": 2.65,
+    "ru": {
+      "accept.alone": 58.1,
+      "accept.afterWord": 79.2,
+      "fa.all": 3.7,
+      "fa.near": 4,
+      "fa.nearAfterWord": 5.5,
+      "fa.trunc": 2.3,
+      "accept.readingWord": 69.8,
+      "accept.readingFluent": 94.1,
+      "pages.word": 79.2,
+      "pages.fluent": 91.7,
+      "stalls.word": 1.42,
+      "stalls.fluent": 0.13,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 695
+    },
+    "kk": {
+      "accept.alone": 60.8,
+      "accept.afterWord": 74.2,
+      "fa.all": 2.9,
+      "fa.near": 3.3,
+      "fa.nearAfterWord": 3.8,
+      "fa.trunc": 1.2,
+      "accept.readingWord": 73.2,
+      "accept.readingFluent": 87.4,
+      "pages.word": 70.8,
+      "pages.fluent": 75,
+      "stalls.word": 1.92,
+      "stalls.fluent": 0.13,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 699
+    },
+    "en": {
+      "accept.alone": 63.1,
+      "accept.afterWord": 80.3,
+      "fa.all": 2.7,
+      "fa.near": 2.7,
+      "fa.nearAfterWord": 3.1,
+      "fa.trunc": 8.3,
+      "accept.readingWord": 65.4,
+      "accept.readingFluent": 88,
+      "pages.word": 66.7,
+      "pages.fluent": 83.3,
+      "stalls.word": 2.04,
+      "stalls.fluent": 0.04,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 738
+    }
   }
 }

@@ -22,6 +22,9 @@ on:
       candidate_ref:
         description: Branch or commit whose speech server and client engine to score as the candidate (empty = this checkout)
         default: ""
+      control_ref:
+        description: Branch or commit whose speech server and client engine to score as the control instead (empty = this checkout or the candidate's); the candidate is then this checkout. Same audio and runner, e.g. to find when a number moved.
+        default: ""
       label:
         description: Name of the candidate in the report
         default: candidate
@@ -47,13 +50,14 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.candidate_ref }}-${{ github.event.inputs.candidate_env }}
+  group: asr-scorecard-${{ github.ref }}-${{ github.event_name }}-${{ github.event.inputs.candidate_ref }}-${{ github.event.inputs.candidate_env }}-${{ github.event.inputs.control_ref }}
   cancel-in-progress: false
 env:
   SMOKE: ${{ github.ref == 'refs/heads/eval/asr-scorecard-smoke' }}
   CANDIDATE_ENV: ${{ github.event.inputs.candidate_env || '' }}
   CONTROL_ENV: ${{ github.event.inputs.control_env || '' }}
   CANDIDATE_REF: ${{ github.event.inputs.candidate_ref || '' }}
+  CONTROL_REF: ${{ github.event.inputs.control_ref || '' }}
 jobs:
   selftest:
     # Pull requests: the gate and the scripts, no model (seconds).
@@ -162,12 +166,23 @@ jobs:
           rm -rf candidate/speech/evaluation && cp -r speech/evaluation candidate/speech/evaluation
           # The candidate's switches are set while installing, so a model it needs is downloaded too.
           (cd candidate && npm ci --no-audit --no-fund --ignore-scripts && env $CANDIDATE_ENV npm ci --no-audit --no-fund --prefix speech)
+      - name: Control checkout (control_ref)
+        if: env.CONTROL_REF != ''
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CONTROL_REF }}
+          path: controlref
+      - name: Control dependencies (its server and engine, this branch's evaluation scripts)
+        if: env.CONTROL_REF != ''
+        run: |
+          rm -rf controlref/speech/evaluation && cp -r speech/evaluation controlref/speech/evaluation
+          (cd controlref && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
       - name: Control (production configuration)
         run: |
           set -e
           # With a candidate branch the control is that branch with its switches off, so the gate
-          # judges the switch alone; without one, this checkout (production).
-          dir=.; [ -n "$CANDIDATE_REF" ] && dir=candidate
+          # judges the switch alone; with control_ref, that ref; otherwise this checkout (production).
+          dir=.; [ -n "$CANDIDATE_REF" ] && dir=candidate; [ -n "$CONTROL_REF" ] && dir=controlref
           cd "$dir"
           a="${{ steps.size.outputs.args }}"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
@@ -183,10 +198,11 @@ jobs:
             fi
           fi
       - name: Candidate
-        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != ''
+        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != '' || env.CONTROL_REF != ''
         run: |
           set -e
           dir=.; [ -n "$CANDIDATE_REF" ] && dir=candidate
+          cdir=$dir; [ -n "$CONTROL_REF" ] && cdir=$GITHUB_WORKSPACE/controlref
           cd "$dir"
           a="${{ steps.size.outputs.args }} --tag candidate"
           s="node --import tsx speech/evaluation/scorecard.mjs run ${{ matrix.language }}"
@@ -196,7 +212,7 @@ jobs:
             $s reading /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             $s latency /tmp/parts/candidate $a --env "$CANDIDATE_ENV"
             # The control's latency again after the candidate's: runner drift shows as a control-to-control change.
-            $s latency /tmp/parts/control-again $a --tag again --env "$CONTROL_ENV"
+            (cd "$cdir" && $s latency /tmp/parts/control-again $a --tag again --env "$CONTROL_ENV")
             $s fleurs /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
             if [ "${{ matrix.language }}" = kk ]; then
               $s ksc /tmp/parts/candidate $a --optional --env "$CANDIDATE_ENV"
@@ -238,9 +254,10 @@ jobs:
           echo "SCORECARD_JSON $(node -e 'console.log(JSON.stringify(require("/tmp/out/latest.json")))')"
       - name: Candidate against the control of this run
         id: gate
-        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != ''
+        if: env.CANDIDATE_ENV != '' || env.CANDIDATE_REF != '' || env.CONTROL_REF != ''
         run: |
           label="${{ github.event.inputs.label || 'candidate' }}"
+          [ -n "$CONTROL_REF" ] && label="$label (control $CONTROL_REF)"
           [ -n "$CANDIDATE_REF" ] && label="$label ($CANDIDATE_REF)"
           [ -n "$CANDIDATE_ENV" ] && label="$label $CANDIDATE_ENV"
           node --import tsx speech/evaluation/scorecard.mjs collect /tmp/download/candidate /tmp/out --name candidate --label "$label" \
