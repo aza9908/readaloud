@@ -402,7 +402,7 @@ async function check(screen) {
     await page.locator(".story-bookplate img").evaluate(img => img.decode());
     const text = page.locator(".reading-canvas p").first();
     const initial = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize));
-    await button("Больше").click();
+    await button("Увеличить текст").click();
     assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
     await button("Включить светлую тему").click();
     await page.getByText("Герой выбран", { exact: true }).waitFor({ state: "hidden" });
