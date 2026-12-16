@@ -1,3 +1,4 @@
+// CI baseline: comment-only change (do not merge).
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync } = require("node:fs");

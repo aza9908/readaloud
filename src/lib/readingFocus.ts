@@ -1,3 +1,4 @@
+// CI baseline: comment-only change (do not merge).
 import { PhraseAgreement } from "./phraseAgreement";
 import { RussianFlow } from "./russianFlow";
 import { CursorAuditor } from "./cursorAuditor";
