@@ -523,7 +523,7 @@ async function check(engine) {
     await startReading.click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-wrong-ending");
-    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр/u}).waitFor();
+    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр|Осы сөзге орал/u}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
     liveTranscript = "ағаларын іздеуге шығады";

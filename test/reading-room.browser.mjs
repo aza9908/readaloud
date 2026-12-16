@@ -247,7 +247,7 @@ async function check(screen) {
     await page.locator(".child-tabs").waitFor();
     await inspect("home");
     // Talking with Shyraq starts from home as well, and a 360 px phone with a large font cuts nothing.
-    await button("Поговорить с Шыраком").waitFor();
+    await button("Поговорить с Bookser").waitFor();
     if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "home clips text at 360 px");
     await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
