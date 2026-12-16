@@ -364,7 +364,8 @@ async function check(engine) {
     await waitForListening(page);
     await page.evaluate(() => { window.micTest.traceRussian = true; });
     await play(page,"russian-no-na");
-    await page.locator(".reader-live-hint").filter({hasText:/Повтори «На»/i}).waitFor({timeout:10000});
+    // While listening, the guide offers the held word as a «Вернуться к слову «…»» button (044de74).
+    await page.locator(".reader-live-hint").filter({hasText:/(Повтори|Вернуться к слову) «На»/i}).waitFor({timeout:10000});
     assert.equal(await page.locator("[aria-current=true].karaoke-word").innerText(),"На");
     assert.equal(await page.locator(".word-read").count(),0);
     const current = page.locator(".reading-canvas [aria-current=true]");
@@ -641,7 +642,7 @@ async function check(engine) {
         await waitForListening(page);
       }
       await play(page, "sentence-" + lang);
-      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори|Try once more|Say “/u}).waitFor({timeout:15000});
+      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори|Try once more|Say “|Вернуться к слову|Go back to|Осы сөзге орал/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       const next = button("Следующая страница");

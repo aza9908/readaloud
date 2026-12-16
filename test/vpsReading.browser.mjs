@@ -45,11 +45,16 @@ await once(app, "listening");
 const vite = await preview({ preview: { port: 4173, strictPort: true, host: "127.0.0.1",
   proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
 const browser = await (engine === "webkit" ? webkit : chromium).launch();
+// On a phone the header shows the page as «2 / 2» beside the turn buttons and hides the wordy caption
+// (literacy.css, c03a738); on wider screens the caption «Страница 2 из 2» is shown.
+let page;
+const onPageTwo = () => page.locator(".reader-turns span:visible, .reader-page-caption:visible")
+  .filter({ hasText: /^(Страница 2 из 2|2 \/ 2)$/u }).first().waitFor();
 try {
   const context = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, reducedMotion: "reduce", locale: "ru-RU" });
   const post = (route, data) => context.request.post(base + "/api/bookser/" + route, { headers: { Origin: base }, data });
   assert.equal((await post("auth/exchange", { token: "fixture-guest" })).status(), 200);
-  const page = await context.newPage();
+  page = await context.newPage();
   // Shyraq opens a tricky-word warm-up before a new book; close it whenever it covers the reader.
   let warmups = 0;
   await page.addLocatorHandler(page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ }), async dialog => {
@@ -79,7 +84,7 @@ try {
   await glideOn();
   assert.equal(await page.locator(".reading-canvas .focus-glide").count(), 1, "one gliding highlight per page");
   await page.getByRole("button", { name: /^(Дальше без проверки|Тексерусіз әрі қарай)$/ }).click();
-  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await onPageTwo();
   await glideOn();
   await page.goto(base + "/profiles");
   // A hard navigation can cancel ordinary requests in WebKit. The pagehide save
@@ -94,7 +99,7 @@ try {
   await page.getByRole("button", { name: /Тестовый читатель/u }).waitFor();
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
-  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await onPageTwo();
   await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=saved-reader");
   const languages = shelfLanguages(page);
@@ -104,7 +109,7 @@ try {
   await page.getByRole("group", { name: "Язык книг", exact: true }).waitFor();
   await page.goto(base + link);
   await resume.getByRole("button", { name: "Продолжить", exact: true }).click();
-  await page.getByText("Страница 2 из 2", { exact: true }).waitFor();
+  await onPageTwo();
   await page.goto(base + "/dashboard");
   // The family already has a code but no recovery question: the gate offers one after the code.
   await passParentGate(page, page.getByText("История чтения", { exact: true }));
