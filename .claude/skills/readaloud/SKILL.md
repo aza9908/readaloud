@@ -124,11 +124,25 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     («-тся/-ться», «-ого» as «-ово», «что» as «што») match (`ruSounds`, both sides; endings that change the
     sound never). None of them credits a word that was not heard. A first omission or misreading still
     holds the page once; following at once (`ruReadOn`, `misreadOn`) is measured and OFF until the owner decides.
+    **Run catch-up** (2026-12-16, owner «курсор отстает»; `speech/evaluation/tail-causes.mjs`): the one
+    exception to "never a skip", for the FOCUS only. Three page words heard exactly in a row in one server
+    answer (a refused tail too), or two long words (10+ letters) followed by another token, unique within
+    the search span and starting at most 8 words past the cursor, move the focus to the run's end (the
+    last token stays current if it ends the answer); one dropped 1-2 letter page word is allowed; inside
+    the exact match from the cursor a run needs one word more. Never on browser interims or the opening
+    look; never credits; kept through a final result until the cursor gets there (`ReadingFocus.tuning`
+    `runCatchUp` 0 = off). The release focus waited seconds on such a word: it was most of the p95.
+    A lost boundary (the last verified word not found again in a window) still passes the words heard
+    after it to the focus (`ReadingAudio.tuning.lostTail`). Guard: `cursor-guard.mjs` against
+    `cursor-baseline.json` in the same-runner job of `cursor-latency.yml` (also on engine PRs).
+    Kazakh word by word: the previous word's last 0.8 s is prepended as context after any phrase
+    (`ReadingAudio.tuning.contextAfterKazakh`; RU/EN keep 1.1 s). Without it a word after a longer phrase
+    was decoded alone, in Russian or Latin letters («kimga» for «кімге»).
 
 14. **The predictive focus is display only** (`predictiveFocus.ts`, `syllableTracker.ts`, 2026-12-12).
     Syllable nuclei heard on the device move the purple focus past words, anchored by the server's
-    answers (`HeardTiming`), bounded, snapped back on a refused phrase; it never credits. Off by
-    default (`PredictiveFocus.tuning.enabled`, `VITE_PREDICTIVE_FOCUS=1`); the gliding highlight
+    answers (`HeardTiming`), bounded, snapped back on a refused phrase; it never credits. On by
+    default since 13-15 Dec (`PredictiveFocus.tuning.enabled`, `VITE_PREDICTIVE_FOCUS=0` turns it off); the gliding highlight
     (one `.focus-glide` overlay, shown via `:has(.word-current[data-glide])`) is on. Score variants
     with `predictive-replay.mjs` on the `DUMP` lines of `cursor-latency.mjs` (no model needed).
 

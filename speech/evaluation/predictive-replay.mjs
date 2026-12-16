@@ -115,7 +115,7 @@ for (const [label, tune] of Object.entries(variants)) {
   }
   for (const [key, list] of sets) {
     const [language, set] = key.split(" ");
-    const lags = [], inner = [], innerCredited = [], wrongEpisodes = [], snapBacks = [];
+    const lags = [], inner = [], innerCredited = [], wrongEpisodes = [], snapBacks = [], allLags = [];
     let words = 0, passed = 0, early = 0, givenBack = 0, aheadOfVoice = 0, wrongTime = 0, seconds = 0, predicted = 0, past = 0;
     const causes = {};
     for (const dump of list) {
@@ -136,6 +136,7 @@ for (const [label, tune] of Object.entries(variants)) {
         const end = dump.truth[w];
         if (end === undefined || end === null) return;
         words++;
+        allLags.push((run.passedAt[w] ?? run.seconds + 2.5) - end);
         if (run.passedAt[w] === undefined) return;
         passed++;
         const lag = run.passedAt[w] - end;
@@ -148,7 +149,8 @@ for (const [label, tune] of Object.entries(variants)) {
     const pct = (a, b) => (100 * a / Math.max(1, b)).toFixed(1) + "%";
     const report = { label, language, set, recordings: list.length };
     if (set === "substitute" || set === "skip") Object.assign(report, { pastWrongWord: pct(past, list.length), snapBackP50ms: ms(quantile(snapBacks, .5)), snapBackP95ms: ms(quantile(snapBacks, .95)) });
-    else Object.assign(report, { lagP50ms: ms(quantile(lags, .5)), lagP95ms: ms(quantile(lags, .95)), innerP50ms: ms(quantile(inner, .5)), innerP95ms: ms(quantile(inner, .95)),
+    else Object.assign(report, { lagP50ms: ms(quantile(lags, .5)), lagP95ms: ms(quantile(lags, .95)),
+      allP50ms: ms(quantile(allLags, .5)), allP95ms: ms(quantile(allLags, .95)), innerP50ms: ms(quantile(inner, .5)), innerP95ms: ms(quantile(inner, .95)),
       creditedP50ms: ms(quantile(innerCredited, .5)), creditedP95ms: ms(quantile(innerCredited, .95)),
       neverPassed: pct(words - passed, words), predictedShare: pct(predicted, passed), wrongAhead: pct(givenBack, words), aheadOfVoice: pct(aheadOfVoice, words), early: pct(early, words),
       wrongShownP50ms: ms(quantile(wrongEpisodes, .5)), wrongShownP95ms: ms(quantile(wrongEpisodes, .95)), wrongShare: pct(wrongTime, seconds),

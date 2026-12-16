@@ -113,6 +113,14 @@ export class ReadingAudio {
     parallel: 1,       // looks of one reader the server may decode at the same time
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
+    contextAfter: 1.1, // seconds of voice at most in the previous utterance for its last 0.8 s to be prepended as context
+    // Kazakh: always (a word read after a longer phrase was decoded alone and came back in Russian or
+    // Latin letters, «kimga», «акырын», «чын»; scorecard same run: word-by-word credit 79.4 → 83.9 %,
+    // pages 62.5 → 66.7 %, false credit 0; Russian and English did not gain, English word by word lost 1.1).
+    contextAfterKazakh: 99,
+    trailKeep: 11,     // 20 ms frames of trailing quiet kept in a look (the rest is not sent)
+    pauseFinish: 1,    // 1: a pause probe whose every tail word agrees closes the phrase at once
+    lostTail: 1,       // 1: words heard after a lost boundary still move the focus (display only); 0 = the release rule
   };
 
   /**
@@ -156,7 +164,7 @@ export class ReadingAudio {
     return item.retry ||= !!this.retrying?.();
   }
 
-  constructor(private rate: number, private retrying?: () => boolean, private adaptive = false) {
+  constructor(private rate: number, private retrying?: () => boolean, private adaptive = false, private language?: string) {
     this.tracker = new SyllableTracker(rate);
     this.alpha = 1 - Math.exp(-2 * Math.PI * 200 / rate);
     this.beta = 1 - Math.exp(-2 * Math.PI * 2800 / rate);
@@ -204,7 +212,8 @@ export class ReadingAudio {
     const keep = Math.round(0.8 * this.rate / this.frameSize);
     // Only after a single word (a child reading word by word): after a whole phrase the next
     // words already have their own context, and extra audio only invites a different decode.
-    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * 1.1
+    const after = this.language === "kk" ? ReadingAudio.tuning.contextAfterKazakh : ReadingAudio.tuning.contextAfter;
+    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * after
       ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 
@@ -357,7 +366,7 @@ export class ReadingAudio {
     // 220 ms of release for quiet endings. Do this for every look so a
     // later delta still extends exactly the same PCM prefix. The detector,
     // retry clock and next utterance keep the original microphone time.
-    const excess = Math.max(0, utterance.quiet - 11 * this.frameSize);
+    const excess = Math.max(0, utterance.quiet - ReadingAudio.tuning.trailKeep * this.frameSize);
     const samples = new Float32Array(utterance.length - excess);
     let offset = 0;
     for (const frame of utterance.frames) {
@@ -457,7 +466,7 @@ export class ReadingAudio {
     // A first guess in a pause is still a partial, even if it fits the page.
     // Only finish early when every tail token agrees across the same audio.
     const { pause } = snapshot;
-    if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
+    if (ReadingAudio.tuning.pauseFinish && pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
         update.tail?.length && update.stableTail === update.tail.length) {
       const said = [...(update.verified ?? item.reading.closed).map(word => word.text), ...update.tail].join(" ");
       if (deliver(said, false, true) && this.pending[0] === item) {
@@ -489,6 +498,7 @@ export class ReadingAudio {
     const verifiedWords = accepted ? update.verified! : item.reading.closed;
     const lastVerified = verifiedWords[verifiedWords.length - 1];
     // Verified words the cursor refused: the tail does not follow the cursor, no timing.
+    if (update.lostBoundary && !ReadingAudio.tuning.lostTail) { update.tail = undefined; update.tailTimes = undefined; }
     const timed = update.tailTimes && (accepted || !update.verified);
     // Verified words refused by the cursor (a word heard wrong): the predictive focus may not pass it.
     this.onTentative?.(update.tail ?? [], false, update.verified && !accepted ? { refused: true } : timed ? {

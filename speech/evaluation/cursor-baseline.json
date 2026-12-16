@@ -1,0 +1,205 @@
+{
+  "source": "Release release/bookser-kazakh-speech at cde6541 (production rules, predictive focus on), Cursor latency run 49828043345, same-runner jobs, label \"before\". Written by cursor-guard.mjs (GUARD_WRITE); refresh it the same way after a release changes these numbers on purpose. joined-fast: the \"predictive\" replay of the same run (identical to \"before\" in every other set; the job log does not print the before line for that set).",
+  "written": "2026-12-16",
+  "en": {
+    "fluent-fast": {
+      "wordCredit": 94.8,
+      "neverPassed": 4.1,
+      "wrongAhead": 1.8,
+      "aheadOfVoice": 1.2,
+      "wrongFocus": 2.4,
+      "lagP50ms": 294,
+      "lagP95ms": 1716,
+      "requestsPerSecond": 2.27,
+      "decodeCpuPerSecond": 0.853
+    },
+    "fluent-faster": {
+      "wordCredit": 90.5,
+      "neverPassed": 8.6,
+      "wrongAhead": 1.2,
+      "aheadOfVoice": 0.5,
+      "wrongFocus": 1.6,
+      "lagP50ms": 302,
+      "lagP95ms": 1520,
+      "requestsPerSecond": 2.4,
+      "decodeCpuPerSecond": 0.827
+    },
+    "skip": {
+      "falseCredit": 4.2,
+      "requestsPerSecond": 1.9,
+      "decodeCpuPerSecond": 0.844
+    },
+    "substitute": {
+      "falseCredit": 0,
+      "requestsPerSecond": 1.89,
+      "decodeCpuPerSecond": 0.838
+    },
+    "joined-fast": {
+      "wordCredit": 74.7,
+      "neverPassed": 21.7,
+      "wrongAhead": 3.9,
+      "aheadOfVoice": 0.0,
+      "wrongFocus": 6.5,
+      "lagP50ms": 414,
+      "lagP95ms": 3729,
+      "requestsPerSecond": 1.92,
+      "decodeCpuPerSecond": 0.845
+    }
+  },
+  "kk": {
+    "fluent-fast": {
+      "wordCredit": 94.3,
+      "neverPassed": 2.9,
+      "wrongAhead": 3.6,
+      "aheadOfVoice": 1.6,
+      "wrongFocus": 5.1,
+      "lagP50ms": 298,
+      "lagP95ms": 3605,
+      "requestsPerSecond": 2.05,
+      "decodeCpuPerSecond": 0.823
+    },
+    "fluent-faster": {
+      "wordCredit": 92.7,
+      "neverPassed": 4.8,
+      "wrongAhead": 7.3,
+      "aheadOfVoice": 1.9,
+      "wrongFocus": 9.4,
+      "lagP50ms": 224,
+      "lagP95ms": 2073,
+      "requestsPerSecond": 2.19,
+      "decodeCpuPerSecond": 0.824
+    },
+    "skip": {
+      "falseCredit": 0,
+      "requestsPerSecond": 1.65,
+      "decodeCpuPerSecond": 0.799
+    },
+    "substitute": {
+      "falseCredit": 0,
+      "requestsPerSecond": 1.64,
+      "decodeCpuPerSecond": 0.798
+    },
+    "joined-fast": {
+      "wordCredit": 87.9,
+      "neverPassed": 6.1,
+      "wrongAhead": 9.0,
+      "aheadOfVoice": 0.0,
+      "wrongFocus": 14.7,
+      "lagP50ms": 565,
+      "lagP95ms": 6092,
+      "requestsPerSecond": 1.64,
+      "decodeCpuPerSecond": 0.806
+    }
+  },
+  "ru": {
+    "fluent-fast": {
+      "wordCredit": 91,
+      "neverPassed": 3.4,
+      "wrongAhead": 5.9,
+      "aheadOfVoice": 0.6,
+      "wrongFocus": 7.6,
+      "lagP50ms": 323,
+      "lagP95ms": 3075,
+      "requestsPerSecond": 2.09,
+      "decodeCpuPerSecond": 0.844
+    },
+    "fluent-faster": {
+      "wordCredit": 90.5,
+      "neverPassed": 3.8,
+      "wrongAhead": 5.3,
+      "aheadOfVoice": 0.9,
+      "wrongFocus": 7.4,
+      "lagP50ms": 437,
+      "lagP95ms": 3030,
+      "requestsPerSecond": 2.24,
+      "decodeCpuPerSecond": 0.86
+    },
+    "skip": {
+      "falseCredit": 0,
+      "requestsPerSecond": 1.77,
+      "decodeCpuPerSecond": 0.827
+    },
+    "substitute": {
+      "falseCredit": 0,
+      "requestsPerSecond": 1.75,
+      "decodeCpuPerSecond": 0.827
+    },
+    "joined-fast": {
+      "wordCredit": 62.2,
+      "neverPassed": 13.7,
+      "wrongAhead": 9.3,
+      "aheadOfVoice": 0.0,
+      "wrongFocus": 23.8,
+      "lagP50ms": 1761,
+      "lagP95ms": 6106,
+      "requestsPerSecond": 1.77,
+      "decodeCpuPerSecond": 0.825
+    }
+  },
+  "scorecard": {
+    "source": "ASR scorecard run 49828036596 on release cde6541 (2026-12-16), production only. The 2026-12-10 baseline used other audio (the library changed): compare a scorecard with these numbers only when its audio hashes match, otherwise as a warning.",
+    "audio": {
+      "en.book": "a53a451d8ac509e8",
+      "en.words": "ae2a92043ed29e46",
+      "kk.book": "6f170dd3e8c77608",
+      "kk.words": "4d1c7379ce8ae5c4",
+      "ru.book": "a59de052c6e12deb",
+      "ru.words": "75efc4c8c890943c"
+    },
+    "load.p95": 2.65,
+    "ru": {
+      "accept.alone": 58.1,
+      "accept.afterWord": 79.2,
+      "fa.all": 3.7,
+      "fa.near": 4,
+      "fa.nearAfterWord": 5.5,
+      "fa.trunc": 2.3,
+      "accept.readingWord": 69.8,
+      "accept.readingFluent": 94.1,
+      "pages.word": 79.2,
+      "pages.fluent": 91.7,
+      "stalls.word": 1.42,
+      "stalls.fluent": 0.13,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 695
+    },
+    "kk": {
+      "accept.alone": 60.8,
+      "accept.afterWord": 74.2,
+      "fa.all": 2.9,
+      "fa.near": 3.3,
+      "fa.nearAfterWord": 3.8,
+      "fa.trunc": 1.2,
+      "accept.readingWord": 73.2,
+      "accept.readingFluent": 87.4,
+      "pages.word": 70.8,
+      "pages.fluent": 75,
+      "stalls.word": 1.92,
+      "stalls.fluent": 0.13,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 699
+    },
+    "en": {
+      "accept.alone": 63.1,
+      "accept.afterWord": 80.3,
+      "fa.all": 2.7,
+      "fa.near": 2.7,
+      "fa.nearAfterWord": 3.1,
+      "fa.trunc": 8.3,
+      "accept.readingWord": 65.4,
+      "accept.readingFluent": 88,
+      "pages.word": 66.7,
+      "pages.fluent": 83.3,
+      "stalls.word": 2.04,
+      "stalls.fluent": 0.04,
+      "fa.skip": 0,
+      "fa.substitute": 0,
+      "fa.silence": 0,
+      "latency.p95": 738
+    }
+  }
+}

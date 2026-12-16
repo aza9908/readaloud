@@ -755,6 +755,9 @@ test("a quick repeated streaming word needs a new voice segment and independent 
 });
 
 test("an uncertain Russian name can only rejoin on three literal words with agreeing word times", () => {
+  // The repeat rule on its own (the run catch-up, test/runCatchUp.test.mjs, would already move on the first look).
+  const saved = ReadingFocus.tuning.runCatchUp;
+  ReadingFocus.tuning.runCatchUp = 0;
   const run = (suffix, shift) => {
     const words = "Жиренше показал на речку хочу переправиться".split(" ");
     const c = page(words.join(" ")), f = new ReadingFocus(c);
@@ -775,6 +778,7 @@ test("an uncertain Russian name can only rejoin on three literal words with agre
   assert.equal(run("речку", 0), 4);
   assert.equal(run("речка", 0), 0);
   assert.equal(run("речку", -0.25), 0);
+  ReadingFocus.tuning.runCatchUp = saved;
 });
 
 test("the streaming retry can confirm an extra clipped token but never a different suffix or book word", () => {

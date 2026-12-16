@@ -119,7 +119,15 @@ export class CtcReading {
       this.pace.observe(words, segmentStart, true);
       return {text: words.map(word => word.text).join(" ")};
     }
-    if (!next) return final && !offset ? {lostBoundary:true, text:fallback()} : {lostBoundary:true};
+    if (!next) {
+      if (final) return !offset ? {lostBoundary:true, text:fallback()} : {lostBoundary:true};
+      // The last verified word was not found again in this window (a short word re-decoded at
+      // another time or merged). Nothing can be verified, but the words heard after its time still
+      // move the purple focus (display only): without them the focus froze until the phrase's final.
+      const last = this.closed.at(-1);
+      const after = last ? heard.filter(word => word.start >= last.end - 0.02) : [];
+      return after.length ? {lostBoundary:true, tail:after.map(word => word.text), tailTimes:after.map(word => [word.start, word.end])} : {lostBoundary:true};
+    }
     const words = [...this.closed, ...next];
     this.pace.observe(words, segmentStart, final);
     if (final) return {text:words.length ? words.map(word => word.text).join(" ") : fallback()};

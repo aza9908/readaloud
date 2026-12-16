@@ -52,6 +52,19 @@ export class ReadingFocus {
     spanSeconds: 0.16,    // or the token itself spans at least four 40 ms frames
     checkVoice: 1,        // support short tokens independently from a vowel peak
     hold: 1,              // tolerate one disputed step until another answer
+    // runCatchUp N > 0: N page words heard exactly in a row in any partial answer (a refused tail too),
+    // found once within `runWindow` words of the cursor, move the focus to the end of that run even
+    // though the cursor still waits on an earlier word (heard wrong, not heard, a disputed revision).
+    // Display only: it never credits, and the focus keeps that place until the cursor reaches it.
+    // 0 = off (the release rule). See speech/evaluation/tail-causes.mjs.
+    runCatchUp: 3,
+    runLetters: 8,        // letters in the run at least (three short function words are no evidence)
+    runWindow: 8,         // the run starts at most this many words past the cursor
+    runPast: 1,           // the run starts at least this many words past the cursor (1: the cursor word itself was not heard)
+    runTwice: 0,          // 1: the run must be heard again in a second answer (measured: loses most of the gain)
+    runAfterExact: 0,     // 1: the run must start after the words matched exactly from the cursor
+    runAgree: 0.12,       // seconds: the same run in two answers ends its words at the same times
+    runPair: 10,          // > 0: two page words of at least this many letters, followed by another token, also count
   };
   // A split vowel can look like the next word to both the English trees
   // and the Kazakh syllable counter. Only a matching transcript can release
@@ -74,6 +87,9 @@ export class ReadingFocus {
   private previousExact = 0;
   private supported = 0;
   private disputed = -1;
+  /** The end of the last run of exact page words heard (runCatchUp); display only. */
+  private caught = 0;
+  private lastRuns: { start: number; end: number; ends: Map<number, number> }[] = [];
   // Keep the historical rule independent of the optional acoustic overlay.
   // In particular, a forecast must not turn one mismatch into two.
   private shown = 0;
@@ -93,7 +109,7 @@ export class ReadingFocus {
   constructor(private readonly cursor: VerifiedReadingCursor) {}
 
   get focus() {
-    return Math.max(this.regular, this.predict.timing?.index ?? 0);
+    return Math.max(this.regular, this.predict.timing?.index ?? 0, this.caughtUp);
   }
 
   /** Pace only steps beyond the words actually heard. In a late burst
@@ -118,14 +134,14 @@ export class ReadingFocus {
     // During a retry, syllables of the difficult word must not be spent
     // on later words. Exact speech can still move the marker immediately.
     if (this.cursor.awaitingRetry) {
-      const at = this.cursor.cursor;
+      const at = Math.max(this.cursor.cursor, this.caughtUp);
       if (this.disputed >= 0 || this.predict.paused) return at;
       return Math.max(at, Math.min(at + 1, Math.max(this.supported, hinted)));
     }
     const now = this.predict.now;
     const live = Math.max(hinted, this.flow?.target(now) ?? 0);
     return Math.max(this.cursor.cursor, this.target, this.aligned, this.agreement.target(now),
-      Math.min(live, this.agreement.limit(now)));
+      Math.min(live, this.agreement.limit(now)), this.caughtUp);
   }
 
   resetStream() {
@@ -197,6 +213,83 @@ export class ReadingFocus {
     return Math.max(this.aheadOf, cursor, prediction);
   }
 
+  /** The run catch-up position while the cursor is still behind it (0 once the cursor got there). */
+  private get caughtUp() {
+    return this.caught > this.cursor.cursor ? Math.min(this.caught, this.cursor.length) : 0;
+  }
+
+  /**
+   * runCatchUp: runs of N+ page words heard exactly, in order, past a word the server did not write
+   * (the run starts after the exact match from the cursor, at most runWindow words past the cursor).
+   * A run may leave out one page word of one or two letters («и», «в», "a") that the decoder dropped,
+   * and must occur only once near the cursor (a repeated phrase is no evidence of where the reader is).
+   * Returns per run its first page word, the focus it allows (the run's last word stays current when
+   * it is the answer's last token: it may be unfinished) and the audio end of each of its words.
+   */
+  private runs(spoken: string[], timing: HeardTiming) {
+    const tuning = ReadingFocus.tuning, need = tuning.runCatchUp, pair = tuning.runPair;
+    const found: { start: number; end: number; ends: Map<number, number> }[] = [];
+    if (!need || spoken.length < (pair ? 3 : need)) return found;
+    const key = (word: string) => word.normalize("NFC").toLowerCase().replace(/ё/gu, "е").replace(/[^\p{L}\p{N}]/gu, "");
+    const cursor = this.cursor.cursor, length = this.cursor.length;
+    const exact = this.cursor.ahead(spoken);
+    const from = Math.max(0, cursor - 12), to = Math.min(length, cursor + tuning.runWindow + 12);
+    const page: string[] = [];
+    for (let i = from; i < to; i++) page.push(key(this.cursor.wordAt(i)));
+    const said = spoken.map(word => word === UNKNOWN_WORD ? "" : key(word));
+    const gram = (i: number, n: number) => page.slice(i, i + n).join(" ");
+    for (let j = 0; j + 2 <= said.length; j++) {
+      for (let i = 0; i < page.length; i++) {
+        const start = from + i;
+        if (start > cursor + tuning.runWindow || start < Math.max(tuning.runAfterExact ? exact : 0, cursor + tuning.runPast) ||
+            !said[j] || said[j] !== page[i]) continue;
+        let p = i, s = j, matched = 0, letters = 0, gap = false;
+        const ends = new Map<number, number>();
+        while (s < said.length && p < page.length) {
+          if (said[s] && said[s] === page[p]) {
+            matched++; letters += [...page[p]].length;
+            if (timing.ends?.[s] !== undefined) ends.set(from + p, timing.ends[s]);
+            s++; p++; continue;
+          }
+          if (!gap && matched && [...page[p]].length <= 2 && page[p + 1] && said[s] === page[p + 1]) { gap = true; p++; continue; }
+          break;
+        }
+        const end = from + p;
+        // Inside the exact match from the cursor, the regular rules hold one step at a time: a run
+        // there needs one word more.
+        const within = start < exact ? 1 : 0;
+        const enough = matched >= need + within ? letters >= tuning.runLetters :
+          !within && !!pair && matched === 2 && !gap && s < said.length && letters >= pair;
+        if (!enough || end <= cursor) continue;
+        // Unique near the cursor: the same page words nowhere else in the searched span.
+        const n = Math.min(3, matched);
+        if (page.some((_, k) => k !== i && gram(k, n) === gram(i, n))) continue;
+        found.push({ start, end: s === said.length ? end - 1 : end, ends });
+      }
+    }
+    return found;
+  }
+
+  /**
+   * A run counts once a second answer has it again from the same page word, its common words ending
+   * at the same audio times (within runAgree s; a refused tail has no times and needs only the
+   * repeat). One answer alone is often revised.
+   */
+  private catchUp(spoken: string[], timing: HeardTiming) {
+    const runs = this.runs(spoken, timing);
+    for (const run of runs) {
+      const before = this.lastRuns.find(old => old.start === run.start);
+      if (!before && ReadingFocus.tuning.runTwice) continue;
+      let agree = true;
+      for (const [index, end] of run.ends) {
+        const old = before?.ends.get(index);
+        if (old !== undefined && Math.abs(old - end) > ReadingFocus.tuning.runAgree) agree = false;
+      }
+      if (agree && run.end > this.cursor.cursor) this.caught = Math.max(this.caught, run.end);
+    }
+    this.lastRuns = runs;
+  }
+
   /** A new page (the cursor already holds it) in this language. */
   setPage(words: readonly string[], language: Language) {
     this.agreement = new PhraseAgreement(words);
@@ -223,6 +316,8 @@ export class ReadingFocus {
     this.previousExact = this.supported = this.aheadOf = this.cursor.cursor;
     this.predict.reset(this.cursor.cursor);
     this.visible = this.shown = this.cursor.cursor;
+    this.caught = this.cursor.cursor;
+    this.lastRuns = [];
   }
 
   /** A new microphone capture (its audio clock starts at zero). */
@@ -235,7 +330,7 @@ export class ReadingFocus {
   private show() {
     this.shown = this.regular;
     this.predict.timing?.shown(this.visible, this.shown, this.predict.now);
-    const next = Math.max(this.shown, this.predict.timing?.index ?? 0);
+    const next = Math.max(this.shown, this.predict.timing?.index ?? 0, this.caughtUp);
     const from = Math.max(this.visible, this.cursor.cursor);
     if (next > from) this.moved += next - from;
     else if (next < this.visible) {
@@ -249,6 +344,8 @@ export class ReadingFocus {
 
   /** Words just heard after the verified ones (`settle`: the phrase is final). Returns the focus index. */
   heard(spoken: string[], settle = false, timing?: HeardTiming) {
+    // Server answers only (they always come with timing, or a refusal); browser interims have none.
+    if (!settle && timing && !timing.opening) this.catchUp(spoken, timing);
     this.update(spoken, settle, timing);
     const clock = this.predict.timing;
     this.rejoin = 0;

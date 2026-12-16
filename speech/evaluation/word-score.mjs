@@ -21,7 +21,7 @@ let russianHomophone = () => false;
 try {
   const reading = await import("../../src/lib/verifiedReading.ts");
   for (const [key, value] of Object.entries(JSON.parse(process.env.SIM_TUNE || "{}"))) if (key in reading.VerifiedReadingCursor.rules) reading.VerifiedReadingCursor.rules[key] = value;
-  russianHomophone = reading.russianHomophone;
+  russianHomophone = reading.russianHomophone ?? russianHomophone;
 } catch { /* plain node (word-bench.yml): exact spelling only, as before */ }
 const same = (said, target) => said === target || russianHomophone(target, said);
 // A word alone must be heard alone; after a context word, the target must be the last word heard.

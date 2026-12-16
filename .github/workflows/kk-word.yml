@@ -1,0 +1,65 @@
+name: Kazakh word-by-word credit
+# Why Kazakh word-by-word reading credit moved between two engine versions: the scorecard's own Kazakh
+# book sentences (tts-reading.mjs, Piper issai), read word by word through engine-sim.mjs, by this
+# checkout and by `old_ref` side by side on ONE runner (same audio; GigaAM's beam search can differ
+# between runner CPU types), with every answer the cursor got (SIM_DUMP) for an offline replay
+# (stuck-words.mjs). Privacy: synthetic Piper speech only; the log holds page text, server answers, numbers.
+on:
+  workflow_dispatch:
+    inputs:
+      old_ref:
+        description: Full commit or branch of the other engine
+        required: true
+      pacings:
+        description: engine-sim pacings
+        default: word
+  push:
+    branches: [eval/kk-word]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.old_ref || '011fdb09610220039d8dc036ae023db98e1d8c80' }}
+          path: old
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Install Piper and the Kazakh voice
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          f=kk/kk_KZ/issai/high/kk_KZ-issai-high
+          curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx"; curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx.json"
+      - name: Install app and speech dependencies (downloads GigaAM)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+          rm -rf old/speech/evaluation && cp -r speech/evaluation old/speech/evaluation
+          ln -s "$GITHUB_WORKSPACE/node_modules" old/node_modules
+          ln -s "$GITHUB_WORKSPACE/speech/node_modules" old/speech/node_modules
+      - name: The scorecard's Kazakh sentences
+        run: node speech/evaluation/tts-reading.mjs kk /tmp/book 24 | tail -n 3
+      - name: Both engines, side by side
+        run: |
+          nproc
+          export SIM_DECODE_FIXED=0.1,0.11 SIM_PACINGS=${{ inputs.pacings || 'word' }} SIM_DUMP=1
+          (cd old && node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-old.log 2>&1) &
+          node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-new.log 2>&1 &
+          SIM_TUNE='{"contextAfter":99}' node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-context.log 2>&1 &
+          SIM_TUNE='{"pauseFinish":0}' node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-nofinish.log 2>&1 &
+          wait
+          for v in old new context nofinish; do echo "== $v"; grep '^ENGINE ' /tmp/run-$v.log || tail -n 30 /tmp/run-$v.log; done
+      - name: Answers (DUMP lines)
+        run: for v in old new context nofinish; do grep '^DUMP ' /tmp/run-$v.log | sed "s/^DUMP /DUMP-$v /"; done

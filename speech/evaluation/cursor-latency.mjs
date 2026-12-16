@@ -202,7 +202,7 @@ let traceRequests;
 /** One page read aloud through the live engine. */
 async function live(audio, reference, truth, family) {
   const page = pageWords(reference);
-  const engine = new ReadingAudio(RATE);
+  const engine = new ReadingAudio(RATE, undefined, false, language);
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(page);
   const session = newSession();
@@ -405,7 +405,7 @@ let family = 0;
 for (const set of SETS) {
   const rows = manifest.filter(row => row.set === set).slice(0, LIMIT);
   if (!rows.length) continue;
-  const lags = [], creditLags = [], parts = [], wpm = [], lastLags = [], innerLags = [];
+  const lags = [], creditLags = [], parts = [], wpm = [], lastLags = [], innerLags = [], allLags = [];
   let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
   let givenBack = 0, aheadOfVoice = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
@@ -451,6 +451,9 @@ for (const set of SETS) {
       if (truth[w] === undefined) return;
       words++;
       if (run.creditAt[w] !== undefined) { credited++; creditLags.push(run.creditAt[w] - truth[w]); }
+      // Every word, a word never passed counted as passed at the recording's end (+2.5 s): a p50 over a
+      // fixed population, which more passed (late) words cannot make look worse.
+      allLags.push((run.passedAt[w] ?? run.seconds + 2.5) - truth[w]);
       if (run.passedAt[w] === undefined) return;
       passed++;
       const lag = run.passedAt[w] - truth[w];
@@ -477,6 +480,7 @@ for (const set of SETS) {
     const split = list => Object.fromEntries(["chunk", "timer", "blocked", "looks", "decode", "network"].map(key => [key, ms(mean(list.map(part => part[key])))]));
     Object.assign(report, {
       words, lagP50ms: ms(quantile(lags, .5)), lagP95ms: ms(quantile(lags, .95)), lagMeanMs: ms(mean(lags)),
+      allP50ms: ms(quantile(allLags, .5)), allP95ms: ms(quantile(allLags, .95)),
       // Without the page's last word, which is shown done only when credited (the page then turns).
       innerP50ms: ms(quantile(innerLags, .5)), innerP95ms: ms(quantile(innerLags, .95)), lastWordP50ms: ms(quantile(lastLags, .5)),
       creditP50ms: ms(quantile(creditLags, .5)), creditP95ms: ms(quantile(creditLags, .95)),
