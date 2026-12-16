@@ -243,7 +243,9 @@ async function check(engine) {
   const anyOf = names => new RegExp("^(?:" + names.map(escape).join("|") + ")$");
   const button = name => page.getByRole("button", { name: READER[name] ? anyOf([name, ...READER[name]]) : name, exact: !READER[name] });
   /** «Page 2 of 3» in the book's language. */
-  const pageLabel = (n, total) => page.getByText(anyOf([`Страница ${n} из ${total}`, `${total} беттің ${n}-беті`, `Page ${n} of ${total}`]), { exact: true });
+  // On a phone the header shows «n / total» beside the turn buttons and hides the caption (literacy.css, c03a738).
+  const pageLabel = (n, total) => page.locator(".reader-turns span:visible, .reader-page-caption:visible")
+    .filter({ hasText: anyOf([`Страница ${n} из ${total}`, `${total} беттің ${n}-беті`, `Page ${n} of ${total}`, `${n} / ${total}`]) }).first();
   /** The «Continue reading?» sheet's continue button, in the book's language. */
   const resumeButton = () => page.getByRole("dialog", { name: anyOf(["Продолжить чтение?", "Оқуды жалғастырамыз ба?", "Continue reading?"]) })
     .getByRole("button", { name: anyOf(["Продолжить", "Жалғастыру", "Continue"]) });
