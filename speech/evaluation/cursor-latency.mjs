@@ -47,6 +47,7 @@ import { ReadingAudio } from "../../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor, UNKNOWN_WORD } from "../../src/lib/verifiedReading.ts";
 import { normalizeWord } from "../../src/lib/alignment.ts";
 import { EXPECTED_WORDS, expectedWords } from "../../src/lib/expectedWords.ts";
+import { VisibleMarker, smoothness, summarize } from "./smoothness.mjs";
 
 const require = createRequire(import.meta.url);
 const [language, dir] = process.argv.slice(2);
@@ -65,8 +66,10 @@ let ReadingFocus, PredictiveFocus, SyllableTracker;
 try { ({ ReadingFocus } = await import("../../src/lib/readingFocus.ts")); } catch { ReadingFocus = undefined; }
 try { ({ PredictiveFocus } = await import("../../src/lib/predictiveFocus.ts")); } catch { PredictiveFocus = undefined; }
 try { ({ SyllableTracker } = await import("../../src/lib/syllableTracker.ts")); } catch { SyllableTracker = undefined; }
+const { ReadingMotion } = await import("../../src/lib/readingMotion.ts");
 for (const [key, value] of Object.entries(JSON.parse(process.env.LAT_TUNE || "{}"))) {
-  if (ReadingFocus && key in ReadingFocus.tuning) ReadingFocus.tuning[key] = value;
+  if (ReadingMotion.tuning && key in ReadingMotion.tuning) ReadingMotion.tuning[key] = value;
+  else if (ReadingFocus && key in ReadingFocus.tuning) ReadingFocus.tuning[key] = value;
   else if (PredictiveFocus && key in PredictiveFocus.tuning) PredictiveFocus.tuning[key] = value;
   else if (SyllableTracker && key in SyllableTracker.tuning) SyllableTracker.tuning[key] = value;
   else if (VerifiedReadingCursor.rules && key in VerifiedReadingCursor.rules) VerifiedReadingCursor.rules[key] = value;
@@ -216,12 +219,19 @@ async function live(audio, reference, truth, family) {
   let focusAhead = 0, visible = 0, rollbacks = 0, focusMoved = 0, now = 0, retryAt = 0;
   const focus = ReadingFocus ? new ReadingFocus(cursor) : undefined;
   focus?.setPage?.(page, language);
-  if ((process.env.LAT_FAST === "1" || process.env.LAT_STEADY === "1") && focus && engine.tracker) {
-    focus.predict.setTiming(process.env.LAT_FAST === "1" ? "fast" : "steady");
+  // The painted marker (ReadingMotion aimed at focus.motionTarget, stepped on animation frames).
+  let marker;
+  // The app's word clock: "steady" by default (useSpeechReader; "fast" with the beta switch). LAT_TIMING=off
+  // is the harness before 17 Dec (no clock). RU and EN only (PredictiveFocus.setTiming).
+  const timingMode = process.env.LAT_FAST === "1" ? "fast" : process.env.LAT_TIMING ?? "steady";
+  if (timingMode !== "off" && focus?.predict?.setTiming && engine.tracker) {
+    focus.predict.setTiming(timingMode);
+    focus.reset();
     const capture = engine.tracker.onHop;
     engine.tracker.onHop = (...frame) => { capture?.(...frame); focus.frame(...frame); };
   }
   // Predictive focus bookkeeping: words given back (per word, once), wrong-focus episodes.
+  marker = focus ? new VisibleMarker(page, focus, cursor) : undefined;
   const givenBack = new Set(), aheadOfVoice = new Set(), wrongEpisodes = [];
   let wrongSince = -1, wrongTime = 0, snaps = 0, predicted = 0, shownBefore = 0;
   let sent, mover, looks = 0;
@@ -234,6 +244,7 @@ async function live(audio, reference, truth, family) {
   // The visible focus went from `shownBefore` to `index`: words between them given back.
   const shownLog = [[0, 0]];
   const noteShown = index => {
+    marker?.aim(now);
     for (let w = index; w < shownBefore; w++) {
       givenBack.add(w);
       // Given back before the reader had finished it: the focus ran ahead of the voice. Otherwise the
@@ -309,6 +320,7 @@ async function live(audio, reference, truth, family) {
     // A word passed over, then heard exactly on the next attempt (VerifiedReadingCursor lateCredit).
     for (const w of result.recovered ?? []) { creditAt[w] = now; creditBy[w] = mover; verified++; }
     if (cursor.cursor > before) { pass(cursor.cursor, mover, false); visible = Math.max(visible, cursor.cursor); }
+    marker?.aim(now);
     if (DEBUG) console.log(`  t=${now.toFixed(2)} ${final ? "FINAL" : "part "} «${text}» ${before}->${cursor.cursor}${result.mismatch ? " mismatch «" + result.mismatch + "»" : ""}`);
     return result.accepted;
   };
@@ -321,6 +333,7 @@ async function live(audio, reference, truth, family) {
     for (let i = 0; i < CHUNK; i++) chunk[i] = (pos + i < audio.length ? audio[pos + i] : 0) + noise();
     // The block reaches the app when it is complete: anything it moves is shown at its end.
     now = (pos + CHUNK) / RATE;
+    marker?.frame(now);
     engine.push(chunk);
     // Answers arrive in the order they are ready.
     flights.sort((a, b) => a.done - b.done);
@@ -388,7 +401,9 @@ async function live(audio, reference, truth, family) {
     }
   }
   if (wrongSince >= 0) wrongEpisodes.push(total / RATE - wrongSince);
-  return { page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
+  marker?.frame(total / RATE);
+  const smooth = marker ? smoothness(marker.log, page, truth, audio.length / RATE) : undefined;
+  return { smooth, page, passedAt, creditAt, movedBy, creditBy, focusHeard, firstCover, blocked, timer, ends, rollbacks, focusMoved,
     givenBack, aheadOfVoice, wrongEpisodes, wrongTime, snaps, predicted, shownLog, cursorAt, dump,
     requests, decodeSeconds, measuredSeconds, verified, skippedWords, finished: cursor.cursor >= page.length, seconds: audio.length / RATE };
 }
@@ -409,7 +424,8 @@ for (const set of SETS) {
   let words = 0, passed = 0, credited = 0, pages = 0, rollbacks = 0, focusMoved = 0, requests = 0, decodeSeconds = 0, measuredSeconds = 0, seconds = 0, skipped = 0;
   let falseCredit = 0, falseFocus = 0, mistakes = 0;
   let givenBack = 0, aheadOfVoice = 0, early = 0, wrongTime = 0, snaps = 0, predicted = 0;
-  const wrongEpisodes = [], snapBacks = [];
+  const wrongEpisodes = [], snapBacks = [], smooths = [], markerLags = [];
+  let markerPast = 0;
   for (const row of rows) {
     const audio = load(row.path);
     const truth = row.ends ?? await fluentEnds(audio, row);
@@ -433,6 +449,8 @@ for (const set of SETS) {
     snaps += run.snaps; predicted += run.predicted;
     if (set === "substitute" || set === "skip") {
       mistakes++;
+      const at = run.smooth?.passAt[row.target];
+      if (at !== undefined && !(run.cursorAt[row.target] <= at)) markerPast++;
       if (run.creditAt[row.target] !== undefined) falseCredit++;
       if (run.focusHeard[row.target]) falseFocus++;
       // How long the focus stood past the wrong word before it came back to it (or the cursor passed it).
@@ -445,6 +463,10 @@ for (const set of SETS) {
         snapBacks.push(Math.max(0, until - log[past][0]));
       }
       continue;
+    }
+    if (run.smooth) {
+      smooths.push(run.smooth);
+      run.page.forEach((_, w) => { if (truth[w] !== undefined && w < run.page.length - 1) markerLags.push((run.smooth.passAt[w] ?? run.seconds + 2.5) - truth[w]); });
     }
     givenBack += run.givenBack.size; aheadOfVoice += run.aheadOfVoice.size; wrongTime += run.wrongTime; wrongEpisodes.push(...run.wrongEpisodes);
     run.page.forEach((_, w) => {
@@ -473,6 +495,7 @@ for (const set of SETS) {
     Object.assign(report, { falseCredit: (100 * falseCredit / Math.max(1, mistakes)).toFixed(1) + "%",
       falseFocus: (100 * falseFocus / Math.max(1, mistakes)).toFixed(1) + "%", focusMoved, wrongFocus: (100 * rollbacks / Math.max(1, focusMoved)).toFixed(1) + "%", pagesFinished: (100 * pages / rows.length).toFixed(1) + "%",
       // The focus past the substituted / skipped word: how often, and for how long until it came back.
+      ...(smooths.length || markerPast ? { markerPastWrong: (100 * markerPast / Math.max(1, mistakes)).toFixed(1) + "%" } : {}),
       pastWrongWord: (100 * snapBacks.length / Math.max(1, mistakes)).toFixed(1) + "%", snapBackP50ms: ms(quantile(snapBacks, .5)), snapBackP95ms: ms(quantile(snapBacks, .95)), snaps });
   } else {
     const timed = parts.filter(part => !part.early);
@@ -498,6 +521,8 @@ for (const set of SETS) {
       wrongEpisodes: wrongEpisodes.length, wrongShownP50ms: ms(quantile(wrongEpisodes, .5)), wrongShownP95ms: ms(quantile(wrongEpisodes, .95)),
       wrongShare: (100 * wrongTime / Math.max(1e-9, seconds)).toFixed(1) + "%", snaps,
       meanSplitMs: split(timed), slowestTenthSplitMs: split(worst),
+      // The painted marker (speech/evaluation/smoothness.mjs): lag over all words but the last, and smoothness.
+      ...(smooths.length ? { markerP50ms: ms(quantile(markerLags, .5)), markerP95ms: ms(quantile(markerLags, .95)), ...summarize(smooths) } : {}),
     });
   }
   Object.assign(report, { requestsPerSecond: +(requests / seconds).toFixed(2), decodeCpuPerSecond: +(decodeSeconds / seconds).toFixed(3),

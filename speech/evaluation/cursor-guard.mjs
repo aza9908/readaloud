@@ -42,10 +42,13 @@ const MISTAKES = new Set(["substitute", "skip"]);
 export function metrics(row) {
   if (!row) return undefined;
   const load = { requestsPerSecond: row.requestsPerSecond, decodeCpuPerSecond: row.decodeCpuPerSecond };
-  if (MISTAKES.has(row.set)) return { falseCredit: pct(row.falseCredit), ...load };
+  if (MISTAKES.has(row.set)) return { falseCredit: pct(row.falseCredit), markerPastWrong: pct(row.markerPastWrong), ...load };
   return { wordCredit: pct(row.wordCredit), neverPassed: pct(row.neverPassed), wrongAhead: pct(row.wrongAhead),
     aheadOfVoice: pct(row.aheadOfVoice), wrongFocus: pct(row.wrongFocus), lagP50ms: row.lagP50ms, lagP95ms: row.lagP95ms,
-    allP50ms: row.allP50ms, allP95ms: row.allP95ms, ...load };
+    allP50ms: row.allP50ms, allP95ms: row.allP95ms,
+    // The painted marker and its smoothness (smoothness.mjs; absent in lines from before 17 Dec).
+    markerP50ms: row.markerP50ms, markerP95ms: row.markerP95ms, markerEarly: pct(row.markerEarly), teleports: pct(row.teleports),
+    burstsPerPage: row.burstsPerPage, unevenP90: row.unevenP90, ...load };
 }
 
 /** Each check: [metric, worse when, tolerance]. Returns failed checks with their numbers. */
@@ -65,6 +68,17 @@ export function compare(control, candidate) {
   for (const name of ["requestsPerSecond", "decodeCpuPerSecond"]) {
     if (has(name)) check(name, candidate[name] > control[name] * 1.1 + 1e-9, "at most +10 %");
   }
+  // The painted marker: lag at most +5 % (+20 ms of rounding room), never more often ahead of the voice
+  // or past a wrong word, no more bursts, teleports or unevenness.
+  for (const name of ["markerP50ms", "markerP95ms"]) {
+    if (has(name)) check(name, candidate[name] > Math.max(control[name] * 1.05, control[name] + 20), "at most +5 %");
+  }
+  if (has("markerEarly")) check("markerEarly", candidate.markerEarly > control.markerEarly + 1.0, "at most +1 point");
+  if (has("markerPastWrong")) check("markerPastWrong", candidate.markerPastWrong > control.markerPastWrong + 1e-9, "must not rise");
+  for (const name of ["teleports", "burstsPerPage"]) {
+    if (has(name)) check(name, candidate[name] > control[name] + 1e-9, "must not rise");
+  }
+  if (has("unevenP90")) check("unevenP90", candidate.unevenP90 > control.unevenP90 + 0.05, "at most +0.05");
   return out;
 }
 

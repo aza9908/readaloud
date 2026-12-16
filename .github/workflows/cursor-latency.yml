@@ -32,6 +32,8 @@ on:
       - "speech/kazakhstan.js"
       - "speech/reading-stream.js"
       - "speech/evaluation/cursor-latency.mjs"
+      - "speech/evaluation/smoothness.mjs"
+      - "src/lib/readingMotion.ts"
       - "speech/evaluation/cursor-guard.mjs"
       - "speech/evaluation/cursor-baseline.json"
       - ".github/workflows/cursor-latency.yml"
@@ -117,7 +119,7 @@ jobs:
       - name: The release branch's engine and server, with this harness
         if: matrix.code == 'base'
         run: |
-          cp speech/evaluation/cursor-latency.mjs base/speech/evaluation/
+          cp speech/evaluation/cursor-latency.mjs speech/evaluation/smoothness.mjs base/speech/evaluation/
           ln -s "$GITHUB_WORKSPACE/node_modules" base/node_modules
           ln -s "$GITHUB_WORKSPACE/speech/node_modules" base/speech/node_modules
       - uses: actions/download-artifact@v4
@@ -186,7 +188,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
           npm ci --no-audit --no-fund --prefix speech
-          cp speech/evaluation/cursor-latency.mjs base/speech/evaluation/
+          cp speech/evaluation/cursor-latency.mjs speech/evaluation/smoothness.mjs base/speech/evaluation/
           ln -s "$GITHUB_WORKSPACE/node_modules" base/node_modules
           ln -s "$GITHUB_WORKSPACE/speech/node_modules" base/speech/node_modules
       - uses: actions/download-artifact@v4
@@ -208,7 +210,8 @@ jobs:
           LAT_LABEL=after LAT_RECORD=/tmp/replay-$l.json LAT_DUMP=1 node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-after.log 2>&1 &
           wait
           run() { LAT_LABEL=$1 LAT_TUNE="$2" LAT_REPLAY=/tmp/replay-$l.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/sr-$1.log 2>&1; }
-          run control '{"runCatchUp":0,"lostTail":0}'
+          run control '{"glide":0}'
+          run paint '{"paintHeard":1}'
           run nopredict '{"enabled":0}'
           run predictive-ahead3 '{"maxAhead":3}'
           cat /tmp/sr-*.log | grep 'LATENCY ' > /tmp/same-runner-$l.jsonl
@@ -266,7 +269,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
           npm ci --no-audit --no-fund --prefix speech
-          cp speech/evaluation/cursor-latency.mjs speech/evaluation/reading-load.cjs base/speech/evaluation/
+          cp speech/evaluation/cursor-latency.mjs speech/evaluation/smoothness.mjs speech/evaluation/reading-load.cjs base/speech/evaluation/
           ln -s "$GITHUB_WORKSPACE/node_modules" base/node_modules
           ln -s "$GITHUB_WORKSPACE/speech/node_modules" base/speech/node_modules
       - uses: actions/download-artifact@v4

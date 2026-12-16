@@ -57,6 +57,7 @@ export class ReadingFocus {
     // though the cursor still waits on an earlier word (heard wrong, not heard, a disputed revision).
     // Display only: it never credits, and the focus keeps that place until the cursor reaches it.
     // 0 = off (the release rule). See speech/evaluation/tail-causes.mjs.
+    paintHeard: 0,
     runCatchUp: 3,
     runLetters: 8,        // letters in the run at least (three short function words are no evidence)
     runWindow: 8,         // the run starts at most this many words past the cursor
@@ -140,8 +141,11 @@ export class ReadingFocus {
     }
     const now = this.predict.now;
     const live = Math.max(hinted, this.flow?.target(now) ?? 0);
+    // paintHeard 1 (measured, off): also paint words the server wrote exactly but that are not yet
+    // timed or stable (aheadOf); faster, a little more often ahead of the voice.
+    const heard = ReadingFocus.tuning.paintHeard && this.disputed < 0 ? this.aheadOf : 0;
     return Math.max(this.cursor.cursor, this.target, this.aligned, this.agreement.target(now),
-      Math.min(live, this.agreement.limit(now)), this.caughtUp);
+      Math.min(live, this.agreement.limit(now)), this.caughtUp, heard);
   }
 
   resetStream() {

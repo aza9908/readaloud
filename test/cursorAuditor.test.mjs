@@ -65,6 +65,10 @@ test("decaying notification sounds cannot stand in for a second try", () => {
 });
 
 test("stalls reset only with progress or explicit restart and display never bursts", () => {
+  // The release spacing (60 ms a word); the eased pacing is test/readingMotion.test.mjs.
+  const glide = ReadingMotion.tuning.glide;
+  ReadingMotion.tuning.glide = 0;
+  try {
   const audit = new CursorAuditor(), motion = new ReadingMotion(audit);
   audit.reset(0);
   for (let i=1; i<310; i++) audit.frame(-32 + i%2*5, .65, i/100, 0);
@@ -78,6 +82,7 @@ test("stalls reset only with progress or explicit restart and display never burs
   assert.equal(audit.allowPaint(7,4000),false);
   motion.reset(0);
   assert.equal(motion.index,0);
+  } finally { ReadingMotion.tuning.glide = glide; }
 });
 
 for (const [language, text, first] of [
@@ -119,6 +124,10 @@ test("desktop motion covers only the real gap, speeds up in bursts and never cro
 });
 
 test("punctuation cannot release a real word early, cancel a dwell or finish the page", () => {
+  // The release spacing (60 ms a word); the eased pacing is test/readingMotion.test.mjs.
+  const glide = ReadingMotion.tuning.glide;
+  ReadingMotion.tuning.glide = 0;
+  try {
   const words = ["—", "Жили-были", "—", "«", "дед", "и", "баба.", "»"];
   const audit = new CursorAuditor(), motion = new ReadingMotion(audit);
   motion.reset(1, words);
@@ -145,6 +154,7 @@ test("punctuation cannot release a real word early, cancel a dwell or finish the
   motion.aim(3, 3, 3);
   assert.deepEqual([503, 563, 623].map(t => motion.step(t)), [1, 2, 3], "new page, no stale gaps");
   assert.equal(audit.counts.invalidMoves, 2);
+  } finally { ReadingMotion.tuning.glide = glide; }
 });
 
 test("a fused Russian preposition at a window cut requires a unique final anchor and gets no credit", () => {
