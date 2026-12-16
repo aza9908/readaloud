@@ -339,6 +339,10 @@ test("two one-frame words never spend two opening steps", () => {
 });
 
 test("visible marker walks a delayed phrase, drops corrections, and never catches up in one frame", () => {
+  // The release spacing (60 ms a word); the eased pacing is test/readingMotion.test.mjs.
+  const glide = ReadingMotion.tuning.glide;
+  ReadingMotion.tuning.glide = 0;
+  try {
   const marker = new ReadingMotion();
   marker.aim(5, 1, 8);
   assert.equal(marker.step(10), 1);
@@ -358,6 +362,7 @@ test("visible marker walks a delayed phrase, drops corrections, and never catche
   marker.reset(1);
   assert.equal(marker.index, 1, "manual seek");
   assert.equal(marker.pending, false);
+  } finally { ReadingMotion.tuning.glide = glide; }
 });
 
 test("a timed tail cannot queue a second unverified step, even across a correction", () => {

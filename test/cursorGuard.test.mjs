@@ -44,3 +44,14 @@ test("scorecard: FA at most +0.5 point, credit and accept not lower, load at mos
   assert.ok(scorecardCheck(stored, card(63.1, 3.2, 2.9)).every(r => r.ok));
   assert.deepEqual(scorecardCheck(stored, card(63.0, 3.3, 3.0)).filter(r => !r.ok).map(r => r.name), ["accept.alone", "fa.all", "load.p95"]);
 });
+
+test("the painted marker: lag +5 %, never more often early or past a wrong word, no more bursts or unevenness", () => {
+  const smooth = extra => metrics(row({ markerP50ms: 420, markerP95ms: 1800, markerEarly: "3.3%", teleports: "0.0%", burstsPerPage: 1, unevenP90: 1.75, ...extra }));
+  const bad = (a, b) => compare(smooth(a), smooth(b)).filter(r => !r.ok).map(r => r.name);
+  assert.deepEqual(bad({}, { markerP50ms: 430, burstsPerPage: 0, unevenP90: 1.69 }), []);
+  assert.deepEqual(bad({}, { markerP50ms: 450 }), ["markerP50ms"]);
+  assert.deepEqual(bad({}, { markerEarly: "4.5%" }), ["markerEarly"]);
+  assert.deepEqual(bad({}, { burstsPerPage: 1.2, unevenP90: 1.85 }), ["burstsPerPage", "unevenP90"]);
+  const mistake = past => metrics({ set: "substitute", falseCredit: "0%", markerPastWrong: past, requestsPerSecond: 1, decodeCpuPerSecond: 1 });
+  assert.equal(compare(mistake("50%"), mistake("54%")).find(r => r.name === "markerPastWrong").ok, false);
+});
