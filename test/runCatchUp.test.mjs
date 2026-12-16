@@ -170,3 +170,23 @@ test("ReadingAudio passes the lost-boundary tail to the focus with its times, an
     else assert.deepEqual(last.words, []);
   }
 });
+
+test("Kazakh: the previous word is prepended as context also after a longer phrase; Russian and English keep the 1.1 s limit", () => {
+  const RATE = 16000;
+  const speak = (audio, seconds) => { const n = Math.round(seconds * RATE), chunk = new Float32Array(320);
+    for (let i = 0; i < n; i += 320) { for (let j = 0; j < 320; j++) chunk[j] = 0.2 * Math.sin((i + j) / 6); audio.push(chunk); } };
+  const quiet = (audio, seconds) => { const chunk = new Float32Array(320); for (let i = 0; i < seconds * RATE; i += 320) audio.push(chunk); };
+  const contextOf = language => {
+    const audio = new ReadingAudio(RATE, undefined, false, language);
+    quiet(audio, 0.5);
+    speak(audio, 1.6);     // a phrase of 1.6 s, longer than the 1.1 s limit
+    quiet(audio, 1.2);     // the phrase closes
+    while (audio.snapshot()) audio.accept(audio.snapshot() ?? { utterance: undefined }, { text: "", tokens: [], timestamps: [] }, 0.2, () => true);
+    audio.pending = [];
+    speak(audio, 0.5);     // the next word
+    return audio.pending.at(-1)?.reading.contextUntil ?? 0;
+  };
+  assert.ok(contextOf("kk") > 0.5, "Kazakh: the end of the phrase goes before the next word");
+  assert.equal(contextOf("ru"), 0);
+  assert.equal(contextOf("en"), 0);
+});

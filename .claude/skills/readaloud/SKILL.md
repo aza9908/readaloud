@@ -135,6 +135,9 @@ books/{bookId}   ownerId=null → shared, ownerId=uid → that family only
     A lost boundary (the last verified word not found again in a window) still passes the words heard
     after it to the focus (`ReadingAudio.tuning.lostTail`). Guard: `cursor-guard.mjs` against
     `cursor-baseline.json` in the same-runner job of `cursor-latency.yml` (also on engine PRs).
+    Kazakh word by word: the previous word's last 0.8 s is prepended as context after any phrase
+    (`ReadingAudio.tuning.contextAfterKazakh`; RU/EN keep 1.1 s). Without it a word after a longer phrase
+    was decoded alone, in Russian or Latin letters («kimga» for «кімге»).
 
 14. **The predictive focus is display only** (`predictiveFocus.ts`, `syllableTracker.ts`, 2026-12-12).
     Syllable nuclei heard on the device move the purple focus past words, anchored by the server's

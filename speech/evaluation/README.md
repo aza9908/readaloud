@@ -579,3 +579,27 @@ release numbers (`cursor-baseline.json`: this run's release lines and the releas
 49828036596; `GUARD_SCORECARD` checks a scorecard against it, FA at most +0.5 point). The workflow runs on
 pull requests into the release that touch the engine (audio + same-runner, at most three jobs at a time) and
 fails the check on FAIL. Refresh the baseline with `GUARD_WRITE` after a release changes the numbers on purpose.
+
+### English word acceptance and Kazakh word-by-word credit against the 10 Dec baseline (17 Dec 2026)
+
+The release scorecard of 16 Dec (run 49828036596) showed English accept 63.1 % (-7.1) and accept after a
+word 80.3 % (-6.6), and Kazakh word-by-word credit 73.2 % (-2.9), against the 10 Dec baseline. That
+baseline used other audio: the library changed (five new English books, Kipling, Wilde and Aesop among
+them; the word sample went from 228 to 241 words, the false-acceptance sample from 1077 to 1700 cases).
+
+- **English accept**: the word benchmark decodes with `speech/model.js` and `speech/hotwords.js` and scores
+  with `word-score.mjs`; none of them changed between 011fdb0 (the baseline's commit) and cde6541 except the
+  Russian homophone rule in `word-score.mjs`. So the -7 points are the new word sample, not the engine;
+  false acceptance fell with it (4.0 → 2.7 %). Reading credit, the number a child feels, rose: same run, same
+  audio (run 49866088647, the 011fdb0 engine as control): English word by word 62.0 → 69.0 %, pages 54.2 →
+  66.7 %, fluent 94.0 = 94.0 %.
+- **Kazakh word by word**: same run, same audio, 011fdb0 → release: 84.4 → 79.4 % (fluent 87.8 → 94.4 %);
+  two diagnostic runs of 48 sentences (`kk-word.yml`): 69.5 → 66.8 % and 59.5 → 70.5 %, so most of the move
+  is the noise of 24 synthetic pages. Replayed on the same answers (`SIM_DUMP`), the release cursor credits
+  more than the old one (75.8 against 69.5 %), so the cursor rules are not the cause; the lost words were
+  decoded alone and came back in Russian or Latin letters («kimga» for «кімге», «акырын», «чын»,
+  «сабалак»): a word read right after a phrase longer than 1.1 s got no audio context. Kazakh now always
+  gets the previous word's last 0.8 s as context (`ReadingAudio.tuning.contextAfterKazakh`). Scorecard,
+  same run (run 49880344568, release as control): Kazakh word by word 79.4 → 83.9 %, pages 62.5 → 66.7 %,
+  fluent 94.4 = 94.4 %, stalls 1.63 = 1.63, false credit 0 / 0 / 0. For all languages it was +0.6 (RU) and
+  -1.1 (EN) points word by word, so Russian and English keep the 1.1 s limit.

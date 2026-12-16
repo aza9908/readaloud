@@ -114,6 +114,10 @@ export class ReadingAudio {
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
     contextAfter: 1.1, // seconds of voice at most in the previous utterance for its last 0.8 s to be prepended as context
+    // Kazakh: always (a word read after a longer phrase was decoded alone and came back in Russian or
+    // Latin letters, «kimga», «акырын», «чын»; scorecard same run: word-by-word credit 79.4 → 83.9 %,
+    // pages 62.5 → 66.7 %, false credit 0; Russian and English did not gain, English word by word lost 1.1).
+    contextAfterKazakh: 99,
     trailKeep: 11,     // 20 ms frames of trailing quiet kept in a look (the rest is not sent)
     pauseFinish: 1,    // 1: a pause probe whose every tail word agrees closes the phrase at once
     lostTail: 1,       // 1: words heard after a lost boundary still move the focus (display only); 0 = the release rule
@@ -160,7 +164,7 @@ export class ReadingAudio {
     return item.retry ||= !!this.retrying?.();
   }
 
-  constructor(private rate: number, private retrying?: () => boolean, private adaptive = false) {
+  constructor(private rate: number, private retrying?: () => boolean, private adaptive = false, private language?: string) {
     this.tracker = new SyllableTracker(rate);
     this.alpha = 1 - Math.exp(-2 * Math.PI * 200 / rate);
     this.beta = 1 - Math.exp(-2 * Math.PI * 2800 / rate);
@@ -208,7 +212,8 @@ export class ReadingAudio {
     const keep = Math.round(0.8 * this.rate / this.frameSize);
     // Only after a single word (a child reading word by word): after a whole phrase the next
     // words already have their own context, and extra audio only invites a different decode.
-    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * ReadingAudio.tuning.contextAfter
+    const after = this.language === "kk" ? ReadingAudio.tuning.contextAfterKazakh : ReadingAudio.tuning.contextAfter;
+    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * after
       ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 

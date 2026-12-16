@@ -202,7 +202,7 @@ let traceRequests;
 /** One page read aloud through the live engine. */
 async function live(audio, reference, truth, family) {
   const page = pageWords(reference);
-  const engine = new ReadingAudio(RATE);
+  const engine = new ReadingAudio(RATE, undefined, false, language);
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(page);
   const session = newSession();

@@ -137,7 +137,7 @@ try { ({ SessionContext } = require("../context.js")); } catch { SessionContext 
 const STALL_S = 1.5;
 
 async function live(audio, reference, truth) {
-  const engine = new ReadingAudio(RATE);
+  const engine = new ReadingAudio(RATE, undefined, false, language);
   const cursor = new VerifiedReadingCursor();
   cursor.setPage(words(reference));
   const credited = [], focused = [], verifiedAt = [];
