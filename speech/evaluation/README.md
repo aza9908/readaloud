@@ -503,3 +503,79 @@ same-runner job (release code vs this branch, fluent 134–251 wpm) agrees: RU c
 unchanged except one RU skip page where the cursor, now reaching it, credited a left-out «скорей»
 matched to the same word two words on; a lone word repeated within three words no longer passes
 anything (`repeatsSoon`, test in `cursorRules.test.mjs`).
+
+## The cursor's tail: words held behind one word the server did not write (16 Dec 2026)
+
+Owner: the cursor still lags and reading is not fluent; keep today's numbers («только не потеряй
+нынешние показатели»). Release cde6541, Cursor latency run 49828043345 (production: predictive focus on):
+fluent p50 0.22-0.44 s, but p95 1.5-3.6 s, joined reading p95 3.7-6.1 s and Russian joined p50 1.8 s.
+
+`tail-causes.mjs` replays the `DUMP` lines exactly (as `predictive-replay.mjs`) and classifies the slowest
+tenth of each set: first the word that held it (the earliest word not passed 0.3 s after this word's end;
+"behind" when that is an earlier word), then why that word was held. Release rules, share of the slowest
+tenth:
+
+| Cause (holding word) | RU fluent | RU joined | KK fluent | KK joined | EN fluent | EN joined |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| not heard; passed only by the miss rules (two misses), the reader already on | 47-60 % | 78 % | 24-40 % | 10 % | 10-14 % | 23 % |
+| heard exactly, but the focus held by a dispute (a revised answer) or a refused phrase | 3-35 % | 3 % | 17-43 % | 7 % | 30-45 % | 70 % |
+| written late (nothing at the word until the look that passed it) | 27-31 % | 18 % | 38-43 % | 83 % | 3-20 % | 5 % |
+| heard as another word, passed when credited | 2-6 % | 2 % | 0 % | 0 % | 5-21 % | 0 % |
+| the page's last word (shown done only when credited) | 0 % | 0 % | 0-4 % | 0 % | 8-14 % | 0 % |
+
+In the first two rows the server had already written the next page words exactly, in a partial answer
+(often the tail of a refused phrase), 0.5-2.5 s before the focus moved: the earliest run of three exact page
+words would have cut those words' median lag from 2.1-3.3 s to 0.6-1.5 s. One more mechanism showed up: a
+window whose last verified word (a short one, «и») is not found again at its time (`lostBoundary`) gives
+no tail at all, and the focus froze for up to 5 s until the phrase's final result.
+
+What changed (display only; credit, misses, passes and every request are unchanged):
+
+- `ReadingFocus.tuning.runCatchUp` 3: three page words heard exactly in a row in one server answer (or two
+  words of 10+ letters followed by another token, `runPair`), unique within the search span and starting
+  1-8 words past the cursor, move the focus to the end of the run; one dropped page word of one or two
+  letters is allowed; inside the exact match from the cursor a run needs a fourth word (one unverified step
+  at a time, as before). Never on browser interims or the opening look. The place is kept through a final
+  result until the cursor gets there. Requiring the run in two answers (`runTwice`) lost most of the gain
+  (RU fluent p95 1.7 → 2.7 s, KK 1.7 → 3.4 s): answers come every 0.5-0.8 s.
+- `ReadingAudio.tuning.lostTail` 1: after a lost boundary the words heard after the last verified word's time
+  still go to the focus (no verified words, no text).
+
+Same runner, same recordings (run 49849813139, same-runner jobs): `before` = the release code, `control` =
+this branch with `{"runCatchUp":0,"lostTail":0}` on the same server answers (identical to `before` in every
+number), `after` = this branch. Lag: word end → purple focus past it, p50 over the words passed / p50 over
+all words (a word never passed counted at the recording's end, so more words passed late cannot make it
+look worse), p95 over the words passed.
+
+| Language, set | lag p50 (passed / all) before → after | p95 before → after | never passed | given back (wa / aov / wrong) | credit |
+| --- | --- | --- | --- | --- | --- |
+| RU fluent 172 wpm | 337/366 → 351/358 ms | 2743 → 1425 ms | 4.4 → 1.2 % | 5.6/0.7/7.1 → 2.9/0.7/3.1 % | 90.5 = 90.5 % |
+| RU fluent 195 wpm | 456/482 → 456/460 ms | 4067 → 1645 ms | 4.1 → 1.2 % | 5.2/1.2/8.1 → 4.3/1.2/4.6 % | 86.9 = 86.9 % |
+| RU joined 124 wpm | 1796/2193 → 1318/1420 ms | 5775 → 4178 ms | 11.4 → 5.1 % | 11.2/0/26.7 → 7.3/0/9.9 % | 64.9 = 64.9 % |
+| KK fluent 137 wpm | 262/282 → 238/254 ms | 2805 → 1737 ms | 2.5 → 2.5 % | 5.8/2.2/7.6 → 4.5/2.0/5.0 % | 94.5 = 94.5 % |
+| KK fluent 155 wpm | 270/280 → 229/238 ms | 1491 → 1227 ms | 2.4 → 2.4 % | 4.7/2.5/5.7 → 3.6/1.7/3.7 % | 95.6 = 95.6 % |
+| KK joined | 418/1154 → 492/1025 ms | 5906 → 4296 ms | 28.3 → 20.2 % | 5.7/0/11.7 → 4.3/0/6.0 % | 65.2 = 65.2 % |
+| EN fluent 214 wpm | 262/280 → 262/272 ms | 1206 → 1183 ms | 6.0 → 3.7 % | 1.7/1.4/2.3 → 0.5/0.5/0.4 % | 93.3 = 93.3 % |
+| EN fluent 253 wpm | 281/349 → 294/335 ms | 1287 → 1074 ms | 12.9 → 7.5 % | 1.2/0.6/1.6 → 0.4/0.3/0.5 % | 86.8 = 86.8 % |
+| EN joined | 381/543 → 426/543 ms | 2279 → 1937 ms | 21.4 → 12.9 % | 3.7/0/5.5 → 2.3/0/2.7 % | 75.9 = 75.9 % |
+
+False credit on the substitute / skip pages, requests and decode CPU per second of reading: identical
+(display only). On those pages the focus now passes the substituted or skipped word with the reader more
+often (focus past the wrong word, RU substitute 17 → 54 %, KK 46 → 71 %, EN 67 → 88 %) and stays past it until the cursor passes it by the miss
+rules instead of snapping back to it: the purple focus shows where the reader is, the cursor (credit, the
+word marks) still holds the word. `runCatchUp: 0` restores the release behaviour.
+
+What is left of the tail is "written late": the model writes the word only in a later look (GigaAM re-decodes
+the window, 0.35-0.9 s a look on a long uncut window), and the page's last word, shown done only when it is
+credited. Russian joined reading p50 stays at 1.3 s for that reason (each answer covers audio up to ~0.8 s
+old while the cursor waits and the window grows); moving it needs shorter looks or a streaming decoder, both
+measured before to cost credit.
+
+**Guard.** `cursor-guard.mjs` compares `after` with `before` in the same-runner job of `cursor-latency.yml`
+and writes the table to the job summary: credit may not drop, false credit may not rise, given-back words at
+most +1 point, p50 at most +30 ms (over all words), p95 at most +10 %, words never passed at most +1 point,
+requests and decode CPU at most +10 %. It also warns when the release on that runner drifts from the stored
+release numbers (`cursor-baseline.json`: this run's release lines and the release ASR scorecard of run
+49828036596; `GUARD_SCORECARD` checks a scorecard against it, FA at most +0.5 point). The workflow runs on
+pull requests into the release that touch the engine (audio + same-runner, at most three jobs at a time) and
+fails the check on FAIL. Refresh the baseline with `GUARD_WRITE` after a release changes the numbers on purpose.
