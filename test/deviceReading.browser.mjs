@@ -405,7 +405,8 @@ async function check(engine) {
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedManual = (await profile.collection("sessions").where("bookId","==",manualBook).get()).docs[0].data();
-    assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords,savedManual.currentPage],[0,3,1]);
+    // Turning an untouched page before reading starts is browsing: no missed words (abb0fea).
+    assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords || 0,savedManual.currentPage],[0,0,1]);
     assert.equal(await page.evaluate(() => window.micTest.calls), callsBeforeRecording);
 
     const readingWindows = [];
