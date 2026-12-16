@@ -243,7 +243,9 @@ async function check(engine) {
   const anyOf = names => new RegExp("^(?:" + names.map(escape).join("|") + ")$");
   const button = name => page.getByRole("button", { name: READER[name] ? anyOf([name, ...READER[name]]) : name, exact: !READER[name] });
   /** «Page 2 of 3» in the book's language. */
-  const pageLabel = (n, total) => page.getByText(anyOf([`Страница ${n} из ${total}`, `${total} беттің ${n}-беті`, `Page ${n} of ${total}`]), { exact: true });
+  // On a phone the header shows «n / total» beside the turn buttons and hides the caption (literacy.css, c03a738).
+  const pageLabel = (n, total) => page.locator(".reader-turns span:visible, .reader-page-caption:visible")
+    .filter({ hasText: anyOf([`Страница ${n} из ${total}`, `${total} беттің ${n}-беті`, `Page ${n} of ${total}`, `${n} / ${total}`]) }).first();
   /** The «Continue reading?» sheet's continue button, in the book's language. */
   const resumeButton = () => page.getByRole("dialog", { name: anyOf(["Продолжить чтение?", "Оқуды жалғастырамыз ба?", "Continue reading?"]) })
     .getByRole("button", { name: anyOf(["Продолжить", "Жалғастыру", "Continue"]) });
@@ -364,7 +366,8 @@ async function check(engine) {
     await waitForListening(page);
     await page.evaluate(() => { window.micTest.traceRussian = true; });
     await play(page,"russian-no-na");
-    await page.locator(".reader-live-hint").filter({hasText:/Повтори «На»/i}).waitFor({timeout:10000});
+    // While listening, the guide offers the held word as a «Вернуться к слову «…»» button (044de74).
+    await page.locator(".reader-live-hint").filter({hasText:/(Повтори|Вернуться к слову) «На»/i}).waitFor({timeout:10000});
     assert.equal(await page.locator("[aria-current=true].karaoke-word").innerText(),"На");
     assert.equal(await page.locator(".word-read").count(),0);
     const current = page.locator(".reading-canvas [aria-current=true]");
@@ -402,7 +405,8 @@ async function check(engine) {
     await button("Остановиться и продолжить позже").click();
     await page.waitForURL("**/library?profile=*");
     const savedManual = (await profile.collection("sessions").where("bookId","==",manualBook).get()).docs[0].data();
-    assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords,savedManual.currentPage],[0,3,1]);
+    // Turning an untouched page before reading starts is browsing: no missed words (abb0fea).
+    assert.deepEqual([savedManual.wordsRead,savedManual.skippedWords || 0,savedManual.currentPage],[0,0,1]);
     assert.equal(await page.evaluate(() => window.micTest.calls), callsBeforeRecording);
 
     const readingWindows = [];
@@ -519,7 +523,7 @@ async function check(engine) {
     await startReading.click();
     await button("Пауза").waitFor();
     await play(page,"kazakh-wrong-ending");
-    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр/u}).waitFor();
+    await page.locator(".reader-live-hint").filter({hasText:/Қайта айтып көр|Осы сөзге орал/u}).waitFor();
     assert.equal(await page.locator(".word-current").getAttribute("data-word-index"),"0");
     assert.equal(await page.evaluate(() => window.micTest.tracks.at(-1).readyState),"live");
     liveTranscript = "ағаларын іздеуге шығады";
@@ -641,7 +645,7 @@ async function check(engine) {
         await waitForListening(page);
       }
       await play(page, "sentence-" + lang);
-      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори|Try once more|Say “/u}).waitFor({timeout:15000});
+      await page.locator(".reader-controls [role=status]").filter({hasText:/Повтори|Try once more|Say “|Вернуться к слову|Go back to|Осы сөзге орал/u}).waitFor({timeout:15000});
       assert.equal(await page.locator(".word-current").getAttribute("data-word-index"), "0", "A fluent but different passage earns nothing");
       const dialog = page.getByRole("dialog", { name: copy[0], exact: true });
       const next = button("Следующая страница");

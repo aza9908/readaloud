@@ -190,7 +190,7 @@ try {
   });
   await page.goto(`${base}/read/${story}?profile=talker`);
   await page.getByRole("heading", { name: "Репка" }).first().waitFor();
-  await page.getByRole("button", { name: "Поговорить с Шыраком" }).click();
+  await page.getByRole("button", { name: "Поговорить с Bookser" }).click();
   const talk = page.locator(".shyraq-talk");
   const state = () => talk.getAttribute("data-state");
   const waitState = (wanted, timeout = 15000) => page.waitForFunction(s => document.querySelector(".shyraq-talk")?.dataset.state === s, wanted, { timeout });
@@ -249,7 +249,7 @@ try {
   const microphones = await page.evaluate(() => window.talkMic.calls);
 
   // The word game: the button starts it, a wrong word gets syllables, two misses move on, five words sum up.
-  await page.getByRole("button", { name: "Поговорить с Шыраком" }).click();
+  await page.getByRole("button", { name: "Поговорить с Bookser" }).click();
   await waitState("greeting");
   await talk.getByRole("button", { name: "Тренируем слова" }).click();
   await page.waitForFunction(() => document.querySelector(".shyraq-talk")?.dataset.mode === "practice", undefined, { timeout: 5000 });

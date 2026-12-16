@@ -199,21 +199,21 @@ async function check(screen) {
     await page.evaluate(async () => { await document.fonts.ready; });
     assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
     await inspect("welcome");
-    await button("Послушать Шырақа").click();
+    await button("Послушать Bookser").click();
     await page.locator(".guide-landing-art .shyraq-avatar[data-speaking=true]").waitFor();
     await page.waitForFunction(() => Number(document.querySelector(".guide-landing-art .shyraq-rig")
       ?.style.getPropertyValue("--voice-level")) >= .15);
     await button("Остановить озвучку").click();
     // A language switch via the settings sheet must cancel the old intro and its captions.
-    await button("Послушать Шырақа").click();
+    await button("Послушать Bookser").click();
     await page.locator(".guide-landing-art .shyraq-avatar[data-speaking=true]").waitFor();
     await button("Настройки помощника").click();
     await page.locator(".guide-settings").getByRole("button", { name: "English", exact: true }).click();
     await button("Close").click();
-    await button("Listen to Shyraq").waitFor();
+    await button("Listen to Bookser").waitFor();
     assert.equal(await page.locator("#start .guide-karaoke, .guide-landing-art .shyraq-avatar[data-speaking=true]").count(), 0);
     await page.locator(".guide-landing-languages button[lang=kk]").click();
-    await button("Шырақты тыңдау").waitFor();
+    await button("Bookser-ді тыңдау").waitFor();
     await page.locator(".guide-landing-languages button[lang=ru]").click();
     await button("Что мы будем делать?").click();
     await page.getByRole("status").filter({hasText:"Откроем сказку"}).waitFor();
@@ -247,7 +247,7 @@ async function check(screen) {
     await page.locator(".child-tabs").waitFor();
     await inspect("home");
     // Talking with Shyraq starts from home as well, and a 360 px phone with a large font cuts nothing.
-    await button("Поговорить с Шыраком").waitFor();
+    await button("Поговорить с Bookser").waitFor();
     if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "home clips text at 360 px");
     await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
@@ -402,7 +402,7 @@ async function check(screen) {
     await page.locator(".story-bookplate img").evaluate(img => img.decode());
     const text = page.locator(".reading-canvas p").first();
     const initial = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize));
-    await button("Больше").click();
+    await button("Увеличить текст").click();
     assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
     await button("Включить светлую тему").click();
     await page.getByText("Герой выбран", { exact: true }).waitFor({ state: "hidden" });
