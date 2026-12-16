@@ -20,8 +20,9 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && ffmpeg -version | head -1
       - name: Bisect
         run: |
-          for c in 72431bb 94a52ad ca99c25 35e9fc7 cd5518e e70b5c7 496677d c03a738 fbe0144 62b0f47 cde6541; do
+          set +e
+          for c in 62b0f47 cde6541; do
             rm -rf /tmp/w && git worktree add -q /tmp/w $c
-            (cd /tmp/w && npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; node --test speech/test/voice.test.js > /tmp/out.txt 2>&1; echo "RESULT $c exit=$? $(grep -E '^# (pass|fail)' /tmp/out.txt | tr '\n' ' ')"; grep -E 'not ok|error:' /tmp/out.txt | head -6)
-            git worktree remove --force /tmp/w
+            (cd /tmp/w && npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; node --test speech/test/voice.test.js > /tmp/out.txt 2>&1; echo "RESULT $c exit=$? $(grep -E '^# (pass|fail)' /tmp/out.txt | tr '\n' ' ')"; grep -E 'not ok|error:' /tmp/out.txt | head -6) || true
+            git worktree remove --force /tmp/w || rm -rf /tmp/w; git worktree prune
           done
