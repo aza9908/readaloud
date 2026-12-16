@@ -186,7 +186,8 @@ test("the cut filter slows only the vowel of a piece, with some room around it, 
   const filter = cutFilter([{ start: 0, end: 0.3, tempo: 0.5, gain: -2, vowel: { start: 0.12, end: 0.16 } }, { start: 0.29, end: 0.6 }], 0.3);
   assert.match(filter, /asplit=4/u, "the first piece in three");
   assert.match(filter, /atrim=start=0:end=0\.09,asetpts=PTS-STARTPTS\[p0\]/u, "consonants before the vowel keep their pace");
-  assert.match(filter, /atrim=start=0\.09:end=0\.19,asetpts=PTS-STARTPTS,atempo=0\.5\[p1\]/u, "the vowel and 30 ms either side");
+  assert.match(filter, /atrim=start=0\.09:end=0\.19,asetpts=PTS-STARTPTS,apad=pad_dur=0\.12,atempo=0\.5,atrim=end=0\.2\[p1\]/u,
+    "the vowel and 30 ms either side, flushed with quiet and trimmed to exactly twice its length (same on every ffmpeg)");
   assert.match(cutFilter([{ start: 0, end: 0.3, tempo: 0.5, vowel: { start: 0.14, end: 0.15 } }], 0.3), /atrim=start=0\.105:end=0\.185,[^[]*atempo=0\.5/u,
     "a 10 ms vowel is slowed on 80 ms around it: atempo gives nothing for 20 ms");
   assert.match(filter, /\[p0\]\[p1\]\[p2\]concat=n=3/u);

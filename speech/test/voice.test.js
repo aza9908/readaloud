@@ -148,7 +148,10 @@ test("a word by syllables: ONE slow request for the whole stressed word, cut at 
     assert.equal(gaps.length, 2, "two gaps between three syllables: " + gaps.map(g => g.toFixed(2)).join(", "));
     for (const gap of gaps) assert.ok(Math.abs(gap - voice.SYLLABLE_GAP) < 0.06, "gap " + gap.toFixed(3));
     const { voiced } = measure(audio);
-    assert.ok(Math.abs(voiced - 0.95) < 0.12, "every syllable kept whole, voiced " + voiced.toFixed(2));
+    // Three 0.3 s tones; the unstressed vowels are said 1.3x faster, the stressed one 1/0.737 slower
+    // (syllableShaping), each fragment trimmed to its exact new length: 0.80 s of voice. (0.95 was
+    // ffmpeg 6's atempo, which barely shortened short fragments; ffmpeg 8 shortens them exactly.)
+    assert.ok(Math.abs(voiced - 0.80) < 0.08, "every syllable kept whole, voiced " + voiced.toFixed(2));
     await voice.synthesizeSyllables("ru", ["кор", "зи́н", "ка"]);
     await voice.synthesizeVoice("ru", "корзи́нка", true);
     assert.equal(sent.length, 1, "the cut word and the slow word are both served from the cache now");

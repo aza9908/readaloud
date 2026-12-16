@@ -378,14 +378,17 @@ function cutFilter(segments, gap, tempo = 1) {
   const fade = `afade=t=in:st=0:d=${FADE},areverse,afade=t=in:st=0:d=${FADE},areverse`;
   const chains = [];
   let next = 0;
-  const pieces = segments.map(({ gain, nasalEnd, padBeforeTempo }, i) => {
+  const pieces = segments.map(({ gain, nasalEnd }, i) => {
     const volume = Number.isFinite(gain) && gain !== 0 ? `,volume=${gain}dB` : "";
     const subs = parts[i].map(({ start, end, pace }, part) => {
-      // atempo may consume the last few milliseconds of a short fragment.
-      // Flush it only at an actual syllable gap, never inside a vowel.
-      const pad = padBeforeTempo && part === parts[i].length - 1 ? ",apad=pad_dur=0.04" : "";
+      // atempo keeps the end of a fragment in its window: ffmpeg 6 drops a few milliseconds, ffmpeg 8
+      // (the GitHub runners since Dec 2026) about 50 ms of every fragment, which cut each syllable short.
+      // So every slowed or sped fragment gets quiet after it to flush the window, and is then trimmed
+      // to its exact new length: the same audio on every ffmpeg.
+      const stretch = atempo(pace);
+      const flush = stretch ? `,apad=pad_dur=0.12${stretch},atrim=end=${round((end - start) / pace)}` : "";
       const label = next++;
-      chains.push(`[c${label}]atrim=start=${round(start)}:end=${round(end)},asetpts=PTS-STARTPTS${pad}${atempo(pace)}[p${label}]`);
+      chains.push(`[c${label}]atrim=start=${round(start)}:end=${round(end)},asetpts=PTS-STARTPTS${flush}[p${label}]`);
       return `[p${label}]`;
     });
     const joined = subs.length > 1 ? `${subs.join("")}concat=n=${subs.length}:v=0:a=1,` : `${subs[0]}`;
