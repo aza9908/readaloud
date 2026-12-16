@@ -57,7 +57,9 @@ jobs:
           export SIM_DECODE_FIXED=0.1,0.11 SIM_PACINGS=${{ inputs.pacings || 'word' }} SIM_DUMP=1
           (cd old && node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-old.log 2>&1) &
           node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-new.log 2>&1 &
+          SIM_TUNE='{"contextAfter":99}' node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-context.log 2>&1 &
+          SIM_TUNE='{"pauseFinish":0}' node --import tsx speech/evaluation/engine-sim.mjs kk /tmp/book 48 > /tmp/run-nofinish.log 2>&1 &
           wait
-          for v in old new; do echo "== $v"; grep '^ENGINE ' /tmp/run-$v.log || tail -n 30 /tmp/run-$v.log; done
+          for v in old new context nofinish; do echo "== $v"; grep '^ENGINE ' /tmp/run-$v.log || tail -n 30 /tmp/run-$v.log; done
       - name: Answers (DUMP lines)
-        run: for v in old new; do grep '^DUMP ' /tmp/run-$v.log | sed "s/^DUMP /DUMP-$v /"; done
+        run: for v in old new context nofinish; do grep '^DUMP ' /tmp/run-$v.log | sed "s/^DUMP /DUMP-$v /"; done

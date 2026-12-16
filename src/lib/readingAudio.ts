@@ -113,6 +113,8 @@ export class ReadingAudio {
     parallel: 1,       // looks of one reader the server may decode at the same time
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
+    contextAfter: 1.1, // seconds of voice at most in the previous utterance for its last 0.8 s to be prepended as context
+    pauseFinish: 1,    // 1: a pause probe whose every tail word agrees closes the phrase at once
     lostTail: 1,       // 1: words heard after a lost boundary still move the focus (display only); 0 = the release rule
   };
 
@@ -205,7 +207,7 @@ export class ReadingAudio {
     const keep = Math.round(0.8 * this.rate / this.frameSize);
     // Only after a single word (a child reading word by word): after a whole phrase the next
     // words already have their own context, and extra audio only invites a different decode.
-    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * 1.1
+    this.previousWord = item.voiced >= this.rate * 0.15 && item.voiced <= this.rate * ReadingAudio.tuning.contextAfter
       ? { frames: item.frames.slice(Math.max(0, voicedFrames - keep), Math.max(0, voicedFrames)), until: this.clock } : undefined;
   }
 
@@ -458,7 +460,7 @@ export class ReadingAudio {
     // A first guess in a pause is still a partial, even if it fits the page.
     // Only finish early when every tail token agrees across the same audio.
     const { pause } = snapshot;
-    if (pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
+    if (ReadingAudio.tuning.pauseFinish && pause && !item.closed && item.quiet - pause.quiet === item.length - pause.length &&
         update.tail?.length && update.stableTail === update.tail.length) {
       const said = [...(update.verified ?? item.reading.closed).map(word => word.text), ...update.tail].join(" ");
       if (deliver(said, false, true) && this.pending[0] === item) {
