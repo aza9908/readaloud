@@ -18,11 +18,9 @@ jobs:
         with:
           node-version: 22
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && ffmpeg -version | head -1
-      - name: Bisect
+      - name: Trace the syllable cut of the failing test (numbers only)
         run: |
-          set +e
-          for c in 62b0f47 cde6541; do
-            rm -rf /tmp/w && git worktree add -q /tmp/w $c
-            (cd /tmp/w && npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1; node --test speech/test/voice.test.js > /tmp/out.txt 2>&1; echo "RESULT $c exit=$? $(grep -E '^# (pass|fail)' /tmp/out.txt | tr '\n' ' ')"; grep -E 'not ok|error:' /tmp/out.txt | head -6) || true
-            git worktree remove --force /tmp/w || rm -rf /tmp/w; git worktree prune
-          done
+          npm ci --prefix speech --ignore-scripts --no-audit --no-fund >/dev/null 2>&1
+          sed -i 's|^      const segments = cuts \&\& cuts.map|      console.error("TRACE", JSON.stringify({ initial, nuclei, cuts, shaping }));\n      const segments = cuts \&\& cuts.map|' speech/guide-voice.js
+          grep -n 'TRACE' speech/guide-voice.js
+          node --test --test-name-pattern="ONE slow request" speech/test/voice.test.js 2>&1 | grep -E 'TRACE|not ok|error:|^# (pass|fail)'
