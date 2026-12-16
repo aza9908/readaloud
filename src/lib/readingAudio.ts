@@ -114,6 +114,7 @@ export class ReadingAudio {
     overlapBelow: 0.6, // ...but only while answers come back within this many seconds (a busy server gets one at a time)
     fastPaceBelow: 0.45, // seconds per word: a slower reader (word by word) keeps `slowTiming`
     contextAfter: 1.1, // seconds of voice at most in the previous utterance for its last 0.8 s to be prepended as context
+    trailKeep: 11,     // 20 ms frames of trailing quiet kept in a look (the rest is not sent)
     pauseFinish: 1,    // 1: a pause probe whose every tail word agrees closes the phrase at once
     lostTail: 1,       // 1: words heard after a lost boundary still move the focus (display only); 0 = the release rule
   };
@@ -360,7 +361,7 @@ export class ReadingAudio {
     // 220 ms of release for quiet endings. Do this for every look so a
     // later delta still extends exactly the same PCM prefix. The detector,
     // retry clock and next utterance keep the original microphone time.
-    const excess = Math.max(0, utterance.quiet - 11 * this.frameSize);
+    const excess = Math.max(0, utterance.quiet - ReadingAudio.tuning.trailKeep * this.frameSize);
     const samples = new Float32Array(utterance.length - excess);
     let offset = 0;
     for (const frame of utterance.frames) {
