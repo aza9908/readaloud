@@ -10,6 +10,7 @@ on:
       - "test/reading-room.browser.mjs"
       - "test/vpsReading.browser.mjs"
       - "test/ownTale.browser.mjs"
+      - "test/ownBooks.browser.mjs"
       - "test/parentCode.browser.mjs"
       - "test/childShell.browser.mjs"
       - "firestore.rules"
@@ -149,5 +150,6 @@ jobs:
           npm run build
           node test/vpsReading.browser.mjs ${{ matrix.browser }}
           node test/ownTale.browser.mjs ${{ matrix.browser }}
+          node test/ownBooks.browser.mjs ${{ matrix.browser }}
           node test/ageBands.browser.mjs ${{ matrix.browser }} test-results/age-bands
           node test/layout.browser.mjs ${{ matrix.browser }}

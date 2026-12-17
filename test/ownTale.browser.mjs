@@ -14,7 +14,6 @@ import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
 import { booksService } from "../server/books.mjs";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
-import { passParentGate } from "./parentCode.browser.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const shots = process.env.SCREENS;
@@ -61,7 +60,7 @@ const app = createApp({ file, origin: base, books: booksService({ apiKey: "test-
 app.listen(0, "127.0.0.1");
 await once(app, "listening");
 const vite = await preview({ preview: { port: 4173, strictPort: true, host: "127.0.0.1", proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
-const browser = await (engine === "webkit" ? webkit : chromium).launch();
+const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined });
 
 const TALE = `ЗАЮШКИНА ИЗБУШКА
 В лесу жили были лиса да заяц. У лисицы была избушка ледяная, а у зайчика лубяная. Пришла весна красна, у лисицы избушка растаяла, а у зайчика стоит по-старому.
@@ -102,12 +101,11 @@ try {
 
   await page.goto(base + "/library?profile=reader");
   await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
-  // A parent action: the code comes first.
-  await page.getByText("Введите код, чтобы добавить свою сказку", { exact: true }).waitFor();
-  await shot("0-gate");
-  await passParentGate(page, sheet);
+  // A child adds a book without the parent code (owner, 2026-12-17); photos come first.
   await sheet.getByText("Своя сказка", { exact: true }).waitFor();
+  await sheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
   await shot("1-start");
+  await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
 
   // 1. Paste: the language follows the letters, the copyright box is required.
   await sheet.getByLabel("Текст сказки").fill(TALE);
@@ -188,6 +186,7 @@ try {
 
   // Kazakh is recognised by its letters; a DOCX file and Wikisource fill the text.
   await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
+  await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
   await sheet.getByLabel("Текст сказки").fill("Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті.");
   assert.equal(await button("Қазақша", languages).getAttribute("aria-pressed"), "true");
   await sheet.getByText("определили по буквам", { exact: false }).waitFor();
@@ -227,10 +226,10 @@ try {
   // The sheet in Kazakh and English: the same three steps in the parent's interface language.
   const tales = {
     kk: { text: "Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті. Түлкі қарап тұра беріпті.",
-      title: "Түлкі мен қырғауыл", add: "Өз кітабымды қосу", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
+      title: "Түлкі мен қырғауыл", textSource: "Мәтін", add: "Өз кітабымды қосу", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
       fits: /балаларға лайық$/, cover: "Әрі қарай: мұқаба", first: "1-мұқаба", proof: "Мәтінді тексеру", none: "Қате табылмады." },
     en: { text: "Once upon a time a little red hen found some grains of wheat. “Who will help me plant the wheat?” she asked. “Not I,” said the cat. “Not I,” said the dog. So she planted it herself.",
-      title: "The Little Red Hen", add: "Add my own book", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
+      title: "The Little Red Hen", textSource: "Text", add: "Add my own book", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
       fits: /^Good for ages/, cover: "Next: cover", first: "Cover 1", proof: "Check the text", none: "No mistakes found." },
   };
   for (const [ui, copy] of Object.entries(tales)) {
@@ -246,9 +245,8 @@ try {
     tab.on("pageerror", error => errors.push(error.stack || error.message));
     await tab.goto(base + "/library?profile=reader");
     await tab.getByRole("button", { name: copy.add, exact: true }).click();
-    const pad = tab.getByRole("group", { name: copy.digits, exact: true });
-    for (const digit of "2580") await pad.getByRole("button", { name: digit, exact: true }).click();
     const own = tab.getByRole("dialog", { name: copy.dialog });
+    await own.getByRole("button", { name: copy.textSource, exact: true }).click();
     await own.locator("textarea").fill(copy.text);
     await own.locator("#tale-title").fill(copy.title);
     assert.equal(await own.getByRole("button", { name: ui === "kk" ? "Қазақша" : "English", exact: true }).getAttribute("aria-pressed"), "true");
@@ -265,7 +263,7 @@ try {
     await other.close();
   }
   assert.deepEqual(errors, []);
-  console.log(engine, "own tale: parent code, paste, DOCX, Wikisource, pages by band, proofreading, painted covers, saving and the unsafe block passed");
+  console.log(engine, "own tale: paste, DOCX, Wikisource, pages by band, proofreading, painted covers, saving and the unsafe block passed");
 } finally {
   await browser.close();
   await new Promise(resolve => vite.httpServer.close(resolve));

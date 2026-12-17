@@ -28,8 +28,9 @@ import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { myBooksCopy } from "@/lib/myBooksCopy";
+import { isOwnBook, MyBooksRow, ReadModeChooser, starterCopy } from "@/components/MyBooks";
 import { useToast } from "@/components/Toast";
-import { Camera, Ear, Glasses, PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -60,9 +61,6 @@ const shelfTopics = [
   { id: "tales", icon: BookOpen },
 ] as const;
 
-
-/** An installed starter tale is the family's copy of a library book, not a book of their own. */
-const starterCopy = (book: Book) => !!(book as Book & { starterTag?: string }).starterTag;
 
 export default function LibraryPage() {
   const { user } = useAuth();
@@ -245,7 +243,7 @@ export default function LibraryPage() {
   // A family's own books, including own copies folded behind a shared copy of the same tale.
   const ownBooks = (books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).filter(book => book.isCustom);
   const my = myBooksCopy[language];
-  const ownEntries: FeedEntry[] = (decorated ?? []).filter(entry => entry.book.isCustom && !starterCopy(entry.book))
+  const ownEntries: FeedEntry[] = (decorated ?? []).filter(entry => isOwnBook(entry.book))
     .sort((a, b) => b.book.createdAt - a.book.createdAt)
     .map(({ book, band, fit }) => {
       const progress = progressByBook.get(book.id);
@@ -300,7 +298,7 @@ export default function LibraryPage() {
 
   const openBook = (entry: FeedEntry, from?: HTMLElement) => {
     const { book, block } = entry;
-    if (book.isCustom && !starterCopy(book)) { setModeFor({ entry, from }); return; }
+    if (isOwnBook(book)) { setModeFor({ entry, from }); return; }
     if (block) {
       toast({ icon: "📘", title: c.chooseAge, description: PICK_BLOCK_MESSAGE[block][language] });
       return;
@@ -399,21 +397,8 @@ export default function LibraryPage() {
                 <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
-            {books && topic === "all" && <section className="my-books" aria-labelledby="shelf-my-heading">
-              {ownEntries.length > 0
-                ? (wide
-                  ? <><h3 id="shelf-my-heading" className="book-feed-heading">{my.shelf}</h3>
-                      <div className="book-grid" role="list">
-                        {ownEntries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={openBook}
-                          fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
-                      </div></>
-                  : <BookFeed id="shelf-my-heading" heading={my.shelf} entries={ownEntries} language={language} highlightId={highlightId} onOpen={openBook} />)
-                : <><h3 id="shelf-my-heading" className="book-feed-heading">{my.shelf}</h3><p className="my-books-empty">{my.emptyRow}</p></>}
-              <button type="button" className="add-book my-books-add" onClick={startUpload}>
-                <span className="my-books-icon" aria-hidden="true"><Camera size={26} strokeWidth={2.4} /></span>
-                <span className="my-books-label">{my.add}<small>{my.addHint}</small></span>
-              </button>
-            </section>}
+            {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+              onOpen={openBook} onAdd={startUpload} />}
             {shelves?.map(shelf => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
@@ -480,29 +465,7 @@ export default function LibraryPage() {
 
       <OwnTaleDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={reload} />
 
-      {modeFor && <RoomSheet returnFocus=".my-books-add" title={my.howToRead} onClose={() => setModeFor(null)} className="mode-sheet">
-        <div className="sheet-toolbar">
-          <h2 className="font-display font-extrabold text-xl text-ink dark:text-white" lang={modeFor.entry.book.language}>{myBooksCopy[modeFor.entry.book.language].howToRead}</h2>
-          <CloseButton label={nav.close} onClick={() => setModeFor(null)} />
-        </div>
-        <p className="mode-sheet-book" lang={modeFor.entry.book.language}>{modeFor.entry.book.title}</p>
-        <div className="mode-cards" lang={modeFor.entry.book.language}>
-          {([["aloud", Mic], ["listen", Ear], ["self", Glasses]] as const).map(([id, Icon]) => {
-            const t = myBooksCopy[modeFor.entry.book.language];
-            const [label, hint] = id === "aloud" ? [t.modeAloud, t.modeAloudHint] : id === "listen" ? [t.modeListen, t.modeListenHint] : [t.modeSelf, t.modeSelfHint];
-            const target = `/read/${modeFor.entry.book.id}${id === "aloud" ? "" : "/" + id}?profile=${profile.id}`;
-            return <button key={id} type="button" className="mode-card" data-mode={id} onClick={() => {
-              const from = modeFor.from;
-              setModeFor(null);
-              if (id === "aloud") expandInto(from?.querySelector<HTMLElement>(".feed-cover, .book-jacket") ?? from, () => navigate(target));
-              else navigate(target);
-            }}>
-              <span className="mode-card-icon" aria-hidden="true"><Icon size={28} strokeWidth={2.4} /></span>
-              <span className="mode-card-label">{label}<small>{hint}</small></span>
-            </button>;
-          })}
-        </div>
-      </RoomSheet>}
+      {modeFor && <ReadModeChooser book={modeFor.entry.book} profileId={profile.id} from={modeFor.from} closeLabel={nav.close} onClose={() => setModeFor(null)} />}
 
       {showGuide && (
         <BookGuideDialog

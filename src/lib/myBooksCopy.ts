@@ -79,7 +79,7 @@ type Copy = { [K in keyof typeof ru]: (typeof ru)[K] extends (...args: infer A) 
 
 const kk: Copy = {
   shelf: "Менің кітаптарым",
-  add: "Өз кітабыңды қос",
+  add: "Өз кітабымды қосу",
   addHint: "Беттерді суретке түсір немесе файл жүкте",
   emptyRow: "Мұнда сенің кітаптарың болады. Сүйікті кітабыңның беттерін суретке түсір, Bookser оны оқып береді.",
   sourcePhoto: "Сурет",
