@@ -1,0 +1,61 @@
+# Learned 4x super-resolution (Real-ESRGAN, official weights, CPU) of the owner's mascot pictures.
+# Push inputs to sr/input/<set>/*.png on the branch assets/bookser-sr; every model's output and a
+# side-by-side contact sheet are committed back to sr/output/<set>/ on the same branch.
+name: bookser-sr
+on:
+  push:
+    branches: ["assets/bookser-sr"]
+    paths: ["sr/input/**", ".github/workflows/bookser-sr.yml", "scripts/shyrak-media/sr.py", "scripts/shyrak-media/sr_sheet.py"]
+  workflow_dispatch:
+concurrency: { group: bookser-sr, cancel-in-progress: false }
+permissions: { contents: write }
+jobs:
+  upscale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { model: x4plus, file: RealESRGAN_x4plus.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth", sha: 4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 }
+          - { model: anime6b, file: RealESRGAN_x4plus_anime_6B.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth", sha: f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da }
+          - { model: general, file: realesr-general-x4v3.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth", sha: 8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - name: Install torch (CPU) and Pillow
+        run: pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu && pip install --quiet pillow numpy
+      - name: Official weights (sha256-checked)
+        run: |
+          curl -fsSL -o "${{ matrix.file }}" "${{ matrix.url }}"
+          echo "${{ matrix.sha }}  ${{ matrix.file }}" | sha256sum -c -
+      - name: Upscale every input set
+        run: |
+          for set in sr/input/*/; do
+            s=$(basename "$set")
+            python scripts/shyrak-media/sr.py ${{ matrix.model }} "${{ matrix.file }}" "$set" "out/$s/${{ matrix.model }}"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: "sr-${{ matrix.model }}", path: out/, retention-days: 3 }
+  commit:
+    needs: upscale
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl, pattern: "sr-*", merge-multiple: true }
+      - name: Contact sheets and commit
+        run: |
+          pip install --quiet pillow
+          mkdir -p sr/output
+          cp -r dl/* sr/output/
+          for set in sr/input/*/; do
+            s=$(basename "$set")
+            python scripts/shyrak-media/sr_sheet.py "$set" "sr/output/$s" "sr/output/$s/contact-sheet.jpg" x4plus anime6b general
+          done
+          git config user.name "bookser-sr"
+          git config user.email "actions@users.noreply.github.com"
+          git add sr/output
+          git commit -m "Real-ESRGAN 4x outputs and contact sheets (run ${{ github.run_id }})" || exit 0
+          git push origin HEAD:assets/bookser-sr
