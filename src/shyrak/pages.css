@@ -130,6 +130,10 @@ html[data-shell="shyrak"][data-child] .library-shell .shelf-more { display: flex
 html[data-shell="shyrak"][data-child] .library-shell .shelf-more > button { flex: 1 1 15rem; max-width: 24rem; min-width: 0; height: auto; white-space: normal; text-wrap: balance; }
 html[data-shell="shyrak"][data-child] .library-shell .shelf-more .own-books { grid-column: auto; }
 html[data-shell="shyrak"][data-child] .library-shell .all-ages { margin: 0 auto 24px; display: flex; width: fit-content; }
+/* «Показать книги для всех возрастов (N)» is long in Russian and Kazakh: on a narrow phone it wraps inside the screen
+   instead of widening the page (it made a 424 / 497 px page on a 320 px phone, and the sheets opened cut). */
+html[data-shell="shyrak"][data-child] .library-shell .shelf-books button.all-ages { max-width: 100%; height: auto; min-height: 48px; padding-block: 8px;
+  white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; }
 
 /* Cards in a sheet or the empty shelf in campfire colours. */
 html[data-shell="shyrak"][data-child] .library-shell .empty-state { border: 2px solid var(--sh-card-edge); border-radius: 20px; background: var(--sh-card); }

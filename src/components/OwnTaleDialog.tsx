@@ -388,7 +388,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     }
   }
 
-  const steps: [Step, string][] = [["text", c.sourceText], ["pages", c.pagesTitle], ["cover", c.coverTitle]];
+  // From «Сканировать книгу» the first step is about photos, not about pasting text.
+  const steps: [Step, string][] = [["text", source === "photo" ? m.sourcePhoto : c.sourceText], ["pages", c.pagesTitle], ["cover", c.coverTitle]];
   const stepIndex = steps.findIndex(([id]) => id === step);
   const openReviews = reviews?.filter(review => review.state === "open") ?? [];
   const tooManyPages = pages.length > MAX_PAGES;
@@ -428,7 +429,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       </div>}
 
       {step === "text" && <div className="tale-step">
-        <p className="tale-intro">{c.intro}</p>
+        <p className="tale-intro">{source === "photo" ? m.photoLead : c.intro}</p>
 
         <div className="language-choices tale-sources" role="group" aria-label={c.sources}>
           {([...(ownTaleServer ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>

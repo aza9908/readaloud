@@ -53,6 +53,27 @@ try {
     const addCard = await onFirstScreen(s.page, ".my-books .add-book");
     if (addCard) shelf.primary.push(`add-book card off the first screen: ${addCard}`);
     report(`${tag} shelf`, shelf);
+    // «Добавить свою книгу» → the photo step: no clipped label, every icon inside its button (coordinator review 2026-12-18).
+    await s.page.locator(".my-books .add-book").first().evaluate(el => el.click());
+    await s.page.locator(".tale-photo-add button").first().waitFor({ timeout: 30000 });
+    await s.page.waitForTimeout(250);
+    const photoStep = { rows: [], columns: [], primary: [], colours: [], overflow: [] };
+    photoStep.overflow.push(...await s.page.locator(".tale-photo-add button").evaluateAll(buttons => buttons.flatMap(button => {
+      const r = button.getBoundingClientRect(), out = [];
+      const name = button.textContent.trim();
+      if (button.scrollWidth > button.clientWidth + 1) out.push(`«${name}» label clipped (${button.scrollWidth} > ${button.clientWidth})`);
+      for (const icon of button.querySelectorAll("svg")) {
+        const i = icon.getBoundingClientRect();
+        if (i.left < r.left - 1 || i.right > r.right + 1 || i.top < r.top - 1 || i.bottom > r.bottom + 1) out.push(`«${name}» icon outside the button`);
+      }
+      if (r.left < 0 || r.right > innerWidth + 1) out.push(`«${name}» off the screen`);
+      return out;
+    })));
+    const heights = await s.page.locator(".tale-photo-add button").evaluateAll(buttons => buttons.map(b => Math.round(b.getBoundingClientRect().height)));
+    if (new Set(heights).size > 1) photoStep.rows.push(`photo buttons of different heights ${heights.join("/")}`);
+    report(`${tag} add-book photo step`, photoStep);
+    await s.page.keyboard.press("Escape");
+    await s.page.locator(".tale-photo-add").waitFor({ state: "detached" });
     await s.page.goto(`${base}/home?profile=kid`);
     await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
     await s.page.waitForTimeout(250);
