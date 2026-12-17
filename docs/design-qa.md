@@ -123,3 +123,37 @@ shelf, home and the three Market tabs at 320×568, 390×844, 844×390, 820×1180
 It fails on buttons in one row with different tops or heights (±1 px), stacked full-width buttons with different left
 edges or widths, the primary action off the first screen, purple/teal on a campfire child screen, sideways scroll or
 cut labels. While this pass was built it caught the Market × offset on every size and the shelf buttons of unequal width.
+
+## HUD precision (owner, 2026-12-18: «всё съехало», «не видно монет сколько», «знаки закрывают текст сказки»)
+
+- **Level badge.** The star, the rank ribbon and the XP plate were three loose images (the star's cut still held a
+  piece of the ribbon, the plate and the rank's flame), so their edges met with a seam and a hard cut. Now one
+  ornament in one coordinate system (1 unit = 1 px of the owner's screenshot 06, `--u` in `art.css`):
+  `level-emblem` (star + XP hex, the «1» replaced by a surface fitted to the disc; the right spike, hidden in the
+  screenshot by the ribbon and the flame, mirrored from the left one), `ribbon-mid/-end` and `plate-start/-mid/-end`
+  re-cut by `scripts/shyrak-media/hudbadge.py`. The ribbon and the plate start under the star/hex and stretch for
+  long ranks and 4-digit XP; the badge texts have a thin dark ring, the level number too.
+- **Coins.** `coincut.py` re-cut the medallion without the printed «0»; the count is live on its own dark plate,
+  cream text in both looks, `coinShort` (12,4K / 124K / 1,2M, full value in the label). The HUD's left part takes
+  the room left by the coin and «Маркет» and wraps its stats under the badge rather than run under them.
+- **Coins for a read page.** The campfire reader had no `[data-coin-target]`, so the existing flight and burst had
+  nowhere to fly and were never drawn. The medallion is the target now; in portrait, when the HUD has scrolled away,
+  a pinned copy in the corner takes the coins. The count waits for them, counts up with a bounce and «+N»; reduced
+  motion: only «+N». View only, the award path is unchanged (`test/coinFlight.browser.mjs`).
+- **Reader text.** The landscape column now starts 12 px under the lowest HUD part above it and ends 12 px above the
+  dock's real top (measured in `ReaderLayout`), so no line passes under a control even while it scrolls; the
+  picture's fade is solid where the column starts (it was 80–100 %: the first letters stood on the picture);
+  `revealWord` scrolls the column itself to keep the current word in view. The light current word is darker
+  (#a33d07, 5.5:1). Phones on their side drop the caption's title line and the «tap a word» tip.
+- **«Читаю сам» / «Слушаю Bookser».** `pages.css`'s `.child-shell` rule outranked `mode.css` and took the padding:
+  the text lay across the picture. Now the reader's contract: picture left with the same fade, title, text and page
+  controls in the column on the solid colour (portrait: title, picture, text, a solid controls bar), the text
+  scrolling inside, «Назад / счётчик / Дальше» on one grid, arrows only on narrow screens.
+- **The owner's 1116 px screenshot** (`bug-reader-blurry-picture.png`): the text column starts at 765 px there,
+  which is 52vw of a ~1470 px window: a crop of a wider window, not an overflow at 1116 px. At 1116×805 and
+  1470×801 every line ends inside the column (`hudPrecision` checks 1116×805).
+- **Guard:** `test/hudChecks.mjs` + `test/hudPrecision.browser.mjs` (CI job `hud-precision`): badge pieces at their
+  designed offsets (±1 px), HUD texts whole, HUD inside the screen without overlaps, reading text never under a
+  control at the top and at the end of its scroll, two lines of it on the first screen, and contrast ≥ 4.5:1 of
+  HUD labels and the text against the pixels under them (outlined text against its ring), in RU/KK/EN × night/day
+  from 320×568 to 1440×900, plus «Читаю сам» / «Слушаю Bookser». Evidence: `screens/hud-precision/`.

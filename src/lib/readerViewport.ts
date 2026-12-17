@@ -25,9 +25,26 @@ const overlay = (selector: string) => {
   }
 };
 
+/** The word's own scroll box, when the text column scrolls by itself (the campfire reader in landscape). */
+function scrollBox(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    const y = getComputedStyle(node).overflowY;
+    if ((y === "auto" || y === "scroll") && node.scrollHeight > node.clientHeight + 1) return node;
+  }
+  return null;
+}
+
 let target = -1, lastTime = -Infinity;
 export function revealWord(el: HTMLElement) {
   if (!el.isConnected) return;
+  const box = scrollBox(el);
+  if (box) {
+    // The column ends above the dock and below the HUD by itself, so only its own edges count.
+    const r = box.getBoundingClientRect();
+    const delta = revealDistance(el.getBoundingClientRect(), box.clientHeight, undefined, undefined, r.top);
+    if (delta) box.scrollTo({ top: Math.max(0, Math.round(box.scrollTop + delta)), behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    return;
+  }
   const viewport = window.visualViewport;
   const delta = revealDistance(el.getBoundingClientRect(), viewport?.height ?? window.innerHeight,
     overlay(".reader-toolbar"), overlay(".reader-controls"), viewport?.offsetTop);

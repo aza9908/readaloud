@@ -3,7 +3,7 @@
  * wooden plank buttons with screws, gold buttons, pill tabs, the dark copper-edged panel, the coin
  * pill, round stone and wood buttons, the wooden microphone, the level star and the XP bar.
  */
-import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
 const UI = "/shyrak/ui/";
 const art = (name: string) => ({ src: `${UI}${name}@2x.webp`, srcSet: `${UI}${name}.webp 1x, ${UI}${name}@2x.webp 2x` });
@@ -26,9 +26,57 @@ export function GoldButton({ children, className = "", ...rest }: ButtonHTMLAttr
   return <button type="button" {...rest} className={"sh-gold " + className}>{children}</button>;
 }
 
-export function CoinMedallion({ coins, label }: { coins: number; label: string }) {
-  return <span className="sh-coin-medallion" role="img" aria-label={label}>
-    <img {...art("coin-medallion")} alt="" width={95} height={92} draggable={false} /><b aria-hidden="true">{coins}</b>
+/** Coins on the medallion: the full number up to 9 999, then «12,4K» / «124K» / «1,2M» (the full value stays in the label). */
+export function coinShort(coins: number, language = "ru") {
+  const n = Math.max(0, Math.floor(Number.isFinite(coins) ? coins : 0));
+  if (n < 10000) return String(n);
+  const sep = language === "en" ? "." : ",";
+  const short = (value: number, unit: string) => {
+    const text = value < 100 ? (Math.floor(value * 10) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.floor(value));
+    return text.replace(".", sep) + unit;
+  };
+  return n < 1e6 ? short(n / 1000, "K") : short(n / 1e6, "M");
+}
+
+/**
+ * The HUD's coin medallion, also the coins' landing place ([data-coin-target], PageCoins / CoinBurst). When the
+ * count grows (a page paid), it waits for the flying coins (~0.6 s), then counts up in 0.4 s with a small bounce
+ * and a «+N» rising beside it; with reduced motion the number changes at once and only «+N» fades. View only:
+ * the coins themselves are awarded in firestore.ts and arrive here as the new total.
+ */
+export function CoinMedallion({ coins, label, language, target = true, className = "" }: { coins: number; label: string; language?: string; target?: boolean; className?: string }) {
+  const text = coinShort(coins, language);
+  const countRef = useRef<HTMLElement>(null);
+  const shown = useRef(coins);
+  const [gain, setGain] = useState<{ n: number; key: number } | null>(null);
+  const boxRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const from = shown.current, to = coins;
+    shown.current = to;
+    const el = countRef.current;
+    if (!el || to <= from) return;
+    setGain({ n: to - from, key: Date.now() });
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (still) return;
+    el.textContent = coinShort(from, language);
+    let frame = 0;
+    const wait = window.setTimeout(() => {
+      const start = performance.now();
+      boxRef.current?.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.14)" }, { transform: "scale(1)" }],
+        { duration: 420, easing: "cubic-bezier(.34, 1.56, .64, 1)" });
+      const step = (now: number) => {
+        const k = Math.min(1, (now - start) / 400);
+        el.textContent = coinShort(Math.round(from + (to - from) * (1 - (1 - k) ** 3)), language);
+        if (k < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
+    }, 600);
+    return () => { window.clearTimeout(wait); cancelAnimationFrame(frame); el.textContent = coinShort(to, language); };
+  }, [coins, language]);
+  return <span ref={boxRef} className={"sh-coin-medallion " + className} role="img" aria-label={label} data-coin-target={target ? "" : undefined}>
+    <img {...art("coin-medallion")} alt="" width={95} height={89} draggable={false} />
+    <b ref={countRef} className="sh-coin-count" aria-hidden="true" data-len={text.length}>{text}</b>
+    {gain && <i className="sh-coin-gain" key={gain.key} aria-hidden="true" onAnimationEnd={() => setGain(null)}>+{gain.n}</i>}
   </span>;
 }
 
@@ -100,13 +148,22 @@ export function MarketButton({ label, language, onClick }: { label: string; lang
   return <WoodButton className="sh-market-button" onClick={onClick}>{label}</WoodButton>;
 }
 
+/**
+ * Level badge: one ornament in one coordinate system (1 unit = 1 pixel of the owner's screenshot 06, see
+ * scripts/shyrak-media/hudbadge.py and the --u rules in art.css). The ribbon and the XP plate are three pieces
+ * each (start under the star, a stretching middle, the arrow end) and grow with the rank and the XP text; the
+ * star with its XP hex lies on top of their starts, so they never come apart at any size or screen density.
+ */
 export function LevelBadge({ level, rank, xp, from, to, levelLabel, xpLabel }: { level: number; rank: string; xp: number; from: number; to: number; levelLabel: string; xpLabel: string }) {
   return <div className="sh-level" role="group" aria-label={`${levelLabel} · ${rank} · ${xpLabel} ${xp - from} / ${to - from}`}>
-    <span className="sh-star" aria-hidden="true"><img {...art("level-star")} alt="" width={127} height={132} draggable={false} /><b className="sh-star-num">{level}</b></span>
-    <div className="sh-level-plates" aria-hidden="true">
-      <span className="sh-rank"><span className="sh-emoji">🔥</span>{rank}</span>
-      <span className="sh-xp"><b>{xp - from} / {to - from}</b></span>
-    </div>
+    <span className="sh-lv-plates" aria-hidden="true">
+      <span className="sh-lv-rank"><span className="sh-lv-text"><span className="sh-emoji">🔥</span>{rank}</span></span>
+      <span className="sh-lv-xp"><b className="sh-lv-text">{xp - from} / {to - from}</b></span>
+    </span>
+    <span className="sh-lv-emblem" aria-hidden="true">
+      <img {...art("level-emblem")} alt="" width={135} height={136} draggable={false} />
+      <b className="sh-lv-num" data-len={String(level).length}>{level}</b>
+    </span>
   </div>;
 }
 

@@ -28,6 +28,9 @@ on:
       - "test/layout.browser.mjs"
       - "test/designQa.browser.mjs"
       - "test/designChecks.mjs"
+      - "test/hudChecks.mjs"
+      - "test/hudPrecision.browser.mjs"
+      - "test/coinFlight.browser.mjs"
       - "test/layoutChecks.mjs"
       - "test/fixtures/localApp.mjs"
       - "guest/**"
@@ -62,6 +65,37 @@ jobs:
               -destination "generic/platform=$platform" -derivedDataPath "$RUNNER_TEMP/bookser-$platform" \
               CODE_SIGNING_ALLOWED=NO -quiet build
           done
+
+  # HUD precision (owner, 2026-12-18): the level badge's pieces in place, HUD text whole and readable, nothing over
+  # the tale's text in the reader and in «Читаю сам» / «Слушаю Bookser», and the page's coins flying to the medallion.
+  hud-precision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: public/assets/speech
+          key: reading-models-v1-${{ hashFiles('src/lib/deviceSpeechModels.json', 'scripts/prepare-device-speech.mjs', 'scripts/prepare-kazakh-dictation.mjs', 'src/lib/kazakhDictationModel.json', 'src/lib/russianReadingModel.json') }}
+      - run: npm ci
+      - name: Build the local-data app
+        run: npm run build
+        env:
+          VITE_FIREBASE_API_KEY: demo-key
+          VITE_FIREBASE_AUTH_DOMAIN: localhost
+          VITE_FIREBASE_PROJECT_ID: demo-bookser
+          VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
+          VITE_KAZAKH_ASR: "1"
+          VITE_BOOKSER_LOCAL_DATA: "1"
+      - run: npx playwright-core install --with-deps chromium
+      - name: Badge, coin, text and contrast on phones, tablets and desktop
+        run: SIZES=320x568,390x844,844x390,568x320,1116x805,1180x820,1440x900 node test/hudPrecision.browser.mjs
+      - name: Coins fly to the medallion when a page is read
+        run: node test/coinFlight.browser.mjs
 
   reading-room:
     runs-on: macos-15-intel

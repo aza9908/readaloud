@@ -69,8 +69,9 @@ export async function start({ books, withOlderReader = false, engine = "chromium
   const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined,
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
   const sample = await readFile(join(here, "../../src/assets/guide/ru-praise.mp3"));
-  async function open({ width = 390, height = 844, dark = false, reducedMotion = "reduce", prefs, touch = true, scale = 2 } = {}) {
+  async function open({ width = 390, height = 844, dark = false, reducedMotion = "reduce", prefs, touch = true, scale = 2, video } = {}) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, isMobile: touch, hasTouch: touch,
+      ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}),
       locale: "ru-RU", colorScheme: dark ? "dark" : "light", reducedMotion,
       // WebKit has no microphone permission to grant.
       permissions: engine === "webkit" ? [] : ["microphone"] });

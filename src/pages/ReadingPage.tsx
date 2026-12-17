@@ -1347,7 +1347,7 @@ function ReadingSessionPage() {
             : { ...current, avatar }));
           if (purchase) { coinsRef.current = purchase.coins; setCoins(purchase.coins); }
         }} />}
-      {pageAward?.page === pageIndex && <PageCoins origins={pageAward.origins} event={pageAward.event} />}
+      {pageAward?.page === pageIndex && <PageCoins origins={pageAward.origins} event={pageAward.event} spread={shyrakShell ? 300 : 720} />}
       {!finished && <CoinBurst event={coinBurst} />}
 
       <CardReveal

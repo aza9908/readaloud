@@ -72,11 +72,12 @@ export function PageRewards({ language, subscribe, getVerified, wordCount, done,
   </section>;
 }
 
-export function PageCoins({ origins, event }: { origins: CoinOrigin[]; event: number }) {
+/** `spread`: the time over which the coins set off (the campfire reader keeps the whole flight under ~1.1 s). */
+export function PageCoins({ origins, event, spread = 720 }: { origins: CoinOrigin[]; event: number; spread?: number }) {
   return origins.length > 0 ? createPortal(<div className="reader-coin-flight" aria-hidden="true" key={event}>
       {origins.map(({ left, top, dx, dy }, index) => <span key={index} style={{
         left, top, "--coin-x": dx + "px", "--coin-y": dy + "px",
-        "--coin-delay": (index * 720 / Math.max(12, origins.length - 1)) + "ms",
+        "--coin-delay": (index * spread / Math.max(12, origins.length - 1)) + "ms",
       } as CSSProperties}><Sparkle size={15} strokeWidth={2.35} /></span>)}
     </div>, document.body) : null;
 }
