@@ -18,9 +18,28 @@ from PIL import Image
 
 ap = argparse.ArgumentParser()
 ap.add_argument("src"); ap.add_argument("out"); ap.add_argument("--height", type=int, default=1280)
+ap.add_argument("--contrast", type=float, default=0.3, help="S-curve strength on value (0 = none)")
+ap.add_argument("--saturation", type=float, default=0.22, help="extra saturation for coloured parts")
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
-img = cv2.imread(a.src).astype(np.float32)  # BGR, 4x of the Market card art
+img = cv2.imread(a.src).astype(np.float32)  # BGR, the super-resolved Market card art
+
+
+def grade(bgr):
+    """The owner found him pale: a gentle S-curve on value (0 and 1 stay put, no clipping) and more
+    saturation for the already-coloured parts (eye rims, cheeks, flame tips, mouth). The cream body
+    (low saturation) keeps its hue; only its shading gains contrast."""
+    hsv = cv2.cvtColor(np.clip(bgr, 0, 255).astype(np.uint8), cv2.COLOR_BGR2HSV_FULL).astype(np.float32) / 255
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    v = v + a.contrast * 4 * v * (1 - v) * (v - 0.5)
+    ramp = np.clip((sat - 0.18) / 0.25, 0, 1) * (1 - 0.6 * np.clip((sat - 0.62) / 0.3, 0, 1))   # gentler on the red mouth
+    sat = np.clip(sat * (1 + a.saturation * ramp), 0, 1)
+    out = cv2.cvtColor((np.dstack([h, sat, np.clip(v, 0, 1)]) * 255 + 0.5).astype(np.uint8), cv2.COLOR_HSV2BGR_FULL)
+    return out.astype(np.float32)
+
+
+if a.contrast or a.saturation:
+    img = grade(img)
 H0, W0 = img.shape[:2]
 L = img.max(axis=2)
 S = H0 / 1200.0                      # sizes below are tuned on the 4x master (1200 px); scale with the input

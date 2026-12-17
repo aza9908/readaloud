@@ -8,14 +8,25 @@
  *     eye ring) closing for a blink, the mouth opening from its upper lip with the voice level;
  *  2. the flame: the face is drawn in horizontal strips, each shifted by a wave that rises up the flame and
  *     grows toward the tips (the body below the eyes stays still), so the tips sway without seams;
- *  3. breathing, hop, lean as one transform; a soft warm glow (his own silhouette, blurred once) pulses;
+ *  3. breathing (no bounce while he speaks), one small eased hop on a celebration, lean, as one transform;
+ *     moods blend over ~300 ms; a soft warm glow (his own silhouette, blurred once) pulses;
  *     a few copies of the real spark (its light cut from the card) drift up and fade.
  * Frame rate is capped (30 fps, 20 for small sizes); the caller stops it off-screen and while the mic listens.
  */
 import geo from "./bookserRig.json";
 
 export type RigMood = "idle" | "speaking" | "happy" | "thinking" | "sleepy";
-export interface RigHandle { setMood(m: RigMood): void; setLevel(v: number): void; start(): void; stop(): void; destroy(): void }
+export interface RigHandle { setMood(m: RigMood): void; setLevel(v: number): void; celebrate(): void; start(): void; stop(): void; destroy(): void }
+
+/** Per-mood targets; every frame blends them by weights that ease toward the current mood (~300 ms). */
+const MOODS: RigMood[] = ["idle", "speaking", "happy", "thinking", "sleepy"];
+const LOOK: Record<RigMood, { mouth: number; sway: number; speed: number; breathe: number; lean: number }> = {
+  idle: { mouth: 1, sway: 0.02, speed: 1.6, breathe: 3.6, lean: 0 },
+  speaking: { mouth: 0.8, sway: 0.014, speed: 1.1, breathe: 4.2, lean: 0 },   // calm: slow sway, no bounce
+  happy: { mouth: 1.1, sway: 0.024, speed: 1.9, breathe: 3.2, lean: 0 },
+  thinking: { mouth: 0.6, sway: 0.016, speed: 1.3, breathe: 4, lean: -0.04 },
+  sleepy: { mouth: 0.4, sway: 0.01, speed: 0.9, breathe: 5.5, lean: 0 },
+};
 
 const BASE = "/shyrak/bookser/rig/";
 /** Two renditions of the same layers: full (geometry's own pixels) and small (3/8 of it) for avatars up to ~150 px. */
@@ -53,6 +64,10 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   let L: Layers | undefined;
   let mood: RigMood = "idle";
   let level = 0, levelS = 0;
+  const weight: Record<RigMood, number> = { idle: 1, speaking: 0, happy: 0, thinking: 0, sleepy: 0 };
+  const blend = (key: keyof typeof LOOK.idle) => MOODS.reduce((sum, m) => sum + weight[m] * LOOK[m][key], 0);
+  let phase = 0, swayPhase = 0, leanPhase = 0;   // integrated phases: changing a rate never jumps
+  let hopAt = -1;
   let raf = 0, running = false, last = 0, lastDraw = 0;
   const t0 = performance.now();
   // state
@@ -82,11 +97,11 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     glow.width = face.width + 2 * pad; glow.height = face.height + 2 * pad;
     const g = glow.getContext("2d")!;
     g.clearRect(0, 0, glow.width, glow.height);
-    g.filter = `blur(${Math.max(3, face.height * 0.03)}px)`;
+    g.filter = `blur(${Math.max(3, face.height * 0.035)}px)`;
     g.drawImage(L.body, pad, pad, face.width, face.height);
     g.filter = "none";
     g.globalCompositeOperation = "source-in";
-    g.fillStyle = "#ffb060";
+    g.fillStyle = "#ffa040";
     g.fillRect(0, 0, glow.width, glow.height);
     rim.width = glow.width; rim.height = glow.height;
     const r = rim.getContext("2d")!;
@@ -142,11 +157,11 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       }
       fctx.restore();
     });
-    // mouth: opens from the upper lip with the voice; rests as in the picture
-    levelS = smooth(levelS, level, 18, dt);
-    const target = mood === "speaking" ? 0.28 + 1.0 * Math.min(1, levelS * 1.4)
-      : mood === "happy" ? 1.12 : mood === "thinking" ? 0.55 : mood === "sleepy" ? 0.35 : 1;
-    mouthOpen = smooth(mouthOpen, target, mood === "speaking" ? 22 : 5, dt);
+    // mouth: opens from the upper lip with the voice (envelope: attack 80 ms, release 200 ms, limited range)
+    levelS = smooth(levelS, Math.min(1, level), level > levelS ? 1 / 0.08 : 1 / 0.2, dt);
+    const speakOpen = 0.55 + 0.5 * Math.min(1, levelS * 1.3);
+    const target = blend("mouth") + weight.speaking * (speakOpen - LOOK.speaking.mouth);
+    mouthOpen = smooth(mouthOpen, target, 1 / 0.07, dt);
     const m = geo.mouth;
     const sx = 0.94 + 0.08 * Math.min(mouthOpen, 1.2);
     fctx.drawImage(L.mouth, m.x + (m.w * (1 - sx)) / 2, m.y + 2, m.w * sx, m.h * mouthOpen);
@@ -155,7 +170,8 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   function frame(now: number) {
     if (!running) return;
     raf = requestAnimationFrame(frame);
-    const minGap = opts.small ? 50 : 33;
+    // whole display frames: at 60 Hz every 2nd (or 3rd for small), never a 2-then-3 stutter
+    const minGap = opts.small ? 46 : 29;
     if (now - lastDraw < minGap) return;
     const dt = Math.min(0.1, (now - (last || now)) / 1000);
     last = now; lastDraw = now;
@@ -165,30 +181,37 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   function draw(now: number, dt: number) {
     if (!L) return;
     size();
+    for (const m of MOODS) weight[m] = smooth(weight[m], m === mood ? 1 : 0, 1 / 0.1, dt);   // ~300 ms ease
     drawFace(now, dt);
+    phase += dt / blend("breathe");
+    swayPhase += dt * blend("speed");
+    leanPhase += dt * 1.4;
     const t = (now - t0) / 1000;
     const W = canvas.width, H = canvas.height;
     const fw = face.width, fh = face.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
     // body motion
-    const period = mood === "sleepy" ? 5.5 : 3.6;
-    const breathe = Math.sin((t / period) * Math.PI * 2);
-    let sx = 1 + 0.012 * breathe, sy = 1 + 0.02 * breathe, dy = -0.008 * fh * (breathe + 1), rot = 0;
-    if (mood === "speaking") { sy += 0.03 * levelS; sx += 0.015 * levelS; dy -= 0.025 * fh * levelS; }
-    if (mood === "happy") {
-      const p = (t % 1.15) / 1.15;
-      const lift = p < 0.18 ? 0 : p < 0.75 ? Math.sin(((p - 0.18) / 0.57) * Math.PI) : 0;
-      const squash = p < 0.18 ? Math.sin((p / 0.18) * Math.PI) : p > 0.75 ? Math.sin(((p - 0.75) / 0.25) * Math.PI) : 0;
-      dy -= lift * 0.1 * fh; sx += 0.06 * squash - 0.03 * lift; sy += -0.06 * squash + 0.04 * lift;
+    // gentle breathing only; no bounce with the voice
+    const breathe = Math.sin(phase * Math.PI * 2);
+    let sx = 1 + 0.008 * breathe, sy = 1 + 0.014 * breathe, dy = -0.005 * fh * (breathe + 1);
+    const rot = blend("lean") * (0.5 + 0.5 * Math.sin(leanPhase));
+    // one small eased hop on a celebration, never while he speaks
+    if (hopAt >= 0) {
+      const u = (now - hopAt) / 700;
+      if (u >= 1 || weight.speaking > 0.3) hopAt = -1;
+      else {
+        const lift = Math.sin(Math.PI * u) ** 2;
+        dy -= 0.045 * fh * lift;
+        sx += 0.012 * lift; sy += 0.018 * lift;
+      }
     }
-    if (mood === "thinking") rot = -0.05 * (0.5 + 0.5 * Math.sin(t * 1.4));
     const baseX = W / 2, baseY = H - fh * RIG_PAD;   // his base where the still's base is
     ctx.translate(baseX, baseY + dy);
     ctx.rotate(rot);
     ctx.scale(sx, sy);
     // glow behind him
-    const pulse = 0.55 + 0.15 * Math.sin(t * 2.1) + 0.3 * levelS;
+    const pulse = 0.74 + 0.08 * Math.sin(t * 1.6) + 0.1 * levelS;   // a warm rim light that breathes
     const gp = (glow.width - fw) / 2;
     if (!document.documentElement.classList.contains("dark") && !canvas.closest(".shyraq-real")) {
       ctx.globalAlpha = 0.42;
@@ -201,8 +224,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     // stronger toward the tips; the tips also lift a little (a source offset, destinations stay whole pixels)
     const strip = opts.small ? 3 : 2;
     const still = fh * 0.56;               // below the eyes' tops nothing sways
-    const amp = fw * (mood === "happy" ? 0.03 : mood === "speaking" ? 0.024 : mood === "sleepy" ? 0.012 : 0.02);
-    const speed = mood === "happy" ? 2.4 : mood === "sleepy" ? 0.9 : 1.6;
+    const amp = fw * blend("sway");
     const margin = (warp.width - fw) / 2;
     wctx.setTransform(1, 0, 0, 1, 0, 0);
     wctx.clearRect(0, 0, warp.width, warp.height);
@@ -210,8 +232,8 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       const h = Math.min(strip, fh - y);
       const k = y < still ? Math.pow((still - y) / still, 1.8) : 0;
       if (k === 0) { wctx.drawImage(face, 0, y, fw, fh - y, margin, y, fw, fh - y); break; }
-      const off = amp * k * (Math.sin(t * speed * 2 * Math.PI * 0.55 + y / fh * 7) * 0.7 + Math.sin(t * speed * 2 * Math.PI * 1.3 + y / fh * 15) * 0.3);
-      const lift = Math.round(k * fh * 0.012 * Math.sin(t * speed * 2.2 + 1.3));
+      const off = amp * k * (Math.sin(swayPhase * 2 * Math.PI * 0.55 + y / fh * 7) * 0.7 + Math.sin(swayPhase * 2 * Math.PI * 1.3 + y / fh * 15) * 0.3);
+      const lift = Math.round(k * fh * 0.012 * Math.sin(swayPhase * 2.2 + 1.3));
       const sy = Math.min(fh - h, Math.max(0, y + lift));
       wctx.drawImage(face, 0, sy, fw, h, margin + off, y, fw, h);
     }
@@ -250,6 +272,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   return {
     setMood(m) { if (m !== mood) { mood = m; pupil.next = 0; } },
     setLevel(v) { level = v; },
+    celebrate() { if (weight.speaking < 0.3 && mood !== "speaking") hopAt = performance.now(); },
     start() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(frame); },
     stop() { running = false; cancelAnimationFrame(raf); },
     destroy() { running = false; cancelAnimationFrame(raf); },

@@ -20,4 +20,5 @@ blurred or cropped, no upscaling.
   bookserRig.ts). Source: the front-facing «Классика» in the owner's Market screenshot 05, super-resolved
   with Real-ESRGAN x4plus (workflow bookser-sr, branch assets/bookser-sr), cut by
   scripts/shyrak-media/rig_cut.py into body (pupils and mouth painted out), pupils, mouth, the real spark,
-  and the still (first paint, reduced motion). Geometry in src/shyrak/bookserRig.json.
+  and the still (first paint, reduced motion). Graded in the cut (rig_cut.py --contrast 0.3 --saturation 0.22:
+  gentle S-curve, livelier oranges, cream body hue kept). Geometry in src/shyrak/bookserRig.json.

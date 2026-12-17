@@ -16,3 +16,5 @@ html:not(.dark) .bookser:not(.shyraq-real *) .bookser-still { filter: drop-shado
 /* On light pages he stands on a dark-brown plate with a copper ring (the Market card he comes from). */
 html:not(.dark) .shyraq-real .shyraq-rig { background: radial-gradient(circle at 50% 45%, #3a2618, #1a100a 72%); border-radius: 50%;
   box-shadow: 0 0 0 3px #a8703f, 0 4px 10px #3a241455; }
+/* The rig carries all of his motion: no CSS bounce on top of it (the reader's «blaze» at a hot streak). */
+.shyraq-real.shyraq-avatar, .reader-guide .shyraq-real.shyraq-avatar { animation: none; }
