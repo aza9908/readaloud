@@ -183,7 +183,9 @@ export function createStore(db) {
         const parts = pathParts(path, false);
         authorize(parts, uid);
         const row = read.get(path);
-        if (parts[0] === "books" && row && (row.owner !== uid || kind !== "delete")) throw denied();
+        // A family's own book: delete it, or rename it (an update of the title alone); nothing else changes.
+        const rename = kind === "update" && object(data) && Object.keys(data).length === 1 && typeof data.title === "string";
+        if (parts[0] === "books" && row && (row.owner !== uid || (kind !== "delete" && !rename))) throw denied();
         // A leaderboard row is one child's public name, picture and coins: only that child's family may write it.
         if (parts[0] === "leaderboard" && !read.get(`users/${uid}/profiles/${parts[1]}`)) throw denied();
         if (kind === "delete") { remove.run(path); continue; }

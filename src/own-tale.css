@@ -107,6 +107,30 @@
 .tale-cover-variants img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: calc(var(--radius-m) - 5px); }
 .tale-simple { margin: 0; padding: 0; border: 0; min-width: 0; }
 
+/* «Мои книги» from photos: two big buttons, then one row per page (thumb, state, order tools)
+   and the page's read text under it. 48 px targets, 12 px between stacked controls. */
+.tale-photos { display: grid; gap: 12px; }
+.tale-photo-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px; }
+.tale-photo-add button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 72px; }
+.tale-photo-add .btn-ghost { border-style: dashed; }
+.tale-photo-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.tale-photo-list li { display: grid; gap: 12px; padding: 12px; border: 2px solid var(--edge); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--lift); }
+.tale-photo-list li[data-state="done"] { border-color: var(--good); }
+.tale-photo-list li[data-state="empty"], .tale-photo-list li[data-state="failed"], .tale-photo-list li[data-state="unsafe"] { border-color: var(--bad); }
+.tale-photo-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tale-photo-row img { flex: none; width: 56px; height: 72px; object-fit: cover; border-radius: .6rem; background: var(--canvas); }
+.tale-photo-name { flex: 1; min-width: 0; display: grid; gap: .15rem; color: var(--ink); font: 700 1rem/1.2 var(--font-display); }
+.tale-photo-name small { color: var(--muted); font: 600 .875rem/1.25 var(--font-system, inherit); overflow-wrap: anywhere; }
+.tale-photo-list li[data-state="reading"] .tale-photo-name small { color: var(--accent-ink); }
+.tale-photo-tools { display: flex; flex: none; gap: 4px; }
+.tale-photo-tools .round-control { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--edge); }
+.tale-photo-tools .round-control:disabled { opacity: .35; }
+.tale-photo-text { width: 100%; min-height: 8rem; resize: vertical; font-size: 1.0625rem; line-height: 1.5; }
+@media (max-width: 22.5rem) {
+  .tale-photo-row { flex-wrap: wrap; }
+  .tale-photo-tools { width: 100%; justify-content: flex-end; }
+}
+
 @media (max-width: 39.99rem) {
   .own-tale-sheet { width: 100%; }
   .tale-steps li { font-size: .875rem; }

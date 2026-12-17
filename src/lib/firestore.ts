@@ -271,6 +271,14 @@ export async function saveOwnTale(
   return { id: ref.id, pageCount: pages.length };
 }
 
+/** Renames the family's own book: the only change a saved book takes (store.mjs, firestore.rules). */
+export async function renameCustomBook(bookId: string, title: string): Promise<void> {
+  const clean = title.replace(/\s+/gu, " ").trim().slice(0, 120);
+  if (!clean) throw new Error("empty-title");
+  if (taleProblem(clean)) throw new Error("unsafe-content");
+  await updateDoc(doc(db, "books", bookId), { title: clean });
+}
+
 export async function deleteCustomBook(bookId: string): Promise<void> {
   await deleteDoc(doc(db, "books", bookId));
 }

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../app.mjs";
 import { createStore, openDatabase, RequestError } from "../store.mjs";
-import { booksService, COVER_DAILY_LIMIT, COVERS_PER_BOOK, coverPrompt, PROOFREAD_DAILY_LIMIT, smallEdit } from "../books.mjs";
+import { booksService, COVER_DAILY_LIMIT, COVERS_PER_BOOK, coverPrompt, OCR_PER_BOOK, pagePhoto, PROOFREAD_DAILY_LIMIT, smallEdit } from "../books.mjs";
 
 const answer = value => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: typeof value === "string" ? value : JSON.stringify(value) }] } }] }));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64").toString("base64");
@@ -190,5 +190,66 @@ test("the data server serves book routes only inside a session", async t => {
   const long = Array.from({ length: 30 }, () => "Жили-были дед да баба. ".repeat(40));
   assert.deepEqual(await post("books/proofread", { language: "ru", pages: long }), { status: 200, data: { ok: "proofread" } });
   assert.deepEqual(await post("books/cover", { language: "ru" }), { status: 200, data: { ok: "cover" } });
-  assert.deepEqual(asked, [["guest-family", "proofread", 30], ["guest-family", "cover", undefined]]);
+  // A shrunk page photo (about a megabyte of base64) fits; past the cap the request is refused.
+  assert.deepEqual(await post("books/ocr", { image: "data:image/jpeg;base64," + "A".repeat(1_300_000), draftId: "draft-1" }), { status: 200, data: { ok: "ocr" } });
+  assert.equal((await post("books/ocr", { image: "data:image/jpeg;base64," + "A".repeat(1_600_000), draftId: "draft-1" })).status, 413);
+  assert.deepEqual(asked, [["guest-family", "proofread", 30], ["guest-family", "cover", undefined], ["guest-family", "ocr", undefined]]);
+});
+
+const JPEG = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString("base64");
+
+test("ocr: one page photo read with a JSON schema; type checked by its bytes; nothing but the picture is sent", async () => {
+  let sent;
+  const books = booksService({ apiKey: "k", fetcher: async (url, init) => {
+    sent = { url, body: JSON.parse(init.body) };
+    return answer({ hasText: true, text: "Жили-были   дед да баба.\n\n\n\nБыла у них курочка Ряба.", language: "ru", mature: false });
+  } });
+  const result = await books("family", "ocr", { image: JPEG, draftId: "draft-12345" });
+  assert.deepEqual(result, { text: "Жили-были дед да баба.\n\nБыла у них курочка Ряба.", language: "ru", hasText: true, mature: false, offline: false });
+  assert.match(sent.url, /gemini-2\.5-flash:generateContent$/);
+  assert.equal(sent.body.contents[0].parts[0].inlineData.mimeType, "image/jpeg");
+  assert.deepEqual(sent.body.generationConfig.responseSchema.required, ["hasText", "text", "language", "mature"]);
+  assert.ok(!JSON.stringify(sent.body).includes("family"), "no account in the request");
+  // A PNG called JPEG, HTML, or a picture over the cap is refused before any model call.
+  assert.equal(pagePhoto("data:image/jpeg;base64," + Buffer.from("<html>").toString("base64")), null);
+  assert.equal(pagePhoto("data:text/html;base64,PGh0bWw+"), null);
+  assert.equal(pagePhoto("data:image/jpeg;base64," + Buffer.alloc(1024 * 1024 + 1, 0xff).toString("base64")), null);
+  await assert.rejects(books("family", "ocr", { image: "data:image/gif;base64,R0lGOD", draftId: "draft-12345" }), { status: 415 });
+  await assert.rejects(books("family", "ocr", { image: JPEG }), { status: 400 });
+});
+
+test("ocr: no text, mature pages, swearing, offline and the per-book cap", async () => {
+  const reply = { value: { hasText: false, text: "", language: "other", mature: false } };
+  let calls = 0;
+  const books = booksService({ apiKey: "k", fetcher: async () => { calls++; return answer(reply.value); } });
+  assert.deepEqual(await books("f", "ocr", { image: JPEG, draftId: "draft-a1" }), { text: "", language: null, hasText: false, mature: false, offline: false });
+  reply.value = { hasText: true, text: "Волк съел бабушку.", language: "ru", mature: true };
+  assert.equal((await books("f", "ocr", { image: JPEG, draftId: "draft-a1" })).mature, true);
+  reply.value = { hasText: true, text: "Кот сказал: блядь.", language: "ru", mature: false };
+  assert.deepEqual(await books("f", "ocr", { image: JPEG, draftId: "draft-a1" }), { text: "", language: "ru", hasText: true, mature: true, unsafe: true, offline: false });
+  assert.deepEqual(await booksService({})("f", "ocr", { image: JPEG, draftId: "draft-a1" }), { offline: true, reason: "unavailable" });
+  // A malformed answer is not counted against the family.
+  const broken = booksService({ apiKey: "k", ocrPerBook: 1, fetcher: async () => answer("not json") });
+  assert.deepEqual(await broken("f", "ocr", { image: JPEG, draftId: "draft-b1" }), { offline: true, reason: "failed" });
+  const capped = booksService({ apiKey: "k", fetcher: async () => answer({ hasText: true, text: "Кот.", language: "ru", mature: false }) });
+  for (let i = 0; i < OCR_PER_BOOK; i++) assert.equal((await capped("f", "ocr", { image: JPEG, draftId: "draft-c1" })).offline, false);
+  assert.deepEqual(await capped("f", "ocr", { image: JPEG, draftId: "draft-c1" }), { offline: true, reason: "limit" });
+  assert.equal((await capped("f", "ocr", { image: JPEG, draftId: "draft-c2" })).offline, false, "another book has its own allowance");
+  assert.ok(calls >= 3);
+});
+
+test("an own book can be renamed by its family, and nothing else about it changes", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "bookser-rename-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const db = openDatabase(join(dir, "store.sqlite"));
+  t.after(() => db.close());
+  const store = createStore(db);
+  const book = { ownerId: "fam", isCustom: true, title: "Кот", language: "ru", pages: ["Жил-был кот."], coverUrl: null };
+  store.commit("fam", [], [{ kind: "set", path: "books/b1", data: book }]);
+  store.commit("fam", [], [{ kind: "update", path: "books/b1", data: { title: "Кот и мышь" } }]);
+  assert.equal(store.document("fam", "books/b1").data.title, "Кот и мышь");
+  assert.throws(() => store.commit("fam", [], [{ kind: "update", path: "books/b1", data: { pages: ["Другое."] } }]), { status: 403 });
+  assert.throws(() => store.commit("fam", [], [{ kind: "update", path: "books/b1", data: { title: "Кот", ownerId: "x" } }]), { status: 403 });
+  assert.throws(() => store.commit("fam", [], [{ kind: "update", path: "books/b1", data: { title: "блядь" } }]), { status: 422 });
+  assert.throws(() => store.commit("other", [], [{ kind: "update", path: "books/b1", data: { title: "Мой" } }]), { status: 403 });
 });

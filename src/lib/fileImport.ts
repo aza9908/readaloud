@@ -1,9 +1,10 @@
 /**
  * fileImport.ts — turns an uploaded file into readable text.
  *
- * Supported: .pdf with a text layer (pdf.js), .docx and .epub (zip + XML), .txt / .md.
+ * Supported: .pdf with a text layer (pdf.js), .docx and .epub (zip + XML), .fb2, .txt / .md.
  * Everything runs in the browser, nothing is uploaded. A scanned PDF has pictures of pages
- * and no text layer: it comes back with `noTextLayer`, and the sheet says so plainly.
+ * and no text layer: it comes back with `noTextLayer`, and the sheet renders its pages to
+ * pictures (`pdfPagePictures`) for the same reading path as phone photos.
  */
 
 /**
@@ -129,6 +130,49 @@ export function docxText(xml: string): string {
   }).filter(Boolean).join("\n\n");
 }
 
+/** FictionBook 2: the title from <book-title>, paragraphs of every <body> except notes. */
+export function fb2Text(xml: string): { text: string; title: string } {
+  const title = decodeXml(/<book-title>([\s\S]*?)<\/book-title>/.exec(xml)?.[1]?.replace(/<[^>]+>/g, "") ?? "").trim();
+  const bodies = (xml.match(/<body\b[^>]*>[\s\S]*?<\/body>/g) ?? []).filter(body => !/^<body\b[^>]*name="notes"/.test(body));
+  const paragraphs = bodies.flatMap(body => body.replace(/<binary\b[\s\S]*?<\/binary>/g, "").match(/<(p|v|subtitle)\b[^>]*>[\s\S]*?<\/\1>/g) ?? [])
+    .map(p => decodeXml(p.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim()).filter(Boolean);
+  return { text: paragraphs.join("\n\n"), title };
+}
+
+async function importFb2(file: File): Promise<ImportedFile> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 200));
+  const encoding = /encoding="([\w-]+)"/i.exec(head)?.[1] ?? "utf-8";
+  let xml: string;
+  try { xml = new TextDecoder(encoding).decode(bytes); } catch { xml = new TextDecoder().decode(bytes); }
+  const { text, title } = fb2Text(xml);
+  return { text, suggestedTitle: title || file.name.replace(/\.fb2$/i, "") };
+}
+
+/**
+ * The pages of a scanned PDF as canvases (at most `max`, about 1600 px on the long side), for
+ * the photo reading path. Each canvas is handed over one at a time and can be dropped after use.
+ */
+export async function pdfPagePictures(file: File, max: number, each: (canvas: HTMLCanvasElement, index: number, total: number) => Promise<void>) {
+  const pdfjsLib = await loadPdfjs();
+  const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const total = Math.min(doc.numPages, max);
+  for (let i = 1; i <= total; i++) {
+    const page = await doc.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(3, 1600 / Math.max(base.width, base.height)) });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const context = canvas.getContext("2d");
+    if (!context) break;
+    await page.render({ canvasContext: context, viewport }).promise;
+    page.cleanup();
+    await each(canvas, i - 1, doc.numPages);
+  }
+  return doc.numPages;
+}
+
 async function importDocx(file: File): Promise<ImportedFile> {
   const { unzipSync, strFromU8 } = await import("fflate");
   const files = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: entry => entry.name === "word/document.xml" });
@@ -142,6 +186,7 @@ export async function importFile(file: File): Promise<ImportedFile> {
   if (name.endsWith(".pdf")) return importPdf(file);
   if (name.endsWith(".epub")) return importEpub(file);
   if (name.endsWith(".docx")) return importDocx(file);
+  if (name.endsWith(".fb2")) return importFb2(file);
   if (name.endsWith(".txt") || name.endsWith(".md")) {
     const text = await file.text();
     return {
@@ -152,4 +197,4 @@ export async function importFile(file: File): Promise<ImportedFile> {
   throw new Error("UNSUPPORTED");
 }
 
-export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.fb2,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";

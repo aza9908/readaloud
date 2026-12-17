@@ -46,8 +46,14 @@ service cloud.firestore {
         && request.resource.data.pages.size() > 0
         && request.resource.data.pages.size() <= 120;
 
-      // Books are immutable after creation (delete + re-create to edit).
-      allow update: if false;
+      // Books are immutable after creation (delete + re-create to edit), except a rename of
+      // the family's own book: the title alone.
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120;
 
       allow delete: if request.auth != null
         && resource.data.ownerId == request.auth.uid;
