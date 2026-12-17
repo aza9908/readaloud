@@ -271,7 +271,8 @@ async function check(screen) {
     await inspect("family-animals");
     await page.keyboard.press("Escape");
     await sibling.click();
-    await page.locator('.library-reader img[alt="Лев"]').waitFor();
+    // The classic shelf shows the reader's animal; the campfire home (default shell) shows the HUD.
+    await page.locator('.library-reader img[alt="Лев"], .shyrak-home .sh-hud').first().waitFor();
     await button("Читатели").click();
     await profile.click();
     await openShelf(page);
