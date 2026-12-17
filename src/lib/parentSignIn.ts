@@ -6,10 +6,20 @@
  * Telegram uses the official Login widget: Telegram signs the user's fields with the
  * bot token and the server checks that signature (server/telegram.mjs).
  *
- * Apple and Telegram stay hidden until they are configured, so the site never shows
- * a button that cannot work:
- *   VITE_APPLE_SIGN_IN=1     — Apple provider enabled in Firebase Auth
+ * Apple and Telegram stay hidden on the website until they are configured, so the site never
+ * shows a button that cannot work:
+ *   VITE_APPLE_WEB_SIGNIN=1  — Apple provider enabled in Firebase Auth with a web Services ID
+ *                              (VITE_APPLE_SIGN_IN=1 is the older name and still works)
  *   VITE_TELEGRAM_BOT_ID=123 — numeric id of the bot whose domain is set in BotFather
+ * In the iPhone app «Войти через Apple» is always shown (App Store rule 4.8).
+ *
+ * Where Google and Apple open on the website depends on VITE_FIREBASE_AUTH_DOMAIN. With the
+ * default (readai-4f87b.firebaseapp.com) the popup shows Firebase's own page and Google says
+ * «to continue to readai-4f87b.firebaseapp.com». With bookser.airl.kz (nginx proxies /__/auth/
+ * and /__/firebase/init.json to Firebase, deploy/bookser-firebase-auth.conf) the parent only
+ * sees bookser.airl.kz, and the sign-in runs as a same-tab redirect: Safari and iOS WebKit
+ * partition third-party storage, which breaks a redirect through another site but not
+ * through our own. Switch-over and rollback: docs/AUTH_DOMAIN.md.
  *
  * Inside the iPhone app (Capacitor, page served from capacitor://localhost) neither
  * signInWithPopup nor signInWithRedirect works: WKWebView has no popup, Google refuses
@@ -30,7 +40,26 @@ import { isNativeApp } from "./platform";
 export type AccountProvider = "google" | "apple" | "telegram";
 export type TelegramProof = { id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; auth_date: number; hash: string };
 
-export const APPLE_SIGN_IN = import.meta.env.VITE_APPLE_SIGN_IN === "1";
+export const APPLE_SIGN_IN = isNativeApp || import.meta.env.VITE_APPLE_WEB_SIGNIN === "1" || import.meta.env.VITE_APPLE_SIGN_IN === "1";
+
+/** iPhone, iPad (iPadOS reports «Macintosh» with touch) and Mac: «Войти через Apple» goes first there. */
+export function appleDevice(): boolean {
+  if (isNativeApp) return true;
+  const nav = globalThis.navigator;
+  if (!nav) return false;
+  return /iPhone|iPad|iPod|Macintosh|Mac OS X/.test(nav.userAgent) || nav.platform === "MacIntel";
+}
+
+/** The sign-in buttons in the order Apple's and Google's guidelines expect on this device. */
+export function providerOrder(apple = APPLE_SIGN_IN): ("apple" | "google")[] {
+  if (!apple) return ["google"];
+  return appleDevice() ? ["apple", "google"] : ["google", "apple"];
+}
+
+/** The Firebase auth helper is served from this very site (see the header): sign in by a same-tab redirect. */
+export function sameSiteAuth(domain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? "", host = globalThis.location?.host ?? ""): boolean {
+  return !isNativeApp && !!domain && domain === host;
+}
 export const TELEGRAM_BOT_ID = /^\d+$/.test(import.meta.env.VITE_TELEGRAM_BOT_ID ?? "") ? Number(import.meta.env.VITE_TELEGRAM_BOT_ID) : 0;
 
 const providerKey = (uid: string) => "bookser.provider." + uid;

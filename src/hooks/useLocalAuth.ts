@@ -2,17 +2,19 @@ import { useEffect, useSyncExternalStore } from "react";
 import { getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
 import { app, auth, familyAuth, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
-import { AUTH_ERRORS, type AuthProblem } from "@/lib/accessCopy";
+import { AUTH_ERRORS, providerProblem, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
 import { isNativeApp } from "@/lib/platform";
-import { firebaseProvider, firebaseSignIn, rememberProvider, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
+import { firebaseProvider, firebaseSignIn, rememberProvider, sameSiteAuth, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
 
 export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
-type AuthView = LocalSession & { loading: boolean; busy: boolean; error: AuthProblem | null };
+/** `signingIn`: a Google or Apple sign-in is under way (also on the way back from the redirect), so the
+ * page shows Bookser's own «Входим…» instead of a blank page or Firebase's loader. */
+type AuthView = LocalSession & { loading: boolean; busy: boolean; signingIn: boolean; error: AuthProblem | null };
 const restoredKey = "bookser.local-session-migrated";
 const redirectKey = "bookser.google-redirect";
-let state: AuthView = { user: null, families: [], loading: true, busy: false, error: null };
+let state: AuthView = { user: null, families: [], loading: true, busy: false, signingIn: false, error: null };
 let initial: Promise<void> | undefined;
 const subscribers = new Set<() => void>();
 const snapshot = () => state;
@@ -91,17 +93,22 @@ function readWithTimeout<T>(start: (signal: AbortSignal) => Promise<T>) {
 async function boot() {
   try {
     const previous = previousFamilies();
-    const providerAuth = !isNativeApp && storageGet("sessionStorage", redirectKey) ? googleSignInAuth() : null;
+    // The value is the provider the parent chose ("1" from older builds means Google).
+    const pending = isNativeApp ? null : storageGet("sessionStorage", redirectKey);
+    const providerAuth = pending ? googleSignInAuth() : null;
+    if (providerAuth) update({ signingIn: true });
     let session = await readWithTimeout(signal => localRequest<LocalSession>("session", undefined, signal));
     if (providerAuth) {
       storageSet("sessionStorage", redirectKey, null);
       let result;
       try {
         result = await readWithTimeout(() => getRedirectResult(providerAuth));
-      } catch {
+      } catch (error) {
         // The provider failed before any exchange. The cookie is still
         // valid, and a late helper result can no longer change accounts.
-        update({ ...session, loading: false, error: "login" });
+        const provider = pending === "apple" ? "apple" : "google";
+        const problem = providerProblem((error as { code?: string }).code ?? "", provider);
+        update({ ...session, loading: false, signingIn: false, error: problem === provider ? "login" : problem });
         return;
       }
       if (result) {
@@ -111,10 +118,10 @@ async function boot() {
       }
     }
     // Publish the final identity once, even when redirecting from a guest.
-    update({ ...session, loading: false });
+    update({ ...session, loading: false, signingIn: false });
     if (previous) await importPrevious(previous, session);
   } catch {
-    update({ loading: false, error: "restored" });
+    update({ loading: false, signingIn: false, error: "restored" });
   }
 }
 
@@ -136,9 +143,24 @@ async function login(provider: AccountProvider = "google") {
     finally { update({ busy: false }); }
     return;
   }
+  const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
+  update({ signingIn: true });
+  // The Firebase helper lives on this site (authDomain = bookser.airl.kz behind the nginx proxy): go to
+  // Google or Apple in the same tab and come back here. Works in Safari and iOS, no popup window.
+  if (sameSiteAuth()) {
+    try {
+      storageSet("sessionStorage", redirectKey, provider);
+      await signInWithRedirect(googleSignInAuth(), authProvider);
+      return; // The page is leaving; «Входим…» stays until it does.
+    } catch (error) {
+      storageSet("sessionStorage", redirectKey, null);
+      const problem = providerProblem((error as { code?: string }).code ?? "", provider);
+      update({ busy: false, signingIn: false, error: problem });
+      return;
+    }
+  }
   try {
     const providerAuth = googleSignInAuth();
-    const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
     // In the iPhone app this is the native Apple / Google sheet; on the website, the popup.
     const result = await firebaseSignIn(providerAuth, provider, authProvider);
     const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
@@ -149,8 +171,8 @@ async function login(provider: AccountProvider = "google") {
     const code = (error as { code?: string }).code;
     if (!isNativeApp && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
       try {
-        storageSet("sessionStorage", redirectKey, "1");
-        await signInWithRedirect(googleSignInAuth(), provider === "apple" ? firebaseProvider("apple") : googleProvider);
+        storageSet("sessionStorage", redirectKey, provider);
+        await signInWithRedirect(googleSignInAuth(), authProvider);
         return;
       } catch { storageSet("sessionStorage", redirectKey, null); }
     }
@@ -158,8 +180,10 @@ async function login(provider: AccountProvider = "google") {
     const message = String((error as { message?: string }).message ?? "");
     const cancelled = code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request"
       || /cancel/i.test(message) || /\b1001\b/.test(message);
-    if (!cancelled) update({ error: failure[provider] });
-  } finally { update({ busy: false }); }
+    // A provider that is not switched on gets its own sentence, never the raw Firebase error.
+    const known = code && !isNativeApp ? providerProblem(code, provider) : null;
+    if (!cancelled) update({ error: known && known !== provider ? known : failure[provider] });
+  } finally { update({ busy: false, signingIn: false }); }
 }
 
 async function loginAsGuest() {

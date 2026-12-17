@@ -14,7 +14,13 @@ name: Deploy Bookser to the VPS
 #   TELEGRAM_BOT_TOKEN  optional, Telegram sign-in
 #   ELEVENLABS_API_KEY  optional, Shyraq speaks every line in his recorded voice
 #   REVENUECAT_SECRET_API_KEY, REVENUECAT_WEBHOOK_AUTH  optional, server subscription sync only
-# Repository variables (optional): VITE_TELEGRAM_BOT_ID, VITE_APPLE_SIGN_IN
+# Repository variables (optional): VITE_TELEGRAM_BOT_ID,
+#   VITE_APPLE_WEB_SIGNIN=1             «Войти через Apple» on the website (Apple provider configured in Firebase;
+#                                       VITE_APPLE_SIGN_IN is the older name and still works)
+#   VITE_FIREBASE_AUTH_DOMAIN=bookser.airl.kz
+#                                       sign-in shows only bookser.airl.kz (nginx proxies /__/auth/ to Firebase);
+#                                       unset = readai-4f87b.firebaseapp.com from .env.production. Set it only after
+#                                       the console steps in docs/AUTH_DOMAIN.md; delete it to roll back.
 
 # Deploy by pushing the release to the deploy/vps branch (works without touching main):
 #   git push origin release/bookser-kazakh-speech:deploy/vps
@@ -48,7 +54,15 @@ jobs:
           VITE_BOOKSER_LOCAL_DATA: "1"
           VITE_TELEGRAM_BOT_ID: ${{ vars.VITE_TELEGRAM_BOT_ID }}
           VITE_APPLE_SIGN_IN: ${{ vars.VITE_APPLE_SIGN_IN }}
+          VITE_APPLE_WEB_SIGNIN: ${{ vars.VITE_APPLE_WEB_SIGNIN }}
+          AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
         run: |
+          # An empty value must not override .env.production, and only the two known domains are accepted.
+          case "$AUTH_DOMAIN" in
+            "") echo "Auth domain: readai-4f87b.firebaseapp.com (.env.production)" ;;
+            bookser.airl.kz|readai-4f87b.firebaseapp.com) export VITE_FIREBASE_AUTH_DOMAIN="$AUTH_DOMAIN"; echo "Auth domain: $AUTH_DOMAIN" ;;
+            *) echo "::error::VITE_FIREBASE_AUTH_DOMAIN must be bookser.airl.kz or readai-4f87b.firebaseapp.com"; exit 1 ;;
+          esac
           npm ci --no-audit --no-fund
           npm run build
       - name: Pack the release
@@ -59,7 +73,7 @@ jobs:
           rsync -a --exclude test server release/
           cp speech/*.js speech/*.mjs speech/*.d.mts release/speech/
           cp scripts/vps-apply.sh release/
-          mkdir -p release/deploy && cp deploy/bookser-security-headers.conf release/deploy/
+          mkdir -p release/deploy && cp deploy/bookser-security-headers.conf deploy/bookser-firebase-auth.conf release/deploy/
           tar -czf bookser-release.tar.gz -C release .
       - name: Prepare SSH
         env:
@@ -118,3 +132,15 @@ jobs:
           sleep 3
           curl -fsS https://bookser.airl.kz/ | grep -o 'assets/index-[^"]*\.js' | head -1
           curl -fsS -o /dev/null -w "API %{http_code}\n" https://bookser.airl.kz/api/bookser/session
+      - name: Check the Firebase Auth helper on bookser.airl.kz
+        env:
+          AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+        run: |
+          # init.json comes from Firebase through nginx (not our index.html), the handler page too.
+          ok=1
+          curl -fsS https://bookser.airl.kz/__/firebase/init.json | grep -q '"projectId": *"readai-4f87b"' || ok=0
+          curl -fsS https://bookser.airl.kz/__/auth/handler | grep -qi 'firebase' || ok=0
+          curl -fsS https://bookser.airl.kz/__/auth/handler | grep -q 'assets/index-' && ok=0
+          if [ "$ok" = 1 ]; then echo "Firebase Auth helper: served on bookser.airl.kz"
+          elif [ "$AUTH_DOMAIN" = bookser.airl.kz ]; then echo "::error::The site signs in through bookser.airl.kz but /__/auth/ is not proxied to Firebase. Delete the VITE_FIREBASE_AUTH_DOMAIN variable and redeploy (docs/AUTH_DOMAIN.md, rollback)."; exit 1
+          else echo "::warning::/__/auth/ is not proxied yet; sign-in still uses readai-4f87b.firebaseapp.com, nothing is broken."; fi

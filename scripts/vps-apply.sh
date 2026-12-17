@@ -146,6 +146,39 @@ if [ -f "$WORK/deploy/bookser-security-headers.conf" ]; then
   nginx -t 2>/dev/null && systemctl reload nginx
 fi
 
+# Nginx: Firebase Auth's helper pages on bookser.airl.kz (deploy/bookser-firebase-auth.conf), so that
+# Google / Apple sign-in never shows readai-4f87b.firebaseapp.com once the build uses
+# VITE_FIREBASE_AUTH_DOMAIN=bookser.airl.kz (docs/AUTH_DOMAIN.md). The snippet is installed every time;
+# the include line is added once to the 443 server block, right after the security-headers include.
+# nginx -t guards both steps, and a failure puts the previous files back.
+if [ -f "$WORK/deploy/bookser-firebase-auth.conf" ]; then
+  mkdir -p /etc/nginx/snippets
+  AUTH_SNIPPET=/etc/nginx/snippets/bookser-firebase-auth.conf
+  [ -f "$AUTH_SNIPPET" ] && cp -a "$AUTH_SNIPPET" "$AUTH_SNIPPET.backup-$STAMP"
+  install -m 0644 "$WORK/deploy/bookser-firebase-auth.conf" "$AUTH_SNIPPET"
+  SITE="$(grep -Rl 'server_name bookser.airl.kz' /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | head -1 || true)"
+  [ -n "$SITE" ] && SITE="$(readlink -f "$SITE")"
+  if [ -n "$SITE" ] && ! grep -q 'bookser-firebase-auth.conf' "$SITE"; then
+    cp -a "$SITE" "$SITE.backup-auth-$STAMP"
+    # Only the server block that has the TLS key (the 443 one) gets the include.
+    awk '
+      { print }
+      /^[[:space:]]*include[[:space:]]+snippets\/bookser-security-headers\.conf;/ && seen_key && !added { print "    include snippets/bookser-firebase-auth.conf;"; added = 1 }
+      /^[[:space:]]*ssl_certificate_key[[:space:]]/ { seen_key = 1 }
+    ' "$SITE.backup-auth-$STAMP" > "$SITE"
+    grep -q 'bookser-firebase-auth.conf' "$SITE" || cp -a "$SITE.backup-auth-$STAMP" "$SITE"
+  fi
+  if nginx -t 2>/dev/null; then
+    systemctl reload nginx
+    grep -q 'bookser-firebase-auth.conf' "${SITE:-/dev/null}" && echo "nginx: Firebase Auth helper served on bookser.airl.kz (/__/auth/)"
+  else
+    echo "nginx: Firebase Auth proxy rejected by nginx -t, restoring the previous files" >&2
+    [ -n "${SITE:-}" ] && [ -f "$SITE.backup-auth-$STAMP" ] && cp -a "$SITE.backup-auth-$STAMP" "$SITE"
+    if [ -f "$AUTH_SNIPPET.backup-$STAMP" ]; then cp -a "$AUTH_SNIPPET.backup-$STAMP" "$AUTH_SNIPPET"; else rm -f "$AUTH_SNIPPET"; fi
+    nginx -t 2>/dev/null && systemctl reload nginx
+  fi
+fi
+
 # Russian guide voice: back to the female voice. The deploy of 3 Dec installed male Ruslan and
 # kept the previous voice in ru.backup; put it back once, and keep Ruslan aside.
 VOICES="$SPEECH/guide-voices"; [ -d "$VOICES" ] || VOICES=/opt/bookser-speech/guide-voices
