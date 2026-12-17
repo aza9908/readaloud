@@ -4,27 +4,33 @@
  * replace them one-to-one under the same names. Every file is optional: a video or poster that fails
  * to load falls back to the drawn scene and the canvas Shyraq, a missing sound to the synthesised crackle.
  *
- * Two renditions per video: HQ (1920 px, HEVC first, then H.264 High) for the iOS app, iPhone/iPad
- * Safari, tablets and desktops; lite (1280 px, H.264) for phones on slow or metered connections.
+ * Since 2026-12-18 every frame is super-resolved (Real-ESRGAN x2plus on the Actions CPU, workflow
+ * bookser-scenes-sr; no added flicker: frame-to-frame change stays within 0.3 of the source's) and the
+ * renditions are: UHD (3840 px, HEVC Main10 hvc1) for the iOS app, Apple devices and screens of 2000+ device
+ * px; HQ (1920 px, H.264 High) for other large screens; lite (1280 px, H.264) for phones and slow
+ * connections. 30 fps (the forest loop was 60 fps; 30 halves the SR work and reads the same). Posters:
+ * 1920 px for the first paint, 3840 px through srcset on large screens.
  */
 import { isNativeApp } from "@/lib/platform";
 
 const BASE = "/shyrak/";
 
-export interface SceneMedia { hq: string[]; lite: string[]; poster: string }
+export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poster: string; posterSet?: string }
 const scene = (name: string): SceneMedia => ({
-  hq: [BASE + name + "-hq-hevc.mp4", BASE + name + "-hq.mp4"],
-  lite: [BASE + name + "-lite.mp4"],
+  uhd: [BASE + name + "-2160-hevc.mp4"],
+  hq: [BASE + name + "-1080.mp4"],
+  lite: [BASE + name + "-720.mp4"],
   poster: BASE + name + ".webp",
+  posterSet: `${BASE}${name}.webp 1920w, ${BASE}${name}-3840.webp 3840w`,
 });
 
 export const SHYRAK_ASSETS = {
-  /** Home and talk: the night forest with the campfire and the live Shyraq (2.9 s seamless loop, 60 fps). */
+  /** Home and talk: the night forest with the campfire and the live Shyraq (2.7 s seamless loop, 30 fps). */
   forest: scene("scene-forest"),
   /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
   /** Intro line 5: the owner's screenshot 02 (Bookser at the moonlit window), a still. */
-  introWindow: { hq: [], lite: [], poster: BASE + "intro-5.webp" } as SceneMedia,
+  introWindow: { uhd: [], hq: [], lite: [], poster: BASE + "intro-5.webp" } as SceneMedia,
   /** Clean campfire crackle, 24 s seamless loop at -23 LUFS (synthesised offline: the recording's crackle sat
    *  under music and hiss). Ogg first; the m4a is for Safari before 17. Fetched only after the first tap. */
   fireAudio: [BASE + "fire-loop.ogg", BASE + "fire-loop.m4a"],
@@ -43,12 +49,17 @@ export function preferHq() {
   return apple || window.matchMedia("(min-width: 1024px)").matches;
 }
 
+/** A screen that shows the 3840 px rendition: the app, or 2000+ device pixels across. */
+export function preferUhd() {
+  return isNativeApp || Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2000;
+}
+
 /** The first rendition this browser can play, or null. */
 export function pickVideo(media: SceneMedia, hq = preferHq()): string | null {
   const probe = document.createElement("video");
-  const list = hq ? [...media.hq, ...media.lite] : [...media.lite, ...media.hq];
+  const list = hq ? [...(preferUhd() ? media.uhd : []), ...media.hq, ...media.lite, ...media.uhd] : [...media.lite, ...media.hq];
   for (const url of list) {
-    const type = url.includes("-hevc") ? 'video/mp4; codecs="hvc1"' : 'video/mp4; codecs="avc1.640028"';
+    const type = url.includes("-hevc") ? 'video/mp4; codecs="hvc1.2.4.L153.B0"' : 'video/mp4; codecs="avc1.640028"';
     if (probe.canPlayType(type)) return url;
   }
   return null;

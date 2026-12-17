@@ -133,7 +133,7 @@ export function ForestScene({ mascot, label, onMascot, media = SHYRAK_ASSETS.for
   const recorded = !!media && (poster || playing);
   return <div className="sh-scene" data-recorded={recorded || undefined}>
     {!recorded && <><Backdrop align={portrait ? "xMinYMax" : "xMidYMax"} /><Campfire /><Fireflies /></>}
-    {media && poster && <img className="sh-scene-media" src={media.poster} alt="" decoding="async" onError={() => setPoster(false)} />}
+    {media && poster && <img className="sh-scene-media" src={media.poster} srcSet={media.posterSet} sizes="100vw" alt="" decoding="async" onError={() => setPoster(false)} />}
     {media && video && <video className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
       disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => { setVideo(null); setPlaying(false); }} />}
     {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>{!recorded && mascot}</button>}

@@ -92,7 +92,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
     }}>
     {/* The page picture, full-bleed on the left (portrait: on top); the forest when the page has none. */}
     <div className="sh-reader-scene" aria-hidden={false}>
-      <img className="sh-reader-fallback" src={SHYRAK_ASSETS.forest.poster} alt="" decoding="async" />
+      <img className="sh-reader-fallback" src={SHYRAK_ASSETS.forest.poster} srcSet={SHYRAK_ASSETS.forest.posterSet} sizes="100vw" alt="" decoding="async" />
       {p.els.scene}
       {/* Page turns at the screen edges (portrait: the picture's lower corners). */}
       {!p.finished && <>
