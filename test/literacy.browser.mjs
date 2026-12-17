@@ -71,7 +71,9 @@ try {
     await q.waitFor({ state: "hidden" });
     // Merely turning pages is a quiet comprehension exercise, with no card or book credit.
     await page.waitForURL(path("library"));
-    assert.deepEqual(await page.locator(".shelf-stats dd").allTextContents(), ["0","12"]);
+    // Campfire shell: the coins are in the bar's pill; the classic shell keeps its stats under Shyraq's bubble.
+    if (await page.locator(".sh-page-bar").count()) assert.equal((await page.locator(".sh-page-bar .sh-coin-pill b").textContent()).trim(), "12");
+    else assert.deepEqual(await page.locator(".shelf-stats dd").allTextContents(), ["0","12"]);
     await page.locator(".shelf-topics").waitFor();
     assert.equal(await page.locator(".study-links, .modo-sheet").count(), 0);
     await page.goto(base + "/library?profile=ten");

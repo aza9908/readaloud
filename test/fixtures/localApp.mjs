@@ -64,7 +64,7 @@ export async function start({ books, withOlderReader = false, engine = "chromium
   } });
   app.listen(0, "127.0.0.1");
   await once(app, "listening");
-  const vite = await preview({ logLevel: "error", preview: { port, strictPort: true, host: "127.0.0.1",
+  const vite = await preview({ logLevel: "error", build: { outDir: process.env.UX_DIST || "dist" }, preview: { port, strictPort: true, host: "127.0.0.1",
     proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
   const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined,
     args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });

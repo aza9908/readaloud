@@ -211,7 +211,6 @@
   .landing-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: var(--s4) 3rem; border-radius: 0 0 2.5rem 2.5rem; }
   .landing-phone { margin-left: -.5rem; margin-right: calc(1rem - var(--pad)); }
 }
-.landing-meet { margin-bottom: var(--s1); }
 
 /* ── Landing: features and questions ───────────────────────────────────── */
 .landing-section { width: min(100%, 64rem); margin: 3rem auto 0; }

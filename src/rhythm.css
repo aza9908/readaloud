@@ -34,7 +34,6 @@
 .landing-cta { margin-bottom: 5px; }
 .shyraq-listen-hero { margin-bottom: 6px; }
 .guide-welcome-buttons { gap: 12px; }
-.guide-landing[data-step="sign-in"] .guide-welcome-buttons > :not(:last-child) { margin-bottom: 5px; }
 .tricky-actions { gap: 12px 8px; }
 .tricky-actions .tricky-syllables-play { margin-bottom: 4px; }
 /* Shyraq's stop and chat buttons stacked beside his bubble keep 8 px below the paper edge. */

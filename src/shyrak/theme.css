@@ -120,3 +120,29 @@ html[data-shell="shyrak"][data-child] .reader-page .reading-canvas {
   html[data-shell="shyrak"][data-child] .reader-page:has(> figure) > figure { order: -1; position: sticky; top: calc(7rem + env(safe-area-inset-top)); }
   html[data-shell="shyrak"][data-child] .reader-page:has(> figure) > :not(figure, .reading-canvas) { grid-column: 1 / -1; }
 }
+
+/* ── Outside the child screens: welcome, parent code, parent area (design QA 2026-12-17) ──────────
+   They were still the classic night purple (dark) and purple ink (day) while every child screen is the
+   campfire. The same warm tokens here, so «Войти», the parent code and the dashboard match the shelf. */
+html[data-shell="shyrak"].dark:not([data-child]) {
+  --text: #f6ecd9; --text-soft: #cbbda6; --outline: #c8923a; --selected: #f6d98a; --on-selected: #3a2208; --night: #3a2414;
+  --lilac: #3a2617; --paper: #140d09; --paper-raised: #241811; --line: #4a3020; --line-deep: #0a0604;
+  --bar-glass: rgb(20 13 9 / .88); --hero-sky: linear-gradient(160deg, #3a2414 0%, #24160d 50%, #140d09 100%);
+  --guide-focus: #f6d98a; --on-flame: #3a2208; --glass: rgba(36, 24, 17, .95); --stage-button: #f6d98a; --stage-button-ink: #3a2208;
+  --card-soft: 0 1px 0 #0a0604, 0 12px 24px -20px rgb(0 0 0 / .8);
+  --surface: #241811; --edge: #4a3020; --ink: #f6ecd9; --muted: #cbbda6; --accent: #b85a24; --accent-ink: #f0debf; --accent-panel: #3a2617; --canvas: #140d09;
+}
+html[data-shell="shyrak"].dark:not([data-child]) body { background: #140d09; }
+html[data-shell="shyrak"]:not(.dark):not([data-child]) {
+  --text: #3a2414; --text-soft: #6b5440; --outline: #8a5e30; --selected: #3a2414; --on-selected: #fbf3e3; --night: #3a2414;
+  --lilac: #f3e6cc; --line: #e8d6b4; --line-deep: #d2b88c; --guide-focus: #8a5e30; --on-flame: #3a2208;
+  --ink: #3a2414; --muted: #6b5440; --accent: #8a5e30; --accent-ink: #8a4a1c; --accent-panel: #f3e6cc;
+  --card-soft: 0 1px 0 #e8d6b4, 0 12px 24px -20px rgb(90 58 32 / .45);
+}
+html[data-shell="shyrak"].dark .welcome-shell { background: radial-gradient(90% 60% at 30% 0%, #2a1a0f 0%, transparent 70%), #140d09; color: var(--text); }
+html[data-shell="shyrak"].dark .welcome-shell .guide-landing-stage::before { background: #3a2617; box-shadow: 0 0 0 .85rem #24160d; }
+html[data-shell="shyrak"].dark .welcome-shell .guide-bubble { box-shadow: 0 4px 0 #0a0604; }
+/* The campfire gold for the one primary action of the welcome page, in both looks. */
+html[data-shell="shyrak"] .welcome-shell { --flame-fill: linear-gradient(180deg, #f6d98a 0%, #d9a44a 100%); --ember: #8a5a1c; }
+/* A jump to «Начать» stops below the sticky bar instead of under it. */
+#start { scroll-margin-top: calc(clamp(4rem, 7vw, 5.65rem) + 8px); }

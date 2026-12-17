@@ -286,11 +286,14 @@ async function check(screen) {
     // WebKit never loads a lazy image that stays off screen, and the shelf is longer now: bring it into view first.
     await cover("atlas").scrollIntoViewIfNeeded();
     await cover("atlas").evaluate(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise(done => { img.onload = img.onerror = done; }));
-    await page.getByRole("link", { name: "К полке", exact: true }).click();
+    // The campfire shelf has no «К полке» tab or bottom tab bar (design QA 2026-12-17): the shelf sits under its bar.
+    const toShelf = page.getByRole("link", { name: "К полке", exact: true });
+    if (await toShelf.count()) await toShelf.click();
     await page.waitForFunction(() => {
       const shelf = document.querySelector(".shelf-books").getBoundingClientRect();
-      return shelf.top >= document.querySelector(".child-bar").getBoundingClientRect().bottom - 1 &&
-        shelf.top < document.querySelector(".child-tabs").getBoundingClientRect().top;
+      const bar = document.querySelector(".child-bar, .sh-page-bar").getBoundingClientRect();
+      const tabs = document.querySelector(".child-tabs")?.getBoundingClientRect().top ?? innerHeight;
+      return shelf.top >= bar.bottom - 1 && shelf.top < tabs;
     });
     await inspect("jackets");
     assert.equal(await page.getByRole("group", { name: "Возраст читателя" }).count(), 0);
@@ -370,7 +373,7 @@ async function check(screen) {
     await inspect("shelf");
     const lang = shelfLanguages(page);
     async function checkRewards({ code, title, time, badge, close, menu, cards, album, space }) {
-      await page.locator(`.child-tabs[lang="${code}"]`).waitFor();
+      await page.locator(`.child-tabs[lang="${code}"], .sh-page-bar[lang="${code}"]`).first().waitFor();
       assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("bookser.guide.preferences")).language), code);
       await button(title).click();
       const dialog = page.getByRole("dialog", { name: title, exact: true });

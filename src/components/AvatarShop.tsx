@@ -208,7 +208,7 @@ export function AvatarShop({ open, uid, profile, language, onClose, onChanged, i
                   <AvatarPortrait def={def} size={78} locked={!isOwned} language={language} />
                   {fresh === def.id && <span className="hero-unlock" aria-hidden="true"><LockOpen size={22} strokeWidth={2.6} /></span>}
                   <p className="hero-name">{def.name[language] ?? def.name.ru}</p>
-                  <span className="hero-rarity" style={{ color: RARITY_COLOR[def.rarity] }}>
+                  <span className="hero-rarity" data-rarity={def.rarity} style={{ color: RARITY_COLOR[def.rarity] }}>
                     {RARITY_LABEL[def.rarity][language] ?? RARITY_LABEL[def.rarity].ru}
                   </span>
                   {def.tournamentOnly && !isOwned ? (

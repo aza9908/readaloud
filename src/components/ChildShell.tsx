@@ -16,6 +16,11 @@ import type { Achievement, ChildProfile, ReadingSession } from "@/lib/types";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "./GuidePreferences";
 import { ShyraqSays } from "./ShyraqSays";
+import { shyrakShell } from "@/lib/shell";
+import { CoinPill, RoundButton } from "@/shyrak/ui";
+import { SHYRAK_COPY } from "@/shyrak/copy";
+import "@/shyrak/shyrak.css";
+import "@/shyrak/pages.css";
 
 const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, heroes: Sparkles, progress: Medal };
 
@@ -27,6 +32,7 @@ const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, 
 export function ChildBar({ profile }: { profile: ChildProfile }) {
   const [, navigate] = useLocation();
   const { language } = useGuidePreferences();
+  if (shyrakShell) return <CampfireBar profile={profile} />;
   const streak = liveStreak(profile, new Date());
   const streakLabel = HOME[language].streakDays(dayCount(language, streak));
   return <header className="world-bar library-bar child-bar" lang={language}>
@@ -42,12 +48,31 @@ export function ChildBar({ profile }: { profile: ChildProfile }) {
 }
 
 /**
+ * The campfire shell's bar on every child page beside home (design QA 2026-12-17): ONE navigation model.
+ * Home (the fire with its HUD) is the hub; every other child page has the same wooden back button to it,
+ * the reader, the coins and settings, and no bottom tab bar. 48 px controls on one centre line.
+ */
+function CampfireBar({ profile }: { profile: ChildProfile }) {
+  const [, navigate] = useLocation();
+  const { language } = useGuidePreferences();
+  const c = SHYRAK_COPY[language] ?? SHYRAK_COPY.ru;
+  const coins = profile.coins ?? 0;
+  return <header className="sh-page-bar" lang={language}>
+    <RoundButton icon="back" tone="wood" label={CHILD_NAV[language].home} onClick={() => navigate(`/home?profile=${encodeURIComponent(profile.id)}`)} />
+    <div className="sh-page-who"><ProfileAvatar profileId={profile.id} value={profile.avatar} size={40} language={language} /><span>{profile.name}</span></div>
+    <div className="sh-page-actions"><CoinPill coins={coins} label={c.coins(coins)} /><GuideSettingsButton /></div>
+  </header>;
+}
+
+/**
  * Bottom tabs. Links, not buttons: each tab is a place with its own address, and the library
  * also offers quick access to rewards and activities without leaving the shelf.
  */
 export function ChildTabBar({ profileId, current }: { profileId: string; current: ChildTab }) {
   const { language } = useGuidePreferences();
   const labels = TAB_LABEL[language] ?? TAB_LABEL.ru;
+  // The campfire shell has no tab bar: its pages go back to the fire (CampfireBar).
+  if (shyrakShell) return null;
   return <nav className="child-tabs" lang={language} aria-label={CHILD_NAV[language].sections}>
     <ul>
       {childTabs.map(tab => {

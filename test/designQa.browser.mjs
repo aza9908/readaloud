@@ -1,0 +1,57 @@
+// Design guard (owner review 2026-12-17, «кнопки криво стоят», «ту кнопку сложно найти»): the checks of
+// test/designChecks.mjs on the welcome page, the campfire shelf, home and the Market, RU/KK/EN × night/day,
+// from a 320 px phone to a desktop. Fails on: buttons in one row with different tops or heights, stacked buttons
+// with different left edges or widths, the primary action off the first screen, purple or teal on a campfire
+// child screen, sideways scroll or cut labels. Spacing off the 4-px scale is printed for review.
+// After the local-data build: node test/designQa.browser.mjs
+import { start, base } from "./fixtures/localApp.mjs";
+import { designIssues, designFailures } from "./designChecks.mjs";
+
+const sizes = (process.env.SIZES || "320x568,390x844,844x390,820x1180,1440x900").split(",").map(s => s.split("x").map(Number));
+const h = await start({});
+const bad = [];
+const report = (label, issues) => {
+  const fail = designFailures(issues);
+  console.log(label, fail.length ? "✗ " + fail.join(" | ") : "ok", issues.spacing?.length ? `(spacing to review: ${issues.spacing.length})` : "");
+  if (fail.length) bad.push([label, fail]);
+};
+try {
+  for (const [width, height] of sizes) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
+    const touch = width < 1000;
+    const tag = `${width}x${height} ${language} ${dark ? "dark" : "light"}`;
+    const prefs = { language, spoken: false, effects: false, warmup: false };
+    // The welcome page, sign-in step, as a family sees it before any account.
+    const context = await h.browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch, colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
+    await context.addInitScript(({ prefs, dark }) => { localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", dark ? "dark" : "light"); localStorage.setItem("bookser.guide.intro", "seen"); }, { prefs, dark });
+    const welcome = await context.newPage();
+    await welcome.goto(base);
+    await welcome.locator('#start[data-step="sign-in"] .sign-in-stack').waitFor({ timeout: 60000 });
+    await welcome.locator("#start").evaluate(el => el.scrollIntoView({ block: "start" }));
+    await welcome.evaluate(() => document.fonts.ready); await welcome.waitForTimeout(250);
+    report(`${tag} sign-in`, await designIssues(welcome, { root: "#start" }));
+    await context.close();
+
+    const s = await h.open({ width, height, touch, scale: 1, prefs, dark });
+    await s.context.addInitScript(() => { localStorage.setItem("bookser.onboarding", "off"); });
+    await s.page.addLocatorHandler(s.page.locator(".reward-sheet"), async sheet => { await sheet.locator("button").last().click(); });
+    await s.page.goto(`${base}/library?profile=kid`);
+    await s.page.locator("[data-book-id]").first().waitFor({ timeout: 60000 });
+    await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(250);
+    report(`${tag} shelf`, await designIssues(s.page, { root: ".library-shell" }));
+    await s.page.goto(`${base}/home?profile=kid`);
+    await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
+    await s.page.waitForTimeout(250);
+    report(`${tag} home`, await designIssues(s.page, { root: ".sh-hud" }));
+    await s.page.locator(".sh-market-button").click();
+    for (const tab of [0, 1, 2]) {
+      await s.page.locator(".sh-market .sh-tabs [role=tab]").nth(tab).click();
+      await s.page.waitForTimeout(250);
+      // A list of equal offers: no single primary action to check.
+      const issues = await designIssues(s.page, { root: ".sh-market" });
+      report(`${tag} market ${tab}`, { ...issues, primary: [] });
+    }
+    await s.context.close();
+  }
+} finally { await h.stop(); }
+console.log(bad.length ? `${bad.length} screens fail` : "OK");
+if (bad.length) process.exit(1);
