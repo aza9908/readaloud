@@ -1,6 +1,6 @@
 /**
- * Campfire crackle. Plays the crackle cut from the prototype recordings (public/shyrak/fire-loop.*),
- * otherwise a seamless 6-second loop synthesised once with WebAudio (a low rumble of filtered noise plus
+ * Campfire crackle. Plays the clean 24-second crackle loop (public/shyrak/fire-loop.*, synthesised offline
+ * by scripts/shyrak-media/fire_synth.py), otherwise a seamless 6-second loop synthesised once with WebAudio (a low rumble of filtered noise plus
  * random crackles). Starts only after a user gesture, never while a microphone is open: callers
  * pass `hold` while reading or talking, and the sound fades out at once.
  */
