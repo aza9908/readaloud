@@ -536,7 +536,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <label className="tale-rights">
           <input type="checkbox" checked={rights} onChange={event => { rightsFromWiki.current = false; setRights(event.target.checked); }} />
           <span className="tale-check" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>
-          <span>{c.rights}</span>
+          <span>{shots.some(shot => shot.state === "done") ? m.rightsPhoto : c.rights}</span>
         </label>
         <p className="tale-privacy"><ShieldCheck size={18} strokeWidth={2.4} aria-hidden="true" />{c.privacy}</p>
 

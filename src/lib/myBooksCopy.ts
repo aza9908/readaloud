@@ -41,6 +41,7 @@ const ru = {
   matureTitle: "Нужен взрослый",
   mature: "В книге есть страшные или взрослые места. Добавить её может только родитель, с родительским кодом.",
   coverPhoto: "Обложка с фото",
+  rightsPhoto: "Это моя книга, добавляю её для личного чтения в семье",
   // Mode chooser
   howToRead: "Как будем читать?",
   modeAloud: "Читаю вслух",
@@ -113,6 +114,7 @@ const kk: Copy = {
   matureTitle: "Үлкен адам керек",
   mature: "Кітапта қорқынышты немесе үлкендерге арналған жерлер бар. Оны тек ата-ана кодымен қоса алады.",
   coverPhoto: "Суреттен мұқаба",
+  rightsPhoto: "Бұл менің кітабым, оны отбасында жеке оқу үшін қосамын",
   howToRead: "Қалай оқимыз?",
   modeAloud: "Дауыстап оқимын",
   modeAloudHint: "Курсор дауысыңның соңынан жүреді, оқығаныңа тиын",
@@ -180,6 +182,7 @@ const en: Copy = {
   matureTitle: "A grown-up is needed",
   mature: "This book has scary or grown-up parts. Only a parent can add it, with the parent code.",
   coverPhoto: "Photo cover",
+  rightsPhoto: "This is my book, added for personal reading in our family",
   howToRead: "How shall we read?",
   modeAloud: "I read aloud",
   modeAloudHint: "The cursor follows your voice, coins for reading",

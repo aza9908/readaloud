@@ -128,7 +128,7 @@ try {
   assert.match(await sheet.getByLabel("Текст сказки").inputValue(), /Колючка-Пушок[\s\S]+малиновым вареньем/);
   await sheet.getByLabel("Название").fill("Ёжик и белка");
   assert.equal(await sheet.getByRole("group", { name: /Язык сказки/ }).getByRole("button", { name: "Русский", exact: true }).getAttribute("aria-pressed"), "true");
-  await sheet.getByText(/Это моя сказка или книга/).click();
+  await sheet.getByText("Это моя книга, добавляю её для личного чтения в семье", { exact: true }).click();
   await sheet.getByLabel("Название").scrollIntoViewIfNeeded();
   await shot("4-review-text");
   await sheet.getByRole("button", { name: "Дальше: страницы", exact: true }).click();
