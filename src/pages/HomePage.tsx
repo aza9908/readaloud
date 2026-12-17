@@ -26,6 +26,8 @@ import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { expandInto } from "@/lib/motion";
 import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
+import { shyrakShell } from "@/lib/shell";
+import { Bookser } from "@/shyrak/Bookser";
 
 function GoalRing({ done, goal, label }: { done: number; goal: number; label: string }) {
   const share = Math.min(1, goal ? done / goal : 0);
@@ -130,7 +132,7 @@ export default function HomePage() {
         {path === null ? <div className="path-skeleton" role="status" aria-label={CHILD_NAV[language].loading}>{[0, 1, 2].map(i => <span key={i} className="skeleton skeleton-node" data-lane={i} />)}</div>
           : path.length ? <ReadingPath nodes={path} books={byId} onOpen={open} labels={{ done: c.done, current: c.current, next: c.next, read: c.read }} />
           : <div className="kid-card empty-state">
-              <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
+              {shyrakShell ? <Bookser size={96} mood="hello" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
               <h3>{c.emptyTitle}</h3><p>{c.emptyText}</p>
               <Link href={`/library?profile=${encodeURIComponent(profile.id)}`} className="world-secondary">{c.toBooks}</Link>
             </div>}

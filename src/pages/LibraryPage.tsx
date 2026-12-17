@@ -392,7 +392,7 @@ export default function LibraryPage() {
             )}
             {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
               <div className="kid-card empty-state col-span-full">
-                {shyrakShell ? <Bookser size={96} still /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
+                {shyrakShell ? <Bookser size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.noTopic}</h3>
                 <p>{c.tryTopic}</p>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
@@ -408,7 +408,7 @@ export default function LibraryPage() {
 
             {books?.length === 0 && (
               <div className="kid-card empty-state col-span-full">
-                {shyrakShell ? <Bookser size={96} still /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
+                {shyrakShell ? <Bookser size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.empty}</h3>
                 <p>{c.starter(STARTER_COUNT)}</p>
                 <button
@@ -421,23 +421,19 @@ export default function LibraryPage() {
                 <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
-            {/* «Мои книги» leads the shelf once it has a book; empty, it waits under the library (design QA 2026-12-17). */}
-            {books && topic === "all" && (ownEntries.length > 0 || !shyrakShell) && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+            {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
               onOpen={openBook} onAdd={startUpload} />}
             {shelves?.map(shelf => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
                   <div className="book-grid" role="list">
                     {shelf.entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={openBook}
-                      primary={!(topic === "all" && ownEntries.length) && shelf === shelves?.[0] && index === 0}
                       fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
                   </div>
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
                   primary={!(topic === "all" && ownEntries.length) && shelf === shelves?.[0]}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
-            {books && topic === "all" && !ownEntries.length && shyrakShell && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
-              onOpen={openBook} onAdd={startUpload} />}
             {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
               <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
               <p className="font-display font-bold text-ink dark:text-white">{c.more(STARTER_COUNT)}</p>

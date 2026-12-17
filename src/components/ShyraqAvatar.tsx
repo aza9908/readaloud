@@ -24,19 +24,17 @@ export function ShyraqAvatar(props: Parameters<typeof DrawnShyraqAvatar>[0]) {
   return shyrakShell ? <RealBookser {...props} /> : <DrawnShyraqAvatar {...props} />;
 }
 
-function RealBookser({ subscribeVoiceLevel, playing, mood = "hello" }: Parameters<typeof DrawnShyraqAvatar>[0]) {
-  const rig = useRef<HTMLSpanElement>(null);
-  useEffect(() => subscribeVoiceLevel((level: number) => {
-    rig.current?.style.setProperty("--voice-level", level.toFixed(2));
-  }), [subscribeVoiceLevel]);
+function RealBookser({ subscribeVoiceLevel, playing, mood = "hello", paused }: Parameters<typeof DrawnShyraqAvatar>[0]) {
   return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood}>
-    <span className="shyraq-rig" ref={rig}><Bookser front mood={mood} playing={playing} /></span>
+    <span className="shyraq-rig"><Bookser mood={mood} playing={playing} paused={paused} subscribeVoiceLevel={subscribeVoiceLevel} /></span>
   </span>;
 }
 
 function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
   subscribeVoiceLevel: SubscribeVoiceLevel;
   playing: boolean;
+  /** Campfire shell: hold Bookser's loop on its still (the reader's microphone is listening). */
+  paused?: boolean;
   mood?: ShyraqMood;
   subscribeBeat?: SubscribeBeat;
   listeningLevel?: { readonly current: number };

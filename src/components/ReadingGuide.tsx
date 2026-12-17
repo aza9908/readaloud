@@ -78,7 +78,7 @@ export function ReadingGuide({ language, bookLanguage, listening, playing, issue
     <aside className="reader-guide" lang={language} aria-label={labels.title} data-speaking={playing} data-retry={!!issue && !spokenWord}
       data-heat={heat} data-cheer={cheering} data-mood={mood}>
       <span className="shyraq-says-art reader-guide-art">
-        <ShyraqAvatar tickleSound={effects && spoken && !listening && !issue && language} subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} subscribeBeat={subscribeBeat} />
+        <ShyraqAvatar tickleSound={effects && spoken && !listening && !issue && language} subscribeVoiceLevel={subscribeVoiceLevel} playing={playing} mood={mood} subscribeBeat={subscribeBeat} paused={listening} />
       </span>
       {/* His words sit in a speech bubble right next to him, like on the welcome screen. */}
       <div className="reader-guide-copy shyraq-says-bubble">

@@ -16,3 +16,8 @@ blurred or cropped, no upscaling.
   prototype's music, birdsong and AAC hiss (tonal lines at 1 kHz and 8 kHz, a 16 kHz codec shelf) and could
   not be cleaned without artefacts. Ogg first; m4a (AAC 112k) for Safari before 17. Fetched only after a tap.
 - skin-{classic,moon,emerald,amethyst,gold}.webp: Market flame pictures, rec-c 18.0 s, 300 px with a soft round mask.
+- bookser/rig/ (and rig/s/, 3/8 size): Bookser's 2.5D rig, the one mascot (src/shyrak/Bookser.tsx,
+  bookserRig.ts). Source: the front-facing «Классика» in the owner's Market screenshot 05, super-resolved
+  with Real-ESRGAN x4plus (workflow bookser-sr, branch assets/bookser-sr), cut by
+  scripts/shyrak-media/rig_cut.py into body (pupils and mouth painted out), pupils, mouth, the real spark,
+  and the still (first paint, reduced motion). Geometry in src/shyrak/bookserRig.json.
