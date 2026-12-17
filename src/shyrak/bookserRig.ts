@@ -15,10 +15,15 @@
  * Frame rate is capped (30 fps, 20 for small sizes); the caller stops it off-screen and while the mic listens.
  */
 import geo from "./bookserRig.json";
+import type { VoiceShape } from "@/lib/guideArticulation";
+import { mouthPose, stepPose, QUIET_MOUTH, REST_MOUTH, type MouthPose } from "./bookserMouth";
+
+/** Without a viseme (a level only): a plain open vowel scaled by loudness. */
+const LOUDNESS: VoiceShape = { round: 0.1, wide: 0.5, opening: 0.85, seal: 0 };
 
 export type RigMood = "idle" | "speaking" | "happy" | "thinking" | "sleepy";
 export interface RigHandle {
-  setMood(m: RigMood): void; setLevel(v: number): void; celebrate(): void; start(): void; stop(): void; destroy(): void;
+  setMood(m: RigMood): void; setLevel(v: number, shape?: VoiceShape): void; celebrate(): void; start(): void; stop(): void; destroy(): void;
   /** Draw one frame at a given time (ms) with a fixed step: deterministic tests and captures. Resolves once the layers are in. */
   renderAt(now: number, dt?: number): Promise<void>;
 }
@@ -69,6 +74,8 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   let L: Layers | undefined;
   let mood: RigMood = "idle";
   let level = 0, levelS = 0;
+  let voiceShape: VoiceShape | undefined;
+  const pose: MouthPose = { ...REST_MOUTH }, target: MouthPose = { ...REST_MOUTH };
   const weight: Record<RigMood, number> = { idle: 1, speaking: 0, happy: 0, thinking: 0, sleepy: 0 };
   const blend = (key: keyof typeof LOOK.idle) => MOODS.reduce((sum, m) => sum + weight[m] * LOOK[m][key], 0);
   let swayPhase = 0;   // an integrated phase: changing the rate never jumps
@@ -76,7 +83,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   const t0 = performance.now();
   // state
   const pupil = { x: 0, y: 0, tx: 0, ty: 0, next: 0 };
-  let blinkAt = performance.now() + rand(1500, 4000), blink = 0, lidRest = 0, mouthOpen = 1;
+  let blinkAt = performance.now() + rand(1500, 4000), blink = 0, lidRest = 0;
   let scale = 1;
 
   function size() {
@@ -172,14 +179,33 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       }
       fctx.restore();
     });
-    // mouth: opens from the upper lip with the voice (envelope: attack 80 ms, release 200 ms, limited range)
+    // mouth: lip-sync. While he speaks the pose follows the guide's viseme (letters with timestamps, or the
+    // audio's formants), blended over ~65 ms (lips close in ~35 ms; at most ~12 shapes a second); between words it
+    // settles into a gentle closed smile; otherwise the mood's resting smile from the picture.
     levelS = smooth(levelS, Math.min(1, level), level > levelS ? 1 / 0.08 : 1 / 0.2, dt);
-    const speakOpen = 0.55 + 0.5 * Math.min(1, levelS * 1.3);
-    const target = blend("mouth") + weight.speaking * (speakOpen - LOOK.speaking.mouth);
-    mouthOpen = smooth(mouthOpen, target, 1 / 0.07, dt);
+    const speakingNow = weight.speaking > 0.5;
+    if (speakingNow && voiceShape && level > 0.035) mouthPose(voiceShape, level, target);
+    else if (speakingNow && !voiceShape && level > 0.05) mouthPose(LOUDNESS, level, target);
+    else if (speakingNow) { target.height = QUIET_MOUTH.height; target.width = QUIET_MOUTH.width; target.round = 0; }
+    else { target.height = blend("mouth"); target.width = 1; target.round = 0; }
+    stepPose(pose, target, dt, speakingNow);
     const m = geo.mouth;
-    const sx = 0.94 + 0.08 * Math.min(mouthOpen, 1.2);
-    fctx.drawImage(L.mouth, m.x + (m.w * (1 - sx)) / 2, m.y + 2, m.w * sx, m.h * mouthOpen);
+    const w = m.w * pose.width, h = m.h * pose.height, x = m.x + (m.w - w) / 2, y = m.y + 2;
+    if (pose.round < 0.98) {
+      fctx.globalAlpha = 1 - pose.round;
+      fctx.drawImage(L.mouth, x, y, w, h);
+    }
+    if (pose.round > 0.02) {
+      // rounded lips (о, у): the same mouth pixels seen through an oval
+      fctx.save();
+      fctx.globalAlpha = pose.round;
+      fctx.beginPath();
+      fctx.ellipse(x + w / 2, y + h * 0.55, w * 0.42, h * 0.5, 0, 0, Math.PI * 2);
+      fctx.clip();
+      fctx.drawImage(L.mouth, x - w * 0.1, y, w * 1.2, h * 1.05);
+      fctx.restore();
+    }
+    fctx.globalAlpha = 1;
   }
 
   function frame(now: number) {
@@ -248,7 +274,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
 
   return {
     setMood(m) { if (m !== mood) { mood = m; pupil.next = 0; } },
-    setLevel(v) { level = v; },
+    setLevel(v, shape) { level = v; voiceShape = shape; },
     celebrate() { /* he stands: no hop (owner, 2026-12-18) */ },
     async renderAt(now, dt = 1 / 60) { await loadRig(variant ?? "full"); if (!L) L = await loadRig(variant ?? "full"); draw(now, dt); },
     start() { if (running) return; running = true; last = 0; lastDraw = 0; raf = requestAnimationFrame(frame); },   // dt restarts: no jump on resume

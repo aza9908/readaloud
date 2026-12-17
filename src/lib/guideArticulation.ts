@@ -3,20 +3,31 @@ export type GlyphTiming = readonly [character: string, start: number, end: numbe
 type Cue = { start: number; end: number; shape: VoiceShape };
 
 export const restingMouth: VoiceShape = { round: 0, wide: 0, opening: 0, seal: 0 };
-const shapes = {
-  open: { round: .14, wide: .5, opening: 1, seal: 0 },
-  round: { round: 1, wide: .03, opening: .84, seal: 0 },
-  wide: { round: 0, wide: 1, opening: .57, seal: 0 },
-  soft: { round: .18, wide: .28, opening: .36, seal: 0 },
-  closed: { round: 0, wide: 0, opening: 0, seal: 1 },
+/** The seven classic mouth shapes (visemes). */
+export const shapes = {
+  open: { round: .14, wide: .5, opening: 1, seal: 0 },        // а ә я a
+  mid: { round: .05, wide: .62, opening: .8, seal: 0 },      // э е ё(after the glide) e
+  smile: { round: 0, wide: 1, opening: .55, seal: 0 },         // и ы і y i
+  roundOpen: { round: .82, wide: .03, opening: .86, seal: 0 },// о ө o
+  round: { round: 1, wide: 0, opening: .6, seal: 0 },        // у ү ұ ю u w
+  soft: { round: .18, wide: .28, opening: .32, seal: 0 },     // other consonants: slightly open
+  closed: { round: 0, wide: 0, opening: 0, seal: 1 },         // м б п m b p
 };
+export type Viseme = keyof typeof shapes;
+
+export function visemeFor(letter: string): Viseme | null {
+  if (/[аәяa]/iu.test(letter)) return "open";
+  if (/[оөo]/iu.test(letter)) return "roundOpen";
+  if (/[уұүюёuw]/iu.test(letter)) return "round";
+  if (/[иыіyij]/iu.test(letter)) return "smile";
+  if (/[еэe]/iu.test(letter)) return "mid";
+  if (/[мбпmbp]/iu.test(letter)) return "closed";
+  return /\p{L}/u.test(letter) ? "soft" : null;
+}
 
 function shapeFor(letter: string) {
-  if (/[аәяa]/iu.test(letter)) return shapes.open;
-  if (/[оөуұүёюou]/iu.test(letter)) return shapes.round;
-  if (/[иеэыіeyij]/iu.test(letter)) return shapes.wide;
-  if (/[мбпmbp]/iu.test(letter)) return shapes.closed;
-  return /\p{L}/u.test(letter) ? shapes.soft : restingMouth;
+  const viseme = visemeFor(letter);
+  return viseme ? shapes[viseme] : restingMouth;
 }
 
 export function buildMouthTrack(buffer: AudioBuffer, text: string, alignment?: readonly GlyphTiming[]) {

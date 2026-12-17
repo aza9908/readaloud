@@ -332,7 +332,8 @@ export function useGuideVoice() {
                 const upper = bandAverage(bins, binHz, 1850, 3300);
                 const air = bandAverage(bins, binHz, 4000, 5900);
                 const voiced = unit((low - air + 28) / 80);
-                const syllable = mouthAt(mouthTrack, audio.currentTime - startsAt);
+                // 40 ms look-ahead: lips close in time for м/б/п (co-articulation).
+                const syllable = mouthAt(mouthTrack, audio.currentTime - startsAt + .04);
                 const influence = recorded ? 1 : mouthTrack.length ? .73 : 0;
                 publishLevel(level * (.55 + .45 * voiced), {
                   round: syllable.round * influence + unit(.48 + (middle - upper) / 140) * voiced * (1 - influence),
