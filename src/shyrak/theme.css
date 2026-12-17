@@ -15,7 +15,8 @@ html[data-shell="shyrak"] {
   --sh-cream: #f6ecd9;
   --sh-grey: #a99b88;
   --sh-orange: #ffad5c;
-  --sh-ui: "Nunito", var(--font-system);
+  /* The prototype is set in the Apple system font (SF Pro); Inter is the open stand-in off Apple devices. */
+  --sh-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
   --sh-slab: "Roboto Slab", "PT Serif", Georgia, serif;
 }
 

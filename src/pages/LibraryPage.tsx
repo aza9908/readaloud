@@ -46,6 +46,9 @@ import { startedCopies } from "@/lib/libraryDedupe";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable } from "@/components/ChildShell";
 import shyraqFlame from "@/assets/companions/shyraq-flame.webp";
+import { shyrakShell } from "@/lib/shell";
+import { Bookser } from "@/shyrak/Bookser";
+import "@/shyrak/bookser.css";
 import { SpokenCaption } from "@/components/SpokenCaption";
 import { useIdleNudge, useSpokenLine } from "@/hooks/useSpokenLine";
 import { localDay, missionActive, missionCardIndex, readFirstRun } from "@/lib/firstRun";
@@ -368,7 +371,7 @@ export default function LibraryPage() {
             )}
             {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
               <div className="kid-card empty-state col-span-full">
-                <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
+                {shyrakShell ? <Bookser size={96} still /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.noTopic}</h3>
                 <p>{c.tryTopic}</p>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
@@ -384,7 +387,7 @@ export default function LibraryPage() {
 
             {books?.length === 0 && (
               <div className="kid-card empty-state col-span-full">
-                <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />
+                {shyrakShell ? <Bookser size={96} still /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.empty}</h3>
                 <p>{c.starter(STARTER_COUNT)}</p>
                 <button

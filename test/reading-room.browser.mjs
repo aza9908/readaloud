@@ -218,7 +218,7 @@ async function check(screen) {
     await page.locator(".guide-landing-languages button[lang=ru]").click();
     await button("Что мы будем делать?").click();
     await page.getByRole("status").filter({hasText:"Откроем сказку"}).waitFor();
-    await page.locator(".guide-landing-art canvas[data-ready=true]").waitFor();
+    await page.locator(".guide-landing-art :is(canvas[data-ready=true], .bookser img)").first().waitFor();
     await button("Продолжить к входу").click();
     await page.getByRole("heading", { name: "Начнём с родителя" }).waitFor();
     await button("Попробовать без входа").click();
@@ -456,7 +456,7 @@ async function check(screen) {
     const exploration = page.getByRole("dialog", { name: "Inside the story" });
     await exploration.getByRole("heading", { name: "What does Bruno find behind the shelf?" }).waitFor();
     const storyteller = exploration.locator(".scene-companion .shyraq-avatar");
-    await storyteller.locator("canvas[data-ready=true]").waitFor();
+    await storyteller.locator(":is(canvas[data-ready=true], .bookser img)").first().waitFor();
     assert.equal(await storyteller.getAttribute("data-mood"), "think");
     await exploration.getByRole("button", { name: "A jar of honey", exact: true }).click();
     await exploration.getByText("Take another look.").waitFor();

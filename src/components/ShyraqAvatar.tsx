@@ -3,7 +3,10 @@ import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { restingMouth } from "@/lib/guideArticulation";
 import { createMotion, type ShyraqBeat, type ShyraqMood } from "@/lib/shyraqMotion";
 import { tickleAt, laughDuration, type Tickle, type ConversationFlame, type FlameCue } from "@/lib/flameResponse";
-import { drawShyrak, SKINS } from "@/shyrak/drawShyrak";
+import { drawShyraq } from "@/lib/drawShyraq";
+import { shyrakShell } from "@/lib/shell";
+import { Bookser } from "@/shyrak/Bookser";
+import "@/shyrak/bookser.css";
 import { playTickle } from "@/lib/ticklePlayback";
 import { tickleClips, tickleReply } from "@/lib/shyraqTickle";
 import type { Language } from "@/lib/types";
@@ -12,7 +15,26 @@ import flame from "@/assets/companions/shyraq-flame.webp";
 export type { ShyraqBeat, ShyraqMood } from "@/lib/shyraqMotion";
 export type SubscribeBeat = (listener: (beat: ShyraqBeat) => void) => () => void;
 
-export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
+/**
+ * In the campfire shell Bookser is the real mascot from the owner's recordings (src/shyrak/Bookser.tsx);
+ * the drawn rig below is kept for VITE_SHELL=classic. Same DOM contract: .shyraq-avatar[data-speaking][data-mood]
+ * > .shyraq-rig carrying --voice-level.
+ */
+export function ShyraqAvatar(props: Parameters<typeof DrawnShyraqAvatar>[0]) {
+  return shyrakShell ? <RealBookser {...props} /> : <DrawnShyraqAvatar {...props} />;
+}
+
+function RealBookser({ subscribeVoiceLevel, playing, mood = "hello" }: Parameters<typeof DrawnShyraqAvatar>[0]) {
+  const rig = useRef<HTMLSpanElement>(null);
+  useEffect(() => subscribeVoiceLevel((level: number) => {
+    rig.current?.style.setProperty("--voice-level", level.toFixed(2));
+  }), [subscribeVoiceLevel]);
+  return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood}>
+    <span className="shyraq-rig" ref={rig}><Bookser front mood={mood} playing={playing} /></span>
+  </span>;
+}
+
+function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
   subscribeVoiceLevel: SubscribeVoiceLevel;
   playing: boolean;
   mood?: ShyraqMood;
@@ -141,8 +163,7 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
         mood: reply ? "cheerful" : shown, level: playing ? level : reply?.level ?? 0, shape: reply?.shape ?? shape, listening: listeningLevel?.current ?? 0,
         hit: beats.current.hit, miss: beats.current.miss, reduce, conversation, tickle: tickle.current, laughTime,
       });
-      // Bookser's look (cream flame, orange-rimmed eyes) on the same motion rig: moods, blinks, voice.
-      drawShyrak(ctx, pose, SKINS[0], { x: 0, y: 0 }, reduce);
+      drawShyraq(ctx, steadyBody && pose.flame ? { ...pose, flame: undefined } : pose);
       const expression = touched ? "laugh" : reply ? "cheerful" : conversation && conversation.cue !== "gold" ? conversation.cue : shown;
       if (element.dataset.expression !== expression) element.dataset.expression = expression;
       if (!element.dataset.ready) element.dataset.ready = "true";
