@@ -428,7 +428,7 @@ async function check(screen) {
     const meter = page.getByRole("progressbar", { name: "Read so far" });
     await page.waitForFunction(expected => document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
     assert.match(await meter.getAttribute("aria-valuetext"), /page 3 of 6/);
-    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + grown);
     const fontOK = await page.evaluate(async () => {
       const text = document.querySelector(".reading-canvas p");
       const fonts = await document.fonts.load('20px "Source Sans 3 Variable"', "Бруно Қоян English");

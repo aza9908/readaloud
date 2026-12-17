@@ -137,6 +137,10 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       <div className="sh-reader-caption">
         <span className="sh-caption"><span lang={p.book.language}>{p.book.title}</span> · <span className="reader-page-caption">{p.ui.pageOf(p.page + 1, p.book.pages.length)}</span></span>
         {p.els.rewards}
+        <div role="progressbar" aria-label={p.ui.progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent}
+          aria-valuetext={p.ui.progressText(p.percent, p.page + 1, p.book.pages.length)} className="sh-reader-progress">
+          <i style={{ transform: `scaleX(${Math.max(0, Math.min(100, p.percent)) / 100})` }} />
+        </div>
       </div>
       {p.els.mission}
       {p.els.surface}

@@ -177,3 +177,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 }
 /* The picture stays (a little dimmer) while the child reads; no filter on a full-screen image. */
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell[data-focus="reading"] .reader-illustration { opacity: .85; filter: none; }
+/* How much of the book is read: a slim bar under the caption (the classic toolbar's meter). */
+.sh-reader-progress { flex: 1 0 100%; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
+.sh-reader-progress i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffe08a); transform-origin: left; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-progress { background: #3a24141f; }
