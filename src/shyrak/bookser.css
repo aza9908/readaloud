@@ -1,29 +1,16 @@
-/* Bookser (Bookser.tsx): the real mascot with CSS-only life. */
-.bookser { --voice-level: 0; position: relative; display: inline-block; width: 100%; aspect-ratio: 550 / 670; line-height: 0; }
-.bookser img { width: 100%; height: 100%; object-fit: contain; display: block;
-  filter: drop-shadow(0 0 calc(6px + 14px * var(--voice-level)) #ffb35a99);
-  transform-origin: 50% 90%; animation: bookser-bob 3.2s ease-in-out infinite; }
-.bookser[data-speaking] img { animation-duration: 1.4s; }
-.bookser:is([data-mood="celebrate"], [data-mood="excited"], [data-mood="fire"], [data-mood="cheerful"], [data-mood="proud"]) img { animation-name: bookser-hop; animation-duration: 1.1s; }
-.bookser:is([data-mood="think"], [data-mood="curious"], [data-mood="listen"]) img { animation-name: bookser-lean; animation-duration: 3.6s; }
-.bookser[data-mood="sleep"] img { animation-duration: 5s; filter: brightness(.85) drop-shadow(0 0 6px #ffb35a66); }
-@keyframes bookser-bob { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3%) scale(1.015, .99); } }
-@keyframes bookser-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-8%) scale(.97, 1.04); } 70% { transform: translateY(0) scale(1.04, .96); } }
-@keyframes bookser-lean { 0%, 100% { transform: rotate(0) translateY(0); } 50% { transform: rotate(-4deg) translateY(-2%); } }
-/* On parchment a warm glow hides the thin dark edge left from the night recording. */
-html:not(.dark) .bookser img { filter: drop-shadow(0 0 2px #ffcf8a) drop-shadow(0 0 calc(8px + 14px * var(--voice-level)) #ffb35acc); }
-@media (prefers-reduced-motion: reduce) { .bookser img { animation: none; } }
-/* Inside the shared avatar box (ShyraqAvatar): the cut-out fills the square, feet at the bottom. */
-.shyraq-real .shyraq-rig { display: flex; align-items: flex-end; justify-content: center; }
-.shyraq-real .bookser { width: 74%; }
+/* Bookser (Bookser.tsx): the still for the first paint, the rig's canvas over it once it draws.
+   The box carries a margin of 12 % of his height on every side the picture for his glow, hop and sparks (RIG_PAD). */
+.bookser { --voice-level: 0; position: relative; display: inline-block; width: 100%; aspect-ratio: 796 / 952; line-height: 0; vertical-align: bottom; }
+.bookser .bookser-still { position: absolute; left: 11.57%; top: 9.68%; width: 76.86%; height: auto; display: block;
+  filter: drop-shadow(0 0 6px #ffb35a88); transition: opacity .2s; }
+.bookser .bookser-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bookser[data-live] .bookser-still { opacity: 0; }
+
+/* Inside the shared avatar box (ShyraqAvatar, a square): he stands centred, his base near the bottom. */
+.shyraq-real .shyraq-rig { position: relative; }
+.shyraq-real .bookser { position: absolute; top: 2%; left: 50%; height: 98%; width: auto; transform: translateX(-50%); }
 .bookser-skin { aspect-ratio: 1; }
-/* Front pose: a square picture, sharp, with a soft breathing scale. */
-.bookser-front { aspect-ratio: 1; }
-.bookser-front img { animation-name: bookser-breathe; animation-duration: 3s; }
-.bookser-front[data-speaking] img { animation-name: bookser-bob; animation-duration: 1.2s; }
-@keyframes bookser-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03, .985); } }
-.shyraq-real .bookser { width: 100%; }
-/* On light backgrounds the cream flame sits on a dark-brown plate with a copper ring (the Market card look). */
-html:not(.dark) .shyraq-real .shyraq-rig { background: radial-gradient(circle at 50% 42%, #3a2618, #1a100a 72%); border-radius: 50%;
-  box-shadow: 0 0 0 3px #a8703f, 0 4px 10px #3a241455; padding: 8%; box-sizing: border-box; }
-html:not(.dark) .bookser-front img { filter: drop-shadow(0 0 4px #ffb35a88); }
+.bookser-skin img { width: 100%; height: 100%; object-fit: contain; }
+/* On light pages he stands on a dark-brown plate with a copper ring (the Market card he comes from). */
+html:not(.dark) .shyraq-real .shyraq-rig { background: radial-gradient(circle at 50% 45%, #3a2618, #1a100a 72%); border-radius: 50%;
+  box-shadow: 0 0 0 3px #a8703f, 0 4px 10px #3a241455; }

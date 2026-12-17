@@ -12,3 +12,10 @@ Clean campfire sound (replaces the crackle cut from the recording):
     # normalise to -23 LUFS (measure I with ffmpeg ebur128, apply the gain), then:
     ffmpeg -i /tmp/fire-23.wav -c:a libvorbis -q:a 4 public/shyrak/fire-loop.ogg
     ffmpeg -i /tmp/fire-23.wav -c:a aac -b:a 112k -movflags +faststart public/shyrak/fire-loop.m4a
+
+Bookser's rig (front-facing «Классика», real pixels): crop screenshot 05's first Market card, super-resolve on
+Actions (push to assets/bookser-sr: .github/workflows/bookser-sr.yml, sr.py, Real-ESRGAN x4plus, then x2plus for
+the 4K masters), then cut the layers:
+
+    python3 -I scripts/shyrak-media/rig_cut.py skin-classic.png /tmp/rig --height 1024
+    cp /tmp/rig/*.webp public/shyrak/bookser/rig/ && cp -r /tmp/rig/s public/shyrak/bookser/rig/ && cp /tmp/rig/rig.json src/shyrak/bookserRig.json
