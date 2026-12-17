@@ -12,6 +12,10 @@ import { syllableContent } from "./SyllableDisplay";
 import type { Language } from "@/lib/types";
 import { BookserIcon } from "./BookserIcon";
 import { ShyraqAvatar } from "./ShyraqAvatar";
+import { shyrakShell } from "@/lib/shell";
+import shotRu from "@/assets/landing/reading-phone-ru.webp";
+import shotKk from "@/assets/landing/reading-phone-kk.webp";
+import shotEn from "@/assets/landing/reading-phone-en.webp";
 import hen from "@/assets/library/kurochka-01.webp";
 import camel from "@/assets/library/camel-horns-01.webp";
 import henny from "@/assets/library/henny-penny-01.webp";
@@ -24,7 +28,12 @@ const silentPreview = () => () => undefined;
 const SampleReader = lazy(() => import("./SampleReader"));
 
 // At thumbnail size the entire phone is one target. The same controls open at touch size.
+/** The campfire shell's landing shows a real shot of the new reader (scripts/landing-phone-shot.mjs). */
+const SHOTS: Record<Language, string> = { ru: shotRu, kk: shotKk, en: shotEn };
 function ReadingSample({ language }: { language: Language }) {
+  if (shyrakShell) return <div className="phone-screen phone-shot" aria-hidden="true">
+    <img src={SHOTS[language] ?? shotRu} width={480} height={932} alt="" decoding="async" />
+  </div>;
   const sample = LANDING[language].sample;
   const c = READER_COPY[language], guide = GUIDE_PANEL_COPY[language];
   const words = sample.text.split(" ");
