@@ -92,7 +92,7 @@
 .phone-open:focus-visible { outline: 1.3cqi solid var(--guide-focus); outline-offset: -2cqi; }
 .phone-frame:has(.phone-open:hover) .phone-activity { filter: brightness(1.06); }
 /* The whole phone opens the sample. Measure the miniature controls against the space inside
-   the bezel and reuse the reader's heading, syllable rules and character. */
+   the bezel and reuse the reader's heading and character. */
 .phone-screen svg { width: 5cqi; height: 5cqi; flex: none; stroke-width: 2.25; }
 .phone-book, .phone-options, .phone-size, .phone-guide, .phone-activity, .phone-reward,
 .phone-coins, .phone-tools, .phone-leaf small { display: flex; align-items: center; }

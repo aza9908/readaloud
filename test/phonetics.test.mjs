@@ -6,7 +6,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GuideSettingsContext } from "../src/hooks/useGuidePreferences.ts";
 import { WeeklyReport } from "../src/components/WeeklyReport.tsx";
-import { ReaderSettingsCard } from "../src/components/ReaderSettingsCard.tsx";
 import { FamilyReadingReport, SessionDetail } from "../src/components/FamilyReadingReport.tsx";
 import { TiynExplainer } from "../src/components/TiynExplainer.tsx";
 import { PATTERN_COPY, PATTERNS_BY_LANGUAGE, PHONETIC_REPORT, summaryLine } from "../src/lib/phoneticCopy.ts";
@@ -315,16 +314,15 @@ test("parent reports, coins and settings follow the UI language even when the st
   });
   const profile = { name: "Мирас", hardWords: { кувшин: 2 } };
   const labels = {
-    ru: ["Отчёт за неделю", "7 дней", "Подробный отчёт о чтении", "2 из 3", "Страница 2 из 7", "Что такое тиыны?", "Длинные слова по слогам"],
-    kk: ["Апталық есеп", "7 күн", "Оқу туралы толық есеп", "2 / 3", "7 беттің 2-беті", "Тиын қалай жиналады?", "Ұзын сөздерді буынға бөлу"],
-    en: ["Weekly report", "7 days", "Detailed reading report", "2 of 3", "Page 2 of 7", "How do coins work?", "Show syllables in long words"],
+    ru: ["Отчёт за неделю", "7 дней", "Подробный отчёт о чтении", "2 из 3", "Страница 2 из 7", "Что такое тиыны?"],
+    kk: ["Апталық есеп", "7 күн", "Оқу туралы толық есеп", "2 / 3", "7 беттің 2-беті", "Тиын қалай жиналады?"],
+    en: ["Weekly report", "7 days", "Detailed reading report", "2 of 3", "Page 2 of 7", "How do coins work?"],
   };
   for (const [language, expected] of Object.entries(labels)) {
     const html = renderToStaticMarkup(createElement(GuideSettingsContext.Provider, { value: { language } },
       createElement(WeeklyReport, { sessions: [saved], profile }),
       createElement(FamilyReadingReport, { sessions: [saved] }),
       createElement(SessionDetail, { session: { ...saved, completed: false } }),
-      createElement(ReaderSettingsCard, { profileId: "test", age: 6, name: profile.name }),
       createElement(TiynExplainer)));
     for (const text of expected) assert.ok(html.includes(text), text);
     for (const word of ["кувшин", "смутилась", "убежала"]) assert.ok(html.includes(`<bdi lang="ru">${word}</bdi>`));

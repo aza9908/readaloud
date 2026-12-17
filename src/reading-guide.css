@@ -912,23 +912,8 @@
   background: var(--surface); color: var(--text); font-weight: 800; }
 .question-summary li[data-verdict="right"] .question-mark { color: var(--good); }
 
-/* Syllables for the youngest readers (a 6–7 child by default, a parent's switch per child): a long
-   word is shown «при-бе-жа-ла». The hyphen is CSS content, not text, so the word element keeps
-   exactly the word the reading engine matches; `/ ""` keeps screen readers from reading it. The
-   syllables also take turns between the ink and a soft blue. The cursor lights the whole word,
-   including any syllables that wrap on a narrow screen. Once current or already read, it takes the
-   state's colour like any other word. */
-.reading-canvas .syl-split { white-space: nowrap; }
-/* A printed hyphen connects words. Give it a full space on each side visually, keeping one cursor target. */
+/* A printed hyphen in a practice card (tricky words, parent report): a little space on each side. */
 .word-hyphen { margin-inline: .23em; }
-.syl-unit, .sample-spelling .syl { display: inline-block; max-width: 100%; }
-.sample-spelling .syl-sep::before,
-.reading-canvas .syl-split .syl-sep::before { content: "-"; content: "-" / ""; margin: 0 .04em; }
-.reading-canvas .syl-split .syl-sep::before { color: color-mix(in srgb, currentColor 55%, transparent); font-weight: 500; }
-.reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 45%, #2f6fd6); }
-.dark .reading-canvas .syl-split .syl:nth-child(even) { color: color-mix(in srgb, currentColor 40%, #8fb8ff); }
-.reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl:nth-child(n) { color: inherit; }
-.reading-canvas .syl-split:is(.word-current, .word-read, .word-heard, .word-error, .word-narrated) .syl-sep::before { color: inherit; }
 .reading-canvas[data-band="6-7"] p { letter-spacing: .01em; word-spacing: .12em; line-height: 1.85; }
 
 /* Words with a meaning in the book's glossary: a dotted teal underline; a tap opens the bubble. */
@@ -961,12 +946,6 @@
 .glossary-bubble-listen:disabled { opacity: .55; }
 @keyframes glossary-pop { from { opacity: 0; transform: translateY(4px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .glossary-bubble { animation: none; } }
-
-/* Parent dashboard: reading settings for one child. */
-.reader-settings-row { display: flex; align-items: flex-start; gap: .7rem; cursor: pointer; }
-.reader-settings-row input { flex: none; width: 1.3rem; height: 1.3rem; margin-top: .15rem; accent-color: #0f8a7e; }
-.reader-settings-row span { display: grid; gap: .2rem; }
-.reader-settings-row small { color: var(--muted); font-size: .86rem; line-height: 1.35; }
 
 /* Keep the primary action and its shortcuts within reach, with real space
    reserved in the scroll flow even when Safari's toolbars expand. */
@@ -1002,8 +981,6 @@
 .reader-dock .reader-paused-actions { scroll-margin-block-end: calc(6.5rem + env(safe-area-inset-bottom)); }
 .reader-shell .word-audio-hint { font-size: .9375rem; line-height: 1.25; }
 .reader-shell .reader-page .reading-canvas { min-width: 0; }
-.reader-shell .reading-canvas .syl-split { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.reader-shell .reading-canvas .syl-split .syl { display: inline-block; max-width: 100%; }
 
 @media (max-width: 59.99rem), (max-height: 32rem) {
   .reader-dock .reader-controls[data-stay-visible="true"] {

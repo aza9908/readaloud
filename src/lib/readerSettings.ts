@@ -4,9 +4,8 @@
  * Type size: the youngest readers get bigger letters by default (philologist review, 2026-12-09:
  * «для самых маленьких шрифт другой, крупнее»). The child's own choice (A− / A+) is kept per
  * age band, so a big picture-book size never spills into a 12-14 classic.
- * Syllables (owner, 2026-12-11): long words are shown split by hyphens («при-бе-жа-ла») for a child
- * of 6–7; a parent can turn it on or off for each child in the dashboard. Display only: the word
- * element, its index and its text stay what the reading engine matches.
+ * Words are always shown whole (owner, 2026-12-17: no syllable splitting on the page). The old
+ * per-child switch `bookser.syllables.<pid>` may still sit in device storage; nothing reads it.
  *
  * Bands changed on 2026-12-11 (6-7, 8-9, 10-11, 12-14). A size chosen for an old band still counts:
  * 4-5 for 6-7, 10-12 for 10-11 and 12-14.
@@ -23,7 +22,6 @@ const OLD_TYPE_BAND: Partial<Record<AgeBand, string>> = { "6-7": "4-5", "10-11":
 type Store = Pick<Storage, "getItem" | "setItem">;
 const typeKey = (profileId: string, band: string) => `bookser.type.${profileId}.${band}`;
 const legacyTypeKey = (profileId: string) => "bookser.type." + profileId;
-const syllableKey = (profileId: string) => "bookser.syllables." + profileId;
 
 const valid = (size: number) => Number.isInteger(size) && size >= TYPE_MIN && size <= TYPE_MAX && size % 2 === 0;
 
@@ -47,27 +45,4 @@ export function saveReaderTypeSize(store: Store | undefined, profileId: string, 
   const next = Math.min(TYPE_MAX, Math.max(TYPE_MIN, Math.round(size / 2) * 2));
   try { store?.setItem(typeKey(profileId, band), String(next)); } catch { /* Session-only preference. */ }
   return next;
-}
-
-/** The parent's own choice for this child: "on", "off", or null when they never changed it. */
-export function syllableChoice(store: Store | undefined, profileId: string): "on" | "off" | null {
-  try {
-    const saved = store?.getItem(syllableKey(profileId));
-    return saved === "on" || saved === "off" ? saved : null;
-  } catch { return null; }
-}
-
-/** Hyphenated syllables are on by default for a child of 6–7 and off for older children. */
-export function syllablesDefault(age: number | undefined): boolean {
-  return bandForAge(readerAge(age)) === "6-7";
-}
-
-/** Whether this child's reader splits long words into syllables: the parent's choice, else the age default. */
-export function syllablesEnabled(store: Store | undefined, profileId: string, age?: number): boolean {
-  const choice = syllableChoice(store, profileId);
-  return choice ? choice === "on" : syllablesDefault(age);
-}
-
-export function setSyllablesEnabled(store: Store | undefined, profileId: string, on: boolean): void {
-  try { store?.setItem(syllableKey(profileId), on ? "on" : "off"); } catch { /* Session-only preference. */ }
 }

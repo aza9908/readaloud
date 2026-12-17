@@ -39,10 +39,9 @@ export function ageText(age: number, language: Language) {
 
 export function ageBandNote(age: number, language: Language) {
   const band = bandForAge(age);
-  const young = band === "6-7";
   const label = BAND_LABEL[band][language];
   const hint = BAND_HINT[band][language];
-  if (language === "kk") return `${label} · ${hint}.` + (young ? " Ұзын сөздер буынға бөлініп көрсетіледі." : "");
-  if (language === "en") return `${label} · ${hint}.` + (young ? " Longer words are split into syllables." : "");
-  return `Книги для ${label}: ${hint}.` + (young ? " Длинные слова показаны по слогам." : "");
+  if (language === "kk") return `${label} · ${hint}.`;
+  if (language === "en") return `${label} · ${hint}.`;
+  return `Книги для ${label}: ${hint}.`;
 }

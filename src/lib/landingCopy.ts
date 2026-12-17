@@ -27,7 +27,7 @@ export const LANDING: Record<Language, {
     ],
     faqTitle: "Вопросы родителей",
     faq: [
-      { q: "Для какого возраста Bookser?", a: "Для детей 6–14 лет. Книги разделены на группы 6–7, 8–9, 10–11 и 12–14 лет, и Bookser предлагает текст по силам. Для самых младших длинные слова показаны по слогам." },
+      { q: "Для какого возраста Bookser?", a: "Для детей 6–14 лет. Книги разделены на группы 6–7, 8–9, 10–11 и 12–14 лет, и Bookser предлагает текст по силам." },
       { q: "Нужен ли микрофон?", a: "Да: Bookser слушает, как ребёнок читает. Браузер попросит разрешение на микрофон." },
       { q: "Сколько это стоит?", a: "На сайте читать можно бесплатно. Приложение для iPhone и iPad появится в App Store, цену подписки вы увидите там до оплаты." },
       { q: "Что видят родители?", a: "Отчёт о чтении: время, книги, скорость и трудные слова. Он открывается по родительскому коду, чтобы ребёнок не менял награды сам." },
@@ -55,7 +55,7 @@ export const LANDING: Record<Language, {
     ],
     faqTitle: "Ата-аналардың сұрақтары",
     faq: [
-      { q: "Bookser қай жасқа арналған?", a: "6–14 жастағы балаларға. Кітаптар 6–7, 8–9, 10–11 және 12–14 жасқа бөлінген, Bookser шамасы келетін мәтінді ұсынады. Ең кішкентайларға ұзын сөздер буынға бөлініп көрсетіледі." },
+      { q: "Bookser қай жасқа арналған?", a: "6–14 жастағы балаларға. Кітаптар 6–7, 8–9, 10–11 және 12–14 жасқа бөлінген, Bookser шамасы келетін мәтінді ұсынады." },
       { q: "Микрофон керек пе?", a: "Иә: Bookser баланың қалай оқитынын тыңдайды. Браузер микрофонға рұқсат сұрайды." },
       { q: "Бағасы қанша?", a: "Сайтта тегін оқуға болады. iPhone мен iPad қосымшасы App Store-да шығады, жазылым бағасын төлемес бұрын сол жерден көресіз." },
       { q: "Ата-ана нені көреді?", a: "Оқу есебін: уақыт, кітаптар, жылдамдық және қиын сөздер. Бала марапаттарды өзі өзгертпеуі үшін ол ата-ана кодымен ашылады." },
@@ -83,7 +83,7 @@ export const LANDING: Record<Language, {
     ],
     faqTitle: "Questions from parents",
     faq: [
-      { q: "What age is Bookser for?", a: "Children aged 6 to 14. Books are sorted into ages 6–7, 8–9, 10–11 and 12–14, and Bookser offers a text your child can manage. For the youngest, long words are split into syllables." },
+      { q: "What age is Bookser for?", a: "Children aged 6 to 14. Books are sorted into ages 6–7, 8–9, 10–11 and 12–14, and Bookser offers a text your child can manage." },
       { q: "Do we need a microphone?", a: "Yes: Bookser listens as your child reads. The browser will ask for microphone access." },
       { q: "How much does it cost?", a: "Reading on the website is free. The iPhone and iPad app is coming to the App Store, where you will see the subscription price before paying." },
       { q: "What do parents see?", a: "A reading report: time, books, pace and tricky words. It opens with the parent code, so a child cannot change rewards alone." },

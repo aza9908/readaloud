@@ -1,5 +1,6 @@
-// Screens for the age bands of 2026-12-11: the age choice, a 6–7 Russian page with hyphenated
-// syllables, and Kazakh and English pages. Run after the local-data build:
+// Screens for the age bands of 2026-12-11: the age choice, 6–7 pages in Russian, Kazakh and English
+// (whole words, never split into syllables: owner, 2026-12-17) and 12–14 pages. Run after the
+// local-data build (CHROME=/usr/bin/google-chrome to use an installed Chrome):
 //   VITE_BOOKSER_LOCAL_DATA=1 npx vite build && node test/ageBands.browser.mjs [chromium|webkit] [out dir]
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -35,7 +36,7 @@ const app = createApp({ file, origin: base, verifyIdentity: async token => {
 app.listen(0, "127.0.0.1");
 await once(app, "listening");
 const vite = await preview({ preview: { port: 4174, strictPort: true, host: "127.0.0.1", proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
-const browser = await (engine === "webkit" ? webkit : chromium).launch();
+const browser = await (engine === "webkit" ? webkit : chromium).launch(engine === "webkit" ? {} : { executablePath: process.env.CHROME || undefined });
 await mkdir(out, { recursive: true });
 
 try {
@@ -61,7 +62,7 @@ try {
   await ages.waitFor();
   assert.deepEqual(await ages.getByRole("button").allTextContents(), ["6", "7", "8", "9", "10", "11", "12", "13", "14"]);
   await ages.getByRole("button", { name: "7 лет" }).click();
-  await page.getByText("Книги для 6–7 лет: для начинающих. Длинные слова показаны по слогам.").waitFor();
+  await page.getByText("Книги для 6–7 лет: для начинающих.", { exact: true }).waitFor();
   await page.getByLabel("Имя ребёнка").fill("Ару");
   await page.screenshot({ path: join(out, "1-age-choice.png") });
   await ages.getByRole("button", { name: "13 лет" }).click();
@@ -84,45 +85,46 @@ try {
     await page.evaluate(() => window.scrollBy(0, -12));
     await page.screenshot({ path: join(out, name) });
   }
-  // The pieces of every split word join back to exactly the word the engine matches.
-  const wordsIntact = async canvas => canvas.evaluate(root => [...root.querySelectorAll(".syl-split")]
-    .every(el => [...el.querySelectorAll(".syl")].map(s => s.textContent).join("") === el.textContent));
-  const shown = canvas => canvas.evaluate(root => [...root.querySelectorAll(".syl-split")].slice(0, 8)
-    .map(el => [...el.querySelectorAll(".syl")].map((s, i) => (s.classList.contains("syl-sep") ? "-" : "") + s.textContent).join("")));
+  // Every word is one element holding exactly the printed word: no syllable pieces, no added hyphens.
+  const wholeWords = async (canvas, sample) => {
+    const words = await canvas.evaluate(root => ({
+      pieces: root.querySelectorAll(".syl, .syl-split, .syl-sep, .word-hyphen").length,
+      changed: [...root.querySelectorAll("[data-word-index]")].filter(el => el.children.length).length,
+      text: [...root.querySelectorAll("[data-word-index]")].map(el => el.textContent),
+    }));
+    assert.equal(words.pieces, 0, "no syllable pieces");
+    assert.equal(words.changed, 0, "a word element holds only its text");
+    if (sample) assert.ok(words.text.includes(sample), `${sample} shown whole`);
+    return words.text.slice(0, 8).join(" ");
+  };
 
-  // 2. A 6–7 Russian page: long words with hyphens, the word element unchanged.
-  await read("aru", "folk-ru-kolosok", "2-ru-6-7-hyphenated.png", async canvas => {
+  // 2. A 6–7 Russian page: whole words, the youngest band's type.
+  await read("aru", "folk-ru-kolosok", "2-ru-6-7.png", async canvas => {
     assert.equal(await canvas.getAttribute("data-band"), "6-7");
-    assert.ok(await canvas.locator(".syl-split").count() > 0, "Russian long words are split");
-    assert.ok(await wordsIntact(canvas));
-    console.log("ru:", (await shown(canvas)).join(" "));
+    console.log("ru:", await wholeWords(canvas, "Жили-были"));
   });
-  // 3. Kazakh and English at 6–7, with their own syllable rules.
-  await read("dana", "folk-kk-bauyrsaq", "3-kk-6-7-hyphenated.png", async canvas => {
-    assert.ok(await canvas.locator(".syl-split").count() > 0, "Kazakh long words are split");
-    assert.ok(await wordsIntact(canvas));
-    console.log("kk:", (await shown(canvas)).join(" "));
+  // 3. Kazakh and English at 6–7: whole words too.
+  await read("dana", "folk-kk-bauyrsaq", "3-kk-6-7.png", async canvas => {
+    console.log("kk:", await wholeWords(canvas));
   });
-  await read("tim", "folk-en-gingerbread-man", "4-en-6-7-hyphenated.png", async canvas => {
-    await canvas.locator(".syl-split").first().waitFor();
-    assert.ok(await wordsIntact(canvas));
-    console.log("en:", (await shown(canvas)).join(" "));
+  await read("tim", "folk-en-gingerbread-man", "4-en-6-7.png", async canvas => {
+    console.log("en:", await wholeWords(canvas));
   });
-  // 4. New 12–14 books in Kazakh and English: no syllables for a teenager, pattern cover for now.
+  // 4. New 12–14 books in Kazakh and English, pattern cover for now.
   await read("aisha", "folk-kk-ayaz-bi", "5-kk-12-14.png", async canvas => {
     assert.equal(await canvas.getAttribute("data-band"), "12-14");
-    assert.equal(await canvas.locator(".syl-split").count(), 0, "no syllables at 13 by default");
+    await wholeWords(canvas);
   });
   await read("max", "pd-kipling-camel-en", "6-en-12-14.png", async canvas => {
     assert.equal(await canvas.getAttribute("data-band"), "12-14");
-    assert.equal(await canvas.locator(".syl-split").count(), 0);
+    await wholeWords(canvas);
   });
   // 5. An old profile saved at 5 reads as a 6-year-old: the 6–7 shelf.
   await page.goto(`${base}/library?profile=old`);
   await page.locator("[data-book-id]").first().waitFor();
   await page.screenshot({ path: join(out, "7-old-profile-shelf.png") });
   assert.deepEqual(errors, []);
-  console.log(`${engine}: age choice, hyphenated 6–7 pages (ru, kk, en) and 12–14 pages saved to ${out}`);
+  console.log(`${engine}: age choice, whole-word 6–7 pages (ru, kk, en) and 12–14 pages saved to ${out}`);
 } finally {
   await browser.close();
   vite.httpServer.close();

@@ -74,7 +74,6 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after {
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) { color: #4a3020; box-shadow: inset 0 -.06em #b4470c80; }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) { color: #8a1a12; background: #ffe0d8; }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas .word-narrated { color: #3a2414; background: #ffe0a3; box-shadow: 0 0 0 .12em #ffe0a3; }
-html[data-shell="shyrak"][data-child]:not(.dark) .reading-canvas .syl-split .syl:nth-child(even) { color: #8a5a2a; }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-caption .reader-page-rewards { background: #fffaf0; border-color: #d9c3a0; color: #3a2414; }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-status .reader-live-row,
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-status :is(.reader-compatibility, .reader-live-hint) { background: #fffaf0; color: #3a2414; border: 1px solid #d9c3a0; }

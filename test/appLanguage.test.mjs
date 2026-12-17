@@ -31,7 +31,8 @@ test("profile, subscription and parent screens have complete text for each langu
     }
     assert.doesNotMatch(Object.values(copy.en).join(" "), /\p{Script=Cyrillic}/u);
   }
-  assert.match(ageBandNote(7, "kk"), /буын/);
+  // Owner, 2026-12-17: words are never split into syllables, so no age note promises it.
+  for (const language of ["ru", "kk", "en"]) assert.doesNotMatch(ageBandNote(7, language), /слог|буын|syllab/iu);
   assert.equal(ageText(11, "en"), "11 years old");
 });
 

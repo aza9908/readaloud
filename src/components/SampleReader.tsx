@@ -5,8 +5,6 @@ import type { Language } from "@/lib/types";
 import books from "@/lib/libraryBooks.json";
 import { LANDING } from "@/lib/landingCopy";
 import { GUIDE_PANEL_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
-import { prepareSyllables, syllablePieces } from "@/lib/syllableDisplay";
-import { syllableContent } from "./SyllableDisplay";
 import { sampleVoice } from "@/lib/sampleVoice";
 import { wordAt } from "@/lib/karaokeTiming";
 import { ReaderTitle } from "./ReaderTitle";
@@ -15,15 +13,15 @@ import { ShyraqAvatar } from "./ShyraqAvatar";
 const illustrations = import.meta.glob<string>("/src/assets/library/{kurochka,camel-horns,henny-penny}-*.webp", { eager: true, import: "default" });
 const copy = {
   ru: { story: "Сказка", play: "Послушать Bookser", game: "Игра", hear: "Читаем вместе", find: "Какое слово прозвучало?",
-    pick: "Выбери слово, чтобы разобрать его по слогам.", empty: "Нажми на закладку рядом со словом, чтобы вернуться к нему здесь.",
+    pick: "Нажми на слово, чтобы отложить его в словарик.", empty: "Нажми на закладку рядом со словом, чтобы вернуться к нему здесь.",
     save: "Отложить слово", saved: "Убрать из словарика", hint: "Слушай и следи за подсветкой.", again: "Послушай ещё раз", next: "Ещё слово",
     bookmark: "Страница сохранена", practice: "Для озвучки открой «Звуки».", choices: [1, 5, 9, 18] },
   en: { story: "Story", play: "Listen to Bookser", game: "Game", hear: "Read along", find: "Which word did you hear?",
-    pick: "Choose a word to see its syllables.", empty: "Tap the bookmark beside a word to keep it here.",
+    pick: "Tap a word to save it for later.", empty: "Tap the bookmark beside a word to keep it here.",
     save: "Save word", saved: "Remove word", hint: "Listen and follow the highlight.", again: "Listen again", next: "Next word",
     bookmark: "Page saved", practice: "Open Sounds to listen.", choices: [3, 7, 12, 22] },
   kk: { story: "Ертегі", play: "Bookser-ді тыңдау", game: "Ойын", hear: "Бірге оқиық", find: "Қай сөзді естідің?",
-    pick: "Буынға бөліп оқу үшін сөзді таңда.", empty: "Сөзді осында сақтау үшін оның жанындағы белгішені бас.",
+    pick: "Сөзді сөздікке сақтау үшін оны бас.", empty: "Сөзді осында сақтау үшін оның жанындағы белгішені бас.",
     save: "Сөзді сақтау", saved: "Сөзді өшіру", hint: "Bookser-ді тыңдап, боялған сөзге қара.", again: "Тағы тыңда", next: "Келесі сөз",
     bookmark: "Бет сақталды", practice: "Тыңдау үшін «Дыбыстар» бөлімін аш.", choices: [0, 4, 8, 15] },
 };
@@ -61,7 +59,6 @@ export default function SampleReader({ language, onClose }: { language: Language
   const [round, setRound] = useState(() => Math.floor(Math.random() * c.choices.length));
   const [guess, setGuess] = useState<number | null>(null);
   const [message, setMessage] = useState("");
-  const [split, setSplit] = useState(language !== "en");
   const dialog = useRef<HTMLDialogElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const context = useRef<AudioContext>();
@@ -84,9 +81,7 @@ export default function SampleReader({ language, onClose }: { language: Language
   useEffect(() => {
     const sheet = dialog.current!;
     sheet.showModal();
-    let alive = true;
-    void prepareSyllables(language).then(ready => { if (alive) setSplit(ready); });
-    return () => { alive = false; cancel(); sheet.close(); void context.current?.close(); context.current = undefined; };
+    return () => { cancel(); sheet.close(); void context.current?.close(); context.current = undefined; };
   }, [language]);
   function store(next: Entry[], position = page) {
     setWords(next);
@@ -156,8 +151,6 @@ export default function SampleReader({ language, onClose }: { language: Language
     stop(); select(i); setFocus(i);
     if (mode === "listen") void play(i);
   }
-  const spell = (word: string) => split
-    ? <span className="sample-spelling">{syllableContent(word, syllablePieces(word, language))}</span> : word;
   const src = illustrations["/src/assets/library/" + story.images!.pages[page] + ".webp"];
   const label = mode === "story" ? story.title : mode === "listen" ? c.hear : mode === "game" ? r.warmup : r.wordsTitle;
   const progress = mode === "listen" ? focus / shown.length : page / story.pages.length;
@@ -187,10 +180,10 @@ export default function SampleReader({ language, onClose }: { language: Language
             <small>{mode === "listen" ? <><Volume2 />{WORD_HELP_COPY[language].tap}</> : c.pick}</small>
             <div style={{ fontSize: font }}>{shown.map((word, i) =>
               <button type="button" key={i} data-word-index={i} data-lit={focus === i} data-read={mode === "listen" && i < focus}
-                onClick={() => tap(i)} aria-label={word}>{mode === "story" ? spell(word) : word}</button>)}</div>
+                onClick={() => tap(i)}>{word}</button>)}</div>
           </div>
           {entry && <div className="sample-selection">
-            <b>{spell(entry.word)}</b>
+            <b>{entry.word}</b>
             <button onClick={() => toggle(entry)} aria-label={saved(entry.word) ? c.saved : c.save}
               aria-pressed={saved(entry.word)}>{saved(entry.word) ? <BookmarkCheck /> : <Bookmark />}</button>
           </div>}
@@ -212,7 +205,7 @@ export default function SampleReader({ language, onClose }: { language: Language
             <button onClick={() => {
               if (w.voiceIndex !== undefined) void play(w.voiceIndex);
               else { go("story", w.page); const ix = story.pages[w.page].split(/\s+/u).findIndex(x => clean(x) === w.word); if (ix >= 0) { select(ix); setFocus(ix); } }
-            }}>{w.voiceIndex !== undefined ? <Volume2 /> : <BookOpen />}{spell(w.word)}</button>
+            }}>{w.voiceIndex !== undefined ? <Volume2 /> : <BookOpen />}{w.word}</button>
             <button aria-label={c.saved + " · " + w.word} onClick={() => toggle(w)}><X /></button>
           </div>)}
         </div>}

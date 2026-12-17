@@ -11,7 +11,7 @@
  * lib/phoneticCopy.ts. Здесь только загрузка прочитанных книг, озвучка и разметка.
  */
 import "./PhoneticReport.css";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Info, Lightbulb, Volume2 } from "lucide-react";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { getBook } from "@/lib/firestore";
@@ -19,8 +19,6 @@ import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { LIBRARY_COPY } from "@/lib/childCopy";
 import { PATTERNS_BY_LANGUAGE, PHONETIC_REPORT, summaryLine } from "@/lib/phoneticCopy";
 import type { PatternTag } from "@/lib/phonetics";
-import { separatorBefore } from "@/lib/syllableDisplay";
-import { wordHyphens } from "./SyllableDisplay";
 import {
   hardWordsOf, phoneticBreakdown, readerBaseline, PHONETIC_EVIDENCE,
   type AnalysedHardWord, type PatternFinding,
@@ -54,7 +52,16 @@ function useBooks(ids: string[]): Shelf | null {
   return loaded?.key === key ? loaded.shelf : null;
 }
 
-/** Слово по слогам; буквы, в которых сидит трудность, выделены. */
+/** A dot between syllables, except right after the word's own hyphen. */
+const separatorBefore = (parts: readonly string[], index: number) => index > 0 && !/[-‐‑]$/u.test(parts[index - 1]);
+
+/** The word's own hyphen keeps its CSS margins (`.word-hyphen`). */
+function wordHyphens(text: string): ReactNode {
+  if (!/[-‐‑]/u.test(text)) return text;
+  return text.split(/([-‐‑])/u).map((part, i) => i % 2 ? <span key={i} className="word-hyphen">{part}</span> : part);
+}
+
+/** Слово по слогам в отчёте для родителя; буквы, в которых сидит трудность, выделены. */
 function Syllables({ entry, tag }: { entry: AnalysedHardWord; tag?: PatternTag }) {
   const { syllables, spans } = entry.phonetics;
   const marked = (index: number) => !!tag && spans.some(span => span.tag === tag && index >= span.start && index < span.end);

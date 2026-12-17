@@ -25,7 +25,6 @@ import { WeeklyReport } from "@/components/WeeklyReport";
 import { PhoneticReport } from "@/components/PhoneticReport";
 import { ParentRewardsManager } from "@/components/ParentRewardsManager";
 import { TiynExplainer } from "@/components/TiynExplainer";
-import { ReaderSettingsCard } from "@/components/ReaderSettingsCard";
 import { ParentGate } from "@/components/ParentGate";
 import { SubscriptionCard } from "@/components/SubscriptionCard";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
@@ -140,7 +139,6 @@ export default function DashboardPage() {
             : history.error ? <p role="alert">{c.failed} <button className="bar-link" onClick={() => setRetry(n=>n+1)}>{c.retry}</button></p>
             : <><WeeklyReport profile={profile} sessions={sessions} /><FamilyReadingReport key={profile.id} sessions={sessions} practice={profile.lastPractice} />
               <PhoneticReport key={owner} profile={profile} sessions={sessions} /></>}
-          <ReaderSettingsCard profileId={profile.id} age={profile.age} name={profile.name} />
           <TiynExplainer />
           <ParentRewardsManager uid={user.uid} />
 

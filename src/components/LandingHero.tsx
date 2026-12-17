@@ -7,8 +7,6 @@ import { ArrowDown, BookA, Bookmark, ChevronDown, ChevronLeft, Coins, Ear, Flame
 import { LANDING } from "@/lib/landingCopy";
 import { GUIDE_PANEL_COPY, GUIDE_SETTINGS_COPY, PAGE_REWARDS_COPY, READER_COPY, WORD_HELP_COPY } from "@/lib/readerCopy";
 import { ReaderTitle } from "./ReaderTitle";
-import { syllablePieces } from "@/lib/syllableDisplay";
-import { syllableContent } from "./SyllableDisplay";
 import type { Language } from "@/lib/types";
 import { BookserIcon } from "./BookserIcon";
 import { ShyraqAvatar } from "./ShyraqAvatar";
@@ -59,14 +57,9 @@ function ReadingSample({ language }: { language: Language }) {
     <div className="phone-page">
       <div className="phone-leaf reading-canvas">
         <small><Volume2 />{WORD_HELP_COPY[language].tap}</small>
-        <p className="phone-passage">{words.map((word, i) => {
-          const pieces = syllablePieces(word, language);
-          return <Fragment key={i}>{i > 0 && " "}
-            <span className={(pieces ? "syl-split" : "") + (i === 0 ? " word-current" : "")}>
-              {syllableContent(word, pieces)}
-            </span>
-          </Fragment>;
-        })}</p>
+        <p className="phone-passage">{words.map((word, i) => <Fragment key={i}>{i > 0 && " "}
+          <span className={i === 0 ? "word-current" : undefined}>{word}</span>
+        </Fragment>)}</p>
       </div>
       <div className="phone-art" style={{ backgroundImage: `url(${border})` }}>
         <img src={illustration} width={960} height={640} alt="" decoding="async" />

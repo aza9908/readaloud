@@ -1,101 +1,34 @@
-// Reading aids from the philologist review (2026-12-09): syllables for young readers, the
-// glossary bubble's data, narration stress and the per-band type size.
+// Reading aids from the philologist review (2026-12-09): whole words on the page, the glossary
+// bubble's data, narration stress and the per-band type size.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { KaraokeText } from "../src/components/KaraokeText.tsx";
-import { syllablePieces, prepareSyllables, separatorBefore, shownWithHyphens, MIN_SYLLABLES, MIN_LETTERS } from "../src/lib/syllableDisplay.ts";
 import { glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "../src/lib/glossary.ts";
 import { narrationText, narrationStressOf, bookStressTable } from "../src/lib/narrationStress.ts";
-import { BAND_TYPE_SIZE, readerTypeSize, saveReaderTypeSize, setSyllablesEnabled, syllablesEnabled, syllablesDefault, TYPE_MAX } from "../src/lib/readerSettings.ts";
+import { BAND_TYPE_SIZE, readerTypeSize, saveReaderTypeSize, TYPE_MAX } from "../src/lib/readerSettings.ts";
 
 function memory(initial = {}) {
   const data = new Map(Object.entries(initial));
   return { getItem: key => data.has(key) ? data.get(key) : null, setItem: (key, value) => data.set(key, String(value)) };
 }
 
-test("syllable pieces join back to exactly the token the cursor uses", async () => {
-  assert.equal(await prepareSyllables("en"), true, "the English hyphenation patterns load");
-  const cases = [["«Колобок,", "ru"], ["Жили-были", "ru"], ["бородавочников.", "ru"], ["бүркітші", "kk"], ["Қолтырауын!", "kk"], ["gingerbread", "en"], ["butterfly!”", "en"]];
-  for (const [token, language] of cases) {
-    const pieces = syllablePieces(token, language);
-    assert.ok(pieces, token);
-    assert.equal(pieces.join(""), token, token);
-    assert.ok(pieces.length >= 2, token);
-  }
-  assert.deepEqual(syllablePieces("«Колобок,", "ru"), ["«Ко", "ло", "бок,"], "punctuation stays with the first and last syllable");
-  assert.deepEqual(syllablePieces("Жили-были", "ru"), ["Жи", "ли-", "бы", "ли"], "the hyphen stays at the end of its syllable");
-  assert.deepEqual(syllablePieces("корзинка.", "ru"), ["кор", "зин", "ка."]);
-  assert.deepEqual(syllablePieces("бүркітші", "kk"), ["бүр", "кіт", "ші"]);
-});
-
-test("the owner's examples: при-бе-жа-ла, қа-лам-гер, but-ter-fly", async () => {
-  await prepareSyllables("en");
-  assert.equal(shownWithHyphens("прибежала", "ru"), "при-бе-жа-ла");
-  assert.equal(shownWithHyphens("қаламгер", "kk"), "қа-лам-гер");
-  assert.equal(shownWithHyphens("butterfly", "en"), "but-ter-fly");
-  assert.equal(shownWithHyphens("«Колобок,", "ru"), "«Ко-ло-бок,");
-  assert.equal(shownWithHyphens("Жили-были", "ru"), "Жи-ли-бы-ли", "no second hyphen after a real one");
-  assert.deepEqual(["Жи", "ли-", "бы", "ли"].map((_, i, all) => separatorBefore(all, i)), [false, true, false, true]);
-  // Seven letters is long even with two syllables; English splits by the en-US patterns.
-  assert.equal(shownWithHyphens("старушка", "ru"), "ста-ру-шка");
-  assert.equal(shownWithHyphens("солнце", "ru"), "солнце", "six letters, two syllables: whole");
-  assert.equal(shownWithHyphens("бауырсақ", "kk"), "ба-уыр-сақ");
-  assert.equal(shownWithHyphens("tortoise", "en"), "tor-toise", "two syllables, eight letters");
-  assert.equal(shownWithHyphens("rhinoceros.", "en"), "rhi-noc-er-os.");
-  assert.ok(MIN_SYLLABLES === 3 && MIN_LETTERS === 7);
-});
-
-test("short words, numbers and dashes are left whole", () => {
-  for (const [token, language] of [["кот", "ru"], ["мама", "ru"], ["Мақта", "kk"], ["sunny", "en"], ["123", "ru"], ["—", "ru"], ["", "ru"]]) {
-    assert.equal(syllablePieces(token, language), null, token || "empty");
-  }
-});
-
-test("a printed hyphen is spaced visually, without adding text or a second cursor or playback target", async () => {
-  await prepareSyllables("en");
-  for (const [language, token, expected] of [
-    ["ru", "Жили-были", "Жи-ли - бы-ли"],
-    ["ru", "«Тесная-претесная!»", "«Тес-на-я - пре-тес-на-я!»"],
-    ["ru", "кто-то", "кто - то"],
-    ["kk", "ата‐анасы.", "а-та ‐ а-на-сы."],
-    ["en", "butterfly‑garden", "but-ter-fly ‑ gar-den"],
+test("every word is shown whole, as printed: one target, no syllable pieces or spacing (owner, 2026-12-17)", () => {
+  for (const [language, token] of [
+    ["ru", "Жили-были"], ["ru", "«Колобок,"], ["ru", "прибежала"], ["ru", "кто-то"],
+    ["kk", "қаламгер"], ["kk", "ата‐анасы."], ["en", "butterfly"], ["en", "gingerbread"],
   ]) {
-    const render = syllables => renderToStaticMarkup(createElement(KaraokeText, {
-      words: [token], guideLanguage: language, language, fontSizePx: 26, syllables,
+    const html = renderToStaticMarkup(createElement(KaraokeText, {
+      words: [token], guideLanguage: language, language, fontSizePx: 26,
       registerWordEl() {}, onWord() {}, onHoverWord() {}, spokenIndex: null,
     }));
-    const html = render(true);
     assert.equal((html.match(/data-word-index=/g) || []).length, 1, token);
     assert.equal((html.match(/<button /g) || []).length, 1, token);
-    assert.ok(html.includes(`aria-label="${token}"`), token);
     const body = html.match(/<button [^>]+>(.*?)<\/button>/s)[1];
-    assert.equal(body.replace(/<[^>]*>/g, ""), token, "no inserted whitespace or synthetic hyphen in textContent");
-    if (body.includes('class="syl"')) {
-      assert.equal((body.match(/class="syl-unit"/g) || []).length, 2, token);
-    }
-    const visible = body.replace(/<span class="syl syl-sep"[^>]*>/g, "-")
-      .replace(/<span class="word-hyphen">([-‐‑])<\/span>/gu, " $1 ").replace(/<[^>]*>/g, "");
-    assert.equal(visible, expected, token);
-    assert.doesNotMatch(render(false), /word-hyphen|syl-sep/, "plain reading mode keeps original typography");
+    assert.equal(body, token, token);
+    assert.doesNotMatch(html, /syl|word-hyphen/, token);
   }
-});
-
-test("syllables are on by default for a 6–7 reader, off for older; a parent can switch them per child", () => {
-  assert.equal(syllablesDefault(6), true);
-  assert.equal(syllablesDefault(7), true);
-  assert.equal(syllablesDefault(4), true, "an old 4-year-old profile reads as 6");
-  assert.equal(syllablesDefault(8), false);
-  assert.equal(syllablesDefault(13), false);
-  const store = memory();
-  assert.equal(syllablesEnabled(store, "p1", 7), true, "on by default at 7");
-  assert.equal(syllablesEnabled(store, "p9", 9), false, "off by default at 9");
-  setSyllablesEnabled(store, "p1", false);
-  assert.equal(syllablesEnabled(store, "p1", 7), false);
-  assert.equal(syllablesEnabled(store, "p2", 7), true, "per child");
-  setSyllablesEnabled(store, "p9", true);
-  assert.equal(syllablesEnabled(store, "p9", 9), true, "a parent can turn them on for an older child");
 });
 
 test("young bands read in bigger type; the child's choice is kept per band", () => {
