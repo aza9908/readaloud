@@ -32,7 +32,7 @@ jobs:
           m=/tmp/flux/models
           for f in sr/refine/*.png; do
             n=$(basename "$f" .png)
-            read W H < <(python3 -c "from PIL import Image; i=Image.open('$f'); print(*i.size)")
+            read W H < <(python3 -c "import struct,sys; d=open(sys.argv[1],'rb').read(24); print(*struct.unpack('>II', d[16:24]))" "$f")
             "$SD_BIN" --diffusion-model $m/flux1-schnell-Q5_0.gguf --t5xxl $m/t5xxl-Q4_0.gguf --clip_l $m/clip_l.safetensors --vae $m/ae.safetensors \
               -p "$PROMPT" --cfg-scale 1.0 --sampling-method euler --steps 8 -W "$W" -H "$H" --seed 7 \
               -i "$f" --strength ${{ matrix.strength }} --vae-tiling -o "out/$n-s${{ matrix.strength }}.png"
