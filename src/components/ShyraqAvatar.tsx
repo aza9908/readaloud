@@ -30,7 +30,7 @@ function RealBookser({ subscribeVoiceLevel, playing, mood = "hello" }: Parameter
     rig.current?.style.setProperty("--voice-level", level.toFixed(2));
   }), [subscribeVoiceLevel]);
   return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood}>
-    <span className="shyraq-rig" ref={rig}><Bookser mood={mood} playing={playing} /></span>
+    <span className="shyraq-rig" ref={rig}><Bookser front mood={mood} playing={playing} /></span>
   </span>;
 }
 

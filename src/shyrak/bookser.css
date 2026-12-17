@@ -17,3 +17,13 @@ html:not(.dark) .bookser img { filter: drop-shadow(0 0 2px #ffcf8a) drop-shadow(
 .shyraq-real .shyraq-rig { display: flex; align-items: flex-end; justify-content: center; }
 .shyraq-real .bookser { width: 74%; }
 .bookser-skin { aspect-ratio: 1; }
+/* Front pose: a square picture, sharp, with a soft breathing scale. */
+.bookser-front { aspect-ratio: 1; }
+.bookser-front img { animation-name: bookser-breathe; animation-duration: 3s; }
+.bookser-front[data-speaking] img { animation-name: bookser-bob; animation-duration: 1.2s; }
+@keyframes bookser-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03, .985); } }
+.shyraq-real .bookser { width: 100%; }
+/* On light backgrounds the cream flame sits on a dark-brown plate with a copper ring (the Market card look). */
+html:not(.dark) .shyraq-real .shyraq-rig { background: radial-gradient(circle at 50% 42%, #3a2618, #1a100a 72%); border-radius: 50%;
+  box-shadow: 0 0 0 3px #a8703f, 0 4px 10px #3a241455; padding: 8%; box-sizing: border-box; }
+html:not(.dark) .bookser-front img { filter: drop-shadow(0 0 4px #ffb35a88); }
