@@ -45,7 +45,7 @@ function eye(c: Ctx, x: number, y: number, look: { x: number; y: number }, open:
   c.translate(x, y);
   c.fillStyle = "#fffdf7";
   c.strokeStyle = skin.rim;
-  c.lineWidth = 5;
+  c.lineWidth = 5.5;
   c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.stroke();
   if (open > .35) {
     c.beginPath(); c.ellipse(0, 0, rx - 2, ry - 2, 0, 0, Math.PI * 2); c.clip();
@@ -79,7 +79,7 @@ export function drawShyrak(c: Ctx, frame: ShyraqFrame, skin: Skin, look: { x: nu
   c.scale(c.canvas.width / S, c.canvas.height / S);
   // Glow behind the body.
   const glow = c.createRadialGradient(128, 150, 20, 128, 150, 128);
-  glow.addColorStop(0, skin.glow + "88"); glow.addColorStop(.55, skin.glow + "33"); glow.addColorStop(1, skin.glow + "00");
+  glow.addColorStop(0, skin.glow + "cc"); glow.addColorStop(.45, skin.glow + "55"); glow.addColorStop(1, skin.glow + "00");
   c.fillStyle = glow;
   c.fillRect(0, 0, S, S);
 
@@ -88,10 +88,13 @@ export function drawShyrak(c: Ctx, frame: ShyraqFrame, skin: Skin, look: { x: nu
   const squash = 1 + Math.sin(t * 2.2) * .015;
   c.scale(2 - squash, squash);
   bodyPath(c, t, still ? 0 : 1);
-  const fill = c.createRadialGradient(-10, 0, 8, 0, 6, 98);
-  fill.addColorStop(0, skin.body[0]); fill.addColorStop(.62, skin.body[1]); fill.addColorStop(1, skin.body[2]);
+  const fill = c.createRadialGradient(-10, 4, 10, 0, 6, 104);
+  fill.addColorStop(0, "#ffffff"); fill.addColorStop(.35, skin.body[0]); fill.addColorStop(.75, skin.body[1]); fill.addColorStop(1, skin.body[2]);
+  c.save();
+  c.shadowColor = skin.glow; c.shadowBlur = 28;
   c.fillStyle = fill;
   c.fill();
+  c.restore();
   // The see-through cool base.
   c.save();
   c.clip();

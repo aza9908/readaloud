@@ -110,10 +110,19 @@ try {
           await toBottom(page);
           await check(page, `reader page done ${label}`);
         }
-        if (language === "ru" && width === 360) {
+        if (width === 360 || width === 1440) {
+          // The campfire home (default shell) in every language; the classic home when built with VITE_SHELL=classic.
           await page.goto(`${base}/home?profile=kid`);
-          await page.locator(".reading-path").waitFor();
+          await page.locator(".sh-hud, .reading-path").first().waitFor();
           await check(page, `home ${label}`);
+          if (await page.locator(".sh-market-button").count()) {
+            await page.locator(".sh-market-button").click();
+            await page.locator(".sh-market[open]").waitFor();
+            await check(page, `market ${label}`);
+            await page.keyboard.press("Escape");
+          }
+        }
+        if (language === "ru" && width === 360) {
           await page.goto(`${base}/library?profile=kid`);
           await page.locator("[data-book-id]").first().waitFor();
           await check(page, `library ${label}`);
