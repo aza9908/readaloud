@@ -16,19 +16,23 @@ import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
 import { successFeedback } from "@/lib/haptics";
-import type { Book, ChildProfile, ParentReward } from "@/lib/types";
+import type { Book, ChildProfile, Language, ParentReward } from "@/lib/types";
+import { AddMyBookButton, isOwnBook } from "@/components/MyBooks";
 import { SHYRAK_COPY } from "./copy";
 import { SKINS, SKIN_PREFIX, type SkinId } from "./drawShyrak";
 import { saveWornSkin } from "./state";
 import { ShyrakSprite } from "./ShyrakSprite";
+import { SHYRAK_ASSETS } from "./assets";
 import { CloseX, Coin, CoinPill, GoldButton, Panel, PillTabs } from "./ui";
 
 type Tab = "skins" | "tales" | "rewards";
 
-export default function MarketModal({ open, onClose, profile, setProfile, books, skin, onSkin, onRead }: {
+export default function MarketModal({ open, onClose, profile, setProfile, books, skin, onSkin, onRead, onAddBook }: {
   open: boolean; onClose: () => void; profile: ChildProfile;
   setProfile: (update: (current: ChildProfile | null) => ChildProfile | null) => void;
-  books: (Book & { copies?: Book[] })[] | null; skin: string; onSkin: (skin: string) => void; onRead: (bookId: string) => void;
+  books: (Book & { copies?: Book[] })[] | null; skin: string; onSkin: (skin: string) => void; onRead: (book: Book) => void;
+  /** «Мои книги»: photos or a file, the same flow as the shelf (OwnTaleDialog, behind the parent code). */
+  onAddBook: () => void;
 }) {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -80,7 +84,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
         {SKINS.map(s => {
           const have = owned.has(s.id), on = skin === s.id;
           return <li key={s.id} className="sh-card" data-on={on || undefined}>
-            <span className="sh-card-art"><ShyrakSprite still skin={s.id} size={160} className="sh-card-sprite" /></span>
+            <span className="sh-card-art"><SkinPicture id={s.id} /></span>
             <strong>{c.skins[s.id]}</strong>
             <span className="sh-card-sub">{on ? c.skinWorn : c.skinNew}</span>
             {on ? <span className="sh-worn">{c.wearing}</span>
@@ -89,30 +93,30 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
           </li>;
         })}
       </ul>}
-      {tab === "tales" && <Tales books={books} c={c} onRead={onRead} uid={uid}
+      {tab === "tales" && <Tales books={books} c={c} onRead={onRead} onAdd={onAddBook} language={language}
         shelf={() => { onClose(); navigate("/library?profile=" + encodeURIComponent(profile.id)); }} />}
       {tab === "rewards" && uid && <Rewards uid={uid} profile={profile} />}
     </div>
   </Panel>;
 }
 
-function Tales({ books, c, onRead, uid, shelf }: { books: Book[] | null; c: typeof SHYRAK_COPY.ru; onRead: (id: string) => void; uid?: string; shelf: () => void }) {
+function Tales({ books, c, onRead, onAdd, language, shelf }: { books: Book[] | null; c: typeof SHYRAK_COPY.ru; onRead: (book: Book) => void; onAdd: () => void; language: Language; shelf: () => void }) {
   if (!books) return <p className="sh-muted" role="status">…</p>;
-  // A family's own books (uploads, «Своя сказка») first. The photo/file upload flow from
-  // codex/own-books adds its entry point to this row.
-  const own = books.filter(book => book.isCustom && book.ownerId === uid);
+  // «Мои книги» first (photos or a file, #117), with the same add button as the shelf.
+  const own = books.filter(isOwnBook);
   const rest = books.filter(book => !own.includes(book));
   const card = (book: Book) => <li key={book.id} className="sh-card sh-tale">
     <span className="sh-card-art sh-cover"><BookJacket book={book} sizes="10rem" /></span>
     <strong lang={book.language}>{book.title}</strong>
     <span className="sh-card-sub">{c.pages(book.pages.length)} · {c.ages(bandForBook(book))}</span>
-    <button type="button" className="sh-dark-pill" onClick={() => onRead(book.id)}>{c.read}</button>
+    <button type="button" className="sh-dark-pill" onClick={() => onRead(book)}>{c.read}</button>
   </li>;
   return <>
-    {own.length > 0 && <section aria-labelledby="sh-own" className="sh-own-books" data-slot="own-books">
+    <section aria-labelledby="sh-own" className="sh-own-books">
       <h3 id="sh-own" className="sh-row-title">{c.myBooks}</h3>
-      <ul className="sh-grid">{own.map(card)}</ul>
-    </section>}
+      {own.length > 0 && <ul className="sh-grid">{own.map(card)}</ul>}
+      <AddMyBookButton language={language} onClick={onAdd} />
+    </section>
     <section aria-labelledby="sh-all">
       <h3 id="sh-all" className="sh-row-title">{c.allTales}<button type="button" className="sh-link" onClick={shelf}>{c.wholeShelf}</button></h3>
       <ul className="sh-grid">{rest.map(card)}</ul>
@@ -160,4 +164,11 @@ function Rewards({ uid, profile }: { uid: string; profile: ChildProfile }) {
       </li>)}
     </ul>
   </>;
+}
+
+/** The recorded picture of a flame, or the canvas rig in that colour if the file is missing. */
+function SkinPicture({ id }: { id: SkinId }) {
+  const [failed, setFailed] = useState(false);
+  return failed ? <ShyrakSprite still skin={id} size={160} className="sh-card-sprite" />
+    : <img className="sh-card-skin" src={SHYRAK_ASSETS.skinImage(id)} alt="" width={300} height={300} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }

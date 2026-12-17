@@ -1,10 +1,10 @@
 /**
- * Campfire crackle. Plays the original loop from public/shyrak when it is there, otherwise a
- * seamless 6-second loop synthesised once with WebAudio (a low rumble of filtered noise plus
+ * Campfire crackle. Plays the crackle cut from the prototype recordings (public/shyrak/fire-loop.*),
+ * otherwise a seamless 6-second loop synthesised once with WebAudio (a low rumble of filtered noise plus
  * random crackles). Starts only after a user gesture, never while a microphone is open: callers
  * pass `hold` while reading or talking, and the sound fades out at once.
  */
-import { SHYRAK_ASSETS, firstPresent } from "./assets";
+import { SHYRAK_ASSETS } from "./assets";
 
 let ctx: AudioContext | undefined;
 let gain: GainNode | undefined;
@@ -50,9 +50,14 @@ async function prepare() {
     gain.gain.value = 0;
     gain.connect(ctx.destination);
     let buffer: AudioBuffer | undefined;
-    const file = await firstPresent(SHYRAK_ASSETS.fireAudio, "audio");
-    if (file) {
-      try { buffer = await ctx.decodeAudioData(await (await fetch(file)).arrayBuffer()); } catch { buffer = undefined; }
+    // The recorded crackle: the first file this browser fetches and decodes.
+    for (const file of SHYRAK_ASSETS.fireAudio) {
+      try {
+        const response = await fetch(file);
+        if (!response.ok || !(response.headers.get("content-type") ?? "").startsWith("audio")) continue;
+        buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        break;
+      } catch { /* next format */ }
     }
     buffer ??= synthesise(ctx);
     source = ctx.createBufferSource();

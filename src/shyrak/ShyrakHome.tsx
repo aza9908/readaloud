@@ -21,10 +21,15 @@ import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useToast } from "@/components/Toast";
 import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
+import { idleLine } from "@/lib/shyraqLines";
+import { talkLines } from "@/lib/talkSession";
 import type { Book } from "@/lib/types";
+import { isOwnBook, ReadModeChooser } from "@/components/MyBooks";
+import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { SHYRAK_COPY } from "./copy";
 import { levelFor, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
+import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, WoodButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
@@ -44,7 +49,7 @@ export default function ShyrakHome() {
   const { language } = useGuidePreferences();
   const c = SHYRAK_COPY[language] ?? SHYRAK_COPY.ru;
   const toast = useToast();
-  const { books: shelf, unavailable: loadFailed } = useShelfBooks(user?.uid, language);
+  const { books: shelf, unavailable: loadFailed, reload: reloadShelf } = useShelfBooks(user?.uid, language);
   const books = shelf ?? (loadFailed ? [] : null);
   const [reward, closeReward] = useRewardMoment(profile, achievements, language);
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
@@ -63,6 +68,8 @@ export default function ShyrakHome() {
   const [sound, setSound] = useState(soundWanted);
   const [touched, setTouched] = useState(false);
   const [skin, setSkin] = useState(() => wornSkin(profileId));
+  const [upload, setUpload] = useState(false);
+  const [chooser, setChooser] = useState<Book | null>(null);
 
   // The fire plays only after a first tap, only here, and never while a microphone may be open.
   const hold = chat.active || intro || guideVoice.playing;
@@ -89,8 +96,11 @@ export default function ShyrakHome() {
   const page = Math.min(Math.max(0, session?.currentPage ?? 0), Math.max(0, (book?.pages.length ?? 1) - 1));
   const preview = book?.pages[page]?.split(/\s+/).filter(Boolean).slice(0, 34) ?? [];
 
-  const open = (node: PathNode | null) => {
+  const open = (node: PathNode | null, picked?: Book) => {
     if (!node) { setMarket(true); return; }
+    // An own book asks how to read it (aloud, listen, alone), as on the shelf (#117).
+    const target = picked ?? byId.get(node.bookId);
+    if (target && isOwnBook(target)) { setChooser(target); return; }
     if (node.block) {
       toast({ icon: "📘", title: LIBRARY_COPY[language].chooseAge, description: PICK_BLOCK_MESSAGE[node.block][language] });
       return;
@@ -102,11 +112,8 @@ export default function ShyrakHome() {
   const talk = () => { setMode("talk"); chat.open(); };
 
   return <main lang={language} className="shyrak-home" data-mode={mode}>
-    <ForestScene>
-      <button type="button" className="sh-mascot" aria-label={c.talkMode} onClick={talk}>
-        <ShyrakSprite skin={skin} mood={mode === "talk" ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />
-      </button>
-    </ForestScene>
+    <ForestScene label={c.talkMode} onMascot={talk} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
+      mascot={<ShyrakSprite skin={skin} mood={mode === "talk" ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">
       <div className="sh-hud-left">
@@ -136,6 +143,14 @@ export default function ShyrakHome() {
       </div>
     </header>
 
+    {/* Shyraq's line, as in the prototype: the existing idle line on the shelf, the talk greeting in talk mode. */}
+    <button type="button" className="sh-says" onClick={mode === "talk" ? chat.open : () => open(current)}>
+      <FlameIcon />
+      <span>{mode === "talk"
+        ? (current ? talkLines[language].greetingBook(current.title) : talkLines[language].greeting)
+        : idleLine({ screen: "library", mission: missionActive(firstRun), streak, resumeTitle: session ? current?.title : undefined, suggestTitle: current?.title }, language)}</span>
+    </button>
+
     <section className="sh-side" aria-live="polite">
       {mode === "read" ? <>
         {path === null ? <span className="sh-skeleton" role="status" aria-label="…" />
@@ -159,10 +174,13 @@ export default function ShyrakHome() {
     {chat.sheet}
     <Suspense fallback={null}>
       {market && <MarketModal open={market} onClose={() => setMarket(false)} profile={profile} setProfile={setProfile}
-        books={books} skin={skin} onSkin={setSkin} onRead={id => { setMarket(false); open({ bookId: id, title: "", state: "current", reason: "open", percent: 0, block: null }); }} />}
+        books={books} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); setUpload(true); }}
+        onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0, block: null }, picked); }} />}
       {quest && current && <QuestModal open={quest} onClose={() => setQuest(false)} node={current} book={book} session={session} onStart={() => { setQuest(false); open(current); }} />}
       {intro && <IntroStory onDone={() => setIntro(false)} />}
     </Suspense>
+    {user && <OwnTaleDialog uid={user.uid} open={upload} onClose={() => setUpload(false)} onCreated={() => { void reloadShelf(); }} />}
+    {chooser && <ReadModeChooser book={chooser} profileId={profile.id} closeLabel={c.close} onClose={() => setChooser(null)} />}
     <RewardSheet reward={reward} onClose={closeReward} />
   </main>;
 }

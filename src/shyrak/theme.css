@@ -99,3 +99,24 @@ html[data-shell="shyrak"][data-child] .reader-page .reading-canvas {
   background: #1c130d; color: var(--sh-grey); border-color: #4a3020; box-shadow: inset .32rem 0 #6b4527;
 }
 html[data-shell="shyrak"][data-child] .reading-canvas .syl-split .syl:nth-child(even) { color: #dcbf94; }
+
+/* Word tooltip (WordTooltip.tsx): a small wooden plank above the tapped word. */
+.sh-word-tip {
+  position: fixed; z-index: 70; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  padding: 6px 14px; font: 800 20px/1.2 var(--sh-ui); color: #fbf0dc; text-shadow: 0 1px 0 #2a1408;
+  background: repeating-linear-gradient(178deg, #ffffff08 0 2px, transparent 2px 9px), linear-gradient(#7a4c2a, #4a2c18);
+  border: 2px solid #2e1a0d; border-radius: 10px; box-shadow: inset 0 1px 0 #a6774a, 0 6px 14px #000a;
+  animation: sh-tip-in .22s cubic-bezier(.34, 1.56, .64, 1);
+}
+.sh-word-tip::after { content: ""; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px; translate: -50% 0; rotate: 45deg;
+  background: #4a2c18; border-right: 2px solid #2e1a0d; border-bottom: 2px solid #2e1a0d; }
+@keyframes sh-tip-in { from { opacity: 0; transform: translate(-50%, -80%) scale(.9); } }
+
+/* Landscape reader: the page picture on the left half, the text on the right, as in the prototype. */
+@media (orientation: landscape) and (min-width: 44rem) {
+  html[data-shell="shyrak"][data-child] .reader-page:has(> figure) {
+    width: min(100%, 84rem); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; align-items: start;
+  }
+  html[data-shell="shyrak"][data-child] .reader-page:has(> figure) > figure { order: -1; position: sticky; top: calc(7rem + env(safe-area-inset-top)); }
+  html[data-shell="shyrak"][data-child] .reader-page:has(> figure) > :not(figure, .reading-canvas) { grid-column: 1 / -1; }
+}

@@ -11,13 +11,13 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
   await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(300);
   const f = failures(await layoutIssues(s.page));
   // also: does the mascot overlap HUD controls or text?
-  const o = await s.page.evaluate(() => { const r = e => e.getBoundingClientRect(); const m = r(document.querySelector(".sh-mascot canvas"));
-    const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-actions button, .sh-coin-pill")) {
+  const o = await s.page.evaluate(() => { const r = e => e.getBoundingClientRect(); const m = r(document.querySelector(".sh-mascot"));
+    const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-actions button, .sh-coin-pill, .sh-says")) {
       const b = r(el); const x = Math.min(m.right, b.right) - Math.max(m.left, b.left), y = Math.min(m.bottom, b.bottom) - Math.max(m.top, b.top);
       // the canvas corners are transparent: count overlaps deeper than 18% of the sprite
       if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }
     const over = document.documentElement.scrollWidth > innerWidth; return { hit, over, mascot: [Math.round(m.left), Math.round(m.top), Math.round(m.width)] }; });
-  console.log(w + "x" + ht, language, f.length, JSON.stringify(o)); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, f, o]);
+  console.log(w + "x" + ht, language, f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, f, o]);
   await s.context.close(); } } finally { await h.stop(); }
 console.log(bad.length ? JSON.stringify(bad, null, 1) : "OK");
 if (bad.length) process.exit(1);

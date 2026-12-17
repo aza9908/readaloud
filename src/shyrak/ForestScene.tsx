@@ -5,7 +5,7 @@
  * is present (see assets.ts). Under prefers-reduced-motion everything stands still.
  */
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { SHYRAK_ASSETS, assetPresent, firstPresent } from "./assets";
+import { SHYRAK_ASSETS, afterFirstPaint, pickVideo, type SceneMedia } from "./assets";
 
 const FIRE_X = 495;
 
@@ -107,21 +107,22 @@ function Fireflies() {
   </div>;
 }
 
-export function ForestScene({ children }: { children?: ReactNode }) {
+/**
+ * The scene: the recorded forest with the live Shyraq (poster at once, the video after the first
+ * paint, never under reduced motion), or the drawn forest with the canvas Shyraq when the media is
+ * missing. `mascot` is the canvas Shyraq for the drawn scene; the tap target over him is the same
+ * button in both cases, placed over the recorded Shyraq when the recording shows.
+ */
+export function ForestScene({ mascot, label, onMascot, media = SHYRAK_ASSETS.forest }: {
+  mascot?: ReactNode; label?: string; onMascot?: () => void; media?: SceneMedia | null;
+}) {
+  const [poster, setPoster] = useState(!!media);
   const [video, setVideo] = useState<string | null>(null);
-  const [poster, setPoster] = useState<string | undefined>();
+  const [playing, setPlaying] = useState(false);
   useEffect(() => {
-    let alive = true;
-    // Only look for the original video where motion is welcome and the data is not metered.
-    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || saveData) {
-      void assetPresent(SHYRAK_ASSETS.scenePoster, "image").then(ok => { if (alive && ok) setPoster(SHYRAK_ASSETS.scenePoster); });
-      return () => { alive = false; };
-    }
-    void firstPresent(SHYRAK_ASSETS.sceneVideo, "video").then(url => { if (alive) setVideo(url); });
-    void assetPresent(SHYRAK_ASSETS.scenePoster, "image").then(ok => { if (alive && ok) setPoster(SHYRAK_ASSETS.scenePoster); });
-    return () => { alive = false; };
-  }, []);
+    if (!media || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    return afterFirstPaint(() => setVideo(pickVideo(media)));
+  }, [media]);
   const [portrait, setPortrait] = useState(() => matchMedia(PORTRAIT).matches);
   useEffect(() => {
     const query = matchMedia(PORTRAIT);
@@ -129,11 +130,12 @@ export function ForestScene({ children }: { children?: ReactNode }) {
     query.addEventListener?.("change", change);
     return () => query.removeEventListener?.("change", change);
   }, []);
-  const original = !!video || !!poster;
-  return <div className="sh-scene" data-original={original || undefined}>
-    {video ? <video className="sh-scene-video" src={video} poster={poster} autoPlay muted loop playsInline onError={() => setVideo(null)} />
-      : poster ? <img className="sh-scene-video" src={poster} alt="" onError={() => setPoster(undefined)} />
-      : <><Backdrop align={portrait ? "xMinYMax" : "xMidYMax"} /><Campfire /><Fireflies /></>}
-    {!video && children}
+  const recorded = !!media && (poster || playing);
+  return <div className="sh-scene" data-recorded={recorded || undefined}>
+    {!recorded && <><Backdrop align={portrait ? "xMinYMax" : "xMidYMax"} /><Campfire /><Fireflies /></>}
+    {media && poster && <img className="sh-scene-media" src={media.poster} alt="" decoding="async" onError={() => setPoster(false)} />}
+    {media && video && <video className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
+      disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => { setVideo(null); setPlaying(false); }} />}
+    {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>{!recorded && mascot}</button>}
   </div>;
 }

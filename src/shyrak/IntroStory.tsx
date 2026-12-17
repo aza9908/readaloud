@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { SHYRAK_COPY } from "./copy";
-import { SHYRAK_ASSETS, firstPresent } from "./assets";
+import { SHYRAK_ASSETS, afterFirstPaint, pickVideo, type SceneMedia } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { ForestScene } from "./ForestScene";
 import { markIntroSeen } from "./state";
@@ -41,14 +41,44 @@ function MoonWindow() {
   </svg>;
 }
 
-const SCENES = [Bedroom, MoonWindow, null] as const;
+/** One picture per line of the story: the recorded scenes, the drawn window, then the forest. */
+const SCENES: ({ media: SceneMedia; drawn: () => JSX.Element } | { media: null; drawn: (() => JSX.Element) | null })[] = [
+  { media: SHYRAK_ASSETS.intro[0], drawn: MoonWindow },
+  { media: SHYRAK_ASSETS.intro[1], drawn: Bedroom },
+  { media: SHYRAK_ASSETS.intro[2], drawn: Bedroom },
+  { media: SHYRAK_ASSETS.intro[3], drawn: Bedroom },
+  { media: null, drawn: MoonWindow },
+  { media: null, drawn: null },
+];
+const WORD_MS = 380;
+
+/** One scene layer: the poster at once, the recording over it once it plays (once, held on its last frame). */
+function SceneLayer({ index, shown }: { index: number; shown: boolean }) {
+  const scene = SCENES[index];
+  const [poster, setPoster] = useState(!!scene.media);
+  const [video, setVideo] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  // Neighbours show only their poster; the recording starts when its scene comes on.
+  useEffect(() => {
+    if (!shown || video || !scene.media || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    return afterFirstPaint(() => setVideo(pickVideo(scene.media!)));
+  }, [shown, video, scene.media]);
+  const recorded = !!scene.media && (poster || playing);
+  const Drawn = scene.drawn;
+  return <div className="sh-intro-layer" data-shown={shown || undefined} data-scene={index}>
+    {!recorded && (Drawn ? <><Drawn /><span className="sh-intro-shyrak" data-scene={index}><ShyrakSprite mood={index === 4 ? "look" : "hello"} /></span></>
+      : <ForestScene label="" mascot={<ShyrakSprite mood="hello" />} onMascot={() => {}} />)}
+    {scene.media && poster && <img className="sh-scene-media" src={scene.media.poster} alt="" decoding="async" onError={() => setPoster(false)} />}
+    {scene.media && video && <video className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted playsInline
+      disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => { setVideo(null); setPlaying(false); }} />}
+  </div>;
+}
 
 export default function IntroStory({ onDone }: { onDone: () => void }) {
   const { language } = useGuidePreferences();
   const c = SHYRAK_COPY[language] ?? SHYRAK_COPY.ru;
   const [scene, setScene] = useState(0);
   const [said, setSaid] = useState(0);
-  const [video, setVideo] = useState<string | null>(null);
   const next = useRef<HTMLButtonElement>(null);
   const words = c.intro[scene].split(" ");
   const finish = () => { markIntroSeen(); onDone(); };
@@ -57,23 +87,15 @@ export default function IntroStory({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     setSaid(0);
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { setSaid(words.length); return; }
-    const timer = window.setInterval(() => setSaid(n => (n >= words.length ? n : n + 1)), 330);
+    const timer = window.setInterval(() => setSaid(n => (n >= words.length ? n : n + 1)), WORD_MS);
     return () => window.clearInterval(timer);
   }, [scene, words.length]);
-  useEffect(() => {
-    let alive = true;
-    setVideo(null);
-    void firstPresent(SHYRAK_ASSETS.introVideo[scene], "video").then(url => { if (alive) setVideo(url); });
-    return () => { alive = false; };
-  }, [scene]);
 
-  const Art = SCENES[scene];
   const last = scene === SCENES.length - 1;
+  // The current scene and its neighbours stay mounted, so the next one is ready and the change is a crossfade.
   return <div className="sh-intro" role="dialog" aria-modal="true" aria-label={c.intro[scene]} lang={language}
     onKeyDown={event => { if (event.key === "Escape") finish(); }}>
-    {video ? <video className="sh-scene-video" src={video} autoPlay muted playsInline onError={() => setVideo(null)} />
-      : Art ? <><Art /><span className="sh-intro-shyrak" data-scene={scene}><ShyrakSprite mood={scene === 0 ? "surprised" : "look"} /></span></>
-      : <ForestScene><span className="sh-intro-shyrak" data-scene={scene}><ShyrakSprite mood="hello" /></span></ForestScene>}
+    {SCENES.map((_, i) => Math.abs(i - scene) <= 1 && <SceneLayer key={i} index={i} shown={i === scene} />)}
     <WoodButton className="sh-intro-skip" onClick={finish}>{c.skip}</WoodButton>
     <p className="sh-subtitle" aria-hidden="true">
       {words.map((word, i) => <span key={scene + "-" + i} data-said={i < said || undefined}>{word} </span>)}

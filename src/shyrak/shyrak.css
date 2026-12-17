@@ -16,12 +16,25 @@
   --u: calc(max(var(--scene-w), var(--scene-h) * 1.7778) / 1600);
   /* landscape centres the picture (xMid), portrait pins it left (xMin) — see ForestScene */
   --x0: calc((var(--scene-w) - var(--u) * 1600) / 2);
+  /* --mt: room left above the recording (short landscape phones, where the HUD takes two rows) */
+  --mt: 0px;
+  --vs: calc(max(var(--scene-w), (var(--scene-h) - var(--mt)) * 1.8352) / 1470);
+  --vx0: calc((var(--scene-w) - var(--vs) * 1470) / 2);
+  --vy0: calc(var(--mt) + (var(--scene-h) - var(--mt) - var(--vs) * 801) / 2);
   --pad-l: max(14px, env(safe-area-inset-left)); --pad-r: max(14px, env(safe-area-inset-right));
   --pad-t: max(10px, env(safe-area-inset-top)); --pad-b: max(10px, env(safe-area-inset-bottom));
 }
 .sh-scene { position: fixed; inset: 0; overflow: hidden; background: #0b0f17; }
 .sh-forest { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sh-scene-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sh-scene-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+.shyrak-home .sh-scene-media { top: var(--mt); height: calc(100% - var(--mt)); }
+video.sh-scene-media { opacity: 0; transition: opacity .6s cubic-bezier(.4, 0, .2, 1); }
+video.sh-scene-media[data-playing] { opacity: 1; }
+/* The recorded Shyraq: the tap target sits over him. The recording is 1470×801 CSS px, drawn with cover. */
+.sh-mascot[data-recorded] {
+  left: calc(var(--vx0) + var(--vs) * 300); top: calc(var(--vy0) + var(--vs) * 190); bottom: auto;
+  width: calc(var(--vs) * 250); height: calc(var(--vs) * 310); border-radius: 46%;
+}
 .sh-scene::after { /* darken the right half so the text reads on any scene */
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(90deg, transparent 38%, #0d0a08cc 62%, #0d0a08f2 100%);
@@ -135,8 +148,8 @@
 .sh-market-button { font-size: 28px; min-width: 150px; }
 
 .sh-gold {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px 20px; width: 100%;
-  font: 900 20px var(--sh-ui); color: var(--sh-gold-ink); border: 0; border-radius: 999px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 16px; width: 100%;
+  font: 900 18px var(--sh-ui); color: var(--sh-gold-ink); border: 0; border-radius: 999px; cursor: pointer;
   background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2));
   box-shadow: inset 0 2px 0 #fff4c8, inset 0 -2px 0 #a8701f, 0 4px 0 #6d4714, 0 8px 14px #0007;
   transition: transform .18s cubic-bezier(.34, 1.56, .64, 1);
@@ -154,15 +167,15 @@
 
 /* ── Side panel: the book or the talk prompt ─────────────────────────────── */
 .sh-side {
-  position: absolute; z-index: 3; right: calc(var(--pad-r) + 2vw); width: min(46vw, 660px);
-  top: clamp(150px, 30svh, 260px); bottom: 150px; display: flex; flex-direction: column; justify-content: center;
+  position: absolute; z-index: 3; left: 53vw; right: calc(var(--pad-r) + 2vw);
+  top: clamp(130px, 34svh, 300px); bottom: 150px; display: flex; flex-direction: column; justify-content: flex-start;
 }
-.sh-caption { display: block; font: 700 16px var(--sh-ui); color: #c9bcaa; margin-bottom: 14px; }
+.sh-caption { display: block; font: 700 15px var(--sh-ui); color: #b9ad9c; margin-bottom: 14px; }
 .sh-book { all: unset; cursor: pointer; display: block; border-radius: 16px; }
-.sh-preview { display: block; font: 800 clamp(22px, 3.1vw, 42px)/1.42 var(--sh-ui); color: var(--sh-grey);
+.sh-preview { display: block; font: 800 clamp(20px, 2.45vw, 38px)/1.42 var(--sh-ui); color: var(--sh-grey);
   display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .sh-word-now { color: var(--sh-orange); text-decoration: underline var(--sh-orange) .09em; text-underline-offset: .16em; }
-.sh-prompt { all: unset; cursor: pointer; font: 800 clamp(24px, 3.4vw, 46px)/1.3 var(--sh-ui); color: #b5a896; }
+.sh-prompt { all: unset; cursor: pointer; font: 800 clamp(22px, 2.3vw, 36px)/1.3 var(--sh-ui); color: #a99b88; }
 .sh-skeleton { display: block; height: 8em; border-radius: 16px; background: #ffffff0d; }
 
 .sh-actions {
@@ -190,7 +203,8 @@
 
 /* ── Portrait phones: HUD, then the scene, then the text, mic bottom-centre ─ */
 @media (orientation: portrait), (max-width: 559px) {
-  .shyrak-home { display: flex; flex-direction: column; --scene-w: 100vw; --scene-h: 38svh; --x0: 0px; overflow: visible; }
+  .shyrak-home { display: flex; flex-direction: column; --scene-w: 100vw; --scene-h: 38svh; --x0: 0px; --vx0: 0px; overflow: visible; }
+  .shyrak-home .sh-scene-media { object-position: 0% 50%; }
   .sh-scene { position: relative; order: 2; height: var(--scene-h); flex: none; border-radius: 0 0 24px 24px; }
   .sh-scene::after { background: linear-gradient(180deg, transparent 70%, var(--sh-bg) 100%); }
   .sh-mascot { --size: min(calc(var(--u) * 640), calc(var(--scene-h) - 24px), 66vw); bottom: calc(var(--u) * 140); }
@@ -232,6 +246,9 @@
   .sh-xp-bar { width: 40px; }
 }
 /* Short landscape phones (844×390): a slimmer HUD and controls. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 799px) {
+  .shyrak-home { --mt: 56px; }
+}
 @media (orientation: landscape) and (max-height: 500px) {
   .sh-star { width: 64px; height: 64px; }
   .sh-rank { font-size: 17px; min-height: 30px; }
@@ -250,7 +267,7 @@
 
 /* ── Panels (Market, quest) ──────────────────────────────────────────────── */
 .sh-panel {
-  width: min(1120px, calc(100vw - 24px)); max-height: min(92svh, 860px); padding: 0; margin: auto; overflow: hidden;
+  width: min(900px, calc(100vw - 24px)); max-height: min(92svh, 820px); padding: 0; margin: auto; overflow: hidden;
   color: var(--sh-cream); border: 2px solid var(--sh-copper); border-radius: 28px;
   background: linear-gradient(180deg, var(--sh-panel), var(--sh-panel-2)); box-shadow: 0 30px 80px #000c, inset 0 1px 0 #ffffff14;
 }
@@ -259,13 +276,13 @@
 .sh-panel::backdrop { background: #000a; backdrop-filter: blur(2px); }
 .sh-panel-head { position: relative; display: flex; align-items: center; gap: 12px; padding: 22px 84px 8px 26px; flex-wrap: wrap; }
 .sh-panel-head .sh-close { position: absolute; right: 22px; top: 20px; }
-.sh-panel-head h2 { font: 900 28px var(--sh-ui); margin-right: auto; }
-.sh-pill { min-height: 44px; padding: 6px 22px; border-radius: 999px; background: #140c07; color: #fff3dc; border: 2px solid #4a3020; font: 900 18px var(--sh-ui); cursor: pointer; }
+.sh-panel-head h2 { font: 900 22px var(--sh-ui); margin-right: auto; }
+.sh-pill { min-height: 44px; padding: 4px 18px; border-radius: 999px; background: #140c07; color: #fff3dc; border: 2px solid #4a3020; font: 900 16px var(--sh-ui); cursor: pointer; }
 .sh-pill[aria-selected="true"] { background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink); border-color: #fbe3a2; }
 .sh-close { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #140c07; color: #fff3dc; border: 2px solid #4a3020; cursor: pointer; }
 .sh-tabs { display: flex; gap: 10px; padding: 8px 26px 14px; flex-wrap: wrap; }
 .sh-panel-body { overflow-y: auto; padding: 4px 26px 26px; overscroll-behavior: contain; }
-.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 42vw), 1fr)); gap: 16px; list-style: none; padding: 0; margin: 0; }
+.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42vw), 1fr)); gap: 12px; list-style: none; padding: 0; margin: 0; }
 .sh-card { display: grid; align-content: start; gap: 6px; padding: 12px; border-radius: 20px; background: #1b120c; border: 2px solid #3e2817; }
 .sh-card[data-on] { border-color: #f1d287; }
 .sh-card-art { display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #3a2618, #1a100a); }
@@ -273,12 +290,12 @@
 .sh-cover { aspect-ratio: 3 / 4; }
 .sh-cover > * { width: 100%; height: 100%; }
 .sh-card-sprite { width: 92%; height: 92%; }
-.sh-card strong { font: 900 19px/1.2 var(--sh-ui); margin-top: 4px; overflow-wrap: anywhere; }
-.sh-card-sub { font: 700 15px/1.3 var(--sh-ui); color: #c9bcaa; min-height: 1.3em; }
+.sh-card strong { font: 900 16px/1.2 var(--sh-ui); margin-top: 4px; overflow-wrap: anywhere; }
+.sh-card-sub { font: 700 13px/1.3 var(--sh-ui); color: #c9bcaa; min-height: 1.3em; }
 .sh-card > :last-child:is(button, .sh-worn) { margin-top: 6px; }
-.sh-worn { display: grid; place-items: center; min-height: 48px; border-radius: 999px; font: 900 19px var(--sh-ui); color: #1e1405;
+.sh-worn { display: grid; place-items: center; min-height: 44px; border-radius: 999px; font: 900 17px var(--sh-ui); color: #1e1405;
   background: linear-gradient(180deg, #d8b56c, #a8813a); box-shadow: inset 0 2px 0 #ecd39a; }
-.sh-dark-pill { min-height: 48px; border-radius: 999px; background: #120a06; color: #ffd98a; border: 2px solid #5a3a20; font: 900 19px var(--sh-ui); cursor: pointer; }
+.sh-dark-pill { min-height: 44px; border-radius: 999px; background: #120a06; color: #ffd98a; border: 2px solid #5a3a20; font: 900 17px var(--sh-ui); cursor: pointer; }
 .sh-row-title { display: flex; align-items: baseline; gap: 12px; font: 900 18px var(--sh-ui); color: #e8d9bf; margin: 6px 0 12px; }
 .sh-own-books { margin-bottom: 20px; }
 .sh-link { margin-left: auto; background: none; border: 0; color: #ffd98a; font: 800 16px var(--sh-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 44px; }
@@ -335,22 +352,33 @@
   --scene-w: 100vw; --scene-h: 100svh; --u: calc(max(100vw, 177.78svh) / 1600); --x0: calc((100vw - var(--u) * 1600) / 2); }
 @media (orientation: portrait), (max-width: 559px) { .sh-intro { --x0: 0px; } }
 .sh-intro .sh-scene { position: absolute; }
+.sh-intro-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1s cubic-bezier(.4, 0, .2, 1); }
+.sh-intro-layer[data-shown] { opacity: 1; }
+@media (orientation: landscape) and (min-width: 560px) {
+  .sh-intro-layer .sh-scene-media { height: min(100%, 100vw / 2.279); object-position: 50% 0%; }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  .sh-intro-layer[data-scene="0"] .sh-scene-media { object-position: 64% 50%; }
+  .sh-intro-layer[data-scene="1"] .sh-scene-media { object-position: 72% 50%; }
+  .sh-intro-layer[data-scene="3"] .sh-scene-media { object-position: 26% 50%; }
+}
 .sh-intro-art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sh-intro::after { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, #000d); pointer-events: none; }
 .sh-intro-shyrak { position: absolute; z-index: 2; width: min(34vw, 46svh); aspect-ratio: 1; left: 18%; bottom: 24%; }
-.sh-intro-shyrak[data-scene="1"] { left: 30%; bottom: 14%; }
+.sh-intro-shyrak[data-scene="4"] { left: 30%; bottom: 14%; }
 .sh-intro-shyrak[data-scene="2"] { left: 22%; bottom: 24%; }
 .sh-intro-skip { position: absolute; z-index: 3; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); }
 .sh-intro-next { position: absolute; z-index: 3; bottom: max(16px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
 .sh-subtitle {
   position: absolute; z-index: 3; left: max(18px, env(safe-area-inset-left)); right: calc(max(14px, env(safe-area-inset-right)) + 230px);
   bottom: max(26px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
-  font: 900 clamp(20px, 2.8vw, 40px)/1.35 var(--sh-ui); color: #9b9184; text-shadow: 0 2px 8px #000;
+  font: 800 clamp(18px, 1.95vw, 30px)/1.4 var(--sh-ui); color: #9b9184; text-shadow: 0 2px 8px #000;
+  max-width: 62rem; margin-inline: auto;
 }
 .sh-subtitle [data-said] { color: #fffaf0; }
 @media (orientation: portrait), (max-width: 559px) {
   .sh-intro-shyrak { width: 58vw; left: 8%; bottom: 36%; }
-  .sh-intro-shyrak[data-scene="1"] { left: 22%; bottom: 34%; }
+  .sh-intro-shyrak[data-scene="4"] { left: 22%; bottom: 34%; }
   .sh-subtitle { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px); font-size: 22px; }
   .sh-intro-skip, .sh-intro-next { font-size: 20px; min-height: 48px; padding: 6px 20px; }
 }
@@ -363,4 +391,74 @@
 @media (prefers-reduced-motion: reduce) {
   .sh-fl, .sh-fl-core, .sh-spark, .sh-fireflies b { animation: none; }
   .sh-spark { opacity: 0; }
+}
+
+/* Shyraq's line: a green pill on the scene's bottom-left, as in the prototype. */
+.sh-says {
+  position: absolute; z-index: 3; left: var(--pad-l); bottom: calc(var(--pad-b) + 8px); max-width: min(30rem, 44vw);
+  display: flex; align-items: center; gap: 10px; padding: 10px 18px 10px 12px; min-height: 48px; text-align: start;
+  font: 800 17px/1.3 var(--sh-ui); color: #f4f9ea; cursor: pointer;
+  background: linear-gradient(180deg, #2c4a24f0, #1d3518f0); border: 2px solid #5f8a3a; border-radius: 22px;
+  box-shadow: 0 8px 20px #0009, inset 0 1px 0 #ffffff1f;
+  animation: sh-says-in .5s cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.sh-says svg { flex: none; width: 26px; height: 30px; }
+@keyframes sh-says-in { from { transform: translateY(12px) scale(.96); opacity: 0; } }
+@media (orientation: portrait), (max-width: 559px) {
+  .sh-says { position: relative; order: 2; left: auto; bottom: auto; margin: -58px var(--pad-r) 0 var(--pad-l); max-width: none; font-size: 15px; z-index: 3; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sh-says { font-size: 14px; padding: 6px 12px 6px 8px; min-height: 44px; max-width: 40vw; bottom: var(--pad-b); }
+}
+
+/* Entry screen */
+.sh-entry { min-height: 100svh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px;
+  background: radial-gradient(70% 60% at 50% 40%, #2a1a10, #0d0a08 70%); color: var(--sh-cream); font-family: var(--sh-ui); text-align: center; }
+.sh-entry-flame svg { width: 64px; height: 76px; filter: drop-shadow(0 0 18px #ff9a3c99); }
+.sh-entry h1 { font: 900 clamp(40px, 7vw, 64px)/1 var(--sh-ui); color: #ffd98a; text-shadow: 0 4px 18px #ff8a2a55; }
+.sh-entry p { font: 700 17px var(--sh-ui); color: #c9bcaa; margin: 0 0 14px; }
+.sh-entry-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.sh-entry-choices button { display: grid; gap: 4px; min-width: 190px; min-height: 76px; padding: 14px 22px; border-radius: 18px; cursor: pointer;
+  color: #fff3dc; background: linear-gradient(180deg, #3a2617, #24160d); border: 2px solid #7d4f2c; box-shadow: 0 8px 20px #0008;
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), border-color .2s; font-family: var(--sh-ui); }
+.sh-entry-choices button:hover, .sh-entry-choices button:focus-visible { border-color: #f1d287; transform: translateY(-2px); outline: none; }
+.sh-entry-choices b { font: 900 20px var(--sh-ui); }
+.sh-entry-choices small { font: 700 14px var(--sh-ui); color: #c9bcaa; }
+.sh-own-books .my-books-add { margin-top: 12px; width: 100%; }
+
+/* Large screens: the HUD at the prototype's size (measured on the 1470×801 recording). */
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 700px) {
+  .sh-star { width: 128px; height: 128px; }
+  .sh-level-plates { margin-left: -26px; gap: 6px; }
+  .sh-rank { font-size: 34px; min-height: 56px; padding-inline: 34px 40px; }
+  .sh-rank-flame { width: 20px; height: 26px; }
+  .sh-xp { min-height: 36px; padding-inline: 30px 14px; }
+  .sh-xp-tag { font-size: 14px; }
+  .sh-xp-bar { width: 150px; height: 10px; }
+  .sh-xp b { font-size: 20px; }
+  .sh-stats { gap: 22px; padding-top: 18px; margin-left: 26px; }
+  .sh-stat svg { transform: scale(1.35); }
+  .sh-stat small { font-size: 16px; }
+  .sh-stat b { font-size: 30px; }
+  .sh-stat b.sh-stat-pill { font-size: 16px; }
+  .sh-coin-pill { min-height: 64px; font-size: 26px; padding-inline: 8px 18px; }
+  .sh-coin-pill .sh-coin { width: 40px; height: 40px; }
+  .sh-market-button { font-size: 44px; min-width: 240px; min-height: 74px; }
+  .sh-round { width: 88px; height: 88px; }
+  .sh-round svg { width: 40px; height: 40px; }
+  .sh-hud-right { gap: 14px; }
+  .sh-hud-row { gap: 18px; }
+  .sh-mic { width: 108px; height: 108px; }
+  .sh-mic svg { width: 48px; height: 48px; }
+  .sh-mic-hint { font-size: 17px; }
+  .sh-scroll svg { width: 150px; height: 100px; }
+  .sh-scroll-label { font-size: 20px; }
+  .sh-caption { font-size: 18px; }
+  .sh-says { font-size: 19px; }
+}
+.sh-card-art img.sh-card-skin { width: 100%; height: 100%; object-fit: contain; }
+/* Short portrait phones: read / talk / sound in a row under «Маркет», clear of Shyraq's line. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .sh-modes { flex-direction: row; }
+  .sh-says { margin-top: -50px; }
 }

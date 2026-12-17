@@ -25,6 +25,7 @@ import { GuidePreferences } from "@/components/GuidePreferences";
 import { ChildSkeleton } from "@/components/ChildShell";
 import { shyrakShell } from "@/lib/shell";
 import { markChildArea } from "@/lib/appearance";
+import { WordTooltip } from "@/shyrak/WordTooltip";
 
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
@@ -59,7 +60,7 @@ export default function App() {
 function ShellTheme() {
   const [path] = useLocation();
   useEffect(() => { markChildArea(path); }, [path]);
-  return null;
+  return shyrakShell && path.startsWith("/read/") ? <WordTooltip /> : null;
 }
 
 function AppContent() {
