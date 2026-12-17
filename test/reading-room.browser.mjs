@@ -436,9 +436,12 @@ async function check(screen) {
     });
     assert.equal(fontOK, true);
     await inspect("bruno");
+    // The campfire reader keeps the theme switch in «More» and shows the page picture full-bleed (cropped on purpose).
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await button("Switch to the dark theme").click();
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await inspect("bruno-night");
-    if (screen.label === "iphone" || screen.label === "compact") {
+    if (!campfire && (screen.label === "iphone" || screen.label === "compact")) {
       await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
       const bounds = await scene.boundingBox();
       const nativeRatio = await scene.evaluate(img => img.naturalWidth / img.naturalHeight);
@@ -473,15 +476,16 @@ async function check(screen) {
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
     // The campfire reader keeps the text size in «More».
     if (await page.locator(".sh-more-toggle").count() && await page.locator("#sh-more-menu").isHidden()) await page.locator(".sh-more-toggle").click();
-    for (let size = initial + 2; size > 16; size -= 2) await button("Smaller").click();
-    assert.equal(await button("Smaller").isDisabled(), true);
-    assert.ok((await button("Bigger").boundingBox()).height >= 44);
+    const [smaller, bigger] = campfire ? ["Make the text smaller", "Make the text bigger"] : ["Smaller", "Bigger"];
+    for (let size = initial + 2; size > 16; size -= 2) await button(smaller).click();
+    assert.equal(await button(smaller).isDisabled(), true);
+    assert.ok((await button(bigger).boundingBox()).height >= 44);
     // Young bands may go up to 36 px (philologist review: bigger letters for the youngest readers).
-    for (let size = 16; size < 36; size += 2) await button("Bigger").click();
-    assert.equal(await button("Bigger").isDisabled(), true);
+    for (let size = 16; size < 36; size += 2) await button(bigger).click();
+    assert.equal(await button(bigger).isDisabled(), true);
     await inspect("large-type");
     await button("Switch to the light theme").click();
-    await button("Back").click();
+    await button(campfire ? "Stop and continue later" : "Back").click();
     await page.locator('[data-book-id="bruno"]').waitFor();
     assert.equal(await lang.getByRole("button", { name: "English" }).getAttribute("aria-pressed"), "true");
     await lang.getByRole("button", { name: /Русский/ }).click();
