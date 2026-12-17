@@ -4,8 +4,8 @@
 import { start, base } from "./fixtures/localApp.mjs";
 import { layoutIssues, failures } from "./layoutChecks.mjs";
 const h = await start({}); const bad = [];
-try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768]]) for (const language of ["ru", "kk", "en"]) {
-  const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false } });
+try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
+  const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false }, dark });
   await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
   await s.page.goto(`${base}/home?profile=kid`); await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
   await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(300);
@@ -17,7 +17,7 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
       // the canvas corners are transparent: count overlaps deeper than 18% of the sprite
       if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }
     const over = document.documentElement.scrollWidth > innerWidth; return { hit, over, mascot: [Math.round(m.left), Math.round(m.top), Math.round(m.width)] }; });
-  console.log(w + "x" + ht, language, f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, f, o]);
+  console.log(w + "x" + ht, language, dark ? "dark" : "light", f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, dark, f, o]);
   // The campfire reader with a real page picture, in the book's language.
   const book = { ru: "folk-ru-kurochka-ryaba", kk: "folk-kk-tulki-men-tyrna", en: "pd-aesop-hare-tortoise-en" }[language];
   await s.page.goto(`${base}/read/bookser-library-${book}?profile=kid`);
@@ -34,8 +34,28 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
       return word && b && Math.min(word.right, b.right) > Math.max(word.left, b.left) && Math.min(word.bottom, b.bottom) > Math.max(word.top, b.top);
     });
   });
-  console.log(w + "x" + ht, language, "reader", fr.length, JSON.stringify(textClear), fr.join(" | "));
-  if (fr.length || textClear.length) bad.push([w, ht, language, "reader", fr, textClear]);
+  // While reading, the pause button stands on the mic slot and never covers its hint.
+  let pauseClash = null;
+  if (!dark && language === "ru") {
+    // The fixture's own tale reads through the mocked server engine, so reading really starts.
+    await s.page.goto(`${base}/read/ru-tale?profile=kid`);
+    await s.page.locator(".sh-reader-frame .karaoke-word").first().waitFor({ timeout: 60000 });
+    const again = s.page.locator(".room-sheet:has(.btn-ghost)").filter({ has: s.page.locator(".text-2xl") });
+    if (await again.waitFor({ timeout: 1000 }).then(() => true, () => false)) await again.locator(".btn-ghost").click();
+    await s.page.locator(".sh-reader-mic .reader-go").click();
+    // Without a speech engine (this sandbox has no device model) reading cannot start: CI checks it in layout.browser.mjs.
+    if (!await s.page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 15000 }).then(() => true, () => false)) console.log("  (reading did not start here; pause/hint checked in layout.browser.mjs)");
+    else {
+      pauseClash = await s.page.evaluate(() => {
+        const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
+        const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
+        return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) ? "pause covers the mic hint" : null;
+      });
+      if (pauseClash) textClear.push(pauseClash);
+    }
+  }
+  console.log(w + "x" + ht, language, dark ? "dark" : "light", "reader", fr.length, JSON.stringify(textClear), fr.join(" | "));
+  if (fr.length || textClear.length) bad.push([w, ht, language, dark, "reader", fr, textClear]);
   await s.context.close(); } } finally { await h.stop(); }
 console.log(bad.length ? JSON.stringify(bad, null, 1) : "OK");
 if (bad.length) process.exit(1);

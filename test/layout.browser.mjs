@@ -42,13 +42,18 @@ try {
       await check(landing, `landing ${label}`);
       if (width === 390) {
         // One accessible target on the miniature opens real, touch-sized magnifiers.
-        const title = await landing.locator(".phone-book .reader-title").textContent();
-        assert.equal(await landing.locator(".phone-size svg").count(), 2);
-        assert.equal(await landing.locator(".phone-meter .phone-progress").isVisible(), true);
-        assert.equal(await landing.locator(".phone-coins").isVisible(), true);
+        // The campfire shell shows a shot of the real reader; the classic one draws a miniature.
+        const shot = await landing.locator(".phone-shot img").count() > 0;
+        const title = shot ? null : await landing.locator(".phone-book .reader-title").textContent();
+        if (!shot) {
+          assert.equal(await landing.locator(".phone-size svg").count(), 2);
+          assert.equal(await landing.locator(".phone-meter .phone-progress").isVisible(), true);
+          assert.equal(await landing.locator(".phone-coins").isVisible(), true);
+        }
         await landing.locator(".phone-open").click();
         const sample = landing.locator("dialog.sample-reader[open]");
-        assert.equal(await sample.locator(".sample-source .reader-title").textContent(), title);
+        if (title !== null) assert.equal(await sample.locator(".sample-source .reader-title").textContent(), title);
+        else await sample.locator(".sample-source .reader-title").waitFor();
         const size = () => sample.locator(".sample-text > div").evaluate(el => parseFloat(getComputedStyle(el).fontSize));
         const initial = await size();
         await sample.locator(".sample-scale button").nth(1).click();
@@ -106,6 +111,16 @@ try {
         if (engine === "chromium") {
           speech.transcript = pages[0].replace(/[.,!?]/g, "");
           await page.locator(".reader-paused > .reader-go").click();
+          // Campfire reader: while reading, the pause button sits on the mic slot and never covers its hint.
+          if (await page.locator(".sh-mic-hint").count()) {
+            await page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 30000 });
+            const clash = await page.evaluate(() => {
+              const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
+              const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
+              return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+            });
+            if (clash) problems.push(`reader ${label}: the pause button covers «${await page.locator(".sh-mic-hint").textContent()}»`);
+          }
           await page.locator('.reader-page-rewards[data-done="true"]').waitFor({ timeout: 60000 });
           await toBottom(page);
           await check(page, `reader page done ${label}`);

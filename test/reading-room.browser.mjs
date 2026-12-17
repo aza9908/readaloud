@@ -314,10 +314,9 @@ async function check(screen) {
     await progress.waitFor({ state: "hidden" });
     await button("Добавить свою книгу").click();
     const upload = page.getByRole("dialog", { name: "Добавить свою книгу" });
-    // Adding a book is a parent action: the family creates its code here (test/ownTale.browser.mjs covers the whole flow).
-    await passParentGate(page, upload);
-    // The tale form mounts after the gate closes; filling earlier lands in a form that is then replaced.
+    // The child adds a book by themself (#117): no parent code unless a page is flagged mature (test/ownTale.browser.mjs).
     await upload.getByText("Своя сказка", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Родительский код", exact: true }).count(), 0, "adding a book asks no parent code");
     await upload.getByLabel("Текст сказки").fill("Посадил дед репку. Выросла репка большая-пребольшая. Стал дед репку из земли тянуть: тянет-потянет, вытянуть не может. Позвал дед бабку. Бабка за дедку, дедка за репку: тянут-потянут, вытянуть не могут. Позвала бабка внучку. Внучка за бабку, бабка за дедку, дедка за репку. Тянут-потянут и вытянули репку.");
     await upload.getByLabel("Название").fill("Моя репка");
     await upload.getByText(/Это моя сказка или книга в общественном достоянии/).click();
@@ -405,12 +404,17 @@ async function check(screen) {
     await page.locator(".story-bookplate img").evaluate(img => img.decode());
     const text = page.locator(".reading-canvas p").first();
     const initial = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize));
-    await button("Больше").click();
-    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    // The campfire reader keeps size and theme in «Ещё» and shows the size ×1.5 on wide screens.
+    const campfire = await page.locator(".sh-more-toggle").count() > 0;
+    if (campfire) await page.locator(".sh-more-toggle").click();
+    await button(campfire ? "Увеличить текст" : "Больше").click();
+    const grown = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)) - initial;
+    assert.ok(campfire ? grown >= 2 && grown <= 3 : grown === 2, `text grew by ${grown}px`);
     await button("Включить светлую тему").click();
     await page.getByText("Герой выбран", { exact: true }).waitFor({ state: "hidden" });
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await inspect("reader");
-    await button("Назад").click();
+    await button(campfire ? "Остановиться и продолжить позже" : "Назад").click();
     await shelf.waitFor();
     await lang.getByRole("button", { name: /English/ }).click();
     await checkRewards({ code: "en", title: "Rewards", time: "Reading time", badge: "Little reader", close: "Close",
@@ -422,9 +426,9 @@ async function check(screen) {
     const scene = page.locator('.reader-illustration[data-art="bruno-discovery"] img');
     await scene.evaluate(img => img.decode());
     const meter = page.getByRole("progressbar", { name: "Read so far" });
-    await page.waitForFunction(expected => document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
+    await page.waitForFunction(expected => document.querySelector('[role="progressbar"][aria-label="Read so far"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
     assert.match(await meter.getAttribute("aria-valuetext"), /page 3 of 6/);
-    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + grown);
     const fontOK = await page.evaluate(async () => {
       const text = document.querySelector(".reading-canvas p");
       const fonts = await document.fonts.load('20px "Source Sans 3 Variable"', "Бруно Қоян English");
@@ -432,9 +436,12 @@ async function check(screen) {
     });
     assert.equal(fontOK, true);
     await inspect("bruno");
+    // The campfire reader keeps the theme switch in «More» and shows the page picture full-bleed (cropped on purpose).
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await button("Switch to the dark theme").click();
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await inspect("bruno-night");
-    if (screen.label === "iphone" || screen.label === "compact") {
+    if (!campfire && (screen.label === "iphone" || screen.label === "compact")) {
       await scene.evaluate(img => img.scrollIntoView({ block: "center" }));
       const bounds = await scene.boundingBox();
       const nativeRatio = await scene.evaluate(img => img.naturalWidth / img.naturalHeight);
@@ -469,15 +476,16 @@ async function check(screen) {
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
     // The campfire reader keeps the text size in «More».
     if (await page.locator(".sh-more-toggle").count() && await page.locator("#sh-more-menu").isHidden()) await page.locator(".sh-more-toggle").click();
-    for (let size = initial + 2; size > 16; size -= 2) await button("Smaller").click();
-    assert.equal(await button("Smaller").isDisabled(), true);
-    assert.ok((await button("Bigger").boundingBox()).height >= 44);
+    const [smaller, bigger] = campfire ? ["Make the text smaller", "Make the text bigger"] : ["Smaller", "Bigger"];
+    for (let size = initial + 2; size > 16; size -= 2) await button(smaller).click();
+    assert.equal(await button(smaller).isDisabled(), true);
+    assert.ok((await button(bigger).boundingBox()).height >= 44);
     // Young bands may go up to 36 px (philologist review: bigger letters for the youngest readers).
-    for (let size = 16; size < 36; size += 2) await button("Bigger").click();
-    assert.equal(await button("Bigger").isDisabled(), true);
+    for (let size = 16; size < 36; size += 2) await button(bigger).click();
+    assert.equal(await button(bigger).isDisabled(), true);
     await inspect("large-type");
     await button("Switch to the light theme").click();
-    await button("Back").click();
+    await button(campfire ? "Stop and continue later" : "Back").click();
     await page.locator('[data-book-id="bruno"]').waitFor();
     assert.equal(await lang.getByRole("button", { name: "English" }).getAttribute("aria-pressed"), "true");
     await lang.getByRole("button", { name: /Русский/ }).click();

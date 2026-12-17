@@ -334,3 +334,4 @@ html:has(.sample-reader[open]) { overflow: hidden; }
   .sample-coach .shyraq-avatar { width: 4.5rem; }
   .sample-dock > div { margin-top: 11px; }
 }
+.phone-screen.phone-shot { padding: 0; overflow: hidden; } .phone-screen.phone-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }

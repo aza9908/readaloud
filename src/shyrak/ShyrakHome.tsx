@@ -8,6 +8,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import "./shyrak.css";
+import "./light.css";
 import { useAuth } from "@/hooks/useAuth";
 import { useShelfBooks } from "@/hooks/useShelfBooks";
 import { startedCopies } from "@/lib/libraryDedupe";

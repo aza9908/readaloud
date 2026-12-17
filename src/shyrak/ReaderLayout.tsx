@@ -18,6 +18,8 @@ import { getSessions } from "@/lib/firestore";
 import { dailyGoalMinutes, dayKey, liveStreak, readToday } from "@/lib/childHome";
 import { dayCount } from "@/lib/childCopy";
 import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import "./light.css";
 import type { ReaderCopy } from "@/lib/readerCopy";
 import type { Book, ChildProfile, Language, ReadingSession } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
@@ -135,6 +137,10 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       <div className="sh-reader-caption">
         <span className="sh-caption"><span lang={p.book.language}>{p.book.title}</span> · <span className="reader-page-caption">{p.ui.pageOf(p.page + 1, p.book.pages.length)}</span></span>
         {p.els.rewards}
+        <div role="progressbar" aria-label={p.ui.progressLabel} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent}
+          aria-valuetext={p.ui.progressText(p.percent, p.page + 1, p.book.pages.length)} className="sh-reader-progress">
+          <i style={{ transform: `scaleX(${Math.max(0, Math.min(100, p.percent)) / 100})` }} />
+        </div>
       </div>
       {p.els.mission}
       {p.els.surface}
@@ -157,12 +163,14 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
                 aria-label={p.ui.largerTitle} title={p.ui.largerTitle} aria-controls="reader-passage"><ZoomIn size={22} aria-hidden="true" /></button>
             </div>
             {!p.listening && p.els.tools}
+            <div className="sh-more-row"><ThemeToggle /></div>
             {p.showSource && <button type="button" className="reader-credit sh-more-link" aria-haspopup="dialog" onClick={p.showSource}>{p.ui.source}</button>}
           </div>
         </div>
         <QuestScroll label={c.quest} fresh={p.percent === 0} onClick={() => setQuest(true)} />
         <div className="sh-reader-mic">
-          {!p.listening && <div className="reader-command-group">{p.els.go}</div>}
+          {/* While reading, the pause button (fixed) stands in this slot, so the hint keeps its place under it. */}
+          {!p.listening ? <div className="reader-command-group">{p.els.go}</div> : <span className="sh-mic-slot" aria-hidden="true" />}
           <span className="sh-mic-hint" aria-hidden="true">{p.listening ? c.micPause : c.micRead}</span>
         </div>
       </div>
