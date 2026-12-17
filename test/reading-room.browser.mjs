@@ -404,12 +404,17 @@ async function check(screen) {
     await page.locator(".story-bookplate img").evaluate(img => img.decode());
     const text = page.locator(".reading-canvas p").first();
     const initial = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize));
-    await button("Больше").click();
-    assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + 2);
+    // The campfire reader keeps size and theme in «Ещё» and shows the size ×1.5 on wide screens.
+    const campfire = await page.locator(".sh-more-toggle").count() > 0;
+    if (campfire) await page.locator(".sh-more-toggle").click();
+    await button(campfire ? "Увеличить текст" : "Больше").click();
+    const grown = await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)) - initial;
+    assert.ok(campfire ? grown >= 2 && grown <= 3 : grown === 2, `text grew by ${grown}px`);
     await button("Включить светлую тему").click();
     await page.getByText("Герой выбран", { exact: true }).waitFor({ state: "hidden" });
+    if (campfire) await page.locator(".sh-more-toggle").click();
     await inspect("reader");
-    await button("Назад").click();
+    await button(campfire ? "Остановиться и продолжить позже" : "Назад").click();
     await shelf.waitFor();
     await lang.getByRole("button", { name: /English/ }).click();
     await checkRewards({ code: "en", title: "Rewards", time: "Reading time", badge: "Little reader", close: "Close",
