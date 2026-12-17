@@ -131,6 +131,32 @@ export function liveStreak(profile: Pick<ChildProfile, "streak" | "lastReadDay">
   return profile.lastReadDay === today || profile.lastReadDay === yesterday ? profile.streak ?? 0 : 0;
 }
 
+/**
+ * The streak a child sees. The profile's own counter moves only when a book is finished, so a day of reading
+ * inside a book looked like no reading at all: here every day with read words counts, the same days «Моя неделя» lights.
+ */
+export function readingStreak(sessions: Pick<ReadingSession, "days">[], profile: Pick<ChildProfile, "streak" | "lastReadDay">, now = new Date()): number {
+  const read = new Set<string>();
+  for (const s of sessions) for (const [key, d] of Object.entries(s.days ?? {})) if ((d.words ?? 0) > 0 || (d.ms ?? 0) > 0) read.add(key);
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const known = (key: string) => read.has(key) || key === profile.lastReadDay;
+  if (!known(dayKey(day))) day.setDate(day.getDate() - 1);
+  let count = 0;
+  while (known(dayKey(day))) {
+    // The profile already counted the days up to its last finished book.
+    if (dayKey(day) === profile.lastReadDay) return Math.max(count + (profile.streak ?? 0), countBack(read, day) + count);
+    count++;
+    day.setDate(day.getDate() - 1);
+  }
+  return count;
+}
+function countBack(read: Set<string>, from: Date): number {
+  const day = new Date(from);
+  let count = 1;
+  for (day.setDate(day.getDate() - 1); read.has(dayKey(day)); day.setDate(day.getDate() - 1)) count++;
+  return count;
+}
+
 export interface BadgeProgress { id: string; earned: boolean; value: number; target: number; unit: "words" | "books" | "minutes" }
 const TARGETS: Record<string, { target: number; unit: BadgeProgress["unit"] }> = {
   word_wizard: { target: 15, unit: "words" }, century_reader: { target: 100, unit: "words" }, bookworm: { target: 300, unit: "words" },

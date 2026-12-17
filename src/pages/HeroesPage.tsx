@@ -18,7 +18,7 @@ import { useGuidePreferences } from "@/components/GuidePreferences";
 export default function HeroesPage() {
   const { user } = useAuth();
   const profileId = new URLSearchParams(useSearch()).get("profile") ?? "";
-  const { profile, unavailable, setProfile } = useReader(profileId);
+  const { profile, sessions, unavailable, setProfile } = useReader(profileId);
   const { language } = useGuidePreferences();
   const c = HEROES[language] ?? HEROES.ru;
   const [sheet, setSheet] = useState<"wishes" | "cards" | "rating" | null>(null);
@@ -30,7 +30,7 @@ export default function HeroesPage() {
     { id: "rating" as const, icon: Trophy, title: c.rating, text: c.ratingText },
   ];
   return <main lang={language} className="world-shell child-shell heroes-shell">
-    <ChildBar profile={profile} />
+    <ChildBar profile={profile} sessions={sessions} />
     <ShyraqSays id="heroes-title" title={c.title}><p className="home-line">{c.lead}</p></ShyraqSays>
     <AvatarShop inline open uid={user.uid} profile={profile} language={language} onClose={() => {}}
       onChanged={(avatar, purchase) => setProfile(current => {

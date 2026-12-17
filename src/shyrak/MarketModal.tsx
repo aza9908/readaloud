@@ -162,7 +162,7 @@ function Rewards({ uid, profile }: { uid: string; profile: ChildProfile }) {
         <span className="sh-card-art">{reward.photo ? <img src={reward.photo} alt="" /> : <BookserIcon value={reward.emoji} size={84} fallback="gift" />}</span>
         <strong>{reward.title}</strong>
         {pending.has(reward.id) ? <span className="sh-worn">{copy.pending}</span>
-          : <GoldButton disabled={busy === reward.id} onClick={() => void ask(reward)} aria-label={`${copy.ask} ${reward.title} · ${reward.price}`}><Coin />{reward.price}</GoldButton>}
+          : <GoldButton disabled={busy === reward.id} onClick={() => void ask(reward)} aria-label={`${copy.ask} ${reward.title} · ${reward.price}`}>{copy.ask}<Coin />{reward.price}</GoldButton>}
       </li>)}
     </ul>
   </>;

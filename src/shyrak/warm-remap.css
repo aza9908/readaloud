@@ -300,12 +300,6 @@ html[data-shell="shyrak"][data-child] .shyraq-practice-word span {
 html[data-shell="shyrak"][data-child] .retell-stars svg {
   color: var(--muted, #80634d);
 }
-html[data-shell="shyrak"][data-child] .reading-canvas .syl-split .syl:nth-child(even) {
-  color: color-mix(in srgb, currentColor 45%, #d07835);
-}
-html[data-shell="shyrak"][data-child].dark .reading-canvas .syl-split .syl:nth-child(even) {
-  color: color-mix(in srgb, currentColor 40%, #ead0a4);
-}
 html[data-shell="shyrak"][data-child] .reading-canvas .word-gloss {
   text-decoration: underline dotted color-mix(in srgb, #7c461d, transparent 15%);
 }
@@ -328,9 +322,6 @@ html[data-shell="shyrak"][data-child].dark .glossary-bubble-head strong {
 }
 html[data-shell="shyrak"][data-child] .glossary-bubble-listen {
   background: #7c461d;
-}
-html[data-shell="shyrak"][data-child] .reader-settings-row input {
-  accent-color: #7c461d;
 }
 @media (max-width: 59.99rem), (max-height: 32rem) {
 html[data-shell="shyrak"][data-child] .reader-command {

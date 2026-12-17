@@ -17,7 +17,7 @@ import "./motion.css";
 import "./rhythm.css";
 import "./literacy.css";
 import { SHELL } from "./lib/shell";
-import { applyAppearance, appearance } from "./lib/appearance";
+import { applyAppearance, appearance, markCampfire } from "./lib/appearance";
 // The campfire shell: tokens and the reader's look (small); its fonts load only where they are used.
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -27,11 +27,13 @@ import "@fontsource/roboto-slab/700.css";
 import "./shyrak/warm-remap.css";
 import "./shyrak/theme.css";
 import "./shyrak/sheets.css";
+import "./shyrak/shell.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 import { installTapOrigin } from "@/lib/motion";
 
 document.documentElement.dataset.shell = SHELL;
+markCampfire();
 applyAppearance();
 installAudioSession();
 installTapSounds();

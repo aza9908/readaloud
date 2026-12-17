@@ -24,7 +24,6 @@ import { InstallPrompt } from "@/components/InstallPrompt";
 import { GuidePreferences } from "@/components/GuidePreferences";
 import { ChildSkeleton } from "@/components/ChildShell";
 import { shyrakShell } from "@/lib/shell";
-import { markChildArea } from "@/lib/appearance";
 import { WordTooltip } from "@/shyrak/WordTooltip";
 
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
@@ -56,10 +55,9 @@ export default function App() {
   return <GuidePreferences><WebUpdate /><ShellTheme /><AppContent /></GuidePreferences>;
 }
 
-/** Child screens get the campfire look in the default shell; the landing and parent area keep theirs. */
+/** The reader of the campfire shell shows a wooden word tooltip. */
 function ShellTheme() {
   const [path] = useLocation();
-  useEffect(() => { markChildArea(path); }, [path]);
   return shyrakShell && path.startsWith("/read/") ? <WordTooltip /> : null;
 }
 

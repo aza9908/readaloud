@@ -9,7 +9,7 @@ import { Link, useLocation } from "wouter";
 import { BookOpen, ChevronLeft, Flame, House, Medal, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAchievements, getProfile, getSessions } from "@/lib/firestore";
-import { childTabs, liveStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
+import { childTabs, liveStreak, readingStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
 import { CHILD_NAV, HOME, dayCount } from "@/lib/childCopy";
 import { prefersReducedMotion } from "@/lib/motion";
 import type { Achievement, ChildProfile, ReadingSession } from "@/lib/types";
@@ -24,10 +24,10 @@ const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, 
  * One button family: 44 px, round (the back button a pill where its word fits), a hairline border
  * and a soft shadow. The theme switch lives in the settings sheet, so a child's header stays calm.
  */
-export function ChildBar({ profile }: { profile: ChildProfile }) {
+export function ChildBar({ profile, sessions }: { profile: ChildProfile; sessions?: ReadingSession[] | null }) {
   const [, navigate] = useLocation();
   const { language } = useGuidePreferences();
-  const streak = liveStreak(profile, new Date());
+  const streak = sessions ? readingStreak(sessions, profile) : liveStreak(profile, new Date());
   const streakLabel = HOME[language].streakDays(dayCount(language, streak));
   return <header className="world-bar library-bar child-bar" lang={language}>
     <button type="button" className="bar-link library-back" onClick={() => navigate("/profiles")}><ChevronLeft size={22} aria-hidden="true" /><span>{CHILD_NAV[language].readers}</span></button>

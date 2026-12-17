@@ -75,3 +75,17 @@
   --bar-glass: rgb(23 16 41 / .86);
   --hero-sky: linear-gradient(160deg, #3a2866 0%, #2a1d4d 50%, #1d1436 100%);
 }
+
+:root {
+  /* Tailwind brand colours as channels (tailwind.config). 500 also carries white text. */
+  --brand-50: 245 240 253;
+  --brand-100: 235 226 251;
+  --brand-200: 216 200 245;
+  --brand-300: 189 164 236;
+  --brand-400: 154 123 220;
+  --brand-500: 90 63 168;
+  --brand-600: 71 49 138;
+  --brand-700: 56 39 110;
+  --brand-800: 44 29 82;
+  --brand-900: 31 20 64;
+}
