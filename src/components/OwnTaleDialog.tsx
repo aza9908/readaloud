@@ -45,7 +45,8 @@ const MAX_FILE_MB = 30;
 type Review = TaleChange & { state: "open" | "accepted" | "rejected" | "stale" };
 type Note = { tone: "good" | "bad" | "info"; text: string } | null;
 
-interface Props { uid: string; open: boolean; onClose: () => void; onCreated: () => void }
+/** `onCreated` gets the new book's id, so the host can open its «Как будем читать?» chooser at once. */
+interface Props { uid: string; open: boolean; onClose: () => void; onCreated: (bookId: string) => void }
 
 export function OwnTaleDialog(props: Props) {
   // A fresh sheet every time it opens: no half-finished tale left over from before.
@@ -373,12 +374,12 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     if (taleProblem(title + "\n" + clean.join("\n"))) { setBlocked(true); return; }
     setSaving(true);
     try {
-      const { pageCount } = await saveOwnTale(uid, {
+      const { id, pageCount } = await saveOwnTale(uid, {
         title, language, pages: clean, band, coverEmoji, coverUrl: chosen === null ? null : covers[chosen] ?? null,
       });
       toast({ icon: "🎉", title: c.saved, description: c.savedDetail(title.trim(), pageCount) });
-      onCreated();
       onClose();
+      onCreated(id);
     } catch (error) {
       if ((error instanceof LocalDataError && error.code === "unsafe-content") || (error instanceof Error && error.message === "unsafe-content")) setBlocked(true);
       else toast({ icon: "❌", title: c.saveFailed, description: error instanceof Error && error.message.length < 120 ? error.message : c.retry });
@@ -387,7 +388,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     }
   }
 
-  const steps: [Step, string][] = [["text", c.sourceText], ["pages", c.pagesTitle], ["cover", c.coverTitle]];
+  // From «Сканировать книгу» the first step is about photos, not about pasting text.
+  const steps: [Step, string][] = [["text", source === "photo" ? m.sourcePhoto : c.sourceText], ["pages", c.pagesTitle], ["cover", c.coverTitle]];
   const stepIndex = steps.findIndex(([id]) => id === step);
   const openReviews = reviews?.filter(review => review.state === "open") ?? [];
   const tooManyPages = pages.length > MAX_PAGES;
@@ -427,7 +429,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       </div>}
 
       {step === "text" && <div className="tale-step">
-        <p className="tale-intro">{c.intro}</p>
+        <p className="tale-intro">{source === "photo" ? m.photoLead : c.intro}</p>
 
         <div className="language-choices tale-sources" role="group" aria-label={c.sources}>
           {([...(ownTaleServer ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>

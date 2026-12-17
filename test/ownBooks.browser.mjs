@@ -1,7 +1,8 @@
-// «Мои книги» end to end on the VPS build with Gemini and the voice mocked: a child photographs
+// «Мои книги» end to end on the VPS build with Gemini and the voice mocked: home's «Сканировать книгу» opens
+// the camera step in one tap; on the shelf the add card leads «Мои книги». A child photographs
 // pages (no parent code), one photo has no text and is removed, the pages are read on the server,
-// checked and saved; the book appears in «Мои книги» for this family only; it opens the three-way
-// chooser; «Слушаю Bookser» voices the open page with the word lit; «Читаю сам» has no microphone
+// checked and saved; the three-way chooser of the new book opens at once; the book appears in «Мои книги»
+// for this family only; «Слушаю Bookser» voices the open page with the word lit; «Читаю сам» has no microphone
 // and ends with questions that pay no coins. Run after `VITE_KAZAKH_ASR=1 VITE_BOOKSER_LOCAL_DATA=1 npx vite build`:
 //   node test/ownBooks.browser.mjs [chromium|webkit]     SCREENS=dir saves 390×844 screenshots.
 import assert from "node:assert/strict";
@@ -17,7 +18,8 @@ import { createStore, openDatabase, RequestError } from "../server/store.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const shots = process.env.SCREENS;
-const base = "http://127.0.0.1:4173";
+const port = Number(process.env.UX_PORT || 4173);
+const base = `http://127.0.0.1:${port}`;
 const uid = "own-books-family";
 const dir = await mkdtemp(join(tmpdir(), "bookser-own-books-"));
 const file = join(dir, "records.sqlite");
@@ -67,7 +69,7 @@ const app = createApp({ file, origin: base, books: booksService({ apiKey: "test-
 } });
 app.listen(0, "127.0.0.1");
 await once(app, "listening");
-const vite = await preview({ preview: { port: 4173, strictPort: true, host: "127.0.0.1", proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
+const vite = await preview({ preview: { port, strictPort: true, host: "127.0.0.1", proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
 const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined });
 const photos = await Promise.all(["src/assets/reading-pages/foxhare-2.webp", "src/assets/reading-pages/kolobok-1.webp", "src/assets/worlds/turnip-garden-720.webp"]
   .map(async (path, i) => ({ name: `page-${i + 1}.webp`, mimeType: "image/webp", buffer: await readFile(path) })));
@@ -92,10 +94,31 @@ try {
     await page.screenshot({ path: join(shots, `${name}.png`) });
   };
 
-  // 1. The shelf: the «Мои книги» row with one big add button, no parent code.
+  // 0. Home: «Сканировать книгу» beside the microphone, on the first screen, opens the photo step in one tap.
+  await page.goto(base + "/home?profile=reader");
+  const scan = page.getByRole("button", { name: "Сканировать книгу", exact: true });
+  await scan.waitFor({ timeout: 60000 });
+  await page.waitForTimeout(400);
+  const scanBox = await scan.boundingBox();
+  if (process.env.DEBUG_SHOT) { console.log(scanBox); await page.screenshot({ path: process.env.DEBUG_SHOT }); }
+  assert.ok(scanBox && scanBox.y >= 0 && scanBox.y + scanBox.height <= 844 && scanBox.x >= 0 && scanBox.x + scanBox.width <= 390, "the scan action is on the first screen of home");
+  await shot("0-home-scan");
+  await scan.click();
+  const homeSheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
+  await homeSheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
+  assert.equal(await homeSheet.locator('input[type="file"][capture="environment"]').count(), 1, "the camera step opens directly");
+  await page.keyboard.press("Escape");
+  await homeSheet.waitFor({ state: "hidden" });
+
+  // 1. The shelf: «Добавить свою книгу» is the first card of «Мои книги», on the first screen, no parent code.
   await page.goto(base + "/library?profile=reader");
   const add = page.getByRole("button", { name: "Добавить свою книгу", exact: true });
   await add.waitFor();
+  const addBox = await add.boundingBox();
+  assert.ok(addBox && addBox.y < 844 - 48 && addBox.x >= 0 && addBox.x + addBox.width <= 390, "the add card is on the first screen of the shelf");
+  // No own books yet: Bookser invites the child, the add action is in his bubble.
+  await page.getByText("Есть любимая книжка? Сфотографируй её страницы, и я помогу тебе её прочитать!", { exact: true }).waitFor();
+  assert.equal(await page.locator(".my-books .add-book").count(), 1, "one add action in «Мои книги»");
   assert.equal(await page.getByText("Чужая книга").count(), 0, "another family's book is never shown");
   await page.locator(".my-books").scrollIntoViewIfNeeded();
   await shot("1-shelf-add");
@@ -147,13 +170,20 @@ try {
   assert.ok(!books.some(row => row.data.title === "Чужая книга"));
   const bookId = saved.path.split("/")[1];
 
-  // 4. The row shows it; a tap asks how to read.
-  const card = page.locator(`.my-books [data-book-id="${bookId}"]`).first();
-  await card.waitFor();
-  await card.click();
+  // 4. Saved: the «Как будем читать?» chooser of the new book opens at once; the row shows it after the add card.
   const modes = page.getByRole("dialog", { name: "Как будем читать?" });
   await modes.getByRole("button", { name: /Читаю вслух/ }).waitFor();
+  assert.equal(await modes.getByText("Ёжик и белка", { exact: true }).count(), 1, "the chooser is for the new book");
   await shot("5-modes");
+  await page.keyboard.press("Escape");
+  await modes.waitFor({ state: "hidden" });
+  const card = page.locator(`.my-books [data-book-id="${bookId}"]`).first();
+  await card.waitFor();
+  // With a book in the row the add action becomes its first card, the new book next to it.
+  assert.equal(await page.locator(".my-books .feed-card").first().getAttribute("class").then(c => c.includes("add-card")), true, "the add card leads «Мои книги»");
+  assert.equal(await page.locator(".my-books .add-card + [data-book-id]").first().getAttribute("data-book-id"), bookId, "the new book follows the add card");
+  await card.click();
+  await modes.getByRole("button", { name: /Читаю вслух/ }).waitFor();
 
   // 5. Listening: Bookser voices only the open page, the word being said is lit.
   await modes.getByRole("button", { name: /Слушаю Bookser/ }).click();

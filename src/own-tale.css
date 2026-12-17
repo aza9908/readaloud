@@ -22,7 +22,17 @@
 .tale-field .input { width: 100%; min-height: 48px; font-size: 1.0625rem; }
 .tale-field .tale-textarea { min-height: 12rem; resize: vertical; line-height: 1.5; }
 
-.tale-sources button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+/* Four sources never widen the sheet: two per row on a phone, four in one row from 34rem (the nowrap row made a
+   424 px page on a 320 px phone, and iOS zoomed the sheet out with its buttons cut). */
+.tale-sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
+.tale-sources button { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 56px;
+  padding-block: 6px; white-space: nowrap; text-align: center; font-size: .9375rem; }
+.tale-sources button > svg { flex: none; }
+@media (min-width: 34rem) {
+  .tale-sources { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tale-sources button { flex-direction: row; gap: .35rem; min-height: 48px; font-size: 1rem; }
+}
+.tale-step, .tale-photos, .tale-photo-add { min-width: 0; }
 .tale-file .btn-ghost { min-height: 72px; border-style: dashed; }
 .tale-search { display: flex; gap: .5rem; }
 .tale-search .input { flex: 1; min-width: 0; min-height: 48px; }
@@ -110,8 +120,13 @@
 /* «Мои книги» from photos: two big buttons, then one row per page (thumb, state, order tools)
    and the page's read text under it. 48 px targets, 12 px between stacked controls. */
 .tale-photos { display: grid; gap: 12px; }
-.tale-photo-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 12px; }
-.tale-photo-add button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 72px; }
+/* «Сфотографировать» on top, «Выбрать из галереи» under it, full width and equal height on phones; the icon
+   stays inside with a gap and a long label wraps to two lines instead of being cut (RU/KK/EN, 320 px up). */
+.tale-photo-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.tale-photo-add button { display: flex; align-items: center; justify-content: center; gap: .625rem; width: 100%; min-width: 0; min-height: 64px;
+  padding-inline: 16px; white-space: normal; text-wrap: balance; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+.tale-photo-add button > svg { flex: none; }
+@media (min-width: 40rem) { .tale-photo-add { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tale-photo-add .btn-ghost { border-style: dashed; }
 .tale-photo-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .tale-photo-list li { display: grid; gap: 12px; padding: 12px; border: 2px solid var(--edge); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--lift); }

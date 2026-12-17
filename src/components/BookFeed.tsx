@@ -136,9 +136,11 @@ export function BookCard({ entry, fresh, index, sizes, onOpen, primary }: {
 
 const MAX_DOTS = 10;
 
-export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children, primary }: {
+export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children, primary, lead }: {
   id: string; heading: string; entries: FeedEntry[]; language: Language; highlightId?: string | null;
   onOpen: (entry: FeedEntry, from?: HTMLElement) => void; children?: ReactNode;
+  /** One card before the books (a `.feed-card` with data-index 0), e.g. «Добавить свою книгу». */
+  lead?: ReactNode;
   /** Its first card is the screen's main action (marked for the design checks). */
   primary?: boolean;
 }) {
@@ -148,7 +150,8 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
   const dots = useRef<HTMLOListElement>(null);
   const counter = useRef<HTMLOutputElement>(null);
   const t = feedLabels[language] ?? feedLabels.ru;
-  const count = entries.length;
+  const offset = lead ? 1 : 0;
+  const count = entries.length + offset;
   // Past the first or the last book the row stretches and springs back instead of stopping dead.
   useRubberBand(scroller);
 
@@ -216,12 +219,13 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
         </div>}
       </div>
       <div className="book-feed" id={id + "-row"} ref={scroller} role="list">
-        {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen} primary={primary && index === 0}
+        {lead}
+        {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index + offset} onOpen={onOpen} primary={primary && index === 0}
           fresh={entry.book.id === highlightId} sizes="(min-width: 64rem) 22rem, (min-width: 44rem) 34rem, 76vw" />)}
         {children}
       </div>
       {count > 1 && (count <= MAX_DOTS
-        ? <ol className="feed-dots" ref={dots} aria-hidden="true">{entries.map(entry => <li key={entry.book.id} />)}</ol>
+        ? <ol className="feed-dots" ref={dots} aria-hidden="true">{lead && <li />}{entries.map(entry => <li key={entry.book.id} />)}</ol>
         : <output className="feed-counter" ref={counter} aria-live="off">{t.position(1, count)}</output>)}
     </section>
   );

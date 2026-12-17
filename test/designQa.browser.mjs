@@ -2,7 +2,8 @@
 // test/designChecks.mjs on the welcome page, the campfire shelf, home and the Market, RU/KK/EN × night/day,
 // from a 320 px phone to a desktop. Fails on: buttons in one row with different tops or heights, stacked buttons
 // with different left edges or widths, the primary action off the first screen, purple or teal on a campfire
-// child screen, sideways scroll or cut labels. Spacing off the 4-px scale is printed for review.
+// child screen, sideways scroll or cut labels, or «Добавить свою книгу» (home's «Сканировать книгу», the shelf's add
+// card) off the first screen (owner 2026-12-18, «где функция добавить свою книгу»). Spacing off the 4-px scale is printed for review.
 // After the local-data build: node test/designQa.browser.mjs
 import { start, base } from "./fixtures/localApp.mjs";
 import { designIssues, designFailures } from "./designChecks.mjs";
@@ -10,6 +11,12 @@ import { designIssues, designFailures } from "./designChecks.mjs";
 const sizes = (process.env.SIZES || "320x568,390x844,844x390,820x1180,1440x900").split(",").map(s => s.split("x").map(Number));
 const h = await start({});
 const bad = [];
+/** The add-book action is whole on the first screen: inside the width, its top at least 48 px above the fold. */
+const onFirstScreen = (page, selector) => page.locator(selector).first().evaluate(el => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.top >= 0 && r.top <= innerHeight - Math.min(48, r.height) && r.left >= 0 && r.right <= innerWidth + 1
+    ? null : `${el.className} at ${Math.round(r.left)},${Math.round(r.top)}–${Math.round(r.right)},${Math.round(r.bottom)} of ${innerWidth}×${innerHeight}`;
+});
 const report = (label, issues) => {
   const fail = designFailures(issues);
   console.log(label, fail.length ? "✗ " + fail.join(" | ") : "ok", issues.spacing?.length ? `(spacing to review: ${issues.spacing.length})` : "");
@@ -43,11 +50,37 @@ try {
       const top = await s.page.locator(".library-shell .book-jacket").first().evaluate(el => el.getBoundingClientRect().top);
       if (top > height * .45) shelf.primary.push(`first cover at ${Math.round(top)} px, below 45 % of ${height}`);
     }
+    const addCard = await onFirstScreen(s.page, ".my-books .add-book");
+    if (addCard) shelf.primary.push(`add-book card off the first screen: ${addCard}`);
     report(`${tag} shelf`, shelf);
+    // «Добавить свою книгу» → the photo step: no clipped label, every icon inside its button (coordinator review 2026-12-18).
+    await s.page.locator(".my-books .add-book").first().evaluate(el => el.click());
+    await s.page.locator(".tale-photo-add button").first().waitFor({ timeout: 30000 });
+    await s.page.waitForTimeout(250);
+    const photoStep = { rows: [], columns: [], primary: [], colours: [], overflow: [] };
+    photoStep.overflow.push(...await s.page.locator(".tale-photo-add button").evaluateAll(buttons => buttons.flatMap(button => {
+      const r = button.getBoundingClientRect(), out = [];
+      const name = button.textContent.trim();
+      if (button.scrollWidth > button.clientWidth + 1) out.push(`«${name}» label clipped (${button.scrollWidth} > ${button.clientWidth})`);
+      for (const icon of button.querySelectorAll("svg")) {
+        const i = icon.getBoundingClientRect();
+        if (i.left < r.left - 1 || i.right > r.right + 1 || i.top < r.top - 1 || i.bottom > r.bottom + 1) out.push(`«${name}» icon outside the button`);
+      }
+      if (r.left < 0 || r.right > innerWidth + 1) out.push(`«${name}» off the screen`);
+      return out;
+    })));
+    const heights = await s.page.locator(".tale-photo-add button").evaluateAll(buttons => buttons.map(b => Math.round(b.getBoundingClientRect().height)));
+    if (new Set(heights).size > 1) photoStep.rows.push(`photo buttons of different heights ${heights.join("/")}`);
+    report(`${tag} add-book photo step`, photoStep);
+    await s.page.keyboard.press("Escape");
+    await s.page.locator(".tale-photo-add").waitFor({ state: "detached" });
     await s.page.goto(`${base}/home?profile=kid`);
     await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
     await s.page.waitForTimeout(250);
-    report(`${tag} home`, await designIssues(s.page, { root: ".sh-hud" }));
+    const home = await designIssues(s.page, { root: ".sh-hud" });
+    const scan = await onFirstScreen(s.page, ".sh-scan");
+    if (scan) home.primary.push(`«Сканировать книгу» off the first screen: ${scan}`);
+    report(`${tag} home`, home);
     await s.page.locator(".sh-market-button").click();
     for (const tab of [0, 1, 2]) {
       await s.page.locator(".sh-market .sh-tabs [role=tab]").nth(tab).click();

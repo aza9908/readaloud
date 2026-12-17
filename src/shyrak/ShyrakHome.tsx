@@ -33,7 +33,8 @@ import { levelFor, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
-import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, WoodButton } from "./ui";
+import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, ScanBookButton, WoodButton } from "./ui";
+import { myBooksCopy } from "@/lib/myBooksCopy";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
 import { introSeen, wornSkin } from "./state";
 
@@ -73,6 +74,12 @@ export default function ShyrakHome() {
   const [skin, setSkin] = useState(() => wornSkin(profileId));
   const [upload, setUpload] = useState(false);
   const [chooser, setChooser] = useState<Book | null>(null);
+  // A book saved from «Добавить свою книгу» opens its «Как будем читать?» chooser once the shelf has it.
+  const [added, setAdded] = useState<string | null>(null);
+  useEffect(() => {
+    const book = added ? byId.get(added) : undefined;
+    if (book) { setAdded(null); setChooser(book); }
+  }, [added, byId]);
 
   // The fire plays only after a first tap, only here, and never while a microphone may be open.
   const hold = chat.active || intro || guideVoice.playing;
@@ -111,6 +118,7 @@ export default function ShyrakHome() {
     void setFire(false);
     navigate(`/read/${node.bookId}?profile=${encodeURIComponent(profile.id)}`);
   };
+  const my = myBooksCopy[language] ?? myBooksCopy.ru;
   const toggleSound = () => { setTouched(true); setSound(on => { saveSoundWanted(!on); return !on; }); };
   const talk = () => { setMode("talk"); chat.open(); };
 
@@ -161,7 +169,7 @@ export default function ShyrakHome() {
             <span className="sh-caption">{current.title} · {c.pageOf(page + 1, book.pages.length)}</span>
             <span className="sh-preview" lang={book.language}>{preview.map((word, i) => <span key={i} className={i === 0 ? "sh-word-now" : undefined}>{word} </span>)}{preview.length >= 34 ? "…" : ""}</span>
           </button>
-          : <p className="sh-prompt">{c.emptyShelf}</p>}
+          : <button type="button" className="sh-prompt" onClick={() => setUpload(true)}>{my.invite}</button>}
       </> : <>
         <p className="sh-caption">{c.talkKicker}</p>
         <button type="button" className="sh-prompt" onClick={chat.open}>{c.talkPrompt}</button>
@@ -172,6 +180,7 @@ export default function ShyrakHome() {
       {current && <QuestScroll label={c.quest} fresh={!session} onClick={() => setQuest(true)} />}
       <MicButton label={mode === "read" ? c.micRead : c.micTalk} hint={mode === "read" ? c.micRead : c.micTalk}
         onClick={mode === "read" ? () => open(current) : chat.open} live={chat.active} />
+      {user && <ScanBookButton label={my.scan} title={my.add} onClick={() => setUpload(true)} />}
     </footer>
 
     {chat.sheet}
@@ -182,7 +191,7 @@ export default function ShyrakHome() {
       {quest && current && <QuestModal open={quest} onClose={() => setQuest(false)} node={current} book={book} session={session} onStart={() => { setQuest(false); open(current); }} />}
       {intro && <IntroStory onDone={() => setIntro(false)} />}
     </Suspense>
-    {user && <OwnTaleDialog uid={user.uid} open={upload} onClose={() => setUpload(false)} onCreated={() => { void reloadShelf(); }} />}
+    {user && <OwnTaleDialog uid={user.uid} open={upload} onClose={() => setUpload(false)} onCreated={id => { setAdded(id); void reloadShelf(); }} />}
     {chooser && <ReadModeChooser book={chooser} profileId={profile.id} closeLabel={c.close} onClose={() => setChooser(null)} />}
     <RewardSheet reward={reward} onClose={closeReward} />
   </main>;
