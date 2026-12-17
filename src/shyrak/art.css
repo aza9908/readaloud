@@ -1,0 +1,84 @@
+/* Real art cut from the owner's screenshot 06 (public/shyrak/ui/): star, ribbon, XP plate, coin medallion,
+   «Маркет» plank (RU), round stone/wood buttons, wooden mic, quest scroll. Numbers and words stay live text. */
+.sh-emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; line-height: 1; }
+.sh-stat-icon { font-size: 34px; }
+.sh-flame-icon { font-size: 30px; }
+.sh-flame-icon:not([data-lit]) { filter: none; }
+
+/* Level star: the real star; the number is centred on its red disc. */
+.sh-star { position: relative; display: block; width: 84px; height: auto; flex: none; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); z-index: 1; }
+.sh-star img { display: block; width: 100%; height: auto; }
+.sh-star-num { position: absolute; left: 2%; right: 0; top: 50.5%; transform: translateY(-50%); text-align: center;
+  font: 800 40cqw/1 var(--sh-ui); color: #fff8ec; text-shadow: 0 2px 0 #6b2412, 0 0 6px #0006; fill: none; stroke: none; }
+
+/* Ribbon and XP plate: 3-slice of the real plates (left edge, stretchable wood, right arrow). */
+.sh-level-plates { --rh: 36px; margin-left: -20px; gap: 2px; }
+.sh-rank { height: var(--rh); min-height: 0; padding: 0 0 0 calc(var(--rh) * .55); box-sizing: border-box; clip-path: none; background: none; border-radius: 0;
+  border-style: solid; border-width: 0 calc(var(--rh) * .577) 0 calc(var(--rh) * .0615);
+  border-image: url(/shyrak/ui/rank-ribbon@2x.webp) 0 75 0 8 fill stretch; font-size: calc(var(--rh) * .56); gap: 4px; }
+.sh-rank .sh-emoji { font-size: .8em; }
+.sh-xp { height: calc(var(--rh) * .62); min-height: 0; padding: 0 0 0 calc(var(--rh) * .9); box-sizing: border-box; background: none; border-radius: 0; justify-content: flex-end;
+  border-style: solid; border-width: 0 calc(var(--rh) * .62 * .725) 0 calc(var(--rh) * .62 * .1);
+  border-image: url(/shyrak/ui/xp-plate@2x.webp) 0 58 0 8 fill stretch; min-width: calc(var(--rh) * 3.9); }
+.sh-xp b { font-size: calc(var(--rh) * .46); color: #fff3dc; text-shadow: 0 2px 0 #2a150a; min-width: 0; }
+.sh-xp-tag, .sh-xp-bar { display: none; }
+
+/* Coin medallion: the number sits on its ribbon. */
+.sh-coin-medallion { position: relative; display: block; width: 64px; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); }
+.sh-coin-medallion img { display: block; width: 100%; height: auto; }
+.sh-coin-medallion b { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font: 800 max(14px, 21cqw)/1.2 "Roboto Slab", Georgia, serif; color: #2e1a08; }
+
+/* «Маркет» plank (Russian): the image is the button. */
+.sh-market-art { display: block; width: 150px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 6px 8px #000a); min-height: 44px; }
+.sh-market-art img { display: block; width: 100%; height: auto; }
+.sh-market-art:active { transform: translateY(2px); }
+
+/* Round buttons: the art fills the circle; the active one gets the gold ring. */
+.sh-round[data-art] { padding: 0; border: 0; background: none; box-shadow: 0 4px 8px #0009; overflow: visible; }
+.sh-round[data-art] img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.sh-round[data-icon="talk"] img { transform: scale(.92); }
+.sh-round[data-art][data-active] { box-shadow: 0 0 0 4px #e3b54f, 0 4px 10px #000a; }
+.sh-round[data-icon="music-off"]::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 4px; border-radius: 2px; background: #e9604a; transform: rotate(-45deg); }
+.sh-round { position: relative; }
+
+/* Wooden mic (home) and the reader's start button. */
+.sh-mic { padding: 0; border: 0; background: none; box-shadow: 0 8px 18px #000b; }
+.sh-mic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.sh-mic[data-live] { box-shadow: 0 0 0 4px #ffb35a88, 0 8px 18px #000b; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go {
+  background: url(/shyrak/ui/btn-mic@2x.webp) center / 100% 100% no-repeat; border: 0; box-shadow: 0 8px 18px #000b; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go > svg { display: none; }
+
+/* Quest scroll */
+.sh-scroll img { display: block; width: 96px; height: auto; filter: drop-shadow(0 6px 6px #0009); }
+
+/* Sizes per layout */
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
+  .sh-star { width: 128px; }
+  .sh-level-plates { --rh: 56px; margin-left: -30px; }
+  .sh-coin-medallion { width: 95px; }
+  .sh-market-art { width: 215px; }
+  .sh-scroll img { width: 140px; }
+  .sh-round { width: 86px; height: 86px; }
+  .sh-mic { width: 100px; height: 100px; }
+  .sh-stat-icon { font-size: 46px; }
+  .sh-flame-icon { font-size: 40px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sh-star { width: 64px; }
+  .sh-level-plates { --rh: 30px; margin-left: -16px; }
+  .sh-coin-medallion { width: 52px; }
+  .sh-market-art { width: 128px; }
+  .sh-scroll img { width: 72px; }
+  .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  .sh-star { width: 60px; }
+  .sh-level-plates { --rh: 30px; margin-left: -14px; }
+  .sh-coin-medallion { width: 52px; }
+  .sh-market-art { width: 124px; }
+  .sh-scroll img { width: 64px; }
+  .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
+}
+.sh-rank { min-width: calc(var(--rh) * 3.2); }
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) { .sh-hud-left { flex-wrap: nowrap; } .sh-stats { margin-left: 8px; padding-top: 4px; } }
