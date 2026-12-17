@@ -19,6 +19,7 @@ jobs:
         include:
           - { model: x4plus, file: RealESRGAN_x4plus.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth", sha: 4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1 }
           - { model: anime6b, file: RealESRGAN_x4plus_anime_6B.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth", sha: f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da }
+          - { model: x2plus, file: RealESRGAN_x2plus.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth", sha: 49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb }
           - { model: general, file: realesr-general-x4v3.pth, url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth", sha: 8dc7edb9ac80ccdc30c3a5dca6616509367f05fbc184ad95b731f05bece96292 }
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +35,10 @@ jobs:
         run: |
           for set in sr/input/*/; do
             s=$(basename "$set")
+            # a set may name its models (sr/input/<set>/models.txt); otherwise every 4x model runs, x2plus does not
+            if [ -f "$set/models.txt" ]; then grep -qx "${{ matrix.model }}" "$set/models.txt" || continue
+            elif [ "${{ matrix.model }}" = x2plus ]; then continue; fi
+            [ -d "sr/output/$s/${{ matrix.model }}" ] && mkdir -p "out/$s" && cp -r "sr/output/$s/${{ matrix.model }}" "out/$s/"
             python scripts/shyrak-media/sr.py ${{ matrix.model }} "${{ matrix.file }}" "$set" "out/$s/${{ matrix.model }}"
           done
       - uses: actions/upload-artifact@v4
@@ -52,6 +57,7 @@ jobs:
           cp -r dl/* sr/output/
           for set in sr/input/*/; do
             s=$(basename "$set")
+            [ -f "$set/models.txt" ] && continue
             python scripts/shyrak-media/sr_sheet.py "$set" "sr/output/$s" "sr/output/$s/contact-sheet.jpg" x4plus anime6b general
           done
           git config user.name "bookser-sr"

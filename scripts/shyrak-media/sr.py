@@ -2,9 +2,9 @@
 
     python sr.py MODEL WEIGHTS IN_DIR OUT_DIR [--tile 256]
 
-MODEL: x4plus (RRDBNet 23 blocks), anime6b (RRDBNet 6 blocks), general (SRVGGNetCompact, realesr-general-x4v3).
+MODEL: x4plus (RRDBNet 23 blocks), x2plus (the same at 2x, for a second pass), anime6b (RRDBNet 6 blocks), general (SRVGGNetCompact, realesr-general-x4v3).
 The two architectures are written out here (as in xinntao/Real-ESRGAN and BasicSR, BSD-3) so only torch is
-needed. Tiled with overlap, CPU is fine. Writes OUT_DIR/<name>.png at 4x.
+needed. Tiled with overlap, CPU is fine. Writes OUT_DIR/<name>.png at 4x (2x for x2plus). A set may list its models in IN_DIR/models.txt.
 """
 import argparse, os, glob
 import numpy as np
@@ -43,9 +43,10 @@ class RRDB(nn.Module):
 
 
 class RRDBNet(nn.Module):
-    def __init__(self, nb, nf=64):
+    def __init__(self, nb, nf=64, scale=4):
         super().__init__()
-        self.conv_first = nn.Conv2d(3, nf, 3, 1, 1)
+        self.scale = scale
+        self.conv_first = nn.Conv2d(3 * (4 // scale) ** 2, nf, 3, 1, 1)
         self.body = nn.Sequential(*[RRDB(nf) for _ in range(nb)])
         self.conv_body = nn.Conv2d(nf, nf, 3, 1, 1)
         self.conv_up1 = nn.Conv2d(nf, nf, 3, 1, 1)
@@ -55,6 +56,8 @@ class RRDBNet(nn.Module):
         self.lrelu = nn.LeakyReLU(0.2, True)
 
     def forward(self, x):
+        if self.scale == 2:   # x2plus: the input is pixel-unshuffled, the body still upsamples x4
+            x = F.pixel_unshuffle(x, 2)
         feat = self.conv_first(x)
         feat = feat + self.conv_body(self.body(feat))
         feat = self.lrelu(self.conv_up1(F.interpolate(feat, scale_factor=2, mode="nearest")))
@@ -81,7 +84,8 @@ class SRVGGNetCompact(nn.Module):
 
 
 def load(model, weights):
-    net = {"x4plus": lambda: RRDBNet(23), "anime6b": lambda: RRDBNet(6), "general": lambda: SRVGGNetCompact()}[model]()
+    net = {"x4plus": lambda: RRDBNet(23), "x2plus": lambda: RRDBNet(23, scale=2), "anime6b": lambda: RRDBNet(6),
+           "general": lambda: SRVGGNetCompact()}[model]()
     state = torch.load(weights, map_location="cpu", weights_only=True)
     state = state.get("params_ema", state.get("params", state))
     net.load_state_dict(state, strict=True)
@@ -92,13 +96,14 @@ def load(model, weights):
 def upscale(net, img, tile=256, pad=12):
     x = torch.from_numpy(img.astype(np.float32) / 255).permute(2, 0, 1)[None]
     _, _, h, w = x.shape
-    out = torch.zeros(1, 3, h * 4, w * 4)
+    S = getattr(net, "scale", 4)
+    out = torch.zeros(1, 3, h * S, w * S)
     for y0 in range(0, h, tile):
         for x0 in range(0, w, tile):
             y1, x1 = min(y0 + tile, h), min(x0 + tile, w)
             ya, xa, yb, xb = max(y0 - pad, 0), max(x0 - pad, 0), min(y1 + pad, h), min(x1 + pad, w)
             o = net(x[:, :, ya:yb, xa:xb])
-            out[:, :, y0 * 4:y1 * 4, x0 * 4:x1 * 4] = o[:, :, (y0 - ya) * 4:(y0 - ya + y1 - y0) * 4, (x0 - xa) * 4:(x0 - xa + x1 - x0) * 4]
+            out[:, :, y0 * S:y1 * S, x0 * S:x1 * S] = o[:, :, (y0 - ya) * S:(y0 - ya + y1 - y0) * S, (x0 - xa) * S:(x0 - xa + x1 - x0) * S]
     return (out[0].clamp(0, 1).permute(1, 2, 0).numpy() * 255 + 0.5).astype(np.uint8)
 
 
