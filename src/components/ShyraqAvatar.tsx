@@ -3,7 +3,7 @@ import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { restingMouth } from "@/lib/guideArticulation";
 import { createMotion, type ShyraqBeat, type ShyraqMood } from "@/lib/shyraqMotion";
 import { tickleAt, laughDuration, type Tickle, type ConversationFlame, type FlameCue } from "@/lib/flameResponse";
-import { drawShyraq } from "@/lib/drawShyraq";
+import { drawShyrak, SKINS } from "@/shyrak/drawShyrak";
 import { playTickle } from "@/lib/ticklePlayback";
 import { tickleClips, tickleReply } from "@/lib/shyraqTickle";
 import type { Language } from "@/lib/types";
@@ -141,7 +141,8 @@ export function ShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", sub
         mood: reply ? "cheerful" : shown, level: playing ? level : reply?.level ?? 0, shape: reply?.shape ?? shape, listening: listeningLevel?.current ?? 0,
         hit: beats.current.hit, miss: beats.current.miss, reduce, conversation, tickle: tickle.current, laughTime,
       });
-      drawShyraq(ctx, steadyBody && pose.flame ? { ...pose, flame: undefined } : pose);
+      // Bookser's look (cream flame, orange-rimmed eyes) on the same motion rig: moods, blinks, voice.
+      drawShyrak(ctx, pose, SKINS[0], { x: 0, y: 0 }, reduce);
       const expression = touched ? "laugh" : reply ? "cheerful" : conversation && conversation.cue !== "gold" ? conversation.cue : shown;
       if (element.dataset.expression !== expression) element.dataset.expression = expression;
       if (!element.dataset.ready) element.dataset.ready = "true";

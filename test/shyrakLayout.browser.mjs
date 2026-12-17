@@ -18,6 +18,24 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
       if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }
     const over = document.documentElement.scrollWidth > innerWidth; return { hit, over, mascot: [Math.round(m.left), Math.round(m.top), Math.round(m.width)] }; });
   console.log(w + "x" + ht, language, f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, f, o]);
+  // The campfire reader with a real page picture, in the book's language.
+  const book = { ru: "folk-ru-kurochka-ryaba", kk: "folk-kk-tulki-men-tyrna", en: "pd-aesop-hare-tortoise-en" }[language];
+  await s.page.goto(`${base}/read/bookser-library-${book}?profile=kid`);
+  await s.page.locator(".sh-reader-frame .karaoke-word").first().waitFor({ timeout: 60000 });
+  const resume = s.page.locator(".room-sheet:has(.btn-ghost)").filter({ has: s.page.locator(".text-2xl") });
+  if (await resume.waitFor({ timeout: 1000 }).then(() => true, () => false)) await resume.locator(".btn-ghost").click();
+  await s.page.waitForTimeout(400);
+  const fr = failures(await layoutIssues(s.page));
+  const textClear = await s.page.evaluate(() => {
+    // The first lines of the text are not under the dock, the HUD or the picture's arrows.
+    const word = document.querySelector(".sh-reader-page .karaoke-word")?.getBoundingClientRect();
+    return [".sh-reader-dock .sh-reader-actions", ".sh-reader-hud", ".sh-edge-next"].filter(q => {
+      const b = document.querySelector(q)?.getBoundingClientRect();
+      return word && b && Math.min(word.right, b.right) > Math.max(word.left, b.left) && Math.min(word.bottom, b.bottom) > Math.max(word.top, b.top);
+    });
+  });
+  console.log(w + "x" + ht, language, "reader", fr.length, JSON.stringify(textClear), fr.join(" | "));
+  if (fr.length || textClear.length) bad.push([w, ht, language, "reader", fr, textClear]);
   await s.context.close(); } } finally { await h.stop(); }
 console.log(bad.length ? JSON.stringify(bad, null, 1) : "OK");
 if (bad.length) process.exit(1);

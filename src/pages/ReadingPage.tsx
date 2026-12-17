@@ -1,3 +1,6 @@
+import { shyrakShell } from "@/lib/shell";
+import { useIsWideScreen } from "@/hooks/useIsWideScreen";
+import { ShyrakReaderLayout, type ShyrakReaderProps } from "@/shyrak/ReaderLayout";
 import { revealWord } from "@/lib/readerViewport";
 import { resumeWord } from "@/lib/readingEdition";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
@@ -143,6 +146,9 @@ function ReadingSessionPage() {
   const band = book ? bandForBook(book) : undefined;
   // Bigger letters for the youngest bands; the child's text size is kept per band.
   const [fontSizePx, setFontSizePx] = useState(() => readerTypeSize(deviceStore(), profileId, "8-9"));
+  // The campfire reader on a wide screen shows the child's chosen size half as large again (≈40 px at 1470 px).
+  const wideScene = useIsWideScreen() && shyrakShell;
+  const shownFontPx = wideScene ? Math.round(fontSizePx * 1.5) : fontSizePx;
   useEffect(() => { if (band) setFontSizePx(readerTypeSize(deviceStore(), profileId, band)); }, [profileId, band]);
   function adjustType(delta: number) {
     setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
@@ -1050,7 +1056,7 @@ function ReadingSessionPage() {
     setResumePrompt(null);
   };
 
-  const stopAndExit = async () => {
+  const stopAndExit = async (to?: unknown) => {
     if (savingExit) return;
     setSavingExit(true);
     readerRef.current.pause();
@@ -1058,57 +1064,44 @@ function ReadingSessionPage() {
     if (!await persist(latestSnapRef.current, true)) {
       setSavingExit(false); toast({ title: ui.bookmarkError(ui.stop) }); return;
     }
-    navigate(`/library?profile=${profileId}`);
+    navigate(to === "market" ? `/home?profile=${profileId}&market=1` : `/library?profile=${profileId}`);
   };
 
-  return (
-    <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
-    {/* Stage the focus: while the child reads (or Shyraq speaks) the surroundings step back a little.
-        Both flags change on start/stop only, never per speech event. */}
-    <div className="reader-shell min-h-dvh flex flex-col" lang={guideLanguage} onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
-      data-focus={reader.isListening ? "reading" : guidePlaying ? "guide" : undefined}>
-      <ReaderHeader book={book} language={guideLanguage} page={pageIndex + 1} progress={progressPct} coins={coins}
+
+  // The reader's pieces, shared by both layouts (classic and the campfire scene). Same elements, props and handlers.
+  const headerEl = <ReaderHeader book={book} language={guideLanguage} page={pageIndex + 1} progress={progressPct} coins={coins}
         elapsed={fmtClock(baseMsRef.current + reader.elapsedMs)} wpm={reader.wpm}
         fontSize={fontSizePx} adjustType={adjustType} back={stopAndExit}
         turns={{ prev: () => movePage(pageIndex - 1), next: forward, ready: pageDone }}
-        showSource={source ? () => setShowSource(true) : undefined} />
-
-      <div className="reader-body">
-      <main className="reader-page flex-1" id="reader-passage" tabIndex={-1}>
-        {!finished && (missionActive(firstRun) || missionDone?.page === pageIndex) && <p className="mission-chip" role="status"
+        showSource={source ? () => setShowSource(true) : undefined} />;
+  const missionEl = !finished && (missionActive(firstRun) || missionDone?.page === pageIndex) && <p className="mission-chip" role="status"
           lang={guideLanguage} data-done={missionDone?.page === pageIndex ? "true" : undefined}>
           <Flag size={18} strokeWidth={2.6} aria-hidden="true" />
           <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
             : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay()), readerWordValue(profile.age)))}</span>
-        </p>}
-        {syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
-          registerWordEl={reader.registerWordEl} fontSizePx={fontSizePx} spokenIndex={spokenWord?.index ?? null}
+        </p>;
+  const surfaceEl = syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
+          registerWordEl={reader.registerWordEl} fontSizePx={shownFontPx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
           syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
-          onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />}
-        {gloss && <GlossaryBubble target={gloss} language={book.language} guideLanguage={guideLanguage} playing={guidePlaying} close={closeGloss}
-          listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />}
-        {illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]} guideLanguage={guideLanguage}
+          onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />;
+  const glossEl = gloss && <GlossaryBubble target={gloss} language={book.language} guideLanguage={guideLanguage} playing={guidePlaying} close={closeGloss}
+          listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />;
+  const sceneEl = illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]} guideLanguage={guideLanguage}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
-          narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />}
-      </main>
-
-      {/* Controls */}
-      {!finished && <div className="reader-dock">
-      <footer className="reader-controls z-20" aria-label={ui.controls}
-        data-stay-visible={reader.isListening}>
-        <ReadingGuide language={guideLanguage} bookLanguage={book.language} listening={reader.isListening} playing={guidePlaying}
+          narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />;
+  const guideEl = <ReadingGuide language={guideLanguage} bookLanguage={book.language} listening={reader.isListening} playing={guidePlaying}
           issue={reader.issue} hint={engineText(guideLanguage, reader.listeningHint)} message={guideMessage} cheer={cheer} combo={combo}
           spokenWord={spokenWord} saying={saying} subscribeVoiceLevel={subscribeVoiceLevel}
           retryWord={reader.isListening && reader.issue ? reader.retryWord : undefined}
           listenWord={speechServiceEnabled && issueIndex !== undefined ? () => void pronounceWord(issueIndex) : undefined}
           chat={speechServiceEnabled ? { label: canRecordClips ? talkLines[guideLanguage].title : shyraqCopy[guideLanguage].open, open: openShyraq } : undefined}
-          stop={stopGuide} />
-        <PageRewards language={guideLanguage} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
+          stop={stopGuide} />;
+  const rewardsEl = <PageRewards language={guideLanguage} subscribe={reader.subscribeCursor} getVerified={getVerifiedOnPage}
           wordCount={spokenCount} done={pageDone} earned={pageAward?.page === pageIndex ? pageAward.coins : 0}
           saving={pendingRewardPage === pageIndex} combo={combo}
-          stars={stars?.page === pageIndex ? stars.count : null} />
-        <nav className="reader-page-nav" aria-label={ui.pages}>
+          stars={stars?.page === pageIndex ? stars.count : null} />;
+  const pageNavEl = <nav className="reader-page-nav" aria-label={ui.pages}>
           <button type="button" className="reader-bookmark reader-page-arrow" disabled={pageIndex === 0}
             aria-label={ui.prev} title={ui.prev} onClick={() => movePage(pageIndex - 1)}>
             <ChevronLeft size={22} aria-hidden="true" />
@@ -1122,7 +1115,8 @@ function ReadingSessionPage() {
             title={pageDone ? ui.next : ui.unchecked} onClick={forward}>
             <ChevronRight size={22} aria-hidden="true" />
           </button>
-        </nav>
+        </nav>;
+  const statusEl = <>
         {guideError && <p role="status" className="reader-compatibility">{ui.voiceDown}</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
           {reader.isListening && (
@@ -1159,9 +1153,8 @@ function ReadingSessionPage() {
             <button className="reader-manual-step" onClick={reader.skipWord}>{ui.manualStep}</button>
           )}
         </div>
-      </footer>
-      {!reader.isListening && <div className="reader-command-group">
-        <FloatingGo key={pageIndex} ui={ui} cancel={reader.isStarting ? reader.pause : undefined}>
+  </>;
+  const goEl = <FloatingGo key={pageIndex} ui={ui} cancel={reader.isStarting ? reader.pause : undefined}>
           {pageDone ? (
             <button type="button" className="btn-primary reader-go" onClick={forward}>
               {ui.go}<ChevronRight size={24} strokeWidth={2.6} aria-hidden="true" />
@@ -1172,8 +1165,8 @@ function ReadingSessionPage() {
               <Mic size={24} strokeWidth={2.4} aria-hidden="true" />{startLabel}
             </button>
           )}
-        </FloatingGo>
-        {!reader.isStarting && <div className="reader-paused-actions" id="reader-tools" role="group" aria-label={ui.controls} tabIndex={-1}>
+        </FloatingGo>;
+  const toolsEl = !reader.isStarting && <div className="reader-paused-actions" id="reader-tools" role="group" aria-label={ui.controls} tabIndex={-1}>
           {trickyWords.length >= 2 && !pageDone && <button type="button" className="reader-bookmark reader-tile" data-tone="warmup"
             aria-label={ui.warmup + " · " + ui.warmupWords(Math.min(3, trickyWords.length))} onClick={() => openTricky("warmup")}>
             <Flame size={24} aria-hidden="true" /><span>{ui.warmup}</span>
@@ -1194,10 +1187,49 @@ function ReadingSessionPage() {
               open: () => { reader.pause(); stopGuide(); setPractice(true); },
             } : undefined}
             allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
-        </div>}
+        </div>;
+  const shyrakProps: ShyrakReaderProps = {
+    els: { mission: missionEl, surface: surfaceEl, gloss: glossEl, scene: sceneEl, guide: guideEl, rewards: rewardsEl,
+      pageNav: pageNavEl, status: statusEl, go: goEl, tools: toolsEl },
+    book, profile, page: pageIndex, coins, percent: progressPct, finished, listening: reader.isListening, starting: reader.isStarting,
+    ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(), toMarket: () => void stopAndExit("market"),
+    talk: speechServiceEnabled ? openShyraq : undefined, prev: () => movePage(pageIndex - 1), next: forward, pageReady: pageDone,
+    showSource: source ? () => setShowSource(true) : undefined,
+  };
+  const classicLayout = <>
+      {headerEl}
+
+      <div className="reader-body">
+      <main className="reader-page flex-1" id="reader-passage" tabIndex={-1}>
+        {missionEl}
+        {surfaceEl}
+        {glossEl}
+        {sceneEl}
+      </main>
+
+      {/* Controls */}
+      {!finished && <div className="reader-dock">
+      <footer className="reader-controls z-20" aria-label={ui.controls}
+        data-stay-visible={reader.isListening}>
+        {guideEl}
+        {rewardsEl}
+        {pageNavEl}
+        {statusEl}
+      </footer>
+      {!reader.isListening && <div className="reader-command-group">
+        {goEl}
+        {toolsEl}
       </div>}
       </div>}
       </div>
+  </>;
+  return (
+    <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
+    {/* Stage the focus: while the child reads (or Shyraq speaks) the surroundings step back a little.
+        Both flags change on start/stop only, never per speech event. */}
+    <div className={"reader-shell min-h-dvh flex flex-col" + (shyrakShell ? " sh-reader-shell" : "")} lang={guideLanguage} onPointerDownCapture={speechServiceEnabled ? activateGuide : undefined}
+      data-focus={reader.isListening ? "reading" : guidePlaying ? "guide" : undefined}>
+      {shyrakShell ? <ShyrakReaderLayout {...shyrakProps} /> : classicLayout}
 
       {practice && user && profile.id === profileId && canUseGradeFour(profile.age) &&
         <Suspense fallback={<span role="status">{skillsCopy[guideLanguage].practice}…</span>}>
