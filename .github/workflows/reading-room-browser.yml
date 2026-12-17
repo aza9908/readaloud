@@ -92,6 +92,8 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: demo-bookser
           VITE_FIREBASE_APP_ID: "1:123456789:web:001122334455"
       - run: npx playwright-core install webkit chromium
+      - name: Bookser stands still (body box constant over 10 s of speech and mood changes)
+        run: node test/bookserStill.browser.mjs
       - name: Check the reading flow in browsers
         run: |
           jq '{firestore, functions: [{source:"guest",codebase:"guest",runtime:"nodejs22"}], emulators: {auth: {host: "127.0.0.1", port: 9099}, firestore: {host: "127.0.0.1", port: 8080}, functions: {host:"127.0.0.1",port:5001}, ui: {enabled: false}}}' firebase.json > firebase.browser.json

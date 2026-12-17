@@ -3,29 +3,34 @@
  * brought to life from its own pixels. Layers cut by scripts/shyrak-media/rig_cut.py: the body with the
  * pupils and mouth painted out, the two pupils, the mouth and the real spark beside his head.
  *
- * Per frame (canvas 2D, no dependencies):
- *  1. the face: body, pupils drifting inside their eye whites, eyelids (filled with the colour of his own
- *     eye ring) closing for a blink, the mouth opening from its upper lip with the voice level;
- *  2. the flame: the face is drawn in horizontal strips, each shifted by a wave that rises up the flame and
- *     grows toward the tips (the body below the eyes stays still), so the tips sway without seams;
- *  3. breathing (no bounce while he speaks), one small eased hop on a celebration, lean, as one transform;
- *     moods blend over ~300 ms; a soft warm glow (his own silhouette, blurred once) pulses;
- *     a few copies of the real spark (its light cut from the card) drift up and fade.
+ * He STANDS (owner, 2026-12-18): his position and size are fixed to the pixel in every mood; no hop,
+ * breathing scale, squash or lean (test/bookserStill.browser.mjs checks the body box over 10 s). Per frame
+ * (canvas 2D, no dependencies):
+ *  1. the face: body, pupils drifting inside their eye whites, a blink (cream upper and lower lids meeting at
+ *     a lash line in his eye-ring colour, eased 90/50/130 ms; every 4-7 s while he speaks), the mouth opening
+ *     from its upper lip with the voice envelope;
+ *  2. the flame: the face is drawn in horizontal strips, the top ones shifted a few pixels by a slow wave
+ *     (the body below the eyes never moves);
+ *  3. a soft warm glow (his own silhouette, blurred once) pulses gently; moods only change the face.
  * Frame rate is capped (30 fps, 20 for small sizes); the caller stops it off-screen and while the mic listens.
  */
 import geo from "./bookserRig.json";
 
 export type RigMood = "idle" | "speaking" | "happy" | "thinking" | "sleepy";
-export interface RigHandle { setMood(m: RigMood): void; setLevel(v: number): void; celebrate(): void; start(): void; stop(): void; destroy(): void }
+export interface RigHandle {
+  setMood(m: RigMood): void; setLevel(v: number): void; celebrate(): void; start(): void; stop(): void; destroy(): void;
+  /** Draw one frame at a given time (ms) with a fixed step: deterministic tests and captures. Resolves once the layers are in. */
+  renderAt(now: number, dt?: number): Promise<void>;
+}
 
 /** Per-mood targets; every frame blends them by weights that ease toward the current mood (~300 ms). */
 const MOODS: RigMood[] = ["idle", "speaking", "happy", "thinking", "sleepy"];
-const LOOK: Record<RigMood, { mouth: number; sway: number; speed: number; breathe: number; lean: number }> = {
-  idle: { mouth: 1, sway: 0.02, speed: 1.6, breathe: 3.6, lean: 0 },
-  speaking: { mouth: 0.8, sway: 0.014, speed: 1.1, breathe: 4.2, lean: 0 },   // calm: slow sway, no bounce
-  happy: { mouth: 1.1, sway: 0.024, speed: 1.9, breathe: 3.2, lean: 0 },
-  thinking: { mouth: 0.6, sway: 0.016, speed: 1.3, breathe: 4, lean: -0.04 },
-  sleepy: { mouth: 0.4, sway: 0.01, speed: 0.9, breathe: 5.5, lean: 0 },
+const LOOK: Record<RigMood, { mouth: number; sway: number; speed: number }> = {
+  idle: { mouth: 1, sway: 0.008, speed: 0.9 },
+  speaking: { mouth: 0.8, sway: 0.006, speed: 0.8 },
+  happy: { mouth: 1.1, sway: 0.008, speed: 1 },
+  thinking: { mouth: 0.6, sway: 0.006, speed: 0.8 },
+  sleepy: { mouth: 0.4, sway: 0.005, speed: 0.6 },
 };
 
 const BASE = "/shyrak/bookser/rig/";
@@ -66,15 +71,12 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   let level = 0, levelS = 0;
   const weight: Record<RigMood, number> = { idle: 1, speaking: 0, happy: 0, thinking: 0, sleepy: 0 };
   const blend = (key: keyof typeof LOOK.idle) => MOODS.reduce((sum, m) => sum + weight[m] * LOOK[m][key], 0);
-  let phase = 0, swayPhase = 0, leanPhase = 0;   // integrated phases: changing a rate never jumps
-  let hopAt = -1;
+  let swayPhase = 0;   // an integrated phase: changing the rate never jumps
   let raf = 0, running = false, last = 0, lastDraw = 0;
   const t0 = performance.now();
   // state
   const pupil = { x: 0, y: 0, tx: 0, ty: 0, next: 0 };
   let blinkAt = performance.now() + rand(1500, 4000), blink = 0, lidRest = 0, mouthOpen = 1;
-  const sparks: { born: number; x: number; drift: number; life: number; size: number }[] = [];
-  let nextSpark = 0;
   let scale = 1;
 
   function size() {
@@ -129,9 +131,11 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     }
     pupil.x = smooth(pupil.x, pupil.tx, 6, dt); pupil.y = smooth(pupil.y, pupil.ty, 6, dt);
     // blink: close 70 ms, hold 40, open 90; sometimes twice
-    if (now > blinkAt) { blink = now; blinkAt = now + (Math.random() < .2 ? 260 : rand(2800, 6000)); }
+    if (now > blinkAt) { blink = now; blinkAt = now + (mood === "speaking" ? rand(4000, 7000) : Math.random() < .2 ? 260 : rand(2800, 6000)); }
     const b = now - blink;
-    const blinkClose = b < 70 ? b / 70 : b < 110 ? 1 : b < 200 ? 1 - (b - 110) / 90 : 0;
+    // eased: close 90 ms, hold 50, open 130 (5 + 3 + 8 frames at 60 Hz)
+    const ease = (u: number) => u * u * (3 - 2 * u);
+    const blinkClose = b < 90 ? ease(b / 90) : b < 140 ? 1 : b < 270 ? 1 - ease((b - 140) / 130) : 0;
     lidRest = smooth(lidRest, mood === "sleepy" ? 0.62 + 0.08 * Math.sin(now / 900) : 0, 3, dt);
     const lid = Math.max(blinkClose, lidRest);
     geo.eyes.forEach((e, i) => {
@@ -142,17 +146,28 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       fctx.clip();
       fctx.drawImage(img, e.pupil.x + pupil.x * e.rx, e.pupil.y + pupil.y * e.ry, e.pupil.w, e.pupil.h);
       if (lid > 0.01) {
-        // the lid: his eye-ring colour, its lower edge an arc that sweeps down over the eye
-        const top = e.cy - e.ry * 1.05, edge = top + lid * e.ry * 2.15;
+        // the upper lid: his cream skin with a soft shade, sliding down over the eye; its lower edge is an
+        // arc in the colour of his eye ring (a lash line), so a closed eye reads as a curved line, not a disc
+        // the lids meet a little below the eye's middle: the closed eye is a downward-curved lash line
+        const meet = e.cy + e.ry * 0.3, top = e.cy - e.ry * 1.05, edge = top + lid * (meet - top);
+        const bottom = e.cy + e.ry * 1.05, low = bottom - lid * (bottom - meet);
         const [r, g, bl] = e.lid;
-        fctx.fillStyle = `rgb(${r},${g},${bl})`;
+        const shade = fctx.createLinearGradient(0, top, 0, edge);
+        shade.addColorStop(0, "rgb(248,232,208)"); shade.addColorStop(1, "rgb(238,212,178)");
+        fctx.fillStyle = shade;
         fctx.beginPath();
         fctx.ellipse(e.cx, edge - e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, 0, Math.PI * 2);
         fctx.fill();
-        fctx.strokeStyle = `rgba(${Math.round(r * .62)},${Math.round(g * .5)},${Math.round(bl * .45)},${Math.min(1, lid * 2.5) * .85})`;
-        fctx.lineWidth = Math.max(2, e.rx * 0.07);
+        // the lower lid rises to meet it (skin, no line)
+        fctx.fillStyle = "rgb(240,216,184)";
         fctx.beginPath();
-        fctx.ellipse(e.cx, edge - e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, Math.PI * 0.18, Math.PI * 0.82);
+        fctx.ellipse(e.cx, low + e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, 0, Math.PI * 2);
+        fctx.fill();
+        fctx.strokeStyle = `rgba(${r},${Math.round(g * .85)},${Math.round(bl * .8)},${Math.min(1, lid * 3)})`;
+        fctx.lineWidth = Math.max(2, e.rx * 0.13);
+        fctx.lineCap = "round";
+        fctx.beginPath();
+        fctx.ellipse(e.cx, edge - e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, Math.PI * 0.2, Math.PI * 0.8);
         fctx.stroke();
       }
       fctx.restore();
@@ -183,35 +198,18 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     size();
     for (const m of MOODS) weight[m] = smooth(weight[m], m === mood ? 1 : 0, 1 / 0.1, dt);   // ~300 ms ease
     drawFace(now, dt);
-    phase += dt / blend("breathe");
     swayPhase += dt * blend("speed");
-    leanPhase += dt * 1.4;
     const t = (now - t0) / 1000;
     const W = canvas.width, H = canvas.height;
     const fw = face.width, fh = face.height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    // body motion
-    // gentle breathing only; no bounce with the voice
-    const breathe = Math.sin(phase * Math.PI * 2);
-    let sx = 1 + 0.008 * breathe, sy = 1 + 0.014 * breathe, dy = -0.005 * fh * (breathe + 1);
-    const rot = blend("lean") * (0.5 + 0.5 * Math.sin(leanPhase));
-    // one small eased hop on a celebration, never while he speaks
-    if (hopAt >= 0) {
-      const u = (now - hopAt) / 700;
-      if (u >= 1 || weight.speaking > 0.3) hopAt = -1;
-      else {
-        const lift = Math.sin(Math.PI * u) ** 2;
-        dy -= 0.045 * fh * lift;
-        sx += 0.012 * lift; sy += 0.018 * lift;
-      }
-    }
-    const baseX = W / 2, baseY = H - fh * RIG_PAD;   // his base where the still's base is
-    ctx.translate(baseX, baseY + dy);
-    ctx.rotate(rot);
-    ctx.scale(sx, sy);
+    // He STANDS (owner): no translation, scale, squash, hop or lean in any mood; position and size are
+    // fixed to the pixel. Only the face (blink, mouth), a few pixels of tip sway and the glow move.
+    const baseX = Math.round(W / 2), baseY = Math.round(H - fh * RIG_PAD);
+    ctx.translate(baseX, baseY);
     // glow behind him
-    const pulse = 0.74 + 0.08 * Math.sin(t * 1.6) + 0.1 * levelS;   // a warm rim light that breathes
+    const pulse = 0.74 + 0.06 * Math.sin(t * 1.2) + 0.06 * levelS;   // a soft warm rim light
     const gp = (glow.width - fw) / 2;
     if (!document.documentElement.classList.contains("dark") && !canvas.closest(".shyraq-real")) {
       ctx.globalAlpha = 0.42;
@@ -221,10 +219,10 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     ctx.drawImage(glow, -fw / 2 - gp, -fh - gp);
     ctx.globalAlpha = 1;
     // the flame in strips (into an untransformed canvas, so no seams): a wave rising up the flame,
-    // stronger toward the tips; the tips also lift a little (a source offset, destinations stay whole pixels)
+    // stronger toward the tips
     const strip = opts.small ? 3 : 2;
     const still = fh * 0.56;               // below the eyes' tops nothing sways
-    const amp = fw * blend("sway");
+    const amp = fw * blend("sway");   // a few pixels at the very top only
     const margin = (warp.width - fw) / 2;
     wctx.setTransform(1, 0, 0, 1, 0, 0);
     wctx.clearRect(0, 0, warp.width, warp.height);
@@ -233,31 +231,10 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       const k = y < still ? Math.pow((still - y) / still, 1.8) : 0;
       if (k === 0) { wctx.drawImage(face, 0, y, fw, fh - y, margin, y, fw, fh - y); break; }
       const off = amp * k * (Math.sin(swayPhase * 2 * Math.PI * 0.55 + y / fh * 7) * 0.7 + Math.sin(swayPhase * 2 * Math.PI * 1.3 + y / fh * 15) * 0.3);
-      const lift = Math.round(k * fh * 0.012 * Math.sin(swayPhase * 2.2 + 1.3));
-      const sy = Math.min(fh - h, Math.max(0, y + lift));
-      wctx.drawImage(face, 0, sy, fw, h, margin + off, y, fw, h);
+      wctx.drawImage(face, 0, y, fw, h, margin + off, y, fw, h);
     }
     ctx.drawImage(warp, -fw / 2 - margin, -fh);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    // sparks: copies of his real spark, drifting up from his shoulders
-    if (geo.spark) {
-      const ms = now;
-      if (ms > nextSpark && sparks.length < (opts.small ? 1 : 3)) {
-        nextSpark = ms + rand(900, 2200);
-        sparks.push({ born: ms, x: rand(-0.42, 0.42), drift: rand(-0.06, 0.06), life: rand(1800, 2800), size: rand(0.45, 0.9) });
-      }
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const p = sparks[i];
-        const u = (ms - p.born) / p.life;
-        if (u >= 1) { sparks.splice(i, 1); continue; }
-        const size = geo.spark.size * scale * p.size;
-        const x = baseX + (p.x + p.drift * u) * fw - size / 2;
-        const y = baseY - fh * (0.45 + 0.75 * u) - size / 2;
-        ctx.globalAlpha = Math.sin(u * Math.PI) * 0.9;
-        ctx.drawImage(L.spark, x, y, size, size);
-      }
-      ctx.globalAlpha = 1;
-    }
   }
 
   // The small layers while his face is at most 384 device px tall, the full ones above.
@@ -272,8 +249,9 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   return {
     setMood(m) { if (m !== mood) { mood = m; pupil.next = 0; } },
     setLevel(v) { level = v; },
-    celebrate() { if (weight.speaking < 0.3 && mood !== "speaking") hopAt = performance.now(); },
-    start() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(frame); },
+    celebrate() { /* he stands: no hop (owner, 2026-12-18) */ },
+    async renderAt(now, dt = 1 / 60) { await loadRig(variant ?? "full"); if (!L) L = await loadRig(variant ?? "full"); draw(now, dt); },
+    start() { if (running) return; running = true; last = 0; lastDraw = 0; raf = requestAnimationFrame(frame); },   // dt restarts: no jump on resume
     stop() { running = false; cancelAnimationFrame(raf); },
     destroy() { running = false; cancelAnimationFrame(raf); },
   };
