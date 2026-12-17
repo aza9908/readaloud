@@ -45,10 +45,11 @@ by `test/designChecks.mjs` (report.json beside the screenshots). Boards: `screen
 ### Child shelf «Что будем читать?» (owner's screenshot 2) — fixed in PR 1
 - Classic layout inside the campfire shell: tab bar «К полке / Занятия / Награды», segmented language control, teal
   «Наука» and purple-tinted topic chips (day look), green age tags, orange flame «Читать», a bottom tab bar.
-  → Market system: campfire bar, one title with the talk pill, pills with gold active state, card grid, gold «Читать».
+  → Market system: campfire bar, one title with the talk pill, pills with gold active state. The book cards and their
+  covers stay exactly as they were (owner, 2026-12-17: «обложки книг старые оставь»).
 - The old drawn mascot + speech bubble block pushed the shelf down. → Removed in the campfire shell (Bookser lives on
   the fire screen; the talk pill opens the same chat).
-- Tablet (820): a one-card carousel 1000 px tall with a peek of the next card. → A grid at every width.
+- Tablet (820): a one-card carousel 1000 px tall with a peek of the next card. → Kept (owner keeps the old cards).
 - «Приключени-я» broke inside the chip at 820. → Chips never wrap; the row scrolls on phones, wraps on desktop.
 - The shelf column was 425 px wide on a 390 px phone (a long title set the grid's min-content). → `minmax(0, 1fr)`.
 - The header's mascot circle overlapped the sticky bar at 820/1440. → No mascot block in the campfire shelf.
@@ -58,7 +59,7 @@ by `test/designChecks.mjs` (report.json beside the screenshots). Boards: `screen
 ### Market — fixed in PR 1 (the guard found it)
 - × sat 4–6 px above «Родителям» on every size (absolutely positioned with its own top). → In the head's row.
 - «Читать» buttons at different heights in one row (one- vs two-line titles). → Button at the card's foot.
-- Tale covers were thin vertical strips (jacket kept its 5:6 box inside a 3:4 frame). → Jacket fills a 4:3 frame.
+- Tale covers are narrow (jacket keeps its 5:6 box inside a 3:4 frame). → Kept as they are (owner: old covers stay).
 - Theme switch in the head was a grey classic circle. → Campfire round control.
 
 ### Heroes, progress — PR 1 (shared bar) / PR 2
