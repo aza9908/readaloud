@@ -13,11 +13,11 @@ import "./light.css";
 import { useAuth } from "@/hooks/useAuth";
 import { useShelfBooks } from "@/hooks/useShelfBooks";
 import { startedCopies } from "@/lib/libraryDedupe";
-import { dailyGoalMinutes, dayKey, liveStreak, readingPath, readToday, type PathNode } from "@/lib/childHome";
+import { dailyGoalMinutes, dayKey, readingPath, readingStreak, readToday, type PathNode } from "@/lib/childHome";
 import { dayCount, LIBRARY_COPY } from "@/lib/childCopy";
 import { missionActive, readFirstRun } from "@/lib/firstRun";
 import { PICK_BLOCK_MESSAGE } from "@/lib/readingLevel";
-import { ChildSkeleton, ReaderUnavailable, useReader } from "@/components/ChildShell";
+import { ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader } from "@/components/ChildShell";
 import { RewardSheet, useRewardMoment } from "@/components/RewardSheet";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useToast } from "@/components/Toast";
@@ -91,7 +91,7 @@ export default function ShyrakHome() {
   const now = new Date();
   const today = readToday(sessions, dayKey(now));
   const goal = dailyGoalMinutes(profile.age);
-  const streak = liveStreak(profile, now);
+  const streak = readingStreak(sessions, profile, now);
   const level = levelFor(xpFor(profile));
   const coins = profile.coins ?? 0;
   const book: Book | undefined = current ? byId.get(current.bookId) : undefined;
@@ -173,6 +173,8 @@ export default function ShyrakHome() {
       <MicButton label={mode === "read" ? c.micRead : c.micTalk} hint={mode === "read" ? c.micRead : c.micTalk}
         onClick={mode === "read" ? () => open(current) : chat.open} live={chat.active} />
     </footer>
+
+    <ChildTabBar profileId={profile.id} current="home" />
 
     {chat.sheet}
     <Suspense fallback={null}>

@@ -9,14 +9,10 @@ export function applyAppearance() {
   document.documentElement.classList.toggle("dark", saved === "dark" || (saved !== "light" && appearance.matches));
 }
 
-/** Child-facing routes of the app: these get the campfire look in the default shell. */
-export const isChildPath = (path: string) => /^\/(home|library|heroes|progress|read\/|profiles)/.test(path);
-
-/** Mark the document as a child screen (or not) and re-apply the theme. */
-export function markChildArea(path: string) {
-  const root = document.documentElement;
-  const child = SHELL === "shyrak" && isChildPath(path);
-  if (child === (root.dataset.child !== undefined)) return;
-  if (child) root.dataset.child = ""; else delete root.dataset.child;
-  applyAppearance();
+/**
+ * In the campfire shell every screen wears the campfire look: the child's screens, the parent area and the
+ * landing (owner, 2026-12-17: the whole app in one style). `data-child` scopes those styles; the classic shell never gets it.
+ */
+export function markCampfire() {
+  if (SHELL === "shyrak") document.documentElement.dataset.child = "";
 }

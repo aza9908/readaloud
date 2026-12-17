@@ -86,17 +86,17 @@ export const HOME = {
 
 export const PROGRESS = {
   ru: {
-    title: "Мои успехи", lead: "Каждая страница приближает новую награду.",
+    title: "Мои успехи", lead: "Каждая страница приближает новый значок.",
     words: "Слов прочитано", books: "Книг дочитано", minutes: "Минут чтения", coins: "Монет",
     week: "Моя неделя", weekRead: (n: number) => n === 0 ? "На этой неделе ещё не читали. Начнём?" : `Читали ${n} ${ruPlural(n, "день", "дня", "дней")} из 7. Так держать!`,
-    badges: "Награды", earned: "Получена", of: (a: string, b: string) => `${a} из ${b}`,
+    badges: "Значки", earned: "Получен", of: (a: string, b: string) => `${a} из ${b}`,
     read: "прочитано", missed: "не читали", today: "сегодня",
   },
   kk: {
-    title: "Менің жетістіктерім", lead: "Әр бет жаңа марапатқа жақындатады.",
+    title: "Менің жетістіктерім", lead: "Әр бет жаңа белгіге жақындатады.",
     words: "Оқылған сөз", books: "Оқылған кітап", minutes: "Оқу минуты", coins: "Тиын",
     week: "Менің аптам", weekRead: (n: number) => n === 0 ? "Бұл аптада әлі оқымадық. Бастаймыз ба?" : `7 күннің ${n} күні оқыдық. Жарайсың!`,
-    badges: "Марапаттар", earned: "Алынды", of: (a: string, b: string) => `${b} ішінен ${a}`,
+    badges: "Белгілер", earned: "Алынды", of: (a: string, b: string) => `${b} ішінен ${a}`,
     read: "оқылды", missed: "оқылмады", today: "бүгін",
   },
   en: {
@@ -133,20 +133,20 @@ export const REWARD = {
 export const CHILD_NAV = {
   ru: {
     sections: "Разделы", readers: "Читатели", loading: "Загрузка", unavailable: "Не удалось открыть профиль.", back: "К читателям",
-    choose: "Что будем читать?", library: "Библиотека читателя", shelf: "Книжная полка", books: "К полке", activities: "Занятия", rewards: "Занятия и награды",
-    progress: "Награды", languages: "Книги по языкам", empty: "Пока нет наград. Начни читать!", finished: "Прочитано", close: "Закрыть", ranking: "Рейтинг", wishlist: "Хотелки", heroes: "Герои", cards: "Карточки", report: "Отчёт для родителя",
+    choose: "Что будем читать?", library: "Библиотека читателя", shelf: "Книжная полка", books: "К полке", activities: "Призы", rewards: "Призы и герои",
+    progress: "Значки", languages: "Книги по языкам", empty: "Пока нет значков. Начни читать!", finished: "Прочитано", close: "Закрыть", ranking: "Рейтинг", wishlist: "Хотелки", heroes: "Герои", cards: "Карточки", report: "Отчёт для родителя",
     language: "Язык книг", topics: "Темы книг", pick: "Подобрать книгу", add: "Добавить свою книгу", manage: "Свои книги · Управление",
   },
   kk: {
     sections: "Бөлімдер", readers: "Оқырмандар", loading: "Жүктелуде", unavailable: "Профиль ашылмады.", back: "Оқырмандарға",
-    choose: "Не оқимыз?", library: "Оқырман кітапханасы", shelf: "Кітап сөресі", books: "Сөреге", activities: "Сабақтар", rewards: "Сабақтар мен марапаттар",
-    progress: "Жүлделер", languages: "Кітаптар тіл бойынша", empty: "Әлі марапатың жоқ. Оқи баста!", finished: "Оқылған кітаптар", close: "Жабу", ranking: "Рейтинг", wishlist: "Тілектер", heroes: "Кейіпкерлер", cards: "Карталар", report: "Ата-анаға есеп",
+    choose: "Не оқимыз?", library: "Оқырман кітапханасы", shelf: "Кітап сөресі", books: "Сөреге", activities: "Сыйлықтар", rewards: "Сыйлықтар мен кейіпкерлер",
+    progress: "Белгілер", languages: "Кітаптар тіл бойынша", empty: "Әлі белгің жоқ. Оқи баста!", finished: "Оқылған кітаптар", close: "Жабу", ranking: "Рейтинг", wishlist: "Тілектер", heroes: "Кейіпкерлер", cards: "Карталар", report: "Ата-анаға есеп",
     language: "Кітап тілі", topics: "Кітап тақырыптары", pick: "Кітап таңдау", add: "Өз кітабымды қосу", manage: "Өз кітаптарымды басқару",
   },
   en: {
     sections: "Sections", readers: "Readers", loading: "Loading", unavailable: "We couldn’t open your profile.", back: "Back to readers",
-    choose: "What shall we read?", library: "Reader’s library", shelf: "Bookshelf", books: "To shelf", activities: "Activities", rewards: "Activities and rewards",
-    progress: "Rewards", languages: "Books by language", empty: "Start reading to earn your first reward!", finished: "Finished books", close: "Close", ranking: "Leaderboard", wishlist: "Wish list", heroes: "Heroes", cards: "Cards", report: "Parent report",
+    choose: "What shall we read?", library: "Reader’s library", shelf: "Bookshelf", books: "To shelf", activities: "Prizes", rewards: "Prizes and heroes",
+    progress: "Badges", languages: "Books by language", empty: "Start reading to earn your first badge!", finished: "Finished books", close: "Close", ranking: "Leaderboard", wishlist: "Wish list", heroes: "Heroes", cards: "Cards", report: "Parent report",
     language: "Book language", topics: "Book topics", pick: "Find a book", add: "Add my own book", manage: "Manage my books",
   },
 };

@@ -34,7 +34,7 @@ export default function ProgressPage() {
   const todayKey = dayKey(now);
 
   return <main lang={language} className="world-shell child-shell progress-shell">
-    <ChildBar profile={profile} />
+    <ChildBar profile={profile} sessions={sessions} />
     <ShyraqSays id="progress-title" title={c.title} mood="celebrate"><p className="home-line">{c.lead}</p></ShyraqSays>
 
     <dl className="kid-stats">

@@ -28,6 +28,22 @@ const overlay = (selector: string) => {
 let target = -1, lastTime = -Infinity;
 export function revealWord(el: HTMLElement) {
   if (!el.isConnected) return;
+  const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  // The campfire reader in landscape: the text column scrolls by itself, so moving the window shows nothing.
+  const column = el.closest<HTMLElement>(".sh-reader-page");
+  if (column && /auto|scroll/.test(getComputedStyle(column).overflowY)) {
+    const view = column.getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(column).paddingTop) || 0;
+    const header = { top: view.top, bottom: view.top + padding, left: view.left, right: view.right };
+    const shift = revealDistance(el.getBoundingClientRect(), view.height, header, undefined, view.top);
+    if (!shift) return;
+    const to = Math.max(0, Math.round(column.scrollTop + shift));
+    if (Math.abs(target - to) <= 2 && performance.now() - lastTime < 450) return;
+    target = to;
+    lastTime = performance.now();
+    column.scrollTo({ top: to, behavior });
+    return;
+  }
   const viewport = window.visualViewport;
   const delta = revealDistance(el.getBoundingClientRect(), viewport?.height ?? window.innerHeight,
     overlay(".reader-toolbar"), overlay(".reader-controls"), viewport?.offsetTop);
@@ -36,5 +52,5 @@ export function revealWord(el: HTMLElement) {
   if (Math.abs(target - top) <= 2 && performance.now() - lastTime < 450) return;
   target = top;
   lastTime = performance.now();
-  window.scrollTo({ top, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  window.scrollTo({ top, behavior });
 }

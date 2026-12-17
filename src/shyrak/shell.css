@@ -1,0 +1,90 @@
+/* One campfire look for the whole app (owner, 2026-12-17): the wooden tab bar on every child screen, the short
+   reader HUD, the landing and the parent area. Scoped to html[data-shell="shyrak"][data-child]. */
+
+/* ── Tab bar: a wooden plank with a gold current tab ───────────────────── */
+html[data-shell="shyrak"][data-child] .child-tabs {
+  background: repeating-linear-gradient(178deg, #ffffff06 0 2px, transparent 2px 9px), linear-gradient(180deg, #4a2d19, #2c1a0e);
+  border-top: 2px solid #8a5e30; box-shadow: 0 -8px 22px #0007, inset 0 1px 0 #a6774a66;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-shell="shyrak"][data-child] .child-tab { color: #e9dcc5; font-family: var(--sh-ui); font-weight: 700; }
+html[data-shell="shyrak"][data-child] .child-tab[aria-current="page"] { color: #ffe3a0; }
+html[data-shell="shyrak"][data-child] .child-tab[aria-current="page"] .child-tab-icon {
+  background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink);
+  box-shadow: inset 0 2px 0 #fff4c8, 0 3px 0 #6d4714;
+}
+html[data-shell="shyrak"][data-child] .child-tab:focus-visible { outline-color: #ffe6a8; }
+@media (hover: hover) { html[data-shell="shyrak"][data-child] .child-tab:hover:not([aria-current]) .child-tab-icon { background: #ffffff1a; } }
+
+/* Home stands above the tab bar: everything placed from the bottom counts from --pad-b. */
+html[data-shell="shyrak"][data-child] .shyrak-home { --pad-b: calc(var(--tabbar-h) + 10px + env(safe-area-inset-bottom)); }
+@media (orientation: landscape) and (min-width: 560px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-side { bottom: calc(var(--pad-b) + 140px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-side { bottom: calc(var(--pad-b) + 6px); right: calc(var(--pad-r) + 250px); }
+}
+/* Short landscape phones: the scene moves up a little, so Bookser stands between the HUD and his line. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home { --scene-h: calc(100svh - 28px); }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-scene { bottom: 28px; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-says { bottom: calc(var(--pad-b) - 6px); max-width: 46vw; }
+}
+/* Day: the framed night scene ends above the tabs. */
+@media (orientation: landscape) and (min-width: 560px) and (min-height: 501px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --scene-h: calc(100svh - 20px - var(--tabbar-h)); }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene { bottom: calc(10px + var(--tabbar-h)); }
+}
+
+/* ── Reader: back, coins, talk, voice. The rest of the height is for the text ── */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: clamp(96px, 15svh, 130px); }
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 72px; }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud { display: flex; align-items: center; justify-content: space-between; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud .sh-modes { display: flex; position: static; flex-direction: row; gap: 10px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 12px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene { height: 27svh; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene { height: 22svh; }
+}
+
+/* ── Landing ───────────────────────────────────────────────────────────── */
+html[data-shell="shyrak"][data-child] .landing-hero {
+  background: radial-gradient(60% 70% at 72% 60%, #ffb34738, transparent 70%), linear-gradient(180deg, #fbf0da, #f1ddb8); color: #3a2414;
+}
+html[data-shell="shyrak"][data-child].dark .landing-hero {
+  background: radial-gradient(55% 65% at 72% 62%, #ff8a1f3d, transparent 70%), linear-gradient(180deg, #24160d, #120b07); color: var(--sh-cream);
+}
+html[data-shell="shyrak"][data-child] .landing-store { background: #1a110b; border-color: #8a5e30; color: #fff3dc; }
+html[data-shell="shyrak"][data-child] :is(.landing-title, .landing-lead, .landing-section h2) { font-family: var(--sh-ui); }
+
+/* Small portrait phones: a lower scene, so the first lines of the book stand clear of the mic. */
+@media (orientation: portrait) and (max-height: 700px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home { --scene-h: 28svh; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-mic { width: 60px; height: 60px; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-preview { font-size: 21px; -webkit-line-clamp: 2; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-caption { margin-bottom: 4px; }
+}
+/* Short landscape phones: two lines of the book above the quest and the mic. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-side { top: 126px; right: var(--pad-r); bottom: calc(var(--pad-b) + 88px); }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-caption { margin-bottom: 2px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-preview { font-size: 17px; line-height: 1.3; -webkit-line-clamp: 2; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-prompt { font-size: 17px; }
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-mic { width: 56px; height: 56px; }
+}
+
+/* ── Parent area ───────────────────────────────────────────────────────── */
+html[data-shell="shyrak"][data-child] body { background-color: var(--sh-bg); }
+html[data-shell="shyrak"][data-child] { --brand-50: 251 243 227; --brand-100: 243 230 204; --brand-200: 232 210 172; --brand-300: 217 178 124; --brand-400: 180 118 47; --brand-500: 138 74 26; --brand-600: 115 60 19; --brand-700: 93 48 15; --brand-800: 67 35 12; --brand-900: 44 23 8; }
+html[data-shell="shyrak"][data-child].dark { --brand-50: 42 28 19; --brand-100: 51 34 15; --brand-200: 74 48 32; --brand-300: 240 208 154; --brand-400: 232 181 102; --brand-500: 224 160 78; --brand-600: 240 197 106; --brand-700: 243 210 138; --brand-800: 246 224 176; --brand-900: 251 243 227; }
+/* The dark look's brand is gold: ink on it instead of white. */
+html[data-shell="shyrak"][data-child].dark .bg-brand-500.text-white { color: var(--sh-gold-ink); }
+/* Sheets open over warm dusk, not over black or grey. */
+html[data-shell="shyrak"][data-child] .room-scrim { background: radial-gradient(90% 70% at 50% 45%, #6b4528b3, #3a2414cc); }
+html[data-shell="shyrak"][data-child].dark .room-scrim { background: radial-gradient(90% 70% at 50% 45%, #3a2414cc, #0c0704e0); }
+html[data-shell="shyrak"][data-child] .report-overview { background: radial-gradient(ellipse at 90% 0%, #ffd98a66, transparent 55%), linear-gradient(124deg, #fff6e3, #f1dfbf); }
+html[data-shell="shyrak"][data-child].dark .report-overview { background: radial-gradient(ellipse at 90% 0%, #8a5a3366, transparent 52%), linear-gradient(124deg, #3a2617, #241610); }

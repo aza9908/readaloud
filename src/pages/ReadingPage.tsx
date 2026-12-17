@@ -1172,7 +1172,7 @@ function ReadingSessionPage() {
     els: { mission: missionEl, surface: surfaceEl, gloss: glossEl, scene: sceneEl, guide: guideEl, rewards: rewardsEl,
       pageNav: pageNavEl, status: statusEl, go: goEl, tools: toolsEl },
     book, profile, page: pageIndex, coins, percent: progressPct, finished, listening: reader.isListening, starting: reader.isStarting,
-    ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(), toMarket: () => void stopAndExit("market"),
+    ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(),
     talk: speechServiceEnabled ? openShyraq : undefined, prev: () => movePage(pageIndex - 1), next: forward, pageReady: pageDone,
     showSource: source ? () => setShowSource(true) : undefined,
   };

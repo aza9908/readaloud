@@ -82,10 +82,13 @@ try {
           const passage = page.locator(".reading-canvas");
           const originalWords = await passage.locator(".karaoke-word").allTextContents();
           const expected = {
-            ru: ["Язык приложения", "Послушать страницу", "Монеты за страницу", "Ещё"],
-            kk: ["Қолданба тілі", "Бетті тыңдау", "Беттегі тиындар", "Тағы"],
-            en: ["App language", "Listen to the page", "Page coins", "More"],
+            ru: ["Язык приложения", "Послушать страницу", "Монеты за страницу", "Настройки"],
+            kk: ["Қолданба тілі", "Бетті тыңдау", "Беттегі тиындар", "Баптау"],
+            en: ["App language", "Listen to the page", "Page coins", "Settings"],
           };
+          // The campfire reader keeps its tools in «Ещё».
+          const more = page.locator(".sh-more-toggle");
+          if (await more.count()) await more.click();
           await page.locator("#reader-tools .guide-settings-button").click();
           const settings = page.locator(".guide-settings");
           for (const selected of [...Object.keys(expected).filter(l => l !== language), language]) {
@@ -95,7 +98,8 @@ try {
             assert.equal(await page.locator(".reader-listen-page").textContent(), listen);
             assert.equal(await page.locator(".reader-reward-line strong").textContent(), rewards);
             assert.equal(await page.locator("#reader-tools .guide-settings-label").textContent(), menu);
-            for (const selector of [".reader-toolbar", ".reader-guide", ".reader-page-rewards"]) {
+            // The campfire reader has its own header instead of the classic toolbar.
+            for (const selector of [...(await more.count() ? [] : [".reader-toolbar"]), ".reader-guide", ".reader-page-rewards"]) {
               assert.equal(await page.locator(selector).getAttribute("lang"), selected);
             }
             assert.equal(await passage.getAttribute("lang"), language);
@@ -104,6 +108,7 @@ try {
           }
           await settings.locator(".sheet-close").click();
           await settings.waitFor({ state: "hidden" });
+          if (await page.locator("#sh-more-menu:not([hidden])").count()) await more.click();
         }
         await toBottom(page);
         await check(page, `reader ${label}`);

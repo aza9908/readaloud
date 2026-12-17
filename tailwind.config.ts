@@ -7,17 +7,18 @@ export default {
     extend: {
       colors: {
         // Night: the friendly dark of the design language (see DESIGN.md).
+        // Values live in kids-theme.css, so the campfire shell can give the same classes its own browns.
         brand: {
-          50: "#f5f0fd",
-          100: "#ebe2fb",
-          200: "#d8c8f5",
-          300: "#bda4ec",
-          400: "#9a7bdc",
-          500: "#5a3fa8", // text and fills that carry white text
-          600: "#47318a",
-          700: "#38276e",
-          800: "#2c1d52",
-          900: "#1f1440",
+          50: "rgb(var(--brand-50) / <alpha-value>)",
+          100: "rgb(var(--brand-100) / <alpha-value>)",
+          200: "rgb(var(--brand-200) / <alpha-value>)",
+          300: "rgb(var(--brand-300) / <alpha-value>)",
+          400: "rgb(var(--brand-400) / <alpha-value>)",
+          500: "rgb(var(--brand-500) / <alpha-value>)",
+          600: "rgb(var(--brand-600) / <alpha-value>)",
+          700: "rgb(var(--brand-700) / <alpha-value>)",
+          800: "rgb(var(--brand-800) / <alpha-value>)",
+          900: "rgb(var(--brand-900) / <alpha-value>)",
         },
         // Flame: Shyraq's colours, for the main action and for rewards.
         flame: {

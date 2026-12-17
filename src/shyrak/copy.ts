@@ -28,7 +28,7 @@ const ru = {
   emptyShelf: "Выбери сказку в Маркете",
   readers: "Читатели",
   // Market
-  tabs: { skins: "Bookser", tales: "Сказки", rewards: "Награды" },
+  tabs: { skins: "Bookser", tales: "Сказки", rewards: "Подарки" },
   parents: "Родителям",
   close: "Закрыть",
   skins: { classic: "Классика", moon: "Лунное", emerald: "Изумрудное", amethyst: "Аметистовое", gold: "Золотое" },
@@ -175,7 +175,7 @@ const en: Copy = {
   questNew: "New quest",
   emptyShelf: "Pick a tale in the Market",
   readers: "Readers",
-  tabs: { skins: "Bookser", tales: "Tales", rewards: "Rewards" },
+  tabs: { skins: "Bookser", tales: "Tales", rewards: "Gifts" },
   parents: "For parents",
   close: "Close",
   skins: { classic: "Classic", moon: "Moon", emerald: "Emerald", amethyst: "Amethyst", gold: "Golden" },

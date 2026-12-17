@@ -1,6 +1,6 @@
 /**
  * The reader in the campfire shell (VITE_SHELL=shyrak): the same scene as home. The page picture
- * fills the left part and fades to dark under the text; the HUD is home's; the text is large on the
+ * fills the left part and fades to dark under the text; the HUD keeps only what reading needs; the text is large on the
  * right; Bookser's line is the green pill; the wooden mic starts and pauses reading.
  *
  * Presentation only. Every element passed in `els` is the reader's own element (ReadingPage builds
@@ -13,20 +13,15 @@ import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import "./shyrak.css";
 import "./reader.css";
 import "./art.css";
-import { useAuth } from "@/hooks/useAuth";
 import { useGuidePreferences } from "@/components/GuidePreferences";
-import { getSessions } from "@/lib/firestore";
-import { dailyGoalMinutes, dayKey, liveStreak, readToday } from "@/lib/childHome";
-import { dayCount } from "@/lib/childCopy";
 import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import "./light.css";
 import type { ReaderCopy } from "@/lib/readerCopy";
-import type { Book, ChildProfile, Language, ReadingSession } from "@/lib/types";
+import type { Book, ChildProfile, Language } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
-import { levelFor, xpFor } from "./progress";
 import { SHYRAK_ASSETS } from "./assets";
-import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, QuestScroll, RoundButton, WoodButton } from "./ui";
+import { CoinMedallion, FlameIcon, QuestScroll, RoundButton, WoodButton } from "./ui";
 
 const QuestModal = lazy(() => import("./QuestModal"));
 
@@ -41,24 +36,16 @@ export interface ShyrakReaderProps {
   finished: boolean; listening: boolean; starting: boolean;
   ui: ReaderCopy; guideLanguage: Language;
   fontSize: number; adjustType: (delta: number) => void;
-  back: () => void; toMarket: () => void; talk?: () => void; prev: () => void; next: () => void; pageReady: boolean;
+  back: () => void; talk?: () => void; prev: () => void; next: () => void; pageReady: boolean;
   showSource?: () => void;
 }
 
 export function ShyrakReaderLayout(p: ShyrakReaderProps) {
-  const { user } = useAuth();
   const prefs = useGuidePreferences();
   const c = SHYRAK_COPY[p.guideLanguage] ?? SHYRAK_COPY.ru;
   const [more, setMore] = useState(false);
   const [quest, setQuest] = useState(false);
-  const [sessions, setSessions] = useState<ReadingSession[] | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!user) return;
-    let alive = true;
-    void getSessions(user.uid, p.profile.id).then(rows => { if (alive) setSessions(rows); }).catch(() => { if (alive) setSessions([]); });
-    return () => { alive = false; };
-  }, [user, p.profile.id]);
   // «Ещё» closes when reading starts and on a tap outside it.
   useEffect(() => { if (p.listening) setMore(false); }, [p.listening]);
   useEffect(() => {
@@ -71,11 +58,6 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
     return () => document.removeEventListener("pointerdown", outside, true);
   }, [more]);
 
-  const now = new Date();
-  const today = sessions ? readToday(sessions, dayKey(now)).minutes : 0;
-  const goal = dailyGoalMinutes(p.profile.age);
-  const streak = liveStreak(p.profile, now);
-  const level = levelFor(xpFor(p.profile));
   const last = p.page === p.book.pages.length - 1;
 
   // A horizontal swipe on the text turns the page (not while reading aloud).
@@ -110,23 +92,10 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       <div className="sh-hud-left">
         {/* Back saves the bookmark and leaves: the same action as «Отложить», so it carries its name. */}
         <span className="sh-back"><RoundButton icon="back" tone="wood" label={p.ui.stopTitle} onClick={p.back} /></span>
-        <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to} levelLabel={c.level(level.level)} xpLabel={c.xp} />
-        <div className="sh-stats">
-          <div className="sh-stat" role="group" aria-label={`${c.goal}: ${c.goalValue(today, goal)}`}>
-            <Hourglass /><span aria-hidden="true"><small>{c.goal}</small><b className="sh-stat-pill">{c.goalValue(Math.min(today, 999), goal)}</b></span>
-          </div>
-          <div className="sh-stat" role="group" aria-label={`${c.streak}: ${dayCount(p.guideLanguage, streak)}`}>
-            <FlameIcon lit={streak > 0} /><span aria-hidden="true"><small>{c.streak}</small><b>{dayCount(p.guideLanguage, streak)}</b></span>
-          </div>
-        </div>
       </div>
       <div className="sh-hud-right">
-        <div className="sh-hud-row sh-wallet">
-          <CoinMedallion coins={p.coins} label={c.coins(p.coins)} />
-          <MarketButton label={c.market} language={p.guideLanguage} onClick={p.toMarket} />
-        </div>
         <div className="sh-hud-row sh-modes" role="group">
-          <RoundButton icon="book" tone="wood" label={c.readMode} active pressed onClick={() => document.getElementById("reader-passage")?.focus()} />
+          <CoinMedallion coins={p.coins} label={c.coins(p.coins)} />
           {p.talk && <RoundButton icon="talk" label={c.talkMode} onClick={p.talk} />}
           <RoundButton icon={prefs.spoken ? "music" : "music-off"} label={prefs.spoken ? c.voiceOff : c.voiceOn} pressed={prefs.spoken}
             onClick={() => prefs.setSpoken(!prefs.spoken)} />

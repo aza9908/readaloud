@@ -299,8 +299,8 @@ async function check(screen) {
     await page.getByText("Ракета и воздушный шар", { exact: true }).waitFor();
     assert.equal(await page.getByText("Как спутник остаётся на орбите", { exact: true }).count(), 0);
     await topics.getByRole("button", { name: "Моя полка", exact: true }).click();
-    const progress = page.getByRole("dialog", { name: "Награды", exact: true });
-    await button("Награды").click();
+    const progress = page.getByRole("dialog", { name: "Значки", exact: true });
+    await button("Значки").click();
     await progress.waitFor();
     await progress.locator(".achievement-badge").last().waitFor();
     assert.equal(await progress.locator(".achievement-badge").count(), 8);
@@ -356,7 +356,7 @@ async function check(screen) {
     }, onlineCover);
     await page.keyboard.press("Escape");
     await guide.waitFor({ state: "hidden" });
-    await button("Занятия").click();
+    await button("Призы").click();
     assert.equal(await button("Математика").count(), 0);
     assert.equal(await button("Матч").count(), 0);
     await page.keyboard.press("Escape");
@@ -387,12 +387,12 @@ async function check(screen) {
     }
     await lang.getByRole("button", { name: /Қазақ/ }).click();
     await page.locator('[data-book-id="hare"]').waitFor();
-    await checkRewards({ code: "kk", title: "Жүлделер", time: "Оқу уақыты", badge: "Кішкентай оқырман", close: "Жабу",
-      menu: "Сабақтар", cards: "Карталар", album: "Жинағым", space: "Ғарыш" });
+    await checkRewards({ code: "kk", title: "Белгілер", time: "Оқу уақыты", badge: "Кішкентай оқырман", close: "Жабу",
+      menu: "Сыйлықтар", cards: "Карталар", album: "Жинағым", space: "Ғарыш" });
     await lang.getByRole("button", { name: /Русский/ }).click();
     await shelf.waitFor();
-    await button("Занятия").click();
-    await page.getByRole("dialog", { name: "Занятия и награды" }).waitFor();
+    await button("Призы").click();
+    await page.getByRole("dialog", { name: "Призы и герои" }).waitFor();
     await button("Герои").click();
     await page.getByRole("dialog", { name: "Магазин героев" }).waitFor();
     await button("Сова").click();
@@ -417,8 +417,8 @@ async function check(screen) {
     await button(campfire ? "Остановиться и продолжить позже" : "Назад").click();
     await shelf.waitFor();
     await lang.getByRole("button", { name: /English/ }).click();
-    await checkRewards({ code: "en", title: "Rewards", time: "Reading time", badge: "Little reader", close: "Close",
-      menu: "Activities", cards: "Cards", album: "Collection", space: "Space" });
+    await checkRewards({ code: "en", title: "Badges", time: "Reading time", badge: "Little reader", close: "Close",
+      menu: "Prizes", cards: "Cards", album: "Collection", space: "Space" });
     await page.locator('[data-book-id="bruno"] .shelf-choice').click(); await readAloudIfAsked(page);
     const resume = page.getByRole("dialog", { name: "Continue reading?" });
     await resume.locator('[data-art="bruno-library"] img').evaluate(img => img.decode());

@@ -240,9 +240,9 @@ export const RECORDING_COPY: Record<Language, Record<"record" | "microphone" | "
 export const GUIDE_SETTINGS_COPY: Record<Language, {
   short: string; title: string; language: string; spoken: string; effects: string; warmup: string; fastHighlight: string; dark: string; close: string;
 }> = {
-  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык приложения", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
-  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Қолданба тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
-  en: { short: "More", title: "Reading buddy settings", language: "App language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
+  ru: { short: "Настройки", title: "Настройки помощника", language: "Язык приложения", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
+  kk: { short: "Баптау", title: "Көмекші баптаулары", language: "Қолданба тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
+  en: { short: "Settings", title: "Reading buddy settings", language: "App language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
 };
 
 /**

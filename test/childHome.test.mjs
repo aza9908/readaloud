@@ -4,7 +4,7 @@ import { BADGE_COPY, CHILD_NAV, COLLECTION, HEROES, HOME, LIBRARY_COPY, PROGRESS
 import { BADGES } from "../src/lib/badgeList.ts";
 import { CARDS, CARD_SETS } from "../src/lib/cards.ts";
 import {
-  badgeProgress, dailyGoalMinutes, dayKey, liveStreak, nextBadge, readingPath, readingWeek, readToday, rewardMoment,
+  badgeProgress, dailyGoalMinutes, dayKey, liveStreak, readingStreak, nextBadge, readingPath, readingWeek, readToday, rewardMoment,
 } from "../src/lib/childHome.ts";
 
 const page = words => Array.from({ length: words }, (_, i) => (i % 2 ? "кот" : "дом")).join(" ") + ".";
@@ -57,6 +57,13 @@ test("today's goal, the week and the live streak", () => {
   assert.equal(week.at(-1).today, true);
   assert.equal(liveStreak({ streak: 2, lastReadDay: "2026-12-08" }, now), 2);
   assert.equal(liveStreak({ streak: 5, lastReadDay: "2026-12-06" }, now), 0, "a broken streak shows as zero");
+  const days = (...keys) => [{ days: Object.fromEntries(keys.map(k => [k, { words: 5, ms: 1000 }])) }];
+  assert.equal(readingStreak(days(today), {}, now), 1, "reading today counts before the book is finished");
+  assert.equal(readingStreak(days("2026-12-07", "2026-12-08"), {}, now), 2, "yesterday keeps the streak alive");
+  assert.equal(readingStreak(days(today), { streak: 4, lastReadDay: "2026-12-08" }, now), 5, "today adds to the kept streak");
+  assert.equal(readingStreak(days(today), { streak: 4, lastReadDay: today }, now), 4, "a day is never counted twice");
+  assert.equal(readingStreak(days("2026-12-07", "2026-12-08", today), { streak: 1, lastReadDay: today }, now), 3);
+  assert.equal(readingStreak(days("2026-12-06"), { streak: 5, lastReadDay: "2026-12-06" }, now), 0);
 });
 
 test("badge progress counts toward the next badge and never past it", () => {
