@@ -35,7 +35,7 @@ export function MyBooksRow({ entries, language, wide, highlightId, onOpen, onAdd
           {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen} primary={index === 0}
             fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
         </div></>
-      : <BookFeed id="shelf-my-heading" heading={t.shelf} entries={entries} language={language} highlightId={highlightId} onOpen={onOpen} />}
+      : <BookFeed id="shelf-my-heading" heading={t.shelf} entries={entries} language={language} highlightId={highlightId} onOpen={onOpen} primary />}
     <AddMyBookButton language={language} onClick={onAdd} />
   </section>;
 }

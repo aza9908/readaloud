@@ -44,35 +44,59 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-page-bar .sh-coin-pill { ba
   .sh-page-who > span:last-child { display: none; }
 }
 
-/* ── Shelf heading: one title, the talk pill beside it ───────────────────────── */
-.sh-shelf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 8px 0 16px; }
-.sh-shelf-head h1 { margin: 0; font: 800 clamp(26px, 4.4vw, 36px)/1.15 var(--sh-ui); color: var(--sh-cream); letter-spacing: -.01em; text-wrap: balance; }
+/* ── Shelf heading: Bookser's slot, the title and his line, the talk button ─── */
+.sh-shelf-head { display: grid; grid-template-columns: 68px minmax(0, 1fr) 48px; align-items: center; gap: 12px; margin: 4px 0 16px; }
+.sh-shelf-mascot { display: grid; place-items: center; width: 68px; height: 68px; }
+.sh-shelf-mascot > .bookser { width: 68px; }
+.sh-shelf-titles { display: grid; gap: 4px; min-width: 0; }
+.sh-shelf-head h1 { margin: 0; font: 800 clamp(22px, 4.2vw, 34px)/1.15 var(--sh-ui); color: var(--sh-cream); letter-spacing: -.01em; text-wrap: balance; }
+.sh-shelf-line { margin: 0; font: 700 15px/1.3 var(--sh-ui); color: var(--sh-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-shelf-line .guide-phrase { display: inline; }
+.sh-shelf-talk {
+  width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: var(--sh-card); color: #ffad5c; border: 2px solid #c8923a;
+}
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-shelf-talk { color: #b4470c; }
+.sh-shelf-talk:active { transform: translateY(2px); }
+.sh-shelf-talk:focus-visible { outline: 3px solid #ffe6a8; outline-offset: 3px; }
+/* Heroes and progress: the same title row, without the mascot slot and the talk button. */
+.sh-page-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.sh-page-title > p { margin: 0; font: 700 15px/1.35 var(--sh-ui); color: var(--sh-soft); }
 
 /* ── Pills: the Market's .sh-pill, also for aria-pressed groups ──────────────── */
-html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .library-dock > :is(a, button), .shelf-topics button, .shelf-more > button, .sh-talk-pill, .all-ages) {
+html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .library-dock > :is(a, button), .shelf-topics button, .shelf-more > button, .sh-talk-pill, .all-ages, .hero-filters > button) {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none; box-sizing: border-box;
   min-height: 48px; height: 48px; margin: 0; padding: 0 20px; border-radius: 999px; box-shadow: none; transform: none;
   background: var(--sh-card); color: var(--sh-cream); border: 2px solid var(--sh-line);
   font: 800 16px/1 var(--sh-ui); white-space: nowrap; text-decoration: none; cursor: pointer;
   transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), background-color .15s ease;
 }
-html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .library-dock > :is(a, button), .shelf-topics button, .shelf-more > button, .sh-talk-pill, .all-ages):active { transform: translateY(2px); }
-html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .shelf-topics button, .all-ages)[aria-pressed="true"] {
+html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .library-dock > :is(a, button), .shelf-topics button, .shelf-more > button, .sh-talk-pill, .all-ages, .hero-filters > button):active { transform: translateY(2px); }
+html[data-shell="shyrak"][data-child] :is(.library-tools .language-choices button, .shelf-topics button, .all-ages, .hero-filters > button)[aria-pressed="true"] {
   background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink); border-color: #fbe3a2;
 }
-html[data-shell="shyrak"][data-child]:not(.dark) :is(.library-tools .language-choices button, .shelf-topics button, .all-ages)[aria-pressed="true"] { border-color: #c8923a; }
+html[data-shell="shyrak"][data-child]:not(.dark) :is(.library-tools .language-choices button, .shelf-topics button, .all-ages, .hero-filters > button)[aria-pressed="true"] { border-color: #c8923a; }
 html[data-shell="shyrak"][data-child] :is(.library-tools, .shelf-topics, .shelf-more) :focus-visible { outline: 3px solid #ffe6a8; outline-offset: 3px; }
 html[data-shell="shyrak"][data-child] :is(.library-dock, .shelf-topics, .shelf-more, .sh-talk-pill) svg { flex: none; width: 20px; height: 20px; stroke-width: 2.3; }
 .sh-talk-pill > svg { color: #ffad5c; }
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-talk-pill > svg { color: #b4470c; }
 
-/* ── Tools: languages left, activities right, one row on a tablet ─────────────── */
-html[data-shell="shyrak"][data-child] .library-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
-html[data-shell="shyrak"][data-child] .library-tools .language-choices,
+/* ── Tools: one row, the language as a compact three-part control, «Занятия и награды» beside it ── */
+html[data-shell="shyrak"][data-child] .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
 html[data-shell="shyrak"][data-child] .child-shell .library-dock {
   position: static; transform: none; display: flex; flex-wrap: nowrap; gap: 8px; width: auto; max-width: 100%; margin: 0; padding: 0;
   background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
+html[data-shell="shyrak"][data-child] .library-tools .language-choices {
+  order: -1; display: flex; flex-wrap: nowrap; gap: 0; width: auto; max-width: none; margin: 0; padding: 2px;
+  border-radius: 999px; background: var(--sh-card); border: 2px solid var(--sh-line); box-shadow: none;
+}
+html[data-shell="shyrak"][data-child] .library-tools .language-choices button {
+  height: 44px; min-height: 44px; min-width: 48px; padding: 0 10px; border: 0; background: none;
+}
+html[data-shell="shyrak"][data-child] .library-tools { flex-wrap: nowrap; }
+html[data-shell="shyrak"][data-child] .child-shell .library-dock > :is(a, button) { padding: 0 16px; }
+@media (max-width: 340px) { html[data-shell="shyrak"][data-child] .library-tools { flex-wrap: wrap; } }
 /* «К полке» pointed at the shelf the child is on: the campfire bar already says where they are. */
 html[data-shell="shyrak"][data-child] .child-shell .library-dock > .dock-current { display: none; }
 html[data-shell="shyrak"][data-child] .child-shell .library-dock > :is(a, button) { flex-direction: row; min-width: 0; }
@@ -114,8 +138,8 @@ html[data-shell="shyrak"][data-child] .library-shell .empty-state { border: 2px 
 .sh-card > :last-child:is(button, .sh-worn) { margin-top: auto; }
 .sh-card > strong { margin-top: 4px; }
 /* The head on a phone: title, coins and × on the first line; «Родителям» and the theme switch on the second, same 44 px. */
-.sh-panel-head .sh-theme .theme-switch { width: 44px; height: 44px; background: #140c07; color: #fff3dc; border: 2px solid #4a3020; }
-html[data-shell="shyrak"][data-child]:not(.dark) .sh-panel-head .sh-theme .theme-switch { background: #fffaf0; color: #3a2414; border-color: #d9c3a0; }
+html[data-shell="shyrak"][data-child].dark .sh-panel-head .sh-theme .theme-switch, html[data-shell="shyrak"][data-child] .sh-panel-head .sh-theme .theme-switch { width: 44px; height: 44px; background: #140c07; color: #fff3dc; border: 2px solid #4a3020; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-panel-head .sh-theme .theme-switch:not(#x) { background: #fffaf0; color: #3a2414; border-color: #d9c3a0; }
 .sh-panel-head { row-gap: 12px; }
 .sh-panel-head > .sh-coin-pill { min-height: 44px; }
 
@@ -146,3 +170,42 @@ html[data-shell="shyrak"][data-child]:not(.dark) .hero-rarity[data-rarity="mythi
   .sh-panel-head > .sh-close { order: 2; }
   .sh-panel-head > :is(.sh-parents, .sh-theme) { order: 3; }
 }
+
+/* ── Home on a tablet held sideways (design QA): Bookser half off the left edge ─────────────────
+   The recording (1470×801) is drawn with cover and centred, so on a narrower frame both sides are cut
+   equally and Bookser (at 29 % of the clip) slid out on the left: 1180×820 night, and the day look's
+   56 vw framed scene everywhere. The clip now anchors further left (--vpx), and the tap target follows. */
+html[data-shell="shyrak"] .shyrak-home { --vpx: .5; --vx0: calc((var(--scene-w) - var(--vs) * 1470) * var(--vpx)); }
+html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: calc(var(--vpx) * 100%) 50%; }
+@media (orientation: landscape) and (max-aspect-ratio: 16 / 10) {
+  html[data-shell="shyrak"] .shyrak-home { --vpx: .25; }
+}
+@media (orientation: landscape) and (min-width: 560px) and (min-height: 501px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --vpx: .12; }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"] .shyrak-home { --vpx: 0; --vx0: 0px; }
+  html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: 0% 50%; }
+}
+
+/* Hero filters: one scrolling row of pills («Для мальчиков» stood alone on a second row). */
+html[data-shell="shyrak"][data-child] .hero-filters { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(0px - var(--sh-page-pad)); padding: 0 var(--sh-page-pad) 4px; }
+html[data-shell="shyrak"][data-child] .hero-filters::-webkit-scrollbar { display: none; }
+/* HUD stats never break «ЦЕЛЬ ДНЯ» or «0 ДНЕЙ» over two lines on a tablet. */
+html[data-shell="shyrak"] .sh-stat :is(small, .sh-stat-pill) { white-space: nowrap; }
+@media (orientation: landscape) and (max-width: 1279px) and (min-height: 501px) {
+  html[data-shell="shyrak"] .sh-stats { gap: 10px; }
+  html[data-shell="shyrak"] .sh-stat + .sh-stat { padding-left: 10px; }
+  html[data-shell="shyrak"] .sh-stat b:not(.sh-stat-pill) { font-size: 18px; white-space: nowrap; }
+}
+
+/* Profiles: Bookser's disc no longer slides under the sticky bar; the reader card's arrow is the campfire gold. */
+html[data-shell="shyrak"][data-child] .profile-shell > main { padding-top: 16px; }
+html[data-shell="shyrak"][data-child] .ticket-go {
+  background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink);
+  box-shadow: inset 0 2px 0 #fff4c8, 0 3px 0 #6d4714;
+}
+
+/* Book cards in a grid row: «Читать / Продолжить» on one line even when a title wraps (same cards, only aligned). */
+html[data-shell="shyrak"][data-child] .book-grid .shelf-caption { display: flex; flex-direction: column; align-items: stretch; }
+html[data-shell="shyrak"][data-child] .book-grid .shelf-read-cue { margin-top: auto; }
