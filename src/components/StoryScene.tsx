@@ -9,6 +9,8 @@ import { subjectLabel } from "@/lib/passageSubjects";
 import type { Language } from "@/lib/types";
 import type { PageIllustration, PageInitial } from "@/lib/pageIllustrations";
 import type { AgeBand } from "@/lib/readingLevel";
+import { librarySrcSet, SCENE_SIZES } from "@/lib/libraryHd";
+import { shyrakShell } from "@/lib/shell";
 
 const ornaments = import.meta.glob<string>(["../assets/page-ornaments/*.webp", "!../assets/page-ornaments/4-5--*.webp"], { eager: true, query: "?no-inline", import: "default" });
 const labels = { ru: "Буквица", kk: "Бас әріп", en: "Illustrated initial" };
@@ -62,7 +64,8 @@ export const StoryScene = memo(function StoryScene({ picture, guideLanguage, onE
     <div className="original-mount" style={{ backgroundImage: "url(" + ornamentFor(picture.initial, band) + ")" }}>
       <img width={840} height={560} lang={guideLanguage} decoding="async" referrerPolicy="no-referrer"
         alt={fallback}
-        src={original} onError={() => onError(original)} />
+        src={original} srcSet={librarySrcSet(original)} sizes={shyrakShell ? SCENE_SIZES : "(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw"}
+        onError={() => onError(original)} />
     </div>
   ) : isScene ? (
     <img width={840} height={560} lang={activity || detail || art.language !== language ? guideLanguage : language}

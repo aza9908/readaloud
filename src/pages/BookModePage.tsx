@@ -31,6 +31,7 @@ import { readerTypeSize, saveReaderTypeSize, TYPE_MAX, TYPE_MIN } from "@/lib/re
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import type { Book, ChildProfile, QuizScore } from "@/lib/types";
+import { librarySrcSet, SCENE_SIZES } from "@/lib/libraryHd";
 
 /** Shyraq reads at most this many words of one book aloud (ElevenLabs cost); the rest is read alone. */
 export const LISTEN_WORDS = 2500;
@@ -166,7 +167,7 @@ export default function BookModePage() {
 
   return (
     <main className={"world-shell child-shell mode-shell" + (shyrakShell ? " sh-mode-shell" : "")} lang={language} data-mode={mode}>
-      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><img key={scenePicture} src={scenePicture} alt="" decoding="async" /></div>}
+      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><img key={scenePicture} src={scenePicture} srcSet={librarySrcSet(scenePicture)} sizes={SCENE_SIZES} alt="" decoding="async" /></div>}
       <header className="mode-top">
         <button type="button" className="round-control" aria-label={m.back} onClick={() => { stop(); navigate(shelf); }}>
           <ChevronLeft size={22} strokeWidth={2.6} aria-hidden="true" />

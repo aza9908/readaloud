@@ -32,4 +32,6 @@ run("vite", "build");
 rmSync("dist/assets/speech", { recursive: true, force: true });
 // Сцены: приложение играет 3840 px HEVC (src/shyrak/assets.ts), 1080/720 H.264 нужны только сайту.
 try { for (const f of readdirSync("dist/shyrak")) if (/-(1080|720)\.mp4$/.test(f)) rmSync("dist/shyrak/" + f); } catch { /* нет папки */ }
+// Картинки библиотеки 2400 px только для сайта: в приложении 960 и 1600 (src/lib/libraryHd.ts), бандл меньше.
+try { for (const f of readdirSync("dist/library-hd")) if (f.endsWith("-2400.webp")) rmSync("dist/library-hd/" + f); } catch { /* нет папки */ }
 run("cap", "sync", "ios");
