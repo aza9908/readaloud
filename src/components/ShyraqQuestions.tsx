@@ -77,13 +77,15 @@ interface Props {
   onFinished: (score?: QuizScore) => void;
   chapter?: { first: boolean; complete: (entry: ChapterResult) => void };
   previous?: ChapterResult[];
+  /** Reading alone, without the microphone: answers are typed or picked, never spoken. */
+  typeOnly?: boolean;
 }
 
 export type ChapterResult = { question: StoryTask; answer: Answered };
 const none: ChapterResult[] = [];
 type Answered = AnswerCheck & { answer: string; retry: boolean };
 
-export function ShyraqQuestions({ book, illustrations, language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished, chapter, previous = none }: Props) {
+export function ShyraqQuestions({ book, illustrations, language, guideLanguage, title, age, text, device, engine, voiceProfile, speak, playing, subscribeVoiceLevel, play, stopAudio, onFinished, chapter, previous = none, typeOnly = false }: Props) {
   const c = COPY[guideLanguage];
   const first = chapter?.first;
   const resume = { ru: "Читать дальше", kk: "Оқуды жалғастыру", en: "Keep reading" }[guideLanguage];
@@ -105,7 +107,7 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
   const question = questions?.[index];
   const answered = answers[index];
   const canAnswer = !!question && !answered && !checking && !done;
-  const clip = useRecordedPhrase(canAnswer && serverVoice && typed === null, voiceProfile ?? "", "question-" + index, PHRASE_SECONDS,
+  const clip = useRecordedPhrase(canAnswer && serverVoice && !typeOnly && typed === null, voiceProfile ?? "", "question-" + index, PHRASE_SECONDS,
     (segment, signal) => transcribePhrase(language, segment, signal),
     heard => { if (heard?.trim()) void submit(heard); else setNotice(c.quiet); },
     (_message, problem) => setNotice(RECORDING_COPY[guideLanguage][problem]),
@@ -217,7 +219,7 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
   const stars = total ? Math.max(1, Math.round(((right + partly / 2) / score.total) * 3)) : 0;
   const listening = serverVoice ? clip.stage === "recording" : speech.stage === "listening";
   const busy = serverVoice ? clip.stage === "requesting" || clip.stage === "transcribing" : speech.stage === "model" || speech.stage === "microphone" || speech.stage === "finishing";
-  const voiceAvailable = serverVoice || speech.supported;
+  const voiceAvailable = !typeOnly && (serverVoice || speech.supported);
   const typing = typed !== null || !voiceAvailable;
   const mood = checking || busy ? "think" : listening ? "listen" : answered ? (answered.verdict === "right" ? "celebrate" : "encourage") : "hello";
 

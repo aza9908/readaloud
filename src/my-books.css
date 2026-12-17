@@ -1,0 +1,45 @@
+/* «Мои книги»: the own-books row with one big add button, the «how shall we read» cards and the
+   listen / read-alone page. Tokens from kids-theme.css; 12 px between stacked controls below the
+   3D edge (rhythm.css); 48 px targets; nothing overlaps from 320 px up. */
+.my-books { display: grid; gap: 12px; margin-bottom: 1.25rem; }
+.my-books > .book-feed-section { margin-bottom: 0; }
+.my-books-empty { margin: 0; color: var(--muted); font-size: 1rem; line-height: 1.45; }
+.my-books-add { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 84px; margin-bottom: 4px; padding: 12px 16px; text-align: left;
+  color: var(--ink); background: var(--surface); border: 3px dashed var(--accent-ink); border-radius: var(--radius-l); box-shadow: var(--lift);
+  transition: transform .16s var(--spring); touch-action: manipulation; user-select: none; }
+.my-books-add:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line-deep); }
+.my-books-icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--sun); color: var(--on-flame); }
+.my-books-label { display: grid; gap: .2rem; min-width: 0; font: 800 1.1875rem/1.2 var(--font-display); }
+.my-books-label small { color: var(--muted); font: 600 .9375rem/1.3 var(--font-system, inherit); }
+
+.mode-sheet .sheet-toolbar { margin-bottom: .25rem; }
+.mode-sheet-book { margin: 0 0 12px; color: var(--muted); font: 700 1rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.mode-cards { display: grid; gap: 12px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+.mode-card { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 88px; padding: 12px 16px; text-align: left; color: var(--ink);
+  background: var(--surface); border: 2px solid var(--edge); border-radius: var(--radius-l); box-shadow: var(--lift); transition: transform .16s var(--spring); }
+.mode-card:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line-deep); }
+.mode-card-icon { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: var(--accent-panel); color: var(--accent-ink); }
+.mode-card[data-mode="aloud"] .mode-card-icon { background: var(--sun); color: var(--on-flame); }
+.mode-card-label { display: grid; gap: .2rem; min-width: 0; font: 800 1.25rem/1.2 var(--font-display); }
+.mode-card-label small { color: var(--muted); font: 600 .9375rem/1.3 var(--font-system, inherit); }
+
+.mode-shell { display: grid; align-content: start; gap: 12px; padding: max(12px, env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); max-width: 46rem; margin-inline: auto; }
+.mode-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mode-top .round-control { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--edge); background: var(--surface); }
+.mode-top .round-control:disabled { opacity: .4; }
+.mode-title { flex: 1; min-width: 0; }
+.mode-title h1 { margin: 0; color: var(--ink); font-size: 1.25rem; line-height: 1.2; overflow-wrap: anywhere; }
+.mode-kicker { margin: 0; color: var(--flame-text); font: 800 .875rem/1.2 var(--font-display); }
+.mode-size { display: flex; flex: none; gap: 4px; }
+.mode-page { padding: 16px; overflow-wrap: anywhere; }
+.mode-text p:last-child { margin-bottom: 0; }
+.mode-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 8px; padding-bottom: 6px; }
+.mode-controls > button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 48px; }
+.mode-controls > button:disabled { opacity: .45; }
+.mode-play { order: -1; flex: 1 1 100%; min-height: 56px; }
+.mode-count { color: var(--muted); font: 700 1rem var(--font-display); }
+.mode-done { display: grid; gap: 12px; padding: 20px; text-align: center; }
+.mode-done h2 { margin: 0; color: var(--ink); font-size: 1.5rem; }
+.mode-done p { margin: 0; line-height: 1.45; }
+.mode-done .btn-primary { margin-bottom: 6px; }
+.mode-score { font: 800 1.125rem var(--font-display); color: var(--good); }
