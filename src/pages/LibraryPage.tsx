@@ -111,8 +111,7 @@ export default function LibraryPage() {
   const chat = useShyraqChat({ language, profileId, voice: guideVoice });
   /** Parent-only list of the family's own books (delete lives here, not on a card). */
   const [showOwn, setShowOwn] = useState(false);
-  // The campfire shell shows the shelf as a card grid at every width, like the Market (design QA 2026-12-17).
-  const wide = useIsWideScreen() || shyrakShell;
+  const wide = useIsWideScreen();
 
   useEffect(() => {
     if (!user || !profileId) return;

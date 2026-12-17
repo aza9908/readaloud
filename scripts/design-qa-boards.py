@@ -19,8 +19,8 @@ for name in names:
     gap, top = 24, 56
     board = Image.new("RGB", (a.width + b.width + gap * 3, max(a.height, b.height) + top + gap), "#1a120c")
     d = ImageDraw.Draw(board)
-    d.text((gap, 14), "BEFORE · " + name, fill="#c9bcaa", font=font)
-    d.text((a.width + gap * 2, 14), "AFTER", fill="#f6d98a", font=font)
+    d.text((gap, 14), os.environ.get("LEFT", "BEFORE") + " · " + name, fill="#c9bcaa", font=font)
+    d.text((a.width + gap * 2, 14), os.environ.get("RIGHT", "AFTER"), fill="#f6d98a", font=font)
     board.paste(a, (gap, top)); board.paste(b, (a.width + gap * 2, top))
     board.save(os.path.join(root, "boards", name + ".png"), optimize=True)
     print("board", name)
