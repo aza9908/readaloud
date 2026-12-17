@@ -133,7 +133,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
 
     <main className="reader-page sh-reader-page" id="reader-passage" tabIndex={-1}>
       <div className="sh-reader-caption">
-        <span className="sh-caption" lang={p.book.language}>{p.book.title} · {c.pageOf(p.page + 1, p.book.pages.length)}</span>
+        <span className="sh-caption"><span lang={p.book.language}>{p.book.title}</span> · <span className="reader-page-caption">{p.ui.pageOf(p.page + 1, p.book.pages.length)}</span></span>
         {p.els.rewards}
       </div>
       {p.els.mission}
