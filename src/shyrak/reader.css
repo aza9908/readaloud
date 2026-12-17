@@ -59,7 +59,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-dock {
 .sh-reader-dock > * { pointer-events: auto; min-width: 0; }
 .sh-reader-guide {
   display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; border-radius: 22px; min-height: 52px;
-  background: linear-gradient(180deg, #2c4a24f0, #1d3518f0); border: 2px solid #5f8a3a; box-shadow: 0 8px 20px #0009;
+  background: linear-gradient(180deg, #2c4a24, #1d3518); border: 2px solid #5f8a3a; box-shadow: 0 8px 20px #0009;
 }
 .sh-reader-guide > svg { flex: none; width: 24px; height: 28px; }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-guide .reader-guide { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; min-width: 0; flex: 1; }
@@ -119,8 +119,9 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 
 /* Short landscape phones */
 @media (orientation: landscape) and (max-height: 500px) {
-  html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --mic: 66px; --dock-h: 124px; }
-  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 92px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --mic: 66px; --dock-h: 112px; }
+  /* The first line of the text stays above «Ещё» and the mic (667×375: it ran 13 px into the dock row). */
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 76px; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption { margin-bottom: 4px; gap: 4px 10px; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption .sh-caption { font-size: 13px; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption .reader-page-rewards { padding: 1px 8px 1px 2px; font-size: 12px; }
@@ -146,10 +147,13 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
   .sh-reader-scene::after { background: linear-gradient(180deg, transparent 60%, var(--sh-bg) 100%); }
   .sh-reader-scene .reader-picture-footer { top: auto; bottom: 10px; left: 50%; translate: -50% 0; }
   .sh-edge { position: absolute; top: auto; bottom: 12px; translate: none; width: 48px; height: 48px; }
+  /* Both page arrows at the picture's bottom centre: on the right the next arrow lay under the HUD's round buttons (360×740). */
+  .sh-edge-prev { left: calc(50% - 56px); }
+  .sh-edge-next { left: calc(50% + 8px); right: auto; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { position: relative; inset: auto; overflow: visible; order: 3; margin: 0; padding: 12px var(--pad-r) 12px var(--pad-l); min-height: 0; flex: 1 0 auto; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-dock {
     position: sticky; order: 4; left: auto; right: auto; bottom: 0; grid-template-columns: minmax(0, 1fr); gap: 8px;
-    padding: 10px var(--pad-r) var(--pad-b) var(--pad-l); background: linear-gradient(transparent, var(--sh-bg) 22%);
+    padding: 16px var(--pad-r) var(--pad-b) var(--pad-l); background: linear-gradient(transparent, var(--sh-bg) 16px); /* solid under the guide pill: the text never shows through it (design QA) */
   }
   .sh-reader-actions { justify-content: center; align-items: flex-end; gap: 18px; }
   .sh-reader-actions .sh-more { order: 1; }

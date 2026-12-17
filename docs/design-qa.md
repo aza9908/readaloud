@@ -38,7 +38,7 @@ by `test/designChecks.mjs` (report.json beside the screenshots). Boards: `screen
 - Phone on its side (844×390): the primary button was below the fold. → Two-column layout from 40 rem landscape, compact
   bubble under 30 rem height.
 - iOS build: Apple first and «primary», Google secondary, the library (the real main path in the app) last. → The
-  library is the gold primary; then «или»; Sign in with Apple (black on day, white on night, logo + «Вход с Apple»,
+  library is the gold primary; then «или»; Sign in with Apple (black on day, white on night, logo + «Войти через Apple»,
   Apple HIG) and Google with its G mark, both the same 56 px size (App Store 4.8).
 - The mascot slot keeps `--shyraq` sizing; the component itself is untouched (owned by the mascot work).
 
@@ -62,35 +62,56 @@ by `test/designChecks.mjs` (report.json beside the screenshots). Boards: `screen
 - Tale covers are narrow (jacket keeps its 5:6 box inside a 3:4 frame). → Kept as they are (owner: old covers stay).
 - Theme switch in the head was a grey classic circle. → Campfire round control.
 
+### Shelf head (coordinator review after PR 1) — PR 2
+- Four rows of chips (talk, Занятия/Награды, languages, categories) before any book on a phone. → Bookser's 68 px slot
+  (the existing component) beside the title with his line as a one-line caption and a round talk button; one row
+  with a compact three-part language control (Рус · Қаз · Eng, full names as labels) and one «Занятия» pill whose
+  sheet now also holds «Награды»; then the one scrolling category row. The first cover starts at 42 % of a 390×844
+  screen (was 50 %+); the guard checks ≤ 45 %.
+- The «fits your age» tag was classic teal on the night look. → Campfire green.
+- Grid rows: «Читать / Продолжить» at the card's foot when a title wraps (cards and covers themselves unchanged).
+
 ### Heroes, progress — PR 1 (shared bar) / PR 2
 - Bottom tab bar and classic header. → Campfire bar (PR 1).
 - «Редкий» in violet `#6D4AFF` (inline colour). → Campfire rarity colours (PR 1).
-- Classic mascot + bubble header, flame-orange buttons, filter chips wrapping to two rows («Для мальчиков» alone). → PR 2.
+- Classic mascot + bubble header → a title row with its lead line (PR 2).
+- Filter chips wrapping to two rows («Для мальчиков» alone), brown active chip. → One scrolling row of pills, gold active (PR 2).
 
-### Entry «Кто сейчас входит?» — PR 2
-- «Кто сейчас входит?» 8 px from the first card, 48 px from the title: unbalanced rhythm.
+### Entry «Кто сейчас входит?»
+- «Кто сейчас входит?» 8 px from the first card, 48 px from the title. Kept: it is the owner's prototype (12-entry.png) as drawn.
 
 ### Profiles — PR 2
-- The mascot disc overlapped the sticky bar at 1440 and 820. Orange flame arrow on the reader card next to the gold
-  system. «Выйти» link sits in the bar between logo and round buttons with a different height (36 vs 48).
+- The mascot disc overlapped the sticky bar at 1440 and 820. → 16 px more room under the bar.
+- Orange flame arrow on the reader card next to the gold system. → Campfire gold.
+- Open: «Выйти» in the bar is a 36 px link beside 48 px round buttons.
 
 ### Home (fire) — PR 2
-- Portrait: the green «Продолжим…» pill overlaps the bottom of the scene; «Задание» and the mic hint sit on different
-  baselines.
+- Tablet held sideways (1180×820) and the day look's framed scene: Bookser sat half off the left edge (the clip was
+  cut equally on both sides). → The clip anchors further left (`--vpx`), the tap target follows;
+  `shyrakLayout.browser.mjs` now runs 1180×820 and fails when the mascot leaves the scene.
+- «ЦЕЛЬ ДНЯ» / «0 / 10 МИН» broke over two lines on a tablet. → No wrap, smaller value text there.
+- Open: in portrait «Задание» and the mic hint sit on different baselines.
 
 ### Reader — PR 2 (layout only; the reading engine is not touched)
-- Portrait 390: the green guide pill floats over the third line of the text (the dock's gradient starts transparent).
-- «Ещё», the mic and «Задание» stand on three different bottom lines.
-- «Ещё» menu: a lone «Ещё» tile and a lone theme circle; page arrows and the type size in two different styles.
-- 360×740: the next-page edge button lies under the page picture (`layoutChecks covered`).
+- Portrait 390: the green guide pill floated over the third line of the text (translucent pill, dock gradient
+  transparent at the top). → Opaque pill, the dock is solid 16 px below its top edge.
+- 360×740: the next-page arrow lay under the HUD's round buttons (`layoutChecks covered`, also on the base build).
+  → Both page arrows at the picture's bottom centre in portrait.
+- 667×375: the first text line ran into the «Ещё»/mic row (also on the base build). → Lower dock, less top padding.
+- Open: «Ещё», the mic and «Задание» stand on three slightly different bottom lines; the «Ещё» menu mixes tile styles.
 
 ### Listen / read alone — PR 2
 - Text card has a flat dark rectangle with no padding against the scene; «Назад / 1 из 6 / Дальше» buttons have
   different styles than the Market.
 
-### Parent code, parent area — partly PR 1 (tokens)
-- Night purple everywhere (sheet, keypad, lock icon, dashboard cards, segmented tabs). PR 1 moves the tokens to the
-  campfire; hard-coded purple (lock icon tint, report hero gradient) remains → PR 2.
+### Parent code, parent area — PR 1 (tokens) / PR 2
+- Night purple everywhere (sheet, keypad, lock icon, dashboard cards, segmented tabs). PR 1 moved the tokens to the
+  campfire; PR 2 recolours the parent code's violet lock. Open: Tailwind `brand-*` violet still appears in parts of
+  the parent dashboard (report hero gradient, some icons).
+
+### Book covers (owner, 2026-12-17) — #128
+- PR 1 had made the shelf a compact grid with cropped 4:3 covers and refitted the Market's tale covers. The owner wants
+  the old covers: shelf cards, covers, carousel/grid and the Market's tale cards are back exactly as before.
 
 ### Not reproduced in the local fixtures
 - Paywall/subscription (iOS only), offline, 404 (the router redirects every unknown path to /profiles), camera capture.

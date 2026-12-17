@@ -65,6 +65,15 @@ function CampfireBar({ profile }: { profile: ChildProfile }) {
 }
 
 /**
+ * A child page's title. The campfire shell: a plain heading with its lead line under the bar (the mascot lives on
+ * the fire); the classic shell: Shyraq's bubble, as before.
+ */
+export function ChildTitle({ id, title, lead, mood }: { id: string; title: string; lead: string; mood?: "celebrate" }) {
+  if (!shyrakShell) return <ShyraqSays id={id} title={title} mood={mood}><p className="home-line">{lead}</p></ShyraqSays>;
+  return <div className="sh-shelf-head sh-page-title"><h1 id={id}>{title}</h1><p>{lead}</p></div>;
+}
+
+/**
  * Bottom tabs. Links, not buttons: each tab is a place with its own address, and the library
  * also offers quick access to rewards and activities without leaving the shelf.
  */

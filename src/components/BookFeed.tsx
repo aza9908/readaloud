@@ -136,9 +136,11 @@ export function BookCard({ entry, fresh, index, sizes, onOpen, primary }: {
 
 const MAX_DOTS = 10;
 
-export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children }: {
+export function BookFeed({ id, heading, entries, language, highlightId, onOpen, children, primary }: {
   id: string; heading: string; entries: FeedEntry[]; language: Language; highlightId?: string | null;
   onOpen: (entry: FeedEntry, from?: HTMLElement) => void; children?: ReactNode;
+  /** Its first card is the screen's main action (marked for the design checks). */
+  primary?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
@@ -214,7 +216,7 @@ export function BookFeed({ id, heading, entries, language, highlightId, onOpen, 
         </div>}
       </div>
       <div className="book-feed" id={id + "-row"} ref={scroller} role="list">
-        {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen}
+        {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen} primary={primary && index === 0}
           fresh={entry.book.id === highlightId} sizes="(min-width: 64rem) 22rem, (min-width: 44rem) 34rem, 76vw" />)}
         {children}
       </div>

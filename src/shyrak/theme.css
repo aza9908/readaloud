@@ -46,6 +46,9 @@ html[data-shell="shyrak"][data-child].dark {
   --glass: rgba(36, 24, 17, .95);
   --stage-button: #f6d98a;
   --stage-button-ink: #3a2208;
+  /* «Fits your age» tags: campfire green instead of the classic teal (design QA). */
+  --good: #c9e6a0;
+  --good-panel: #2c4a24;
 }
 html[data-shell="shyrak"][data-child].dark .shyraq-says-art { background: #3a2617; box-shadow: 0 0 0 .32rem #24160d; }
 html[data-shell="shyrak"][data-child] body { background: var(--sh-bg); }
@@ -146,3 +149,6 @@ html[data-shell="shyrak"].dark .welcome-shell .guide-bubble { box-shadow: 0 4px 
 html[data-shell="shyrak"] .welcome-shell { --flame-fill: linear-gradient(180deg, #f6d98a 0%, #d9a44a 100%); --ember: #8a5a1c; }
 /* A jump to «Начать» stops below the sticky bar instead of under it. */
 #start { scroll-margin-top: calc(clamp(4rem, 7vw, 5.65rem) + 8px); }
+/* The parent code's lock was the classic violet (Tailwind brand-500). */
+html[data-shell="shyrak"] .pin-icon { background: color-mix(in srgb, #c8923a 18%, transparent); }
+html[data-shell="shyrak"] .pin-icon > svg { color: #c8923a; }

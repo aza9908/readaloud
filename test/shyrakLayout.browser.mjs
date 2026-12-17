@@ -4,7 +4,7 @@
 import { start, base } from "./fixtures/localApp.mjs";
 import { layoutIssues, failures } from "./layoutChecks.mjs";
 const h = await start({}); const bad = [];
-try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
+try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768], [1180, 820]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
   const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false }, dark });
   await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
   await s.page.goto(`${base}/home?profile=kid`); await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
@@ -16,6 +16,9 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
       const b = r(el); const x = Math.min(m.right, b.right) - Math.max(m.left, b.left), y = Math.min(m.bottom, b.bottom) - Math.max(m.top, b.top);
       // the canvas corners are transparent: count overlaps deeper than 18% of the sprite
       if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }
+    // Bookser stays whole inside the scene (design QA 2026-12-17: at 1180×820 he sat half off the left edge).
+    const scene = r(document.querySelector(".sh-scene"));
+    if (m.left < scene.left - 2 || m.right > scene.right + 2) hit.push(`mascot outside the scene: ${Math.round(m.left)}–${Math.round(m.right)} of ${Math.round(scene.left)}–${Math.round(scene.right)}`);
     const over = document.documentElement.scrollWidth > innerWidth; return { hit, over, mascot: [Math.round(m.left), Math.round(m.top), Math.round(m.width)] }; });
   console.log(w + "x" + ht, language, dark ? "dark" : "light", f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, dark, f, o]);
   // The campfire reader with a real page picture, in the book's language.

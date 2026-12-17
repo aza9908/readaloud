@@ -37,7 +37,13 @@ try {
     await s.page.goto(`${base}/library?profile=kid`);
     await s.page.locator("[data-book-id]").first().waitFor({ timeout: 60000 });
     await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(250);
-    report(`${tag} shelf`, await designIssues(s.page, { root: ".library-shell" }));
+    const shelf = await designIssues(s.page, { root: ".library-shell" });
+    // On a phone held upright the first cover starts in the top 45 % of the screen (coordinator review 2026-12-17).
+    if (height > width && width <= 430 && height >= 700) {
+      const top = await s.page.locator(".library-shell .book-jacket").first().evaluate(el => el.getBoundingClientRect().top);
+      if (top > height * .45) shelf.primary.push(`first cover at ${Math.round(top)} px, below 45 % of ${height}`);
+    }
+    report(`${tag} shelf`, shelf);
     await s.page.goto(`${base}/home?profile=kid`);
     await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
     await s.page.waitForTimeout(250);

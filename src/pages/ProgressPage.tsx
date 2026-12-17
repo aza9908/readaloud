@@ -5,8 +5,7 @@ import { useSearch } from "wouter";
 import { Check, Flame } from "lucide-react";
 import { badgeProgress, dayKey, readingWeek } from "@/lib/childHome";
 import { BADGE_COPY, BADGE_ICON, PROGRESS, unitCount, WEEKDAYS } from "@/lib/childCopy";
-import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader } from "@/components/ChildShell";
-import { ShyraqSays } from "@/components/ShyraqSays";
+import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader, ChildTitle } from "@/components/ChildShell";
 import { BookserIcon } from "@/components/BookserIcon";
 import { RewardSheet, useRewardMoment } from "@/components/RewardSheet";
 import { useGuidePreferences } from "@/components/GuidePreferences";
@@ -35,7 +34,7 @@ export default function ProgressPage() {
 
   return <main lang={language} className="world-shell child-shell progress-shell">
     <ChildBar profile={profile} />
-    <ShyraqSays id="progress-title" title={c.title} mood="celebrate"><p className="home-line">{c.lead}</p></ShyraqSays>
+    <ChildTitle id="progress-title" title={c.title} lead={c.lead} mood="celebrate" />
 
     <dl className="kid-stats">
       {totals.map(t => <div key={t.label} className="kid-card kid-stat">

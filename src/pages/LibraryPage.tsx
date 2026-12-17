@@ -57,6 +57,9 @@ import { topicForBook, type ShelfTopic } from "@/lib/shelfTopics";
 import { arrangeByAge } from "@/lib/shelfAges";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 
+/** The campfire shelf's compact language control: short names, the full name is the button's label. */
+const SHORT_LANGUAGE: Record<string, string> = { ru: "Рус", kk: "Қаз", en: "Eng" };
+
 const shelfTopics = [
   { id: "science", icon: FlaskConical },
   { id: "adventure", icon: Compass },
@@ -230,18 +233,22 @@ export default function LibraryPage() {
       ...otherAges,
     ];
   }, [visible, shelfBooks, progressByBook, highlightId, topic, language, firstRun]);
-  // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
-  useIdleNudge(!!profile && !!shelves && !chat.active, () => playingRef.current, () => {
-    if (!profile) return;
+  // Bookser's line for this shelf: the caption beside him in the campfire shell, and what he says after a quiet stretch.
+  const shelfLine = (() => {
+    if (!profile) return "";
     const yesterday = localDay(new Date(Date.now() - 86400000));
     const streakAlive = profile.lastReadDay === localDay() || profile.lastReadDay === yesterday;
     const entries = shelves?.flatMap(shelf => shelf.entries) ?? [];
-    const line = idleLine({
+    return idleLine({
       screen: "library", mission: missionActive(firstRun), streak: streakAlive ? profile.streak ?? 0 : 0,
       resumeTitle: entries.find(entry => entry.progress?.open)?.book.title,
       suggestTitle: entries.find(entry => !entry.block)?.book.title,
     }, language);
-    void idle.say(line, language, guide.spoken, true);
+  })();
+  // Idle Shyraq: once per visit, after a quiet stretch, one line that fits this shelf.
+  useIdleNudge(!!profile && !!shelves && !chat.active, () => playingRef.current, () => {
+    if (!profile) return;
+    void idle.say(shelfLine, language, guide.spoken, true);
   });
   // A family's own books, including own copies folded behind a shared copy of the same tale.
   const ownBooks = (books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).filter(book => book.isCustom);
@@ -317,9 +324,15 @@ export default function LibraryPage() {
 
       {shyrakShell
         ? <div className="sh-shelf-head">
-          <h1 id="library-title">{nav.choose}</h1>
-          <button type="button" className="sh-pill sh-talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
-            <Mic size={20} aria-hidden="true" />{chat.label}
+          {/* Bookser stays on the shelf: a small slot beside the title, his line under it in one line. */}
+          <span className="sh-shelf-mascot"><Bookser size={68} mood="hello" subscribeVoiceLevel={subscribeVoiceLevel} playing={voicePlaying} /></span>
+          <div className="sh-shelf-titles">
+            <h1 id="library-title">{nav.choose}</h1>
+            {idle.line?.language === language ? <SpokenCaption ref={idle.caption} line={idle.line} className="sh-shelf-line" />
+              : shelfLine && <p className="sh-shelf-line">{shelfLine}</p>}
+          </div>
+          <button type="button" className="sh-shelf-talk library-talk shyraq-chat-trigger" aria-label={chat.label} title={chat.label} onClick={chat.open}>
+            <Mic size={24} strokeWidth={2.4} aria-hidden="true" />
           </button>
         </div>
         : <ShyraqSays id="library-title" title={nav.choose} voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
@@ -336,7 +349,7 @@ export default function LibraryPage() {
 
       <section className="library-shelf" aria-labelledby="shelf-heading">
         <div className="library-tools">
-          <LibraryDock onProgress={() => setShowProgress(true)} activities={[
+          <LibraryDock compact={shyrakShell} onProgress={() => setShowProgress(true)} activities={[
             { label: nav.ranking, icon: Trophy, open: () => setShowRating(true) },
             { label: nav.wishlist, icon: Gift, open: () => setShowRewards(true) },
             { label: nav.heroes, icon: Shirt, open: () => setShowShop(true) },
@@ -345,8 +358,9 @@ export default function LibraryPage() {
           ]} />
           <div className="shelf-filter language-choices" role="group" aria-label={nav.language}>
             {LANGUAGES.map((l) => (
-              <button key={l.value} type="button" lang={l.value} aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}>
-                {l.label}
+              <button key={l.value} type="button" lang={l.value} aria-pressed={language === l.value} onClick={() => setLanguage(l.value)}
+                aria-label={shyrakShell ? l.label : undefined} title={shyrakShell ? l.label : undefined}>
+                {shyrakShell ? SHORT_LANGUAGE[l.value] : l.label}
               </button>
             ))}
           </div>
@@ -420,6 +434,7 @@ export default function LibraryPage() {
                   </div>
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
+                  primary={!(topic === "all" && ownEntries.length) && shelf === shelves?.[0]}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
             {books && topic === "all" && !ownEntries.length && shyrakShell && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
               onOpen={openBook} onAdd={startUpload} />}
@@ -533,7 +548,7 @@ export default function LibraryPage() {
       )}
 
       {showProgress && (
-        <RoomSheet returnFocus=".dock-progress" title={nav.progress} onClose={() => setShowProgress(false)} className="progress-sheet space-y-5">
+        <RoomSheet returnFocus={shyrakShell ? ".dock-activities" : ".dock-progress"} title={nav.progress} onClose={() => setShowProgress(false)} className="progress-sheet space-y-5">
             <div className="sheet-toolbar">
               <div className="flex items-center gap-2">
                 <ProfileAvatar profileId={profile.id} value={profile.avatar} size={38} language={language} />

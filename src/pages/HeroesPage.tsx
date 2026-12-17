@@ -7,8 +7,7 @@ import { useSearch } from "wouter";
 import { ChevronRight, Gift, Layers, Trophy } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { HEROES } from "@/lib/childCopy";
-import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader } from "@/components/ChildShell";
-import { ShyraqSays } from "@/components/ShyraqSays";
+import { ChildBar, ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader, ChildTitle } from "@/components/ChildShell";
 import { AvatarShop } from "@/components/AvatarShop";
 import { RewardsStore } from "@/components/RewardsStore";
 import { CardCollection } from "@/components/CardCollection";
@@ -31,7 +30,7 @@ export default function HeroesPage() {
   ];
   return <main lang={language} className="world-shell child-shell heroes-shell">
     <ChildBar profile={profile} />
-    <ShyraqSays id="heroes-title" title={c.title}><p className="home-line">{c.lead}</p></ShyraqSays>
+    <ChildTitle id="heroes-title" title={c.title} lead={c.lead} />
     <AvatarShop inline open uid={user.uid} profile={profile} language={language} onClose={() => {}}
       onChanged={(avatar, purchase) => setProfile(current => {
         if (!current) return current;
