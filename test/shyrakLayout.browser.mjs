@@ -34,6 +34,26 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
       return word && b && Math.min(word.right, b.right) > Math.max(word.left, b.left) && Math.min(word.bottom, b.bottom) > Math.max(word.top, b.top);
     });
   });
+  // While reading, the pause button stands on the mic slot and never covers its hint.
+  let pauseClash = null;
+  if (!dark && language === "ru") {
+    // The fixture's own tale reads through the mocked server engine, so reading really starts.
+    await s.page.goto(`${base}/read/ru-tale?profile=kid`);
+    await s.page.locator(".sh-reader-frame .karaoke-word").first().waitFor({ timeout: 60000 });
+    const again = s.page.locator(".room-sheet:has(.btn-ghost)").filter({ has: s.page.locator(".text-2xl") });
+    if (await again.waitFor({ timeout: 1000 }).then(() => true, () => false)) await again.locator(".btn-ghost").click();
+    await s.page.locator(".sh-reader-mic .reader-go").click();
+    // Without a speech engine (this sandbox has no device model) reading cannot start: CI checks it in layout.browser.mjs.
+    if (!await s.page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 15000 }).then(() => true, () => false)) console.log("  (reading did not start here; pause/hint checked in layout.browser.mjs)");
+    else {
+      pauseClash = await s.page.evaluate(() => {
+        const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
+        const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
+        return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) ? "pause covers the mic hint" : null;
+      });
+      if (pauseClash) textClear.push(pauseClash);
+    }
+  }
   console.log(w + "x" + ht, language, dark ? "dark" : "light", "reader", fr.length, JSON.stringify(textClear), fr.join(" | "));
   if (fr.length || textClear.length) bad.push([w, ht, language, dark, "reader", fr, textClear]);
   await s.context.close(); } } finally { await h.stop(); }

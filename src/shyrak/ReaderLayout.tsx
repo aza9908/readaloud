@@ -169,7 +169,8 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
         </div>
         <QuestScroll label={c.quest} fresh={p.percent === 0} onClick={() => setQuest(true)} />
         <div className="sh-reader-mic">
-          {!p.listening && <div className="reader-command-group">{p.els.go}</div>}
+          {/* While reading, the pause button (fixed) stands in this slot, so the hint keeps its place under it. */}
+          {!p.listening ? <div className="reader-command-group">{p.els.go}</div> : <span className="sh-mic-slot" aria-hidden="true" />}
           <span className="sh-mic-hint" aria-hidden="true">{p.listening ? c.micPause : c.micRead}</span>
         </div>
       </div>

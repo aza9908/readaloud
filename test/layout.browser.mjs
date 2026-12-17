@@ -111,6 +111,16 @@ try {
         if (engine === "chromium") {
           speech.transcript = pages[0].replace(/[.,!?]/g, "");
           await page.locator(".reader-paused > .reader-go").click();
+          // Campfire reader: while reading, the pause button sits on the mic slot and never covers its hint.
+          if (await page.locator(".sh-mic-hint").count()) {
+            await page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 30000 });
+            const clash = await page.evaluate(() => {
+              const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
+              const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
+              return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+            });
+            if (clash) problems.push(`reader ${label}: the pause button covers «${await page.locator(".sh-mic-hint").textContent()}»`);
+          }
           await page.locator('.reader-page-rewards[data-done="true"]').waitFor({ timeout: 60000 });
           await toBottom(page);
           await check(page, `reader page done ${label}`);

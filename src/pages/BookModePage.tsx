@@ -9,6 +9,10 @@
  * typed or picked answers. The result goes through completeSession, the one completion path: with
  * no words read aloud it records the quiz and pays nothing (coins are for reading aloud).
  */
+import { shyrakShell } from "@/lib/shell";
+import { useIsWideScreen } from "@/hooks/useIsWideScreen";
+import { SHYRAK_ASSETS } from "@/shyrak/assets";
+import "@/shyrak/mode.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { ChevronLeft, ChevronRight, Minus, Pause, Play, Plus } from "lucide-react";
@@ -40,6 +44,7 @@ function store(): Storage | undefined {
 }
 
 export default function BookModePage() {
+  const wide = useIsWideScreen();
   const { user } = useAuth();
   const params = useParams<{ bookId: string; mode: string }>();
   const mode: BookMode = params.mode === "listen" ? "listen" : "self";
@@ -163,8 +168,16 @@ export default function BookModePage() {
   const shelf = "/library?profile=" + encodeURIComponent(profileId);
   const last = pageIndex + 1 >= book.pages.length;
 
+  // Campfire shell: the page's picture full-bleed like the reader; own books fall back to their
+  // photo or cover, then to the forest scene.
+  const pic = illustrations[pageIndex];
+  const wideScene = shyrakShell && wide;
+  const art = pic && pic.art.kind !== "initial" ? pic.art : null;
+  const scenePicture = pic?.originals[0] ?? art?.page ?? art?.cover ?? book.coverUrl ?? SHYRAK_ASSETS.forest.poster;
+
   return (
-    <main className="world-shell child-shell mode-shell" lang={language} data-mode={mode}>
+    <main className={"world-shell child-shell mode-shell" + (shyrakShell ? " sh-mode-shell" : "")} lang={language} data-mode={mode}>
+      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><img key={scenePicture} src={scenePicture} alt="" decoding="async" /></div>}
       <header className="mode-top">
         <button type="button" className="round-control" aria-label={m.back} onClick={() => { stop(); navigate(shelf); }}>
           <ChevronLeft size={22} strokeWidth={2.6} aria-hidden="true" />
@@ -183,7 +196,7 @@ export default function BookModePage() {
         <article className="mode-page kid-card" aria-label={m.pageOf(pageIndex + 1, book.pages.length)}>
           <div className="reading-canvas mode-text" lang={book.language}>
             {wantSyllables && !syllablesLoaded ? <div aria-busy="true" /> :
-              <KaraokeText key={pageIndex} words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} fontSizePx={fontSize}
+              <KaraokeText key={pageIndex} words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} fontSizePx={wideScene ? Math.round(fontSize * 1.5) : fontSize}
                 language={book.language} guideLanguage={language} spokenIndex={null} syllables={wantSyllables} />}
           </div>
         </article>

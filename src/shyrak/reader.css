@@ -181,3 +181,21 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell[data-focus="reading"] .r
 .sh-reader-progress { flex: 1 0 100%; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
 .sh-reader-progress i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffe08a); transform-origin: left; }
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-progress { background: #3a24141f; }
+
+/* Mic column: a fixed width so the pause button (fixed while reading) sits exactly over the mic slot,
+   with the hint below both. */
+.sh-reader-mic { width: 150px; min-width: 150px; max-width: 150px; }
+.sh-mic-slot { display: block; width: var(--mic); height: var(--mic); }
+.sh-reader-mic .sh-mic-hint { display: block; min-height: 34px; line-height: 17px; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .reader-pause {
+  bottom: calc(var(--pad-b) + 40px); right: calc(var(--pad-r) + (150px - var(--mic)) / 2); left: auto; translate: none;
+}
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .reader-pause { right: auto; left: calc(50% - var(--mic) / 2); }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  /* The mic column is the exact centre, so the fixed pause button lands on its slot. */
+  .sh-reader-actions { display: grid; grid-template-columns: minmax(0, 1fr) 150px minmax(0, 1fr); justify-items: center; }
+  .sh-reader-actions .sh-more { justify-self: start; }
+  .sh-reader-actions .sh-scroll { justify-self: end; }
+}

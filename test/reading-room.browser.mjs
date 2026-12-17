@@ -426,7 +426,7 @@ async function check(screen) {
     const scene = page.locator('.reader-illustration[data-art="bruno-discovery"] img');
     await scene.evaluate(img => img.decode());
     const meter = page.getByRole("progressbar", { name: "Read so far" });
-    await page.waitForFunction(expected => document.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
+    await page.waitForFunction(expected => document.querySelector('[role="progressbar"][aria-label="Read so far"]')?.getAttribute("aria-valuenow") === String(expected), savedPercent);
     assert.match(await meter.getAttribute("aria-valuetext"), /page 3 of 6/);
     assert.equal(await text.evaluate(p => parseFloat(getComputedStyle(p).fontSize)), initial + grown);
     const fontOK = await page.evaluate(async () => {
