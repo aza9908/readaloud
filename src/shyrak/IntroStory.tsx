@@ -68,7 +68,7 @@ function SceneLayer({ index, shown }: { index: number; shown: boolean }) {
   return <div className="sh-intro-layer" data-shown={shown || undefined} data-scene={index}>
     {!recorded && (Drawn ? <><Drawn /><span className="sh-intro-shyrak" data-scene={index}><ShyrakSprite mood={index === 4 ? "look" : "hello"} /></span></>
       : <ForestScene label="" mascot={<ShyrakSprite mood="hello" />} onMascot={() => {}} />)}
-    {scene.media && poster && <img className="sh-scene-media" src={scene.media.poster} alt="" decoding="async" onError={() => setPoster(false)} />}
+    {scene.media && poster && <img className="sh-scene-media" src={scene.media.poster} srcSet={scene.media.posterSet} sizes="100vw" alt="" decoding="async" onError={() => setPoster(false)} />}
     {scene.media && video && <video className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted playsInline
       disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => { setVideo(null); setPlaying(false); }} />}
   </div>;

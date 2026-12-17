@@ -6,10 +6,15 @@ Cut on 2026-12-17 from the owner's screen recordings of the prototype (2940x1912
 scripts/shyrak-media/cut.py: browser chrome cropped, mouse cursor inpainted, burnt-in HUD/subtitles
 blurred or cropped, no upscaling.
 
-- scene-forest-{hq-hevc,hq,lite}.mp4, scene-forest.webp: home/talk loop, rec-c 20.6–23.5 s, 60 fps,
+- scene-forest-*, intro-1..4-*: since 2026-12-18 super-resolved frame by frame (Real-ESRGAN x2plus, workflow
+  bookser-scenes-sr on branch assets/bookser-sr; frame-to-frame change within 0.3 of the source, no flicker) and
+  delivered at 30 fps as -2160-hevc.mp4 (3840 px HEVC Main10 hvc1: the iOS app, Apple devices, 2000+ px
+  screens), -1080.mp4 (H.264 High), -720.mp4 (H.264, phones), poster .webp (1920) + -3840.webp (srcset).
+  The iOS build keeps only the HEVC files (scripts/build-ios.mjs). The cuts below are the masters.
+- scene-forest (master): home/talk loop, rec-c 20.6–23.5 s, 60 fps,
   seamless (loop point found by frame matching, 0.17 s crossfade). hq = 1920 px (HEVC CRF 21 / H.264 High CRF 18),
   lite = 1280 px H.264 CRF 22. Poster 1920 px webp q90.
-- intro-1..4-{hq-hevc,hq,lite}.mp4, intro-N.webp: rec-a 3.9–11.9, 13.6–21.4, 22.9–31.4, 33.0–43.2 s,
+- intro-1..4 (masters), intro-N.webp: rec-a 3.9–11.9, 13.6–21.4, 22.9–31.4, 33.0–43.2 s,
   30 fps, played once (subtitle rows cropped off; our karaoke subtitle is drawn over).
 - fire-loop.{ogg,m4a}: clean campfire crackle, 24 s seamless loop, -23 LUFS, peak -7 dBFS, synthesised
   offline by scripts/shyrak-media/fire_synth.py (seed 11). The crackle in the recordings sat under the

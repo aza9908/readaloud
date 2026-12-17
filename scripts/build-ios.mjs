@@ -1,6 +1,6 @@
 // Сборка iOS-приложения: сайт Bookser с сервером в Казахстане → cap sync.
 // --test-store подставляет ключ RevenueCat Test Store только для этой сборки.
-import { rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { loadEnv } from "vite";
 
@@ -30,4 +30,6 @@ function run(...args) {
 run("tsc", "--noEmit");
 run("vite", "build");
 rmSync("dist/assets/speech", { recursive: true, force: true });
+// Сцены: приложение играет 3840 px HEVC (src/shyrak/assets.ts), 1080/720 H.264 нужны только сайту.
+try { for (const f of readdirSync("dist/shyrak")) if (/-(1080|720)\.mp4$/.test(f)) rmSync("dist/shyrak/" + f); } catch { /* нет папки */ }
 run("cap", "sync", "ios");
