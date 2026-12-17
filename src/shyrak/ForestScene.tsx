@@ -46,8 +46,11 @@ function Fern({ x, y, s, flip = 1 }: { x: number; y: number; s: number; flip?: n
   return <g transform={`translate(${x} ${y}) scale(${s * flip} ${s})`}>{leaves}</g>;
 }
 
-const Backdrop = memo(function Backdrop() {
-  return <svg className="sh-forest" viewBox="0 0 1600 900" preserveAspectRatio="xMinYMax slice" aria-hidden="true">
+/** Portrait keeps the fire on the left edge of the picture (xMin), landscape centres the picture (xMid). */
+const PORTRAIT = "(orientation: portrait), (max-width: 559px)";
+
+const Backdrop = memo(function Backdrop({ align }: { align: "xMinYMax" | "xMidYMax" }) {
+  return <svg className="sh-forest" viewBox="0 0 1600 900" preserveAspectRatio={align + " slice"} aria-hidden="true">
     <defs>
       <linearGradient id="shsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0a1122" /><stop offset=".5" stopColor="#17213a" /><stop offset="1" stopColor="#21180f" /></linearGradient>
       <radialGradient id="shmoonglow" cx=".72" cy=".1" r=".35"><stop offset="0" stopColor="#9fb6e8" stopOpacity=".35" /><stop offset="1" stopColor="#9fb6e8" stopOpacity="0" /></radialGradient>
@@ -119,11 +122,18 @@ export function ForestScene({ children }: { children?: ReactNode }) {
     void assetPresent(SHYRAK_ASSETS.scenePoster, "image").then(ok => { if (alive && ok) setPoster(SHYRAK_ASSETS.scenePoster); });
     return () => { alive = false; };
   }, []);
+  const [portrait, setPortrait] = useState(() => matchMedia(PORTRAIT).matches);
+  useEffect(() => {
+    const query = matchMedia(PORTRAIT);
+    const change = () => setPortrait(query.matches);
+    query.addEventListener?.("change", change);
+    return () => query.removeEventListener?.("change", change);
+  }, []);
   const original = !!video || !!poster;
   return <div className="sh-scene" data-original={original || undefined}>
     {video ? <video className="sh-scene-video" src={video} poster={poster} autoPlay muted loop playsInline onError={() => setVideo(null)} />
       : poster ? <img className="sh-scene-video" src={poster} alt="" onError={() => setPoster(undefined)} />
-      : <><Backdrop /><Campfire /><Fireflies /></>}
+      : <><Backdrop align={portrait ? "xMinYMax" : "xMidYMax"} /><Campfire /><Fireflies /></>}
     {!video && children}
   </div>;
 }

@@ -1,0 +1,23 @@
+// Campfire home layout (VITE_SHELL=shyrak): no covered controls, no sideways scroll, and Shyraq never sits on the HUD,
+// the text or the buttons, from a 320 px phone to a 4:3 tablet, portrait and landscape, RU/KK/EN.
+// After the local-data build: node test/shyrakLayout.browser.mjs
+import { start, base } from "./fixtures/localApp.mjs";
+import { layoutIssues, failures } from "./layoutChecks.mjs";
+const h = await start({}); const bad = [];
+try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768]]) for (const language of ["ru", "kk", "en"]) {
+  const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false } });
+  await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
+  await s.page.goto(`${base}/home?profile=kid`); await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
+  await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(300);
+  const f = failures(await layoutIssues(s.page));
+  // also: does the mascot overlap HUD controls or text?
+  const o = await s.page.evaluate(() => { const r = e => e.getBoundingClientRect(); const m = r(document.querySelector(".sh-mascot canvas"));
+    const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-actions button, .sh-coin-pill")) {
+      const b = r(el); const x = Math.min(m.right, b.right) - Math.max(m.left, b.left), y = Math.min(m.bottom, b.bottom) - Math.max(m.top, b.top);
+      // the canvas corners are transparent: count overlaps deeper than 18% of the sprite
+      if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }
+    const over = document.documentElement.scrollWidth > innerWidth; return { hit, over, mascot: [Math.round(m.left), Math.round(m.top), Math.round(m.width)] }; });
+  console.log(w + "x" + ht, language, f.length, JSON.stringify(o)); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, f, o]);
+  await s.context.close(); } } finally { await h.stop(); }
+console.log(bad.length ? JSON.stringify(bad, null, 1) : "OK");
+if (bad.length) process.exit(1);
