@@ -1,3 +1,4 @@
+import { readAloudIfAsked } from "./fixtures/readMode.mjs";
 import assert from "node:assert/strict";
 import { shelfLanguages, openShelf } from "./childShell.browser.mjs";
 import { berryStory } from "./fixtures/berry-story.mjs";
@@ -35,7 +36,7 @@ export async function checkAgeEditions({ page, db, ownerId, profileId, inspect }
     const topics = page.getByRole("group", { name: "Темы книг" });
     await topics.evaluate(group => group.scrollIntoView({ block: "center", inline: "nearest" }));
     if (age === 7) await inspect?.("youngest-shelf");
-    await page.locator(`[data-book-id="${bookId}"] .shelf-choice`).click();
+    await page.locator(`[data-book-id="${bookId}"] .shelf-choice`).click(); await readAloudIfAsked(page);
     await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
     const figure = page.locator(`.reader-illustration[data-art="plate-berries-4"][data-age-band="${band}"]`);
     const img = figure.getByRole("img", { name: /барсук/ });

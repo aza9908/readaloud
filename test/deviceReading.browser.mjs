@@ -1,3 +1,4 @@
+import { readAloudIfAsked } from "./fixtures/readMode.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeApp } from "firebase-admin/app";
@@ -286,7 +287,7 @@ async function check(engine) {
       const id = "device-" + engine + "-" + lang;
       await page.evaluate(() => { window.micTest.prefix = ""; window.micTest.calls = 0; });
       await languageGroups.getByRole("button", { name: names[lang] }).click();
-      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click(); await readAloudIfAsked(page);
       if (lang === "en") await button("Читать вслух").waitFor();
       assert.equal(await page.evaluate(() => window.micTest.calls), 0, "Opening a book never starts a second microphone");
       if (lang === "ru") {
@@ -342,7 +343,7 @@ async function check(engine) {
       await page.getByRole("button", { name: /Тест чтения/ }).click();
       await openShelf(page);
       await languageGroups.getByRole("button", { name: names[lang] }).click();
-      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click();
+      await page.locator('[data-book-id="' + id + '"] .shelf-choice').click(); await readAloudIfAsked(page);
       // A fresh book opens with Shyraq's warm-up; while it is open the reader is hidden from
       // assistive tech, so close it here rather than waiting for an action to trigger the handler.
       const warmup = page.getByRole("dialog", { name: /^(Разминка: трудные слова|Жаттығу: қиын сөздер|Warm-up: tricky words)$/ });

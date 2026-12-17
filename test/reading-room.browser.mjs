@@ -1,3 +1,4 @@
+import { readAloudIfAsked } from "./fixtures/readMode.mjs";
 import assert from "node:assert/strict";
 import { checkAgeEditions } from "./ageIllustrations.browser.mjs";
 import { checkGuestTransfer } from "./guestTransfer.browser.mjs";
@@ -98,7 +99,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   const chooseBook = page.locator(`[data-book-id="${bookId}"] .shelf-choice`);
   await russian.click();
   await chooseBook.getByText("Полевые заметки", {exact: true}).waitFor();
-  await chooseBook.click();
+  await chooseBook.click(); await readAloudIfAsked(page);
   await page.getByRole("heading", {name: "Полевые заметки", exact: true}).waitFor();
   await page.locator('.reader-illustration[data-art="original"] img').evaluate(img => img.decode());
   const turns = [];
@@ -116,7 +117,7 @@ async function checkPagePictures(page, profileId, ownerId, inspect) {
   await page.getByRole("button", { name: /^(Остановиться и продолжить позже|Тоқтап, кейін жалғастыру)$/ }).click();
   await page.waitForURL("**/library?profile=*");
   await russian.click();
-  await chooseBook.click();
+  await chooseBook.click(); await readAloudIfAsked(page);
   await page.getByRole("dialog", { name: "Продолжить чтение?" }).getByRole("button", { name: "Продолжить", exact: true }).click();
   await page.locator(`.reader-illustration[data-art="${turns[1]}"] .initial-quote`).filter({ hasText: "Вечер." }).waitFor();
 }
@@ -412,7 +413,7 @@ async function check(screen) {
     await lang.getByRole("button", { name: /English/ }).click();
     await checkRewards({ code: "en", title: "Rewards", time: "Reading time", badge: "Little reader", close: "Close",
       menu: "Activities", cards: "Cards", album: "Collection", space: "Space" });
-    await page.locator('[data-book-id="bruno"] .shelf-choice').click();
+    await page.locator('[data-book-id="bruno"] .shelf-choice').click(); await readAloudIfAsked(page);
     const resume = page.getByRole("dialog", { name: "Continue reading?" });
     await resume.locator('[data-art="bruno-library"] img').evaluate(img => img.decode());
     await resume.getByRole("button", { name: "Continue", exact: true }).click();

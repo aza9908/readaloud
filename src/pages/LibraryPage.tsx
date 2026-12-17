@@ -14,7 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRubberBand } from "@/hooks/useRubberBand";
 import { expandInto } from "@/lib/motion";
 import {
-  deleteCustomBook, getAchievements, getProfile, getSessions,
+  deleteCustomBook, renameCustomBook, getAchievements, getProfile, getSessions,
 } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
@@ -27,10 +27,10 @@ import { ShyraqSays } from "@/components/ShyraqSays";
 import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
-import { ParentGate } from "@/components/ParentGate";
-import { useParentAccess } from "@/components/ParentAccess";
+import { myBooksCopy } from "@/lib/myBooksCopy";
+import { isOwnBook, MyBooksRow, ReadModeChooser, starterCopy } from "@/components/MyBooks";
 import { useToast } from "@/components/Toast";
-import { Plus, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -75,10 +75,11 @@ export default function LibraryPage() {
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [showProgress, setShowProgress] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
-  // Adding a book is a parent action: the parent code comes first unless it was just entered.
-  const [uploadGate, setUploadGate] = useState(false);
-  const parent = useParentAccess();
-  const startUpload = () => parent.unlocked ? setShowUpload(true) : setUploadGate(true);
+  // A child adds a book by themselves (owner, 2026-12-17); a page the reader finds scary or adult
+  // asks for the parent code inside the sheet, swearing is refused.
+  const startUpload = () => setShowUpload(true);
+  /** An own book asks how to read it: aloud with the cursor, listening to Bookser, or alone. */
+  const [modeFor, setModeFor] = useState<{ entry: FeedEntry; from?: HTMLElement } | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
   /** Book just added via the guide — pulled to the top and highlighted. */
@@ -180,7 +181,9 @@ export default function LibraryPage() {
 
   const shelfBooks = useMemo(() => {
     if (!decorated || !profile) return null;
-    const selected = topic === "all" ? decorated : decorated.filter(entry => entry.topic === topic);
+    // The family's own books live in their own row («Мои книги»), not among the topics.
+    const shared = decorated.filter(entry => !entry.book.isCustom || starterCopy(entry.book));
+    const selected = topic === "all" ? shared : shared.filter(entry => entry.topic === topic);
     // Bookmarks and a family's own uploads stay reachable when a reader's age changes.
     const arranged = arrangeByAge(selected.map(entry => ({ ...entry,
       pinned: entry.book.isCustom || !!progressByBook.get(entry.book.id)?.open, teen: entry.book.ageMin >= 13 })), profile.age, allAges);
@@ -239,6 +242,15 @@ export default function LibraryPage() {
   });
   // A family's own books, including own copies folded behind a shared copy of the same tale.
   const ownBooks = (books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).filter(book => book.isCustom);
+  const my = myBooksCopy[language];
+  const ownEntries: FeedEntry[] = (decorated ?? []).filter(entry => isOwnBook(entry.book))
+    .sort((a, b) => b.book.createdAt - a.book.createdAt)
+    .map(({ book, band, fit }) => {
+      const progress = progressByBook.get(book.id);
+      const percent = progress?.open ? positionPercent(pageWordOffsets(book.pages), progress.open.currentPage, resumeWord(book, progress.open)) : 0;
+      // Own books are never blocked: a child chose them on purpose.
+      return { book, band, fit, block: null, progress, percent };
+    });
   /** Built-in books fill every shelf now, so the starter stories get their own offer until installed. */
   const hasStarters = ownBooks.some(book => (book as Book & { starterTag?: string }).starterTag) || starterTalesShown(books ?? [], language);
   const avgWpm = profile && profile.totalMs > 3000
@@ -265,14 +277,28 @@ export default function LibraryPage() {
     }
   };
 
+  const handleRename = async (book: Book) => {
+    const title = prompt(my.renameLabel, book.title)?.trim();
+    if (!title || title === book.title) return;
+    try {
+      await renameCustomBook(book.id, title);
+      toast({ icon: "✏️", title: my.renamed });
+      reload();
+    } catch {
+      toast({ icon: "⚠️", title: c.failed, description: c.connection });
+    }
+  };
+
   const handleDelete = async (book: Book) => {
-    if (!confirm(c.confirm(book.title))) return;
+    if (!confirm(my.confirmDelete(book.title))) return;
     await deleteCustomBook(book.id);
     toast({ icon: "🗑️", title: c.removed });
     reload();
   };
 
-  const openBook = ({ book, block }: FeedEntry, from?: HTMLElement) => {
+  const openBook = (entry: FeedEntry, from?: HTMLElement) => {
+    const { book, block } = entry;
+    if (isOwnBook(book)) { setModeFor({ entry, from }); return; }
     if (block) {
       toast({ icon: "📘", title: c.chooseAge, description: PICK_BLOCK_MESSAGE[block][language] });
       return;
@@ -371,6 +397,8 @@ export default function LibraryPage() {
                 <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
+            {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+              onOpen={openBook} onAdd={startUpload} />}
             {shelves?.map(shelf => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
@@ -396,7 +424,6 @@ export default function LibraryPage() {
 
           <div className="shelf-more" lang={language}>
             <button className="btn-ghost shelf-guide" onClick={() => setShowGuide(true)}><Sparkles size={20} aria-hidden="true" />{nav.pick}</button>
-            <button className="btn-ghost add-book" onClick={startUpload}><Plus size={20} strokeWidth={2.6} aria-hidden="true" />{nav.add}</button>
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />{nav.manage}</button>}
           </div>
       </section>
@@ -436,8 +463,9 @@ export default function LibraryPage() {
         })}
       />
 
-      {uploadGate && <ParentGate purpose="upload" onUnlocked={() => { setUploadGate(false); setShowUpload(true); }} onCancel={() => setUploadGate(false)} />}
       <OwnTaleDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={reload} />
+
+      {modeFor && <ReadModeChooser book={modeFor.entry.book} profileId={profile.id} from={modeFor.from} closeLabel={nav.close} onClose={() => setModeFor(null)} />}
 
       {showGuide && (
         <BookGuideDialog
@@ -483,6 +511,7 @@ export default function LibraryPage() {
             {ownBooks.map(book => <li key={book.id}>
               <BookJacket book={book} sizes="56px" />
               <span className="own-book-title">{book.title}<small>{unitCount(language, "words", book.totalWords)} · {topics.pages(book.pages.length)}</small></span>
+              <button className="book-delete" onClick={() => void handleRename(book)} aria-label={my.rename + ": " + book.title}><PencilLine size={20} strokeWidth={2.2} aria-hidden="true" /></button>
               <button className="book-delete" onClick={() => void handleDelete(book)} aria-label={c.remove}><Trash2 size={20} strokeWidth={2.2} aria-hidden="true" /></button>
             </li>)}
           </ul>

@@ -65,3 +65,86 @@ export async function toWebp(source: string, width = 720, height = 480): Promise
   const webp = canvas.toDataURL("image/webp", 0.82);
   return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
 }
+
+/** What the server read on one page photo (books/ocr). */
+export interface PageReading {
+  text: string;
+  language: Language | null;
+  hasText: boolean;
+  /** Frightening or adult for 6–14 by the model's judgement: saving then needs the parent code. */
+  mature: boolean;
+  /** Swearing or adult words (taleSafety): the page is refused. */
+  unsafe?: boolean;
+  offline: boolean;
+  reason?: OfflineReason | "too-big";
+}
+
+/** Long side of a page photo sent for reading: enough for small print, about 200–500 KB as JPEG. */
+export const PHOTO_SIDE = 1600;
+/** The server refuses more (OCR_MAX_BYTES in server/books.mjs). */
+export const PHOTO_BYTES = 1024 * 1024;
+/** Pages of one book from photos or a scanned PDF (OCR_PER_BOOK on the server). */
+export const MAX_PHOTO_PAGES = 40;
+/** A photo straight from a phone camera is 3–12 MB; anything far past that is not a photo. */
+export const MAX_PHOTO_FILE = 25 * 1024 * 1024;
+
+function loadPicture(source: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image-failed"));
+    img.src = source;
+  });
+}
+
+/**
+ * A page photo shrunk in the browser before upload: at most PHOTO_SIDE px on the long side, JPEG,
+ * quality lowered until it fits PHOTO_BYTES. The original never leaves the phone.
+ */
+export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<string> {
+  let width: number, height: number, draw: (context: CanvasRenderingContext2D, w: number, h: number) => void;
+  let url: string | null = null;
+  if (source instanceof Blob) {
+    url = URL.createObjectURL(source);
+    const img = await loadPicture(url);
+    width = img.naturalWidth; height = img.naturalHeight;
+    draw = (context, w, h) => context.drawImage(img, 0, 0, w, h);
+  } else {
+    width = source.width; height = source.height;
+    draw = (context, w, h) => context.drawImage(source, 0, 0, w, h);
+  }
+  try {
+    const scale = Math.min(1, PHOTO_SIDE / Math.max(width, height, 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("no-canvas");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    draw(context, canvas.width, canvas.height);
+    for (const quality of [0.82, 0.7, 0.58, 0.45]) {
+      const jpeg = canvas.toDataURL("image/jpeg", quality);
+      if (jpeg.length * 0.75 < PHOTO_BYTES) return jpeg;
+    }
+    throw new Error("too-big");
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
+/** Reads one page photo on the server. Offline, past the allowance or on failure: { offline: true }. */
+export async function readPagePhoto(image: string, draftId: string): Promise<PageReading> {
+  const empty = { text: "", language: null, hasText: false, mature: false };
+  if (!LOCAL_DATA) return { ...empty, offline: true, reason: "unavailable" };
+  try {
+    const value = await localRequest<PageReading>("books/ocr", { image, draftId }, AbortSignal.timeout(60000));
+    if (!value || typeof value.offline !== "boolean") throw new Error("malformed");
+    if (value.offline) return { ...empty, offline: true, reason: value.reason ?? "failed" };
+    const language = value.language === "ru" || value.language === "kk" || value.language === "en" ? value.language : null;
+    return { text: typeof value.text === "string" ? value.text : "", language, hasText: !!value.hasText, mature: !!value.mature,
+      unsafe: !!value.unsafe, offline: false };
+  } catch {
+    return { ...empty, offline: true, reason: "failed" };
+  }
+}

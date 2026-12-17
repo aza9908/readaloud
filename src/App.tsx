@@ -29,6 +29,8 @@ const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 const HomePage = lazy(() => import("@/pages/HomePage"));
 const HeroesPage = lazy(() => import("@/pages/HeroesPage"));
 const ProgressPage = lazy(() => import("@/pages/ProgressPage"));
+// Listening to Bookser or reading alone: a light page, loaded the first time a child picks it.
+const BookModePage = lazy(() => import("@/pages/BookModePage"));
 
 /**
  * Шаг «Придумайте родительский код» сразу после первого входа через Google,
@@ -86,6 +88,7 @@ function AppContent() {
             <Route path="/library" component={LibraryPage} />
             <Route path="/heroes"><Suspense fallback={<ChildSkeleton cards={2} />}><HeroesPage /></Suspense></Route>
             <Route path="/progress"><Suspense fallback={<ChildSkeleton cards={3} />}><ProgressPage /></Suspense></Route>
+            <Route path="/read/:bookId/:mode"><Suspense fallback={<ChildSkeleton cards={1} />}><BookModePage /></Suspense></Route>
             <Route path="/read/:bookId" component={ReadingPage} />
             <Route path="/math"><Redirect to={shelf} /></Route>
             <Route path="/arena"><Redirect to={shelf} /></Route>

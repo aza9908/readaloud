@@ -14,7 +14,7 @@ import ops from "./ops.cjs";
 const { createMetrics, processMetrics, createLogger } = ops;
 /** Route names for metrics; anything else is counted as "other" so a scan cannot grow the label set. */
 const ROUTES = new Set(["session", "auth/guest", "auth/exchange", "auth/telegram", "auth/select", "auth/confirm", "auth/logout",
-  "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover",
+  "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover", "books/ocr",
   "talk/telemetry", "subscription", "subscription/sync", "transfer/issue", "transfer/redeem", "checkpoint", "store", "revenuecat"]);
 
 const primary = "https://bookser.airl.kz";
@@ -134,8 +134,8 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover"].includes(route) && !current) throw unauthorized();
-      const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : 32768);
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover", "books/ocr"].includes(route) && !current) throw unauthorized();
+      const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : route === "books/ocr" ? 1500000 : 32768);
       let result;
       switch (route) {
         case "auth/guest":
@@ -180,7 +180,8 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         case "retell/check": result = await retell(current.user.uid, route.slice("retell/".length), body); break;
         // A parent's own tale: proofreading and a drawn cover, each with its own daily allowance.
         case "books/proofread":
-        case "books/cover": result = await books(current.user.uid, route.slice("books/".length), body); break;
+        case "books/cover":
+        case "books/ocr": result = await books(current.user.uid, route.slice("books/".length), body); break;
         // Anonymous: no uid is passed on, only whether a session was there.
         case "talk/telemetry": result = telemetry(body, !!current); break;
         case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;

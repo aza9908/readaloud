@@ -1,26 +1,32 @@
 /**
- * OwnTaleDialog — «Своя сказка»: a parent adds a tale in three steps, behind the parent gate.
+ * OwnTaleDialog — «Своя сказка» / «Мои книги»: a child or a parent adds a book in three steps.
  *
- *  1. Text: paste, a file (TXT / DOCX / PDF with text / EPUB) or Wikisource; title; language
- *     detected from the letters; the copyright checkbox.
+ *  1. Text: photos of the pages (camera or gallery, read on the server by books/ocr, each page's
+ *     text editable), paste, a file (TXT / DOCX / PDF / EPUB / FB2; a scanned PDF goes the photo
+ *     way) or Wikisource; title; language detected from the letters; the copyright checkbox.
  *  2. Pages: cleaned and split for the age band (talePrep.ts), band shown and changeable, pages
  *     swiped and edited inline; optional proofreading on the server, change by change.
  *  3. Cover: a painted cover from the server (up to three variants) or the drawn BookJacket.
  *
  * The tale is saved once, at the end, as the family's own book (ownerId): nobody else sees it.
+ * Photos live only in this sheet's memory; the server reads and drops them. A page the reader
+ * model finds frightening or adult (`mature`) needs the parent code before saving.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, ChevronLeft, ChevronRight, FileUp, Paintbrush, RefreshCw, Search, ShieldCheck, SpellCheck, Type } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, Camera, Check, ChevronLeft, ChevronRight, FileUp, ImagePlus, Paintbrush, RefreshCw, Search, ShieldCheck, SpellCheck, Trash2, Type } from "lucide-react";
 import { BookJacket } from "./BookJacket";
 import { iconLabel } from "./BookserIcon";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { useGuidePreferences } from "./GuidePreferences";
 import { useToast } from "./Toast";
-import { importFile, ACCEPTED_FILE_TYPES } from "@/lib/fileImport";
+import { ParentGate } from "./ParentGate";
+import { useParentAccess } from "./ParentAccess";
+import { importFile, pdfPagePictures, ACCEPTED_FILE_TYPES } from "@/lib/fileImport";
 import { cleanWikiText, fetchOnlineText, searchOnline, type FoundBook } from "@/lib/bookSources";
 import { MAX_TOTAL_WORDS, MIN_TOTAL_WORDS, saveOwnTale } from "@/lib/firestore";
 import { LocalDataError } from "@/lib/localData";
-import { drawCover, ownTaleServer, proofreadTale, type OfflineReason } from "@/lib/ownTale";
+import { drawCover, MAX_PHOTO_FILE, MAX_PHOTO_PAGES, ownTaleServer, proofreadTale, readPagePhoto, shrinkPhoto, toWebp, type OfflineReason } from "@/lib/ownTale";
+import { myBooksCopy } from "@/lib/myBooksCopy";
 import { ownTaleCopy, type OwnTaleCopy } from "@/lib/ownTaleCopy";
 import { AGE_BANDS, BAND_LABEL, type AgeBand } from "@/lib/readingLevel";
 import { applyChange, countWords, detectLanguage, joinPages, MAX_PAGES, paginateForBand, prepareTale, type TaleChange } from "@/lib/talePrep";
@@ -31,7 +37,11 @@ const EMOJI_CHOICES = ["📖", "🦊", "🐻", "🚀", "🌟", "🐉", "🏰", "
 const COVERS_PER_BOOK = 3;
 
 type Step = "text" | "pages" | "cover";
-type Source = "text" | "file" | "wiki";
+type Source = "photo" | "text" | "file" | "wiki";
+/** One page photo: shrunk in the browser, then read on the server; the text stays editable. */
+type Shot = { id: string; image: string; state: "waiting" | "reading" | "done" | "empty" | "failed" | "unsafe"; text: string; mature: boolean; language: Language | null };
+/** A book file bigger than this is not a children's book (a 300-page EPUB is ~2 MB). */
+const MAX_FILE_MB = 30;
 type Review = TaleChange & { state: "open" | "accepted" | "rejected" | "stale" };
 type Note = { tone: "good" | "bad" | "info"; text: string } | null;
 
@@ -70,12 +80,22 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const toast = useToast();
   const { language: ui } = useGuidePreferences();
   const c = ownTaleCopy[ui];
+  const m = myBooksCopy[ui];
+  const parent = useParentAccess();
   const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [ocrBusy, setOcrBusy] = useState<{ at: number; of: number } | null>(null);
+  const [photoNote, setPhotoNote] = useState<Note>(null);
+  const [photoCover, setPhotoCover] = useState(false);
+  const [gate, setGate] = useState(false);
+  const mature = shots.some(shot => shot.mature);
   const strip = useRef<HTMLDivElement>(null);
   const [draftId] = useState(newDraftId);
 
   const [step, setStep] = useState<Step>("text");
-  const [source, setSource] = useState<Source>("text");
+  const [source, setSource] = useState<Source>(ownTaleServer ? "photo" : "text");
   const [raw, setRaw] = useState("");
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<Language>(ui);
@@ -101,6 +121,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const [proofNote, setProofNote] = useState<Note>(null);
 
   const [covers, setCovers] = useState<string[]>([]);
+  const coversRef = useRef<string[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [coverEmoji, setCoverEmoji] = useState("📖");
   const [drawing, setDrawing] = useState(false);
@@ -132,10 +153,12 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   };
 
   async function readFile(file: File) {
+    if (file.size > MAX_FILE_MB * 1024 * 1024) { setNote({ tone: "bad", text: m.fileTooBig(MAX_FILE_MB) }); return; }
     setReading(true);
     setNote({ tone: "info", text: c.fileReading });
     try {
       const result = await importFile(file);
+      if (result.noTextLayer && ownTaleServer) { await scannedPdf(file); return; }
       if (result.noTextLayer) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
       if (!result.text.trim()) { setNote({ tone: "bad", text: c.fileFailed }); return; }
       takeText(result.text, result.suggestedTitle, { tone: "good", text: c.fileRead(countWords(result.text)) });
@@ -144,6 +167,72 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     } finally {
       setReading(false);
     }
+  }
+
+  const newShot = (image: string): Shot => ({ id: newDraftId(), image, state: "waiting", text: "", mature: false, language: null });
+
+  /** Camera or gallery pictures, shrunk one by one; past MAX_PHOTO_PAGES the rest is left out. */
+  async function addPhotos(files: File[]) {
+    setPhotoNote(null);
+    const room = MAX_PHOTO_PAGES - shots.length;
+    if (files.length > room) setPhotoNote({ tone: "bad", text: m.tooManyPhotos(MAX_PHOTO_PAGES) });
+    const added: Shot[] = [];
+    for (const file of files.slice(0, Math.max(0, room))) {
+      if (file.size > MAX_PHOTO_FILE || (file.type && !file.type.startsWith("image/"))) { setPhotoNote({ tone: "bad", text: m.photoTooBig }); continue; }
+      try { added.push(newShot(await shrinkPhoto(file))); } catch { setPhotoNote({ tone: "bad", text: m.photoTooBig }); }
+    }
+    if (added.length) setShots(current => [...current, ...added]);
+  }
+
+  /** A PDF of page pictures goes the photo way: its pages rendered, shrunk and read like photos. */
+  async function scannedPdf(file: File) {
+    const added: Shot[] = [];
+    const room = MAX_PHOTO_PAGES - shots.length;
+    const total = await pdfPagePictures(file, room, async canvas => { added.push(newShot(await shrinkPhoto(canvas))); });
+    if (!added.length) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
+    setShots(current => [...current, ...added]);
+    setSource("photo");
+    setNote(null);
+    setPhotoNote({ tone: total > room ? "bad" : "info", text: m.scanned(added.length) + (total > room ? " " + m.tooManyPhotos(MAX_PHOTO_PAGES) : "") });
+    if (!title.trim()) setTitle(file.name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").slice(0, 120));
+    void readShots([...shots, ...added]);
+  }
+
+  function moveShot(index: number, by: number) {
+    setShots(current => {
+      const target = index + by;
+      if (target < 0 || target >= current.length) return current;
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+  }
+
+  /** Reads the waiting pages one after another, so each page shows its own progress. */
+  async function readShots(list = shots) {
+    if (ocrBusy) return;
+    const todo = list.filter(shot => shot.state === "waiting" || shot.state === "failed");
+    let stop: string | null = null;
+    for (let i = 0; i < todo.length && !stop; i++) {
+      const shot = todo[i];
+      setOcrBusy({ at: i + 1, of: todo.length });
+      setShots(current => current.map(item => item.id === shot.id ? { ...item, state: "reading" } : item));
+      const read = await readPagePhoto(shot.image, draftId);
+      if (read.offline) stop = read.reason === "limit" ? m.ocrLimit : m.ocrOffline;
+      const state: Shot["state"] = read.offline ? "failed" : read.unsafe ? "unsafe" : read.hasText && read.text.trim() ? "done" : "empty";
+      setShots(current => current.map(item => item.id === shot.id
+        ? { ...item, state, text: state === "done" ? read.text : "", mature: read.mature, language: read.language } : item));
+    }
+    setOcrBusy(null);
+    if (stop) setPhotoNote({ tone: "bad", text: stop });
+  }
+
+  /** The read pages become the tale's text: one blank line between pages, editable on the next screen. */
+  function takeShots() {
+    const read = shots.filter(shot => shot.state === "done" && shot.text.trim());
+    if (!read.length) { setPhotoNote({ tone: "bad", text: m.noTextAnywhere }); return; }
+    takeText(read.map(shot => shot.text.trim()).join("\n\n"), "", { tone: "good", text: m.photosRead(read.length) });
+    if (shots.some(shot => shot.state === "unsafe")) setBlocked(true);
   }
 
   async function searchWiki() {
@@ -247,14 +336,15 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   async function paint() {
-    if (drawing || covers.length >= COVERS_PER_BOOK) return;
+    if (drawing || covers.length - (photoCover ? 1 : 0) >= COVERS_PER_BOOK) return;
     setDrawing(true);
     setCoverNote(null);
     const result = await drawCover({ language, title: title.trim(), firstPage: pages[0] ?? "", draftId, variant: covers.length });
     setDrawing(false);
     if (result.image) {
-      setCovers(current => [...current, result.image!]);
-      setChosen(covers.length);
+      coversRef.current = [...coversRef.current, result.image];
+      setCovers(coversRef.current);
+      setChosen(coversRef.current.length - 1);
     } else setCoverNote(offlineNote(c, result.reason, "cover"));
   }
 
@@ -262,12 +352,23 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     if (taleProblem(title + "\n" + pages.join("\n"))) { setBlocked(true); return; }
     setBlocked(false);
     setStep("cover");
+    // The first page photo is a cover too: the book the child holds.
+    const first = shots.find(shot => shot.state === "done");
+    if (first && !photoCover) {
+      setPhotoCover(true);
+      void toWebp(first.image).then(image => {
+        coversRef.current = [image, ...coversRef.current];
+        setCovers(coversRef.current);
+        setChosen(current => current === null ? 0 : current + 1);
+      }).catch(() => {});
+    }
     // One painted cover straight away: the owner asked for beautiful books by default.
     if (ownTaleServer && !coverTried.current) { coverTried.current = true; void paint(); }
   }
 
-  async function save() {
+  async function save(unlocked = false) {
     if (saving) return;
+    if (mature && !unlocked && !parent.unlocked) { setGate(true); return; }
     const clean = pages.map(page => page.trim()).filter(Boolean);
     if (taleProblem(title + "\n" + clean.join("\n"))) { setBlocked(true); return; }
     setSaving(true);
@@ -290,6 +391,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const stepIndex = steps.findIndex(([id]) => id === step);
   const openReviews = reviews?.filter(review => review.state === "open") ?? [];
   const tooManyPages = pages.length > MAX_PAGES;
+  const painted = covers.length - (photoCover ? 1 : 0);
   const jacket = { language, title, coverEmoji, isCustom: true, coverUrl: chosen === null ? null : covers[chosen] ?? null };
 
   return (
@@ -313,6 +415,12 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         </li>)}
       </ol>
 
+      {mature && <div className="tale-blocked" role="status">
+        <ShieldCheck size={24} strokeWidth={2.4} aria-hidden="true" />
+        <div><p className="font-display font-extrabold">{m.matureTitle}</p><p>{m.mature}</p></div>
+      </div>}
+      {gate && <ParentGate purpose="upload" onUnlocked={() => { setGate(false); void save(true); }} onCancel={() => setGate(false)} />}
+
       {blocked && <div className="tale-blocked" role="alert">
         <ShieldCheck size={24} strokeWidth={2.4} aria-hidden="true" />
         <div><p className="font-display font-extrabold">{c.unsafeTitle}</p><p>{c.unsafe}</p></div>
@@ -322,17 +430,57 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <p className="tale-intro">{c.intro}</p>
 
         <div className="language-choices tale-sources" role="group" aria-label={c.sources}>
-          {([["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>
+          {([...(ownTaleServer ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>
             <button key={id} type="button" aria-pressed={source === id} onClick={() => setSource(id)}>
               <Icon size={18} strokeWidth={2.4} aria-hidden="true" />{label}
             </button>)}
         </div>
 
+        {source === "photo" && <div className="tale-photos">
+          <p className="tale-hint">{m.photoIntro}</p>
+          <div className="tale-photo-add">
+            <button type="button" className={shots.length ? "btn-ghost" : "btn-primary"} disabled={!!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => cameraInput.current?.click()}>
+              <Camera size={22} strokeWidth={2.4} aria-hidden="true" />{shots.length ? m.morePhotos : m.takePhoto}
+            </button>
+            <button type="button" className="btn-ghost" disabled={!!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => galleryInput.current?.click()}>
+              <ImagePlus size={22} strokeWidth={2.4} aria-hidden="true" />{m.pickPhotos}
+            </button>
+          </div>
+          <input ref={cameraInput} type="file" accept="image/*" capture="environment" multiple className="hidden" aria-label={m.takePhoto}
+            onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void addPhotos(files); }} />
+          <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" aria-label={m.pickPhotos}
+            onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void addPhotos(files); }} />
+          {photoNote && <p className="tale-note" data-tone={photoNote.tone} role={photoNote.tone === "bad" ? "alert" : "status"}>{photoNote.text}</p>}
+          {shots.length > 0 && <ol className="tale-photo-list" aria-label={m.photoTitle}>
+            {shots.map((shot, i) => <li key={shot.id} data-state={shot.state}>
+              <div className="tale-photo-row">
+                <img src={shot.image} alt={m.photoPage(i + 1)} width={56} height={72} />
+                <span className="tale-photo-name">{m.photoPage(i + 1)}<small>{{ waiting: m.pageWaiting, reading: m.reading(i + 1, shots.length), done: m.pageDone,
+                  empty: m.pageNoText, failed: m.pageFailed, unsafe: m.pageUnsafe }[shot.state]}</small></span>
+                <span className="tale-photo-tools">
+                  <button type="button" className="round-control" aria-label={m.moveUp(i + 1)} disabled={!!ocrBusy || i === 0} onClick={() => moveShot(i, -1)}><ArrowUp size={18} strokeWidth={2.6} aria-hidden="true" /></button>
+                  <button type="button" className="round-control" aria-label={m.moveDown(i + 1)} disabled={!!ocrBusy || i === shots.length - 1} onClick={() => moveShot(i, 1)}><ArrowDown size={18} strokeWidth={2.6} aria-hidden="true" /></button>
+                  <button type="button" className="round-control" aria-label={m.removePhoto(i + 1)} disabled={!!ocrBusy} onClick={() => setShots(current => current.filter(item => item.id !== shot.id))}><Trash2 size={18} strokeWidth={2.4} aria-hidden="true" /></button>
+                </span>
+              </div>
+              {shot.state === "done" && <textarea className="input tale-photo-text" lang={shot.language ?? language} aria-label={m.pageText(i + 1)} value={shot.text}
+                onChange={event => { const text = event.target.value; setShots(current => current.map(item => item.id === shot.id ? { ...item, text } : item)); }} />}
+            </li>)}
+          </ol>}
+          {ocrBusy && <p className="tale-note" data-tone="info" role="status">{m.reading(ocrBusy.at, ocrBusy.of)}</p>}
+          {shots.some(shot => shot.state === "waiting" || shot.state === "failed") && <button type="button" className="btn-primary w-full" disabled={!!ocrBusy} onClick={() => void readShots()}>
+            <SpellCheck size={20} strokeWidth={2.4} aria-hidden="true" />{m.readPhotos(shots.filter(shot => shot.state === "waiting" || shot.state === "failed").length)}
+          </button>}
+          {shots.some(shot => shot.state === "done") && !ocrBusy && !shots.some(shot => shot.state === "waiting") && <button type="button" className="btn-primary w-full" onClick={takeShots}>
+            {m.useText}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
+          </button>}
+        </div>}
+
         {source === "file" && <div className="tale-file">
           <button type="button" className="btn-ghost w-full" disabled={reading} onClick={() => fileInput.current?.click()}>
             <FileUp size={20} strokeWidth={2.4} aria-hidden="true" />{reading ? c.fileReading : c.fileTitle}
           </button>
-          <p className="tale-hint">{c.fileHint}</p>
+          <p className="tale-hint">{ownTaleServer ? m.fileHint : c.fileHint}</p>
           <input ref={fileInput} type="file" accept={ACCEPTED_FILE_TYPES} className="hidden" aria-label={c.fileTitle}
             onChange={event => { const file = event.target.files?.[0]; if (file) void readFile(file); event.target.value = ""; }} />
         </div>}
@@ -371,6 +519,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
           </p>
         </div>}
 
+        {source !== "photo" && <>
         <div className="tale-field">
           <label className="tale-label" htmlFor="tale-title">{c.titleLabel}</label>
           <input id="tale-title" className="input" placeholder={c.titlePlaceholder} value={title} maxLength={120} onChange={event => setTitle(event.target.value)} />
@@ -387,7 +536,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <label className="tale-rights">
           <input type="checkbox" checked={rights} onChange={event => { rightsFromWiki.current = false; setRights(event.target.checked); }} />
           <span className="tale-check" aria-hidden="true"><Check size={18} strokeWidth={3} /></span>
-          <span>{c.rights}</span>
+          <span>{shots.some(shot => shot.state === "done") ? m.rightsPhoto : c.rights}</span>
         </label>
         <p className="tale-privacy"><ShieldCheck size={18} strokeWidth={2.4} aria-hidden="true" />{c.privacy}</p>
 
@@ -396,6 +545,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
             {c.next}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
           </button>
         </div>
+        </>}
       </div>}
 
       {step === "pages" && <div className="tale-step">
@@ -479,14 +629,14 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         </div>
 
         {covers.length > 0 && <div className="tale-cover-variants" role="group" aria-label={c.coverTitle}>
-          {covers.map((src, i) => <button key={i} type="button" aria-pressed={chosen === i} aria-label={c.coverPick(i + 1)} onClick={() => setChosen(i)}>
+          {covers.map((src, i) => <button key={i} type="button" aria-pressed={chosen === i} aria-label={photoCover && i === 0 ? m.coverPhoto : c.coverPick(i + 1 - (photoCover ? 1 : 0))} onClick={() => setChosen(i)}>
             <img src={src} alt="" width={120} height={80} />
           </button>)}
         </div>}
 
-        {ownTaleServer && covers.length < COVERS_PER_BOOK && !drawing && <button type="button" className="btn-ghost w-full" onClick={() => void paint()}>
-          {covers.length ? <RefreshCw size={19} strokeWidth={2.4} aria-hidden="true" /> : <Paintbrush size={19} strokeWidth={2.4} aria-hidden="true" />}
-          {covers.length ? c.coverMore(COVERS_PER_BOOK - covers.length) : c.coverDraw}
+        {ownTaleServer && painted < COVERS_PER_BOOK && !drawing && <button type="button" className="btn-ghost w-full" onClick={() => void paint()}>
+          {painted ? <RefreshCw size={19} strokeWidth={2.4} aria-hidden="true" /> : <Paintbrush size={19} strokeWidth={2.4} aria-hidden="true" />}
+          {painted ? c.coverMore(COVERS_PER_BOOK - painted) : c.coverDraw}
         </button>}
         {(coverNote || !ownTaleServer) && <p className="tale-note" data-tone="info" role="status">{coverNote ?? c.coverOffline}</p>}
 
