@@ -89,8 +89,8 @@ export function Bookser({ size, mood = "hello", still = false, paused = false, s
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [visible, paused]);
-  useEffect(() => subscribeVoiceLevel?.((level: number) => {
-    rig.current?.setLevel(level);
+  useEffect(() => subscribeVoiceLevel?.((level, shape) => {
+    rig.current?.setLevel(level, shape);
     box.current?.style.setProperty("--voice-level", level.toFixed(2));
   }), [subscribeVoiceLevel, live]);
   useEffect(() => { if (speakingLevel !== undefined) rig.current?.setLevel(speakingLevel); }, [speakingLevel, live]);

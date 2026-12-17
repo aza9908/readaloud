@@ -12,7 +12,7 @@ const root = new URL("..", import.meta.url).pathname;
 const bundle = await build({ entryPoints: [join(root, "src/shyrak/bookserRig.ts")], bundle: true, format: "iife",
   globalName: "BookserRig", write: false, loader: { ".json": "json" } });
 const js = bundle.outputFiles[0].text;
-const page = `<!doctype html><html><body style="margin:0;background:#1a100a">
+const page = `<!doctype html><html><meta charset="utf-8"><body style="margin:0;background:#1a100a">
 <div id="a" style="width:120px;aspect-ratio:796/952;position:relative"><canvas style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
 <div id="b" style="width:600px;aspect-ratio:796/952;position:relative"><canvas style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
 <script>${js}</script></body></html>`;
