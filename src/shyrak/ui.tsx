@@ -126,3 +126,19 @@ export function QuestScroll({ label, fresh, onClick }: { label: string; fresh: b
     <span className="sh-scroll-label">{label}</span>
   </button>;
 }
+
+/**
+ * «Сканировать книгу»: a gold lens on a wooden rim with a dark plate under it, beside the quest scroll and
+ * the microphone. One tap opens the photo step of «Добавить свою книгу» (owner 2026-12-18).
+ */
+export function ScanBookButton({ label, title, onClick }: { label: string; title: string; onClick: () => void }) {
+  return <button type="button" className="sh-scan" title={title} onClick={onClick}>
+    <span className="sh-scan-lens" aria-hidden="true">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3.5" />
+      </svg>
+      <span className="sh-scan-plus">+</span>
+    </span>
+    <span className="sh-scan-label">{label}</span>
+  </button>;
+}

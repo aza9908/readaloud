@@ -1,3 +1,5 @@
 /* English: system permission prompts. */
 "NSMicrophoneUsageDescription" = "Bookser listens while your child reads aloud and highlights the words they read.";
 "NSSpeechRecognitionUsageDescription" = "Speech recognition is needed to follow which word your child is reading right now.";
+"NSCameraUsageDescription" = "The camera is used to photograph the pages of your own book so your child can read it in Bookser, and to photograph maths homework.";
+"NSPhotoLibraryUsageDescription" = "Photo access lets you pick photos of your book's pages or a picture for a reward.";

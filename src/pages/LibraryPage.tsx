@@ -86,6 +86,7 @@ export default function LibraryPage() {
   const startUpload = () => setShowUpload(true);
   /** An own book asks how to read it: aloud with the cursor, listening to Bookser, or alone. */
   const [modeFor, setModeFor] = useState<{ entry: FeedEntry; from?: HTMLElement } | null>(null);
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
   /** Book just added via the guide — pulled to the top and highlighted. */
@@ -261,6 +262,12 @@ export default function LibraryPage() {
       // Own books are never blocked: a child chose them on purpose.
       return { book, band, fit, block: null, progress, percent };
     });
+  // A book saved from «Добавить свою книгу» opens its «Как будем читать?» chooser as soon as the shelf has it.
+  useEffect(() => {
+    if (!justAdded) return;
+    const entry = ownEntries.find(candidate => candidate.book.id === justAdded);
+    if (entry) { setJustAdded(null); setModeFor({ entry }); }
+  });
   /** Built-in books fill every shelf now, so the starter stories get their own offer until installed. */
   const hasStarters = ownBooks.some(book => (book as Book & { starterTag?: string }).starterTag) || starterTalesShown(books ?? [], language);
   const avgWpm = profile && profile.totalMs > 3000
@@ -422,7 +429,7 @@ export default function LibraryPage() {
               </div>
             )}
             {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
-              onOpen={openBook} onAdd={startUpload} />}
+              onOpen={openBook} onAdd={startUpload} mascot={shyrakShell ? <Bookser size={72} mood="curious" /> : <img src={shyraqFlame} width={72} height={72} alt="" loading="lazy" />} />}
             {shelves?.map(shelf => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
@@ -432,7 +439,7 @@ export default function LibraryPage() {
                   </div>
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
-                  primary={!(topic === "all" && ownEntries.length) && shelf === shelves?.[0]}
+                  primary={(topic !== "all" || !ownEntries.length) && shelf === shelves?.[0]}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
             {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
               <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
@@ -488,7 +495,7 @@ export default function LibraryPage() {
         })}
       />
 
-      <OwnTaleDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={reload} />
+      <OwnTaleDialog uid={user.uid} open={showUpload} onClose={() => setShowUpload(false)} onCreated={id => { setTopic("all"); setJustAdded(id); setHighlightId(id); reload(); window.setTimeout(() => setHighlightId(null), 6000); }} />
 
       {modeFor && <ReadModeChooser book={modeFor.entry.book} profileId={profile.id} from={modeFor.from} closeLabel={nav.close} onClose={() => setModeFor(null)} />}
 

@@ -45,7 +45,8 @@ const MAX_FILE_MB = 30;
 type Review = TaleChange & { state: "open" | "accepted" | "rejected" | "stale" };
 type Note = { tone: "good" | "bad" | "info"; text: string } | null;
 
-interface Props { uid: string; open: boolean; onClose: () => void; onCreated: () => void }
+/** `onCreated` gets the new book's id, so the host can open its «Как будем читать?» chooser at once. */
+interface Props { uid: string; open: boolean; onClose: () => void; onCreated: (bookId: string) => void }
 
 export function OwnTaleDialog(props: Props) {
   // A fresh sheet every time it opens: no half-finished tale left over from before.
@@ -373,12 +374,12 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     if (taleProblem(title + "\n" + clean.join("\n"))) { setBlocked(true); return; }
     setSaving(true);
     try {
-      const { pageCount } = await saveOwnTale(uid, {
+      const { id, pageCount } = await saveOwnTale(uid, {
         title, language, pages: clean, band, coverEmoji, coverUrl: chosen === null ? null : covers[chosen] ?? null,
       });
       toast({ icon: "🎉", title: c.saved, description: c.savedDetail(title.trim(), pageCount) });
-      onCreated();
       onClose();
+      onCreated(id);
     } catch (error) {
       if ((error instanceof LocalDataError && error.code === "unsafe-content") || (error instanceof Error && error.message === "unsafe-content")) setBlocked(true);
       else toast({ icon: "❌", title: c.saveFailed, description: error instanceof Error && error.message.length < 120 ? error.message : c.retry });

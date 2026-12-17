@@ -27,9 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Камера нужна, чтобы сфотографировать решение задачи по математике в тетради.</string>
+	<string>Камера нужна, чтобы сфотографировать страницы своей книги и читать её в Bookser, а также решение задачи по математике.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Доступ к фото нужен, чтобы выбрать картинку для награды или страницы своей книги.</string>
+	<string>Доступ к фото нужен, чтобы выбрать фото страниц своей книги или картинку для награды.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Bookser слушает, как ребёнок читает вслух, и подсвечивает прочитанные слова.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

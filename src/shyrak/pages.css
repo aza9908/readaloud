@@ -120,8 +120,10 @@ html[data-shell="shyrak"][data-child] .library-shell .feed-top .book-feed-headin
 html[data-shell="shyrak"][data-child] .library-shell .shelf-books { grid-template-columns: minmax(0, 1fr); }
 html[data-shell="shyrak"][data-child] .library-shell .shelf-books > * { min-width: 0; }
 
-/* «Добавить свою книгу»: a dashed panel in campfire colours. */
-html[data-shell="shyrak"][data-child] .library-shell .my-books-add { margin-top: 12px; border-radius: 20px; border-color: #8a5e30; background: color-mix(in srgb, var(--sh-card) 60%, transparent); color: var(--sh-cream); box-shadow: none; }
+/* «Добавить свою книгу»: the first card of «Мои книги» in campfire colours, a gold dashed edge. */
+html[data-shell="shyrak"][data-child] .library-shell .add-card-button { border-radius: 20px; border-color: #c8923a; background: var(--sh-card); color: var(--sh-cream); }
+html[data-shell="shyrak"][data-child] .library-shell .add-card-hint { color: var(--sh-soft, var(--muted)); }
+html[data-shell="shyrak"][data-child] .library-shell .my-books-says { background: var(--sh-card); border-color: var(--sh-card-edge); color: var(--sh-cream); }
 
 /* Under the shelf: «Подобрать книгу» and «Свои книги» as one centred row of pills. */
 html[data-shell="shyrak"][data-child] .library-shell .shelf-more { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }

@@ -201,6 +201,20 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   background: #d8352a; color: #fff; font: 800 18px var(--sh-ui); border: 2px solid #fff3; box-shadow: 0 2px 6px #000a; }
 .sh-scroll-label { margin-top: -6px; padding: 3px 14px; border-radius: 999px; background: #1a110b; border: 2px solid #7d5a34; font: 800 16px var(--sh-ui); color: #fff3dc; }
 
+/* «Сканировать книгу» beside the scroll and the microphone: a gold lens on a wooden rim, a dark plate under it. */
+.sh-scan { position: relative; display: grid; justify-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; min-width: 96px; min-height: 44px; order: -1;
+  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1); }
+/* Three actions in landscape: a tighter row and a two-line microphone hint keep it beside the scene, not over it. */
+.sh-actions:has(.sh-scan) { gap: 18px; }
+.sh-actions:has(.sh-scan) .sh-mic-hint { white-space: normal; text-align: center; max-width: 9.5em; }
+.sh-scan:active { transform: translateY(3px) scale(.97); }
+.sh-scan-lens { position: relative; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; color: var(--sh-gold-ink);
+  background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); border: 4px solid #5c381e;
+  box-shadow: inset 0 2px 0 #fff4c8, inset 0 -2px 0 #a8701f, 0 5px 0 #2a170b, 0 10px 18px #000a; }
+.sh-scan-plus { position: absolute; right: -6px; top: -6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #2f8a3c; color: #fff; font: 900 20px/1 var(--sh-ui); border: 2px solid #fff3; box-shadow: 0 2px 6px #000a; }
+.sh-scan-label { max-width: 112px; min-width: min-content; padding: 3px 12px; border-radius: 999px; background: #1a110b; border: 2px solid #c8923a; font: 800 15px/1.15 var(--sh-ui); color: #fff3dc; text-align: center; text-wrap: balance; }
+
 /* ── Portrait phones: HUD, then the scene, then the text, mic bottom-centre ─ */
 @media (orientation: portrait), (max-width: 559px) {
   .shyrak-home { display: flex; flex-direction: column; --scene-w: 100vw; --scene-h: 38svh; --x0: 0px; --vx0: 0px; overflow: visible; }
@@ -237,6 +251,20 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   .sh-actions { position: sticky; order: 4; right: auto; bottom: 0; justify-content: center; align-items: flex-end; gap: 22px;
     padding: 8px var(--pad-r) var(--pad-b) var(--pad-l); background: linear-gradient(transparent, var(--sh-bg) 30%); }
   .sh-mic { width: 76px; height: 76px; }
+  /* Quest | microphone | scan: the microphone stays in the middle, the scan sits right, all on the first screen. */
+  .sh-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: end; }
+  .sh-actions .sh-scroll { justify-self: center; grid-column: 1; }
+  .sh-actions .sh-mic-wrap { grid-column: 2; }
+  .sh-actions .sh-mic-hint { white-space: normal; text-align: center; max-width: 8em; }
+  .sh-scan { order: 0; grid-column: 3; justify-self: center; min-width: 0; }
+  .sh-scan-lens { width: 60px; height: 60px; }
+  .sh-scan-lens svg { width: 28px; height: 28px; }
+  .sh-scan-label { font-size: 13px; max-width: 104px; padding-inline: 8px; }
+}
+@media (max-width: 359px) {
+  .sh-actions:has(.sh-scan) { gap: 6px; }
+  .sh-actions .sh-mic-hint { max-width: 7em; }
+  .sh-scan-label { font-size: 12px; padding-inline: 6px; }
 }
 @media (max-width: 359px) {
   .sh-stat small { font-size: 10px; }
@@ -424,7 +452,16 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 .sh-entry-choices button:hover, .sh-entry-choices button:focus-visible { border-color: #a8703f; transform: translateY(-2px); outline: none; }
 .sh-entry-choices b { font: 700 22px/1.1 var(--sh-ui); }
 .sh-entry-choices small { font: 500 13px/1.2 var(--sh-ui); color: #9d8f80; }
-.sh-own-books .my-books-add { margin-top: 12px; width: 100%; }
+/* Market → «Сказки»: «Добавить свою книгу» is the first card of «Мои книги», as tall as a tale card. */
+.sh-grid .add-card-button { gap: 6px; padding: 12px; border-radius: 20px; background: #1b120c; border-color: #c8923a; color: var(--sh-cream); box-shadow: none; }
+.sh-grid .add-card-art { aspect-ratio: 1; border-radius: 14px; }
+.sh-grid .add-card-lens { width: 72px; height: 72px; }
+.sh-grid .add-card-lens svg { width: 34px; height: 34px; }
+.sh-grid .add-card-title { font: 800 16px/1.2 var(--sh-ui); }
+.sh-grid .add-card-hint { font: 700 13px/1.3 var(--sh-ui); color: #c9bcaa; }
+.sh-grid .add-card-cue { min-height: 44px; min-width: 0; text-wrap: balance; font: 800 15px/1.15 var(--sh-ui); padding-inline: 10px; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-grid .add-card-button { background: #fffaf0; color: #3a2414; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-grid .add-card-hint { color: #5a4430; }
 
 /* Large screens: the HUD at the prototype's size (measured on the 1470×801 recording). */
 @media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
@@ -461,4 +498,16 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 @media (orientation: portrait) and (max-height: 700px) {
   .sh-modes { flex-direction: row; }
   .sh-says { margin-top: -50px; }
+}
+
+/* «Сканировать книгу» at the HUD's sizes on large and short landscape screens. */
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
+  .sh-scan-lens { width: 84px; height: 84px; }
+  .sh-scan-lens svg { width: 40px; height: 40px; }
+  .sh-scan-label { font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sh-scan-lens { width: 56px; height: 56px; }
+  .sh-scan-lens svg { width: 26px; height: 26px; }
+  .sh-scan-label { font-size: 13px; }
 }

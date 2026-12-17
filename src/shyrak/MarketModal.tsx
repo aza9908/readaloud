@@ -18,7 +18,7 @@ import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
 import { successFeedback } from "@/lib/haptics";
 import type { Book, ChildProfile, Language, ParentReward } from "@/lib/types";
-import { AddMyBookButton, isOwnBook } from "@/components/MyBooks";
+import { AddMyBookCard, isOwnBook } from "@/components/MyBooks";
 import { SHYRAK_COPY } from "./copy";
 import { SKINS, SKIN_PREFIX, type SkinId } from "./drawShyrak";
 import { saveWornSkin } from "./state";
@@ -104,7 +104,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
 
 function Tales({ books, c, onRead, onAdd, language, shelf }: { books: Book[] | null; c: typeof SHYRAK_COPY.ru; onRead: (book: Book) => void; onAdd: () => void; language: Language; shelf: () => void }) {
   if (!books) return <p className="sh-muted" role="status">…</p>;
-  // «Мои книги» first (photos or a file, #117), with the same add button as the shelf.
+  // «Мои книги» first (photos or a file, #117), led by the same add card as the shelf.
   const own = books.filter(isOwnBook);
   const rest = books.filter(book => !own.includes(book));
   const card = (book: Book) => <li key={book.id} className="sh-card sh-tale">
@@ -116,8 +116,8 @@ function Tales({ books, c, onRead, onAdd, language, shelf }: { books: Book[] | n
   return <>
     <section aria-labelledby="sh-own" className="sh-own-books">
       <h3 id="sh-own" className="sh-row-title">{c.myBooks}</h3>
-      {own.length > 0 && <ul className="sh-grid">{own.map(card)}</ul>}
-      <AddMyBookButton language={language} onClick={onAdd} />
+      {/* The add card is the first card, before the family's own books. */}
+      <ul className="sh-grid"><AddMyBookCard as="li" language={language} onClick={onAdd} />{own.map(card)}</ul>
     </section>
     <section aria-labelledby="sh-all">
       <h3 id="sh-all" className="sh-row-title">{c.allTales}<button type="button" className="sh-link" onClick={shelf}>{c.wholeShelf}</button></h3>
