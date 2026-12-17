@@ -105,7 +105,8 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
 
     <header className="sh-hud sh-reader-hud">
       <div className="sh-hud-left">
-        <span className="sh-back"><RoundButton icon="back" tone="wood" label={p.ui.back} onClick={p.back} /></span>
+        {/* Back saves the bookmark and leaves: the same action as «Отложить», so it carries its name. */}
+        <span className="sh-back"><RoundButton icon="back" tone="wood" label={p.ui.stopTitle} onClick={p.back} /></span>
         <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to} levelLabel={c.level(level.level)} xpLabel={c.xp} />
         <div className="sh-stats">
           <div className="sh-stat" role="group" aria-label={`${c.goal}: ${c.goalValue(today, goal)}`}>

@@ -466,6 +466,8 @@ async function check(screen) {
     await enterScene.click();
     await exploration.getByText(/You spotted it!/).waitFor();
     await exploration.getByRole("button", { name: "Close", exact: true }).click();
+    // The campfire reader keeps the text size in «More».
+    if (await page.locator(".sh-more-toggle").count() && await page.locator("#sh-more-menu").isHidden()) await page.locator(".sh-more-toggle").click();
     for (let size = initial + 2; size > 16; size -= 2) await button("Smaller").click();
     assert.equal(await button("Smaller").isDisabled(), true);
     assert.ok((await button("Bigger").boundingBox()).height >= 44);
