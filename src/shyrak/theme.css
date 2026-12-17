@@ -94,11 +94,10 @@ html[data-shell="shyrak"][data-child] .reader-shell .reader-go {
 }
 html[data-shell="shyrak"][data-child] .reader-shell .reader-go:focus-visible { outline: 3px solid var(--sh-cream); outline-offset: 3px; }
 
-/* The passage card and the syllable aid (every other syllable tinted) in warm tones. */
+/* The passage card in warm tones. */
 html[data-shell="shyrak"][data-child] .reader-page .reading-canvas {
   background: #1c130d; color: var(--sh-grey); border-color: #4a3020; box-shadow: inset .32rem 0 #6b4527;
 }
-html[data-shell="shyrak"][data-child] .reading-canvas .syl-split .syl:nth-child(even) { color: #dcbf94; }
 
 /* Word tooltip (WordTooltip.tsx): a small wooden plank above the tapped word. */
 .sh-word-tip {

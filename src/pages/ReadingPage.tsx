@@ -65,8 +65,7 @@ import { RetellDialog } from "@/components/RetellDialog";
 import { ShyraqQuestions, type ChapterResult } from "@/components/ShyraqQuestions";
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
-import { readerTypeSize, saveReaderTypeSize, syllablesEnabled } from "@/lib/readerSettings";
-import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
+import { readerTypeSize, saveReaderTypeSize } from "@/lib/readerSettings";
 import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
 import { tappedPronunciation } from "@/lib/practicePronunciation";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
@@ -78,7 +77,7 @@ const AUTOSAVE_MS = 15_000; // READ-10
 
 const ModoPractice = lazy(() => import("@/components/ModoPractice"));
 
-const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, syllables, glossary, onGloss, band }: {
+const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, words, paragraphSizes, registerWordEl, fontSizePx, onWord, onHoverWord, spokenIndex, glossary, onGloss, band }: {
   language: Book["language"];
   guideLanguage: Language;
   words: string[];
@@ -88,7 +87,6 @@ const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, w
   onWord?: (index: number) => void;
   onHoverWord?: (index: number) => void;
   spokenIndex: number | null;
-  syllables: boolean;
   glossary: ReadonlySet<string>;
   onGloss?: (index: number, element: HTMLElement) => void;
   band?: string;
@@ -96,7 +94,7 @@ const ReadingSurface = memo(function ReadingSurface({ language, guideLanguage, w
   return <div className="reading-canvas" lang={language} data-band={band}>
     <KaraokeText words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} language={language} guideLanguage={guideLanguage}
       fontSizePx={fontSizePx} onWord={onWord} onHoverWord={onHoverWord} spokenIndex={spokenIndex}
-      syllables={syllables} glossary={glossary} onGloss={onGloss} />
+      glossary={glossary} onGloss={onGloss} />
   </div>;
 });
 
@@ -153,24 +151,6 @@ function ReadingSessionPage() {
   function adjustType(delta: number) {
     setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
   }
-  // Long words split by hyphens («при-бе-жа-ла»): on for a 6–7 reader, else as the parent set it for
-  // this child. Display only: the word elements and their text stay what the reading engine matches.
-  const readerAgeYears = profile?.age;
-  const wantSyllables = useMemo(() => readerAgeYears !== undefined && syllablesEnabled(deviceStore(), profileId, readerAgeYears),
-    [profileId, readerAgeYears]);
-  const bookLanguage = book?.language;
-  // English patterns load on demand. The text waits for them (a few kilobytes, once), so the word
-  // elements are rendered once with their syllables and never re-rendered under the reading cursor.
-  const [syllableLoad, setSyllableLoad] = useState<{ language: Language; ok: boolean } | null>(null);
-  useEffect(() => {
-    if (!wantSyllables || !bookLanguage || syllablesReady(bookLanguage)) return;
-    let live = true;
-    void prepareSyllables(bookLanguage).then(ok => { if (live) setSyllableLoad({ language: bookLanguage, ok }); });
-    return () => { live = false; };
-  }, [wantSyllables, bookLanguage]);
-  const loaded = !!bookLanguage && (syllablesReady(bookLanguage) || syllableLoad?.language === bookLanguage);
-  const syllablesOn = wantSyllables && loaded && (syllablesReady(bookLanguage!) || !!syllableLoad?.ok);
-  const syllablesPending = wantSyllables && !!bookLanguage && !loaded;
   // Words a child may not know: dotted underline, a tap opens the meaning.
   const glossIndex = useMemo(() => glossaryIndex(book ? glossaryFor(book) : []), [book]);
   const glossKeys = useMemo(() => new Set(glossIndex.keys()), [glossIndex]);
@@ -1080,10 +1060,10 @@ function ReadingSessionPage() {
           <span>{missionDone?.page === pageIndex ? MISSION[guideLanguage].done(missionDone.coins)
             : MISSION[guideLanguage].chip(missionReward(spokenCount, earnedToday(profile, localDay()), readerWordValue(profile.age)))}</span>
         </p>;
-  const surfaceEl = syllablesPending ? <div className="reading-canvas" aria-busy="true" /> : <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
+  const surfaceEl = <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={shownFontPx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
-          syllables={syllablesOn} glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
+          glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
           onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />;
   const glossEl = gloss && <GlossaryBubble target={gloss} language={book.language} guideLanguage={guideLanguage} playing={guidePlaying} close={closeGloss}
           listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />;

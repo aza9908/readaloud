@@ -22,9 +22,6 @@ const ru = {
   speech: "Произношение", noSpeech: "В этом занятии звуки не проверялись.", sounds: "Практика звуков",
   result: (n: number, practice: number, unclear: number) => `Совпало ${n}, для повторения ${practice}, без оценки ${unclear}`,
   quiz: "Вопросы по книге", retell: "Пересказ", missed: "Пропущенные детали", complete: "Главное рассказано",
-  device: "Чтение на этом устройстве", syllables: "Длинные слова по слогам",
-  example: "Слова из трёх слогов и длиннее или от семи букв делятся дефисами, как в слове «при-бе-жа-ла».",
-  on: "Включено", off: "Выключено", custom: "Ваш выбор", young: "По умолчанию для 6–7 лет", older: "По умолчанию с 8 лет",
 };
 
 const kk: typeof ru = {
@@ -47,9 +44,6 @@ const kk: typeof ru = {
   speech: "Айтылым", noSpeech: "Бұл сабақта дыбыстар тексерілмеді.", sounds: "Дыбыстарды жаттықтыру",
   result: (n, practice, unclear) => `Үлгіге сай айтылғаны ${n}, қайталауды қажет ететіні ${practice}, бағаланбағаны ${unclear}`,
   quiz: "Кітап бойынша сұрақтар", retell: "Мазмұндау", missed: "Айтылмай қалған тұстар", complete: "Негізгі ой айтылды",
-  device: "Осы құрылғыда оқу", syllables: "Ұзын сөздерді буынға бөлу",
-  example: "Үш не одан көп буыннан немесе кемінде жеті әріптен тұратын сөздер «кө-бе-лек» сияқты буынға бөлінеді.",
-  on: "Қосулы", off: "Өшірулі", custom: "Сіздің таңдауыңыз", young: "6–7 жаста әдепкі баптау", older: "8 жастан бастап әдепкі баптау",
 };
 
 const en: typeof ru = {
@@ -72,9 +66,6 @@ const en: typeof ru = {
   speech: "Pronunciation", noSpeech: "No sounds were checked during this session.", sounds: "Sound practice",
   result: (n, practice, unclear) => `${n} matched, ${practice} to practise, ${unclear} unscored`,
   quiz: "Book questions", retell: "Retelling", missed: "Missed details", complete: "Main points covered",
-  device: "Reading on this device", syllables: "Show syllables in long words",
-  example: "Words with three or more syllables or at least seven letters are split with hyphens, as in “but-ter-fly”.",
-  on: "On", off: "Off", custom: "Your choice", young: "Default for ages 6–7", older: "Default for ages 8 and up",
 };
 
 export const REPORT_COPY: Record<Language, typeof ru> = { ru, kk, en };

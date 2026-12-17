@@ -458,13 +458,13 @@ coins. Always surface `PICK_BLOCK_MESSAGE` so the block is explained, never sile
 - **Type size by band** (`readerSettings.ts`): 6-7 opens at 26 px, older at 20; the
   child's A−/A+ choice is stored per band (`bookser.type.<pid>.<band>`; a size saved for 4-5 or 10-12
   still counts for 6-7 and 10-11/12-14), the old single key still counts for 8+.
-- **Syllables with hyphens** (`syllableDisplay.ts`, owner 2026-12-11): for a 6–7 child a word of 3+
-  syllables or 7+ letters is shown «при-бе-жа-ла», «қа-лам-гер», "but-ter-fly". DISPLAY ONLY: `.syl`
-  spans INSIDE the one word element, the hyphen is CSS (`.syl-sep::before`, `content: "-" / ""`),
-  the word never wraps, so textContent, `data-word-index`, the cursor and recognition are untouched.
-  RU uses the school rule, KK the vowel splitter (pronunciation.ts), EN the TeX en-US patterns of the
-  `hyphen` package, loaded on demand (`prepareSyllables`). On by default for 6–7, off for 8+; the parent
-  switch per child is in the dashboard (`ReaderSettingsCard`, `bookser.syllables.<pid>` = on/off).
+- **Whole words on the page, never split into syllables** (owner, 2026-12-17). The hyphenated display
+  for 6–7 (`syllableDisplay.ts`, `.syl` spans, the parent switch `bookser.syllables.<pid>`) was removed
+  everywhere text is shown for reading: both reader shells, «Слушаю Bookser», «Читаю сам», own books,
+  the landing mockup and SampleReader. A word element holds exactly the printed word as its only
+  text; an old `bookser.syllables.*` key in device storage is ignored. Do not bring it back. Syllables
+  stay only where the child asks for them: the tricky-words sheet and the word game (voice cut into
+  syllables), the parent's phonetic report, and the invisible `syllableTracker` of the predictive focus.
 - **Glossary** (`glossary` in seed → `src/lib/bookAids.json` → `glossary.ts`): every 8-9, 10-11 and 12-14
   book and every folk retelling has one, in the book's language, validated by
   `test/libraryContent.test.mjs`. Words get `.word-gloss`; a tap opens `GlossaryBubble`, Shyraq reads

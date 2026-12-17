@@ -27,8 +27,7 @@ import { narrationChunks, SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { bookStressFor } from "@/lib/glossary";
 import { bandForBook } from "@/lib/readingLevel";
-import { readerTypeSize, saveReaderTypeSize, syllablesEnabled, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
-import { prepareSyllables, syllablesReady } from "@/lib/syllableDisplay";
+import { readerTypeSize, saveReaderTypeSize, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import type { Book, ChildProfile, QuizScore } from "@/lib/types";
@@ -74,17 +73,6 @@ export default function BookModePage() {
   const [fontSize, setFontSize] = useState(() => readerTypeSize(store(), profileId, "8-9"));
   useEffect(() => { if (book) setFontSize(readerTypeSize(store(), profileId, bandForBook(book))); }, [book, profileId]);
   const resize = (by: number) => setFontSize(size => saveReaderTypeSize(store(), profileId, band, Math.max(TYPE_MIN, Math.min(TYPE_MAX, size + by))));
-
-  // Hyphenated syllables for a 6–7 reader, exactly as in the reader (display only).
-  const wantSyllables = profile ? syllablesEnabled(store(), profileId, profile.age) : false;
-  const [syllablesLoaded, setSyllablesLoaded] = useState(false);
-  useEffect(() => {
-    if (!wantSyllables || !book) return;
-    if (syllablesReady(book.language)) { setSyllablesLoaded(true); return; }
-    let live = true;
-    void prepareSyllables(book.language).then(() => { if (live) setSyllablesLoaded(true); });
-    return () => { live = false; };
-  }, [wantSyllables, book]);
 
   const pageText = book?.pages[pageIndex] ?? "";
   const { words, paragraphSizes } = useMemo(() => {
@@ -195,9 +183,8 @@ export default function BookModePage() {
       {step !== "done" && <>
         <article className="mode-page kid-card" aria-label={m.pageOf(pageIndex + 1, book.pages.length)}>
           <div className="reading-canvas mode-text" lang={book.language}>
-            {wantSyllables && !syllablesLoaded ? <div aria-busy="true" /> :
-              <KaraokeText key={pageIndex} words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} fontSizePx={wideScene ? Math.round(fontSize * 1.5) : fontSize}
-                language={book.language} guideLanguage={language} spokenIndex={null} syllables={wantSyllables} />}
+            <KaraokeText key={pageIndex} words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} fontSizePx={wideScene ? Math.round(fontSize * 1.5) : fontSize}
+              language={book.language} guideLanguage={language} spokenIndex={null} />
           </div>
         </article>
 
