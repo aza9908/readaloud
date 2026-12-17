@@ -1,7 +1,7 @@
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
-import { ArrowRight, ArrowUpRight, Pause, Volume2 } from "lucide-react";
+import { ArrowRight, Pause, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import type { useAuth } from "@/hooks/useAuth";
 import { prepareWebSignIn } from "@/lib/firebase";
@@ -24,7 +24,7 @@ const labels = {
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
-    google: "Войти через Google", apple: "Войти через Apple", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
+    google: "Войти через Google", apple: "Вход с Apple", or: "или", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
   },
   kk: {
@@ -32,7 +32,7 @@ const labels = {
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
-    google: "Google арқылы кіру", apple: "Apple арқылы кіру", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
+    google: "Google арқылы кіру", apple: "Apple арқылы кіру", or: "немесе", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
   },
   en: {
@@ -40,7 +40,7 @@ const labels = {
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
-    google: "Sign in with Google", apple: "Sign in with Apple", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
+    google: "Sign in with Google", apple: "Sign in with Apple", or: "or", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
   },
 };
@@ -60,6 +60,14 @@ function Sparks() {
 function AppleMark() {
   return <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
     <path d="M16.37 12.6c-.02-2.2 1.8-3.27 1.88-3.32-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.86-.76-1.47.02-2.83.86-3.59 2.17-1.53 2.66-.39 6.6 1.1 8.75.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.3-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.08 1.96-.49 2.56-1.21z"/>
+  </svg>;
+}
+function GoogleMark() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81z"/>
+    <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.94-2.9l-3.88-3.01c-1.07.72-2.45 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.28v3.1A12 12 0 0 0 12 24z"/>
+    <path fill="#FBBC05" d="M5.29 14.29A7.2 7.2 0 0 1 4.91 12c0-.8.14-1.57.38-2.29v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.39l4.01-3.1z"/>
+    <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.61 4.59 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.61l4.01 3.1C6.23 6.88 8.88 4.77 12 4.77z"/>
   </svg>;
 }
 function TelegramMark() {
@@ -159,7 +167,6 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
       </header>
       {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={stopVoice} appleMark={<AppleMark />} />}
       <main id="start" className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
-        {!isNativeApp && <p className="pill-tag landing-meet">{LANDING[language].meet}</p>}
         {intro && <div className="guide-landing-languages language-choices" role="group" aria-label={GUIDE_SETTINGS_COPY[language].language}>
           {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
             aria-pressed={language === option.value} onClick={() => {
@@ -169,10 +176,14 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
             {option.label}
           </button>)}
         </div>}
-        <div className="guide-landing-art" aria-hidden="true">
-          <Sparks />
-          <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
-        </div>
+        {/* Bookser and his name tag: one block, so the caption always sits right under him. */}
+        <figure className="guide-landing-art">
+          <div className="guide-landing-stage" aria-hidden="true">
+            <Sparks />
+            <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
+          </div>
+          {!isNativeApp && <figcaption className="pill-tag landing-meet">{LANDING[language].meet}</figcaption>}
+        </figure>
         <section className="guide-landing-copy">
           {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}
           <div className="guide-bubble" data-speaking={speaking ? "true" : undefined}>
@@ -187,7 +198,7 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
           </div>
           {intro ? <>
             {/* The first thing a child sees: one big button to hear Shyraq. */}
-            <button type="button" className="shyraq-listen-hero" data-playing={voice.playing} onClick={() => void listen()}>
+            <button type="button" className="shyraq-listen-hero" data-primary data-playing={voice.playing} onClick={() => void listen()}>
               <span className="shyraq-listen-icon" aria-hidden="true">
                 {voice.playing ? <Pause size={30} strokeWidth={2.6} /> : <Volume2 size={30} strokeWidth={2.6} />}
               </span>
@@ -206,28 +217,30 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
               <p>{lines[language].intro}</p>
             </details>
           </> : <>
-            <div className="guide-welcome-buttons" aria-busy={busy}>
-              {/* В приложении вход идёт через системные окна Apple и Google (parentSignIn.ts):
-                  попап Firebase во встроенном WebView не открывается. Кнопка Apple стоит первой и
-                  не меньше остальных, как требует правило 4.8 App Store. */}
+            {/* Three tiers (design QA 2026-12-17): one gold primary, equal-width secondary buttons, quiet links.
+                In the app the family library opens without an account (local data), so it is the primary;
+                the sign-in buttons follow, Apple first, as large as Google (App Store 4.8, Apple HIG).
+                On the web the primary is Google, and the guest path sits under «или» as a full button. */}
+            <div className="guide-welcome-buttons sign-in-stack" aria-busy={busy}>
               {isNativeApp
                 ? <>
-                  {APPLE_SIGN_IN && <button className="world-primary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
-                    <AppleMark />{c.apple}</button>}
-                  <button className={APPLE_SIGN_IN ? "world-secondary" : "world-primary"} disabled={busy} onClick={() => void login("google")}>{c.google}</button>
-                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={18} aria-hidden="true" /></button>
+                  <button className="world-primary" data-primary disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
+                  <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
+                  {APPLE_SIGN_IN && <button className="sign-in-provider sign-in-apple" disabled={busy} onClick={() => void login("apple")}><AppleMark />{c.apple}</button>}
+                  <button className="sign-in-provider sign-in-google" disabled={busy} onClick={() => void login("google")}><GoogleMark />{c.google}</button>
                 </>
                 : <>
-                  <button className="world-primary" disabled={busy} onClick={() => void login("google")}>{c.google}<ArrowUpRight size={18} aria-hidden="true" /></button>
-                  {APPLE_SIGN_IN && <button className="world-secondary sign-in-apple" disabled={busy} onClick={() => void login("apple")}>
-                    <AppleMark />{c.apple}</button>}
-                  {TELEGRAM_BOT_ID > 0 && <button className="world-secondary sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}>
-                    <TelegramMark />{c.telegram}</button>}
-                  <button className="world-secondary" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
+                  <button className="world-primary" data-primary disabled={busy} onClick={() => void login("google")}>{c.google}</button>
+                  {APPLE_SIGN_IN && <button className="sign-in-provider sign-in-apple" disabled={busy} onClick={() => void login("apple")}><AppleMark />{c.apple}</button>}
+                  {TELEGRAM_BOT_ID > 0 && <button className="sign-in-provider sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}><TelegramMark />{c.telegram}</button>}
+                  <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
+                  <button className="sign-in-provider sign-in-guest" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
                 </>}
             </div>
-            <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={16} aria-hidden="true" />{c.replay}</button>
-            {window.location.origin === bookserOrigin && <a className="bar-link underline" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
+            <div className="sign-in-links">
+              <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={18} aria-hidden="true" />{c.replay}</button>
+              {window.location.origin === bookserOrigin && <a className="bar-link" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
+            </div>
             {error && <p className="welcome-error" role="alert">{error}</p>}
           </>}
         </section>

@@ -26,6 +26,8 @@ on:
       - "test/guestTransfer.browser.mjs"
       - "test/ageBands.browser.mjs"
       - "test/layout.browser.mjs"
+      - "test/designQa.browser.mjs"
+      - "test/designChecks.mjs"
       - "test/layoutChecks.mjs"
       - "test/fixtures/localApp.mjs"
       - "guest/**"
@@ -104,7 +106,7 @@ jobs:
 
   device-speech:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
@@ -153,3 +155,4 @@ jobs:
           node test/ownBooks.browser.mjs ${{ matrix.browser }}
           node test/ageBands.browser.mjs ${{ matrix.browser }} test-results/age-bands
           node test/layout.browser.mjs ${{ matrix.browser }}
+          if [ "${{ matrix.browser }}" = chromium ]; then SIZES=320x568,390x844,844x390,1440x900 node test/designQa.browser.mjs; fi

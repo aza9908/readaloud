@@ -111,7 +111,8 @@ export default function LibraryPage() {
   const chat = useShyraqChat({ language, profileId, voice: guideVoice });
   /** Parent-only list of the family's own books (delete lives here, not on a card). */
   const [showOwn, setShowOwn] = useState(false);
-  const wide = useIsWideScreen();
+  // The campfire shell shows the shelf as a card grid at every width, like the Market (design QA 2026-12-17).
+  const wide = useIsWideScreen() || shyrakShell;
 
   useEffect(() => {
     if (!user || !profileId) return;
@@ -315,16 +316,23 @@ export default function LibraryPage() {
     <main className="world-shell library-shell child-shell" lang={language}>
       <ChildBar profile={profile} />
 
-      <ShyraqSays id="library-title" title={nav.choose} voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
-        action={<button type="button" className="talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
-          <Mic size={20} aria-hidden="true" />{chat.label}
-        </button>}>
-        {idle.line?.language === language && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
-        <dl className="shelf-stats">
-          <div><dt>{PROGRESS[language].books}</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
-          <div data-stat="coins"><dt>{HOME[language].coins}</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString(language)}</dd></div>
-        </dl>
-      </ShyraqSays>
+      {shyrakShell
+        ? <div className="sh-shelf-head">
+          <h1 id="library-title">{nav.choose}</h1>
+          <button type="button" className="sh-pill sh-talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
+            <Mic size={20} aria-hidden="true" />{chat.label}
+          </button>
+        </div>
+        : <ShyraqSays id="library-title" title={nav.choose} voice={{ subscribeVoiceLevel, playing: voicePlaying }} talk={chat}
+          action={<button type="button" className="talk-pill library-talk shyraq-chat-trigger" onClick={chat.open}>
+            <Mic size={20} aria-hidden="true" />{chat.label}
+          </button>}>
+          {idle.line?.language === language && <SpokenCaption ref={idle.caption} line={idle.line} className="shyraq-idle" />}
+          <dl className="shelf-stats">
+            <div><dt>{PROGRESS[language].books}</dt><dd><BookOpen size={18} aria-hidden="true" />{profile.booksCompleted ?? 0}</dd></div>
+            <div data-stat="coins"><dt>{HOME[language].coins}</dt><dd><Coins size={18} aria-hidden="true" />{(profile.coins ?? 0).toLocaleString(language)}</dd></div>
+          </dl>
+        </ShyraqSays>}
       {chat.sheet}
 
       <section className="library-shelf" aria-labelledby="shelf-heading">
@@ -400,18 +408,22 @@ export default function LibraryPage() {
                 <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
-            {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+            {/* «Мои книги» leads the shelf once it has a book; empty, it waits under the library (design QA 2026-12-17). */}
+            {books && topic === "all" && (ownEntries.length > 0 || !shyrakShell) && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
               onOpen={openBook} onAdd={startUpload} />}
             {shelves?.map(shelf => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
                   <div className="book-grid" role="list">
                     {shelf.entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={openBook}
+                      primary={!(topic === "all" && ownEntries.length) && shelf === shelves?.[0] && index === 0}
                       fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
                   </div>
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
+            {books && topic === "all" && !ownEntries.length && shyrakShell && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+              onOpen={openBook} onAdd={startUpload} />}
             {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
               <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
               <p className="font-display font-bold text-ink dark:text-white">{c.more(STARTER_COUNT)}</p>

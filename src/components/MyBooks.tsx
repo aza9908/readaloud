@@ -32,7 +32,7 @@ export function MyBooksRow({ entries, language, wide, highlightId, onOpen, onAdd
   return <section className="my-books" aria-labelledby="shelf-my-heading">
     {!entries.length ? <>{heading}<p className="my-books-empty">{t.emptyRow}</p></>
       : wide ? <>{heading}<div className="book-grid" role="list">
-          {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen}
+          {entries.map((entry, index) => <BookCard key={entry.book.id} entry={entry} index={index} onOpen={onOpen} primary={index === 0}
             fresh={entry.book.id === highlightId} sizes="(min-width: 75rem) 22rem, 30vw" />)}
         </div></>
       : <BookFeed id="shelf-my-heading" heading={t.shelf} entries={entries} language={language} highlightId={highlightId} onOpen={onOpen} />}

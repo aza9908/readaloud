@@ -92,8 +92,10 @@ function ProgressRing({ percent, label }: { percent: number; label: string }) {
   </span>;
 }
 
-export function BookCard({ entry, fresh, index, sizes, onOpen }: {
+export function BookCard({ entry, fresh, index, sizes, onOpen, primary }: {
   entry: FeedEntry; fresh?: boolean; index: number; sizes: string; onOpen: (entry: FeedEntry, from?: HTMLElement) => void;
+  /** The screen's main action (the first card of the shelf): marked for the design checks. */
+  primary?: boolean;
 }) {
   const { book, band, fit, block, progress, percent, mission } = entry;
   const t = feedLabels[book.language] ?? feedLabels.ru;
@@ -104,7 +106,7 @@ export function BookCard({ entry, fresh, index, sizes, onOpen }: {
   return (
     <article className="feed-card book-tile" role="listitem" lang={book.language} data-index={index}
       data-book-id={book.id} data-mission={mission ? "true" : undefined} data-blocked={block ? "true" : undefined} data-new={fresh ? "true" : undefined}>
-      <button className="shelf-choice" onClick={event => onOpen(entry, event.currentTarget)} aria-labelledby={`${titleId} ${cueId}`}>
+      <button className="shelf-choice" data-primary={primary || undefined} onClick={event => onOpen(entry, event.currentTarget)} aria-labelledby={`${titleId} ${cueId}`}>
         <span className="feed-cover">
           <BookJacket book={book} sizes={sizes} />
           {started && <ProgressRing percent={percent} label={`${Math.round(percent)}%`} />}
