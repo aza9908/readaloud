@@ -111,7 +111,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 .sh-type button { width: 48px; height: 48px; display: grid; place-items: center; color: #fff3dc; border-radius: 12px; }
 .sh-type button:disabled { opacity: .4; }
 .sh-type output { font: 900 18px var(--sh-ui); }
-.sh-more-link { justify-self: start; min-height: 44px; color: #ffd98a; text-decoration: underline; text-underline-offset: 3px; }
+#sh-more-menu .sh-more-link { position: relative; inset: auto; transform: none; justify-self: start; min-height: 44px; color: #ffd98a; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Short landscape phones */
 @media (orientation: landscape) and (max-height: 500px) {

@@ -39,20 +39,51 @@ function bodyPath(c: Ctx, t: number, sway: number) {
   c.closePath();
 }
 
-function eye(c: Ctx, x: number, y: number, look: { x: number; y: number }, open: number, skin: Skin) {
-  const rx = 15, ry = 19 * Math.max(.08, open);
+function eye(c: Ctx, x: number, y: number, look: { x: number; y: number }, open: number, skin: Skin, happy: number) {
+  // Big round eye with a thick orange rim, as on the recorded mascot.
+  const rx = 17, ry = 21;
   c.save();
   c.translate(x, y);
+  if (open < .2 || happy > .6) {
+    // Closed or laughing: an arc in the rim colour.
+    c.strokeStyle = skin.rim; c.lineWidth = 6; c.lineCap = "round";
+    c.beginPath();
+    if (happy > .6) c.arc(0, 6, 13, Math.PI * 1.15, Math.PI * 1.85); else { c.moveTo(-13, 2); c.quadraticCurveTo(0, 9, 13, 2); }
+    c.stroke(); c.restore(); return;
+  }
+  const h = ry * Math.max(.15, open);
+  c.fillStyle = skin.rim;
+  c.beginPath(); c.ellipse(0, 0, rx + 5, h + 5, 0, 0, Math.PI * 2); c.fill();
   c.fillStyle = "#fffdf7";
-  c.strokeStyle = skin.rim;
-  c.lineWidth = 5.5;
-  c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  if (open > .35) {
-    c.beginPath(); c.ellipse(0, 0, rx - 2, ry - 2, 0, 0, Math.PI * 2); c.clip();
-    c.fillStyle = "#2c1a14";
-    c.beginPath(); c.ellipse(look.x * 7, look.y * 7 + 2, 6.2, 7.5 * open, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = "#fff";
-    c.beginPath(); c.arc(look.x * 7 - 2.2, look.y * 7 - 1.5, 2.1, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.ellipse(0, 0, rx, h, 0, 0, Math.PI * 2); c.fill();
+  c.save();
+  c.beginPath(); c.ellipse(0, 0, rx, h, 0, 0, Math.PI * 2); c.clip();
+  c.fillStyle = "#7a2f14";
+  c.beginPath(); c.ellipse(look.x * 8, look.y * 8 + 3, 5.4, 7 * Math.min(1, open + .2), 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "#fff";
+  c.beginPath(); c.arc(look.x * 8 - 2, look.y * 8, 1.8, 0, Math.PI * 2); c.fill();
+  c.restore();
+  c.restore();
+}
+
+/** Mouth: a small smile, an open laugh (grin) or the speaking jaw from the voice. */
+function mouth(c: Ctx, frame: ShyraqFrame) {
+  const { p } = frame;
+  const jaw = Math.max(0, Math.min(1, frame.jaw ?? 0));
+  const shape = frame.shape ?? { round: 0, wide: 0, opening: 0, seal: 0 };
+  const open = Math.max(jaw, p.grin * .55);
+  c.save();
+  c.translate(p.skew * 3, 34);
+  if (open < .08) {
+    const smile = Math.max(-.4, Math.min(1.2, p.smile));
+    c.strokeStyle = "#8a3216"; c.lineWidth = 3.4; c.lineCap = "round";
+    c.beginPath(); c.moveTo(-10, 0); c.quadraticCurveTo(0, 10 * smile, 10, 0); c.stroke();
+  } else {
+    const w = 11 + 5 * shape.wide - 4 * shape.round, h = 4 + 13 * open;
+    c.fillStyle = "#a3341b";
+    c.beginPath(); c.moveTo(-w, -2); c.quadraticCurveTo(0, -4 + (p.smile > .6 ? 3 : 0), w, -2); c.quadraticCurveTo(w * .7, h, 0, h); c.quadraticCurveTo(-w * .7, h, -w, -2); c.fill();
+    c.fillStyle = "#ff8a74";
+    c.beginPath(); c.ellipse(0, h * .72, w * .45, h * .25, 0, 0, Math.PI * 2); c.fill();
   }
   c.restore();
 }
@@ -110,22 +141,32 @@ export function drawShyrak(c: Ctx, frame: ShyraqFrame, skin: Skin, look: { x: nu
   c.restore();
   if (skin.crown) crown(c);
 
-  // Cheeks.
+  // Cheeks: soft orange blush under the eyes.
   for (const side of [-1, 1]) {
-    const cheek = c.createRadialGradient(side * 44, 24, 2, side * 44, 24, 18);
-    cheek.addColorStop(0, skin.cheek + "cc"); cheek.addColorStop(1, skin.cheek + "00");
+    const cheek = c.createRadialGradient(side * 46, 26, 2, side * 46, 26, 22);
+    cheek.addColorStop(0, skin.cheek + "d9"); cheek.addColorStop(1, skin.cheek + "00");
+    c.globalAlpha = .55 + .45 * Math.min(1, p.blush);
     c.fillStyle = cheek;
-    c.beginPath(); c.ellipse(side * 44, 24, 20, 14, 0, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.ellipse(side * 46, 26, 24, 16, 0, 0, Math.PI * 2); c.fill();
   }
-  const open = 1 - Math.max(blink, p.lids * .9);
+  c.globalAlpha = 1;
+  const open = (1 - Math.max(blink, p.lids * .9)) * Math.min(1.2, p.eyes);
   const gaze = { x: Math.max(-1, Math.min(1, look.x + p.x / 30)), y: Math.max(-1, Math.min(1, look.y + p.y / 30)) };
-  eye(c, -24, 0, gaze, open, skin);
-  eye(c, 24, 0, gaze, open, skin);
-  // A small smile that follows the mood.
-  const smile = Math.max(0, Math.min(1.2, p.smile));
-  c.strokeStyle = "#7a3418"; c.lineWidth = 3.2; c.lineCap = "round";
-  c.beginPath(); c.moveTo(-8, 30); c.quadraticCurveTo(0, 30 + 8 * smile, 8, 30); c.stroke();
+  const happy = p.lids > .5 && p.curve > 0 ? p.lids : 0;
+  eye(c, -27, 2, gaze, open, skin, happy);
+  eye(c, 27, 2, gaze, p.wink > .5 ? 0 : open, skin, happy);
+  mouth(c, frame);
   c.restore();
+  if (frame.sleep) {
+    c.fillStyle = "#c9d6ff";
+    for (let i = 0; i < 2; i++) {
+      const t = (time * .45 + i * .5) % 1;
+      c.globalAlpha = Math.sin(t * Math.PI);
+      c.font = "bold " + (12 + t * 9) + "px system-ui, sans-serif";
+      c.fillText("z", 176 + 30 * t, 70 - 50 * t);
+    }
+    c.globalAlpha = 1;
+  }
 
   if (!still) {
     // A few sparks drifting up around him.
