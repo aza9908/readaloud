@@ -7,9 +7,18 @@ export function shelfLanguages(page) {
   return page.getByRole("group", { name: /^(Язык книг|Кітап тілі|Book language)$/ });
 }
 
-/** Tap the «Книги» tab and wait for the library. */
+/** Tap the «Книги» tab and wait for the library. In the campfire shell (VITE_SHELL=shyrak, the default)
+ * home has no tab bar: the shelf is Маркет → Сказки → «Вся полка». */
 export async function openShelf(page) {
-  await page.locator('.child-tab[data-tab="library"]').click();
+  const tab = page.locator('.child-tab[data-tab="library"]');
+  const market = page.locator(".sh-market-button");
+  await tab.or(market).first().waitFor();
+  if (await tab.count()) await tab.click();
+  else {
+    await market.click();
+    await page.locator("#sh-tab-tales").click();
+    await page.locator(".sh-market .sh-link").click();
+  }
   await page.waitForURL("**/library?profile=*");
 }
 

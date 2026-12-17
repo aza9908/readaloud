@@ -112,7 +112,7 @@ export default function ShyrakHome() {
   const talk = () => { setMode("talk"); chat.open(); };
 
   return <main lang={language} className="shyrak-home" data-mode={mode}>
-    <ForestScene label={c.talkMode} onMascot={talk} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
+    <ForestScene label={c.talkPrompt} onMascot={talk} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
       mascot={<ShyrakSprite skin={skin} mood={mode === "talk" ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">
