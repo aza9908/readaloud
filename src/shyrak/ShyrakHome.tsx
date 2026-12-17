@@ -62,7 +62,8 @@ export default function ShyrakHome() {
   const chat = useShyraqChat({ language, profileId, voice: guideVoice, title: current?.reason === "open" ? current.title : undefined });
 
   const [mode, setMode] = useState<Mode>("read");
-  const [market, setMarket] = useState(false);
+  // The reader's «Маркет» comes back here with ?market=1.
+  const [market, setMarket] = useState(() => new URLSearchParams(window.location.search).get("market") === "1");
   const [quest, setQuest] = useState(false);
   const [intro, setIntro] = useState(() => !introSeen());
   const [sound, setSound] = useState(soundWanted);
