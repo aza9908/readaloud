@@ -12,6 +12,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import "./shyrak.css";
 import "./reader.css";
+import "./art.css";
 import { useAuth } from "@/hooks/useAuth";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { getSessions } from "@/lib/firestore";
@@ -25,7 +26,7 @@ import type { Book, ChildProfile, Language, ReadingSession } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
 import { levelFor, xpFor } from "./progress";
 import { SHYRAK_ASSETS } from "./assets";
-import { CoinPill, FlameIcon, Hourglass, LevelBadge, QuestScroll, RoundButton, WoodButton } from "./ui";
+import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, QuestScroll, RoundButton, WoodButton } from "./ui";
 
 const QuestModal = lazy(() => import("./QuestModal"));
 
@@ -121,8 +122,8 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       </div>
       <div className="sh-hud-right">
         <div className="sh-hud-row sh-wallet">
-          <CoinPill coins={p.coins} label={c.coins(p.coins)} />
-          <WoodButton className="sh-market-button" onClick={p.toMarket}>{c.market}</WoodButton>
+          <CoinMedallion coins={p.coins} label={c.coins(p.coins)} />
+          <MarketButton label={c.market} language={p.guideLanguage} onClick={p.toMarket} />
         </div>
         <div className="sh-hud-row sh-modes" role="group">
           <RoundButton icon="book" tone="wood" label={c.readMode} active pressed onClick={() => document.getElementById("reader-passage")?.focus()} />

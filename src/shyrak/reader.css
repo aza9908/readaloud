@@ -132,7 +132,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .reader-pause { bottom: calc(var(--pad-b) + 22px); }
   .sh-edge { width: 44px; height: 44px; }
 }
-@media (orientation: landscape) and (min-width: 1200px) and (min-height: 700px) {
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --mic: 108px; --dock-h: 165px; }
   .sh-reader-guide .shyraq-says-bubble { font-size: 19px; }
 }
@@ -199,3 +199,6 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .re
   .sh-reader-actions .sh-more { justify-self: start; }
   .sh-reader-actions .sh-scroll { justify-self: end; }
 }
+/* As in the prototype: the text stands on the scene with no card behind it, in a medium weight. */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-frame .sh-reader-page .reading-canvas { background: none; border: 0; box-shadow: none; padding: 0; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-frame .sh-reader-page .reading-canvas .karaoke-word { font-weight: 600; }

@@ -8,6 +8,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import "./shyrak.css";
+import "./art.css";
 import "./light.css";
 import { useAuth } from "@/hooks/useAuth";
 import { useShelfBooks } from "@/hooks/useShelfBooks";
@@ -32,7 +33,7 @@ import { levelFor, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
-import { CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, WoodButton } from "./ui";
+import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, WoodButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
 import { introSeen, wornSkin } from "./state";
 
@@ -134,8 +135,8 @@ export default function ShyrakHome() {
       </div>
       <div className="sh-hud-right">
         <div className="sh-hud-row sh-wallet">
-          <CoinPill coins={coins} label={c.coins(coins)} />
-          <WoodButton className="sh-market-button" onClick={() => setMarket(true)}>{c.market}</WoodButton>
+          <CoinMedallion coins={coins} label={c.coins(coins)} />
+          <MarketButton label={c.market} language={language} onClick={() => setMarket(true)} />
         </div>
         <div className="sh-hud-row sh-modes" role="group">
           <RoundButton icon="book" tone="wood" label={c.readMode} active={mode === "read"} pressed={mode === "read"} onClick={() => setMode("read")} />
