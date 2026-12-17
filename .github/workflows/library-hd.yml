@@ -1,0 +1,61 @@
+# Sharp library pictures: Real-ESRGAN x4plus (official weights, CPU) on every picture of
+# src/assets/library (960x640 -> 3840 master), delivered as 1600 and 2400 px WebP. Sharded over a matrix;
+# results are committed to sr/output/library-hd/ on this branch. Trigger: push sr/library/request.txt.
+name: library-hd
+on:
+  push:
+    branches: ["assets/bookser-sr"]
+    paths: ["sr/library/request.txt", ".github/workflows/library-hd.yml"]
+  workflow_dispatch:
+concurrency: { group: library-hd, cancel-in-progress: false }
+permissions: { contents: write }
+env:
+  SHARDS: 20
+jobs:
+  upscale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu && pip install --quiet pillow numpy
+      - name: Weights (sha256-checked)
+        run: |
+          curl -fsSL -o x4.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth
+          echo "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1  x4.pth" | sha256sum -c -
+      - name: This shard's pictures
+        run: |
+          git fetch -q origin "+refs/heads/$(head -1 sr/library/request.txt):refs/remotes/origin/src"
+          git archive origin/src src/assets/library | tar -x -C /tmp
+          mkdir -p in
+          i=0; for f in /tmp/src/assets/library/*.webp; do
+            if [ $((i % SHARDS)) -eq ${{ matrix.shard }} ]; then
+              k=$(basename "$f" .webp)
+              [ -f "sr/output/library-hd/$k-2400.webp" ] || python -c "from PIL import Image; Image.open('$f').convert('RGB').save('in/$k.png')"
+            fi; i=$((i+1)); done
+          ls in | wc -l
+          python scripts/shyrak-media/sr.py x4plus x4.pth in masters --tile 256
+          python scripts/shyrak-media/library_hd.py masters out "$(sed -n 2p sr/library/request.txt)"
+      - uses: actions/upload-artifact@v4
+        with: { name: "lib-${{ matrix.shard }}", path: out/, retention-days: 3, if-no-files-found: ignore }
+  commit:
+    needs: upscale
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl, pattern: "lib-*", merge-multiple: true }
+      - run: |
+          mkdir -p sr/output/library-hd && cp dl/*.webp sr/output/library-hd/ 2>/dev/null || true
+          ls sr/output/library-hd | wc -l
+          git config user.name "bookser-sr"; git config user.email "actions@users.noreply.github.com"
+          git add sr/output/library-hd
+          git commit -m "Library pictures: Real-ESRGAN x4plus, 1600/2400 WebP (run ${{ github.run_id }})" || exit 0
+          for i in 1 2 3 4 5; do git pull --rebase -q origin assets/bookser-sr && git push origin HEAD:assets/bookser-sr && break; sleep 8; done
