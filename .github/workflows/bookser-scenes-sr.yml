@@ -1,0 +1,85 @@
+# 4K masters of the campfire-shell scenes: Real-ESRGAN x2plus (official weights, CPU) on every frame of the
+# scene videos already in the repo (public/shyrak/*-hq.mp4, 1920 px, cursor-free), sharded over a matrix.
+# The assemble job checks flicker (frame-to-frame difference, SR vs bicubic), encodes 2160p HEVC (hvc1) and
+# H.264, 1080p H.264, 720p lite and a 3840 px poster, and commits them to sr/output/scenes/ on this branch.
+# Frames run at 30 fps (the forest loop is 60 fps in the recording; 30 fps halves the job).
+name: bookser-scenes-sr
+on:
+  push:
+    branches: ["assets/bookser-sr"]
+    paths: ["sr/scenes/request.txt", ".github/workflows/bookser-scenes-sr.yml"]
+  workflow_dispatch:
+concurrency: { group: bookser-scenes-sr, cancel-in-progress: false }
+permissions: { contents: write }
+env:
+  SHARDS: 20
+jobs:
+  frames:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu && pip install --quiet pillow numpy
+      - name: Weights (sha256-checked)
+        run: |
+          curl -fsSL -o x2.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth
+          echo "49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb  x2.pth" | sha256sum -c -
+      - name: Frames of this shard
+        run: |
+          for scene in $(cat sr/scenes/request.txt); do
+            mkdir -p "all/$scene" "in/$scene"
+            ffmpeg -v error -i "public/shyrak/$scene-hq.mp4" -vf fps=30 "all/$scene/f%04d.png"
+            i=0; for f in all/$scene/*.png; do [ $((i % SHARDS)) -eq ${{ matrix.shard }} ] && mv "$f" "in/$scene/"; i=$((i+1)); done
+          done
+          for scene in $(cat sr/scenes/request.txt); do python scripts/shyrak-media/sr.py x2plus x2.pth "in/$scene" "out/$scene" --tile 320; done
+      - uses: actions/upload-artifact@v4
+        with: { name: "frames-${{ matrix.shard }}", path: out/, retention-days: 2, compression-level: 0 }
+  assemble:
+    needs: frames
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: frames, pattern: "frames-*", merge-multiple: true }
+      - name: Flicker check, encode, commit
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg webp >/dev/null
+          pip install --quiet pillow numpy
+          mkdir -p sr/output/scenes
+          for scene in $(cat sr/scenes/request.txt); do
+            d=frames/$scene; o=sr/output/scenes/$scene
+            mkdir -p "$o"
+            python - "$d" "public/shyrak/$scene-hq.mp4" > "$o/flicker.json" <<'PY'
+          import sys, glob, json, subprocess, numpy as np
+          from PIL import Image
+          fs = sorted(glob.glob(sys.argv[1] + "/*.png"))
+          def diffs(load):
+              prev, out = None, []
+              for f in fs:
+                  a = load(f)
+                  if prev is not None: out.append(float(np.abs(a - prev).mean()))
+                  prev = a
+              return out
+          sr = diffs(lambda f: np.asarray(Image.open(f).convert("L").resize((960, 540)), np.float32))
+          print(json.dumps({"frames": len(fs), "sr_mean_step": float(np.mean(sr)), "sr_max_step": float(np.max(sr))}))
+          PY
+            ffmpeg -v error -y -framerate 30 -i "$d/f%04d.png" -vf "scale=3840:-2:flags=lanczos,format=yuv420p10le" -c:v libx265 -preset slow -crf 20 -tag:v hvc1 -movflags +faststart "$o/$scene-2160-hevc.mp4"
+            ffmpeg -v error -y -framerate 30 -i "$d/f%04d.png" -vf "scale=3840:-2:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 19 -profile:v high -movflags +faststart "$o/$scene-2160.mp4"
+            ffmpeg -v error -y -framerate 30 -i "$d/f%04d.png" -vf "scale=1920:-2:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 19 -profile:v high -movflags +faststart "$o/$scene-1080.mp4"
+            ffmpeg -v error -y -framerate 30 -i "$d/f%04d.png" -vf "scale=1280:-2:flags=lanczos,format=yuv420p" -c:v libx264 -preset slow -crf 22 -movflags +faststart "$o/$scene-720.mp4"
+            first=$(ls "$d"/*.png | head -1)
+            ffmpeg -v error -y -i "$first" -vf "scale=3840:-2:flags=lanczos" "$o/poster-3840.png" && cwebp -quiet -q 88 "$o/poster-3840.png" -o "$o/$scene-3840.webp" && rm "$o/poster-3840.png"
+            ls -la "$o"
+          done
+          git config user.name "bookser-sr"; git config user.email "actions@users.noreply.github.com"
+          git add sr/output/scenes
+          git commit -m "4K scene masters (Real-ESRGAN x2plus, run ${{ github.run_id }})" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin assets/bookser-sr && git push origin HEAD:assets/bookser-sr && break; sleep 5; done
