@@ -52,6 +52,12 @@ def mb(n):
     return f"{n / 1048576:.1f} MB"
 
 
+firebase_path = os.path.join(app, "GoogleService-Info.plist")
+firebase = plistlib.load(open(firebase_path, "rb")) if os.path.exists(firebase_path) else None
+schemes = [x for t in info.get("CFBundleURLTypes", []) for x in t.get("CFBundleURLSchemes", [])]
+google_scheme = bool(firebase and firebase.get("REVERSED_CLIENT_ID") in schemes)
+firebase_ok = bool(firebase and firebase.get("BUNDLE_ID") == info.get("CFBundleIdentifier"))
+
 ents = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", app], capture_output=True)
 try:
     entitlements = sorted(plistlib.loads(ents.stdout).keys()) if ents.stdout.strip() else []
@@ -59,6 +65,10 @@ except Exception:
     entitlements = []
 
 print("# Bookser iOS build report\n")
+if not (firebase_ok and google_scheme):
+    print("> **WARNING: Firebase config or the Google URL scheme is absent. Apple and Google sign-in will fail;"
+          " do not submit this build. Add the IOS_GOOGLE_SERVICE_INFO_PLIST_B64 secret and rerun"
+          " (docs/appstore/RELEASE-2.1.0.md).**\n")
 rows = [
     ("Bundle ID", info.get("CFBundleIdentifier")),
     ("Display name", info.get("CFBundleDisplayName")),
@@ -75,7 +85,8 @@ rows = [
     ("Privacy manifest (PrivacyInfo.xcprivacy)", "present" if os.path.exists(os.path.join(app, "PrivacyInfo.xcprivacy")) else "MISSING"),
     ("Entitlements (ad-hoc/team signature)", ", ".join(entitlements) or "none"),
     ("Signing identity in archive", meta.get("ApplicationProperties", {}).get("SigningIdentity", "none (unsigned)")),
-    ("GoogleService-Info.plist", "present" if os.path.exists(os.path.join(app, "GoogleService-Info.plist")) else "MISSING: Apple/Google sign-in will fail, guest only"),
+    ("Firebase config", ("present" if firebase_ok else "present, WRONG bundle id") if firebase else "absent: Apple/Google sign-in will fail, guest only"),
+    ("Google URL scheme", "present" if google_scheme else "absent"),
     ("Orientations iPhone", ", ".join(o.replace("UIInterfaceOrientation", "") for o in info.get("UISupportedInterfaceOrientations", []))),
     ("Orientations iPad", ", ".join(o.replace("UIInterfaceOrientation", "") for o in info.get("UISupportedInterfaceOrientations~ipad", []))),
     ("Required device capabilities", ", ".join(info.get("UIRequiredDeviceCapabilities", []))),
@@ -105,6 +116,10 @@ if not os.path.exists(os.path.join(app, "PrivacyInfo.xcprivacy")):
     problems.append("PrivacyInfo.xcprivacy missing")
 if not os.path.exists(os.path.join(app, "public", "index.html")):
     problems.append("web bundle missing (public/index.html)")
+if firebase and not firebase_ok:
+    problems.append("GoogleService-Info.plist is for another bundle id")
+if firebase and not google_scheme:
+    problems.append("Firebase config is in the app but the Google URL scheme is not in Info.plist")
 if info.get("CFBundleDisplayName") != "Bookser":
     problems.append("display name is not Bookser")
 

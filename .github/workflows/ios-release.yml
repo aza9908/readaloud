@@ -9,7 +9,9 @@
 #
 # Web build: scripts/build-ios.mjs (same flags as the production VPS build: VITE_BOOKSER_LOCAL_DATA=1,
 # VITE_KAZAKH_ASR=1, plus VITE_APPLE_SIGN_IN=1); the app talks to https://bookser.airl.kz.
-# No secrets, certificates or provisioning profiles are used. Guide: docs/appstore/RELEASE-*.md.
+# No certificates or provisioning profiles are used. One optional secret: IOS_GOOGLE_SERVICE_INFO_PLIST_B64
+# (base64 of the Firebase GoogleService-Info.plist for kz.bookser.app, kept out of the public repo); without
+# it the build passes but Apple/Google sign-in do not work and the summary warns. Guide: docs/appstore/RELEASE-*.md.
 name: iOS release archive
 
 on:
@@ -51,6 +53,24 @@ jobs:
           SDK_VERSION=$(DEVELOPER_DIR="$XCODE/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version)
           test "${SDK_VERSION%%.*}" -ge 26
       - run: npm ci --no-audit --no-fund
+      - name: Firebase config from the secret (optional)
+        env:
+          PLIST_B64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST_B64 }}
+        run: |
+          if [ -z "$PLIST_B64" ]; then
+            echo "::warning title=Firebase config absent::Secret IOS_GOOGLE_SERVICE_INFO_PLIST_B64 is not set. Apple and Google sign-in will NOT work in this build; do not submit it."
+            exit 0
+          fi
+          FILE="$RUNNER_TEMP/GoogleService-Info.plist"
+          printf '%s' "$PLIST_B64" | base64 --decode > "$FILE"
+          plutil -lint -s "$FILE"
+          # Keep every value out of the logs.
+          for key in API_KEY CLIENT_ID REVERSED_CLIENT_ID GOOGLE_APP_ID GCM_SENDER_ID PROJECT_ID STORAGE_BUCKET; do
+            value=$(/usr/libexec/PlistBuddy -c "Print :$key" "$FILE" 2>/dev/null || true)
+            [ -n "$value" ] && echo "::add-mask::$value"
+          done
+          echo "GOOGLE_SERVICE_INFO=$FILE" >> "$GITHUB_ENV"
+          echo "Firebase config: decoded from the secret"
       - name: Archive (web build, cap sync ios, xcodebuild archive, unsigned)
         run: sh scripts/ios-archive.sh
       - name: Build report
@@ -58,12 +78,17 @@ jobs:
           mkdir -p "$OUT/report"
           python3 scripts/ios-build-report.py "$OUT/Bookser.xcarchive" | tee "$OUT/report/build-report.md"
           cat "$OUT/report/build-report.md" >> "$GITHUB_STEP_SUMMARY"
+          if grep -q "| Firebase config | absent" "$OUT/report/build-report.md"; then
+            echo "::warning title=Firebase config absent::This archive has no GoogleService-Info.plist: Apple and Google sign-in fail, guest entry only. Add the IOS_GOOGLE_SERVICE_INFO_PLIST_B64 secret and rerun before submitting."
+          fi
       - name: Pack the archive
         run: ditto -c -k --sequesterRsrc --keepParent "$OUT/Bookser.xcarchive" "$OUT/Bookser.xcarchive.zip"
       - name: Pack the Xcode project
         run: |
           STAGE="$OUT/stage/Bookser-ios-project"
           mkdir -p "$STAGE/node_modules"
+          # The Firebase config (if any) stays in the project so Xcode builds the same app; it is also inside
+          # the archive, as in every shipped app.
           rsync -a --exclude DerivedData --exclude build --exclude xcuserdata ios "$STAGE/"
           # Local Swift packages of the Capacitor plugins (CapApp-SPM/Package.swift points into node_modules).
           for pkg in @capacitor-firebase/authentication @capacitor/preferences @revenuecat/purchases-capacitor @revenuecat/purchases-capacitor-ui @capacitor/ios; do
@@ -77,9 +102,11 @@ jobs:
           Bookser iOS project, commit $GITHUB_SHA. The web app is already in ios/App/App/public.
           1. Open ios/App/App.xcodeproj in Xcode 26 or newer (Swift packages resolve on first open).
           2. Target App -> Signing & Capabilities -> Team: your team; Automatically manage signing on.
+             If ios/App/App/GoogleService-Info.plist is missing, put the file there (or drag it into the App
+             group, target App checked); the "Firebase config" build phase adds it and the Google URL scheme.
           3. Destination: Any iOS Device (arm64). Product -> Archive.
           4. Organizer -> Distribute App -> App Store Connect -> Upload.
-          Same from Terminal: TEAM_ID=<your team id> SKIP_WEB=1 sh scripts/ios-archive.sh
+          Same from Terminal: TEAM_ID=<your team id> SKIP_WEB=1 GOOGLE_SERVICE_INFO=<path> sh scripts/ios-archive.sh
           EOF
           (cd "$OUT/stage" && ditto -c -k --sequesterRsrc --keepParent Bookser-ios-project "$OUT/Bookser-ios-project.zip")
           ls -lh "$OUT"/*.zip

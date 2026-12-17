@@ -20,6 +20,19 @@
 - `Bookser-ios-project` → `Bookser-ios-project.zip`: весь проект Xcode, веб-часть уже внутри (`ios/App/App/public`), плагины Capacitor в `node_modules`. Запасной путь, если Organizer не примет архив.
 - `Bookser-ios-build-report`: Bundle ID, версия, сборка, размер, тексты разрешений, результаты проверок.
 
+## Firebase config (вход через Apple и Google)
+
+`GoogleService-Info.plist` (Firebase, iOS-приложение `kz.bookser.app`) в git не хранится: репозиторий публичный, файл в `.gitignore`. Без него сборка проходит, но кнопки «Войти через Apple/Google» возвращают ошибку; отчёт сборки и сводка запуска об этом предупреждают («Firebase config: absent»). Отправлять такую сборку нельзя.
+
+Подключить одним из двух способов:
+
+- **(a) Секрет GitHub (рекомендуется, делает владелец репозитория).** На Mac: `base64 -i GoogleService-Info.plist | pbcopy`. GitHub → репозиторий → Settings → Secrets and variables → Actions → **New repository secret**: имя `IOS_GOOGLE_SERVICE_INFO_PLIST_B64`, значение из буфера. Затем Actions → iOS release archive → Run workflow (ветка `ios-release/2.1.0`) или новый push в неё. В отчёте сборки должно стать «Firebase config: present» и «Google URL scheme: present».
+- **(b) Вручную в Xcode (Жанибек, путь через `Bookser-ios-project.zip`).** Положить файл в `ios/App/App/` (или перетащить в группу App, галочка target App) и сделать Archive. URL scheme `REVERSED_CLIENT_ID` вручную добавлять не нужно: фаза сборки «Firebase config (optional)» (`ios/App/build-phases/firebase-config.sh`) кладёт файл в приложение и сама добавляет схему в собранный Info.plist. На Mac одной командой: `TEAM_ID=<Team ID> SKIP_WEB=1 GOOGLE_SERVICE_INFO=/путь/GoogleService-Info.plist sh scripts/ios-archive.sh`.
+
+Файл окажется внутри архива и приложения (так в любом приложении с Firebase). Артефакты публичного репозитория может скачать любой вошедший в GitHub пользователь: после загрузки в App Store Connect артефакты запуска с файлом лучше удалить (страница запуска → Artifacts → корзина).
+
+Также в Firebase: Authentication → Sign-in method → включены Apple и Google (`docs/APP_STORE.md`, раздел 7).
+
 ## Шаги для Жанибека
 
 1. Открыть страницу запуска в GitHub, скачать `Bookser.xcarchive`, распаковать (получится `Bookser.xcarchive`).
@@ -107,10 +120,10 @@ no purchases in this version. Backend: https://bookser.airl.kz (available 24/7).
 Contact: <name>, <phone with country code>, <email>
 ```
 
-Если в сборку добавлен `GoogleService-Info.plist`, в Sign-In Information можно дать отдельный Google-аккаунт для проверки; без него используйте гостевой вход (см. пробелы ниже).
+В Sign-In Information можно дать отдельный Google-аккаунт для проверки (только для сборки с Firebase config); гостевой вход работает всегда.
 
 ## Что проверить перед отправкой (найденные пробелы)
 
-1. **`ios/App/App/GoogleService-Info.plist` нет в репозитории.** Кнопки «Войти через Apple» и «Войти через Google» в приложении покажутся, но вернут ошибку; гостевой вход работает. Проверяющий, нажавший Apple, отклонит по 2.1. Решение: добавить файл из Firebase (iOS-приложение `kz.bookser.app`, `docs/APP_STORE.md` раздел 7) и перезапустить workflow; либо явно написать в Review Notes про гостевой вход (рискованно).
+1. **Firebase config.** Пока секрет `IOS_GOOGLE_SERVICE_INFO_PLIST_B64` не добавлен, архив из Actions без `GoogleService-Info.plist`: кнопки Apple/Google вернут ошибку, проверяющий отклонит по 2.1. Добавить секрет (раздел «Firebase config» выше) и пересобрать.
 2. Описание без абзаца о подписке (оплата выключена), см. выше.
 3. Скриншоты сняты в браузере с реального приложения на тестовых данных (Playwright, `scripts/appstore-screens.mjs`); перед загрузкой посмотреть на iPhone, что экраны совпадают со сборкой.
