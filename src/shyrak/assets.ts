@@ -23,6 +23,8 @@ export const SHYRAK_ASSETS = {
   forest: scene("scene-forest"),
   /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
+  /** Intro line 5: the owner's screenshot 02 (Bookser at the moonlit window), a still. */
+  introWindow: { hq: [], lite: [], poster: BASE + "intro-5.webp" } as SceneMedia,
   /** Seamless campfire crackle cut from the recordings. Ogg/FLAC first: AAC adds a gap at the loop point. */
   fireAudio: [BASE + "fire-loop.ogg", BASE + "fire-loop.flac", BASE + "fire-loop.m4a"],
   /** Market pictures of Shyraq's five flames (cut from the recording); the canvas rig draws a missing one. */

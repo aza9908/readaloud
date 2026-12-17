@@ -42,13 +42,13 @@ function MoonWindow() {
 }
 
 /** One picture per line of the story: the recorded scenes, the drawn window, then the forest. */
-const SCENES: ({ media: SceneMedia; drawn: () => JSX.Element } | { media: null; drawn: (() => JSX.Element) | null })[] = [
+const SCENES: { media: SceneMedia | null; drawn: (() => JSX.Element) | null }[] = [
   { media: SHYRAK_ASSETS.intro[0], drawn: MoonWindow },
   { media: SHYRAK_ASSETS.intro[1], drawn: Bedroom },
   { media: SHYRAK_ASSETS.intro[2], drawn: Bedroom },
   { media: SHYRAK_ASSETS.intro[3], drawn: Bedroom },
-  { media: null, drawn: MoonWindow },
-  { media: null, drawn: null },
+  { media: SHYRAK_ASSETS.introWindow, drawn: MoonWindow },
+  { media: SHYRAK_ASSETS.forest, drawn: null },
 ];
 const WORD_MS = 380;
 

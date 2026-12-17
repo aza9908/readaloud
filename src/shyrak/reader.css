@@ -114,7 +114,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 .sh-type { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 14px; background: #140c07; border: 2px solid #4a3020; }
 .sh-type button { width: 48px; height: 48px; display: grid; place-items: center; color: #fff3dc; border-radius: 12px; }
 .sh-type button:disabled { opacity: .4; }
-.sh-type output { font: 900 18px var(--sh-ui); }
+.sh-type output { font: 800 18px var(--sh-ui); }
 #sh-more-menu .sh-more-link { position: relative; inset: auto; transform: none; justify-self: start; min-height: 44px; color: #ffd98a; text-decoration: underline; text-underline-offset: 3px; }
 
 /* Short landscape phones */

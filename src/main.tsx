@@ -19,8 +19,10 @@ import "./literacy.css";
 import { SHELL } from "./lib/shell";
 import { applyAppearance, appearance } from "./lib/appearance";
 // The campfire shell: tokens and the reader's look (small); its fonts load only where they are used.
-import "@fontsource/nunito/800.css";
-import "@fontsource/nunito/900.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/inter/800.css";
 import "@fontsource/roboto-slab/700.css";
 import "./shyrak/theme.css";
 import { installTapSounds } from "./lib/tapSound";
