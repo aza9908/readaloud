@@ -1,3 +1,4 @@
+import { readAloudIfAsked } from "./fixtures/readMode.mjs";
 import assert from "node:assert/strict";
 import { openShelf } from "./childShell.browser.mjs";
 
@@ -51,7 +52,7 @@ export async function checkKazakhPronunciation(page, base, inspect) {
   await page.getByRole("button", { name: /Ару.*7 лет/ }).click();
   await openShelf(page);
   await page.getByRole("button", { name: /Қазақша/ }).first().click();
-  await page.locator('[data-book-id="hare"] .shelf-choice').click();
+  await page.locator('[data-book-id="hare"] .shelf-choice').click(); await readAloudIfAsked(page);
   await page.evaluate(installMicrophone);
   await page.getByRole("button", { name: /^(Читать вслух|Дауыстап оқу)$/ }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Читать фразу" }).count(), 0);
