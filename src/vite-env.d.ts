@@ -18,6 +18,7 @@ interface ImportMetaEnv {
   readonly VITE_SUBSCRIBE_URL?: string;
   /** "1" once Apple is enabled in Firebase Auth → Sign-in method. */
   readonly VITE_APPLE_SIGN_IN?: string;
+  readonly VITE_APPLE_WEB_SIGNIN?: string;
   /** Numeric id of the Telegram login bot (the part of its token before ":"). */
   readonly VITE_TELEGRAM_BOT_ID?: string;
   /** Child-facing shell: "shyrak" (default, the campfire shell) or "classic" (rollback). */

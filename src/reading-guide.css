@@ -1110,3 +1110,14 @@
   .reader-command-group .reader-jump:not(.reader-cancel) { min-width: 3rem; padding-inline: .25rem; font-size: .75rem; }
   .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button) { font-size: .75rem; }
 }
+
+/* «Входим…»: Bookser over the welcome page while Google or Apple sign the parent in (also on the way
+   back from the same-tab redirect), so the family never sees a blank page or Firebase's loader. */
+.sign-in-progress { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 12px;
+  padding: 24px; text-align: center; background: var(--canvas, #fdf3e3); }
+.sign-in-progress-title { margin: 8px 0 0; color: var(--ink); font: 800 1.75rem/1.2 var(--font-display); }
+.sign-in-progress-hint { margin: 0; color: var(--muted); font: 600 1.0625rem/1.4 var(--font-system, inherit); }
+@media (prefers-reduced-motion: no-preference) {
+  .sign-in-progress { animation: sign-in-fade .2s ease-out both; }
+}
+@keyframes sign-in-fade { from { opacity: 0; } }

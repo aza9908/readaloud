@@ -86,7 +86,7 @@ function useFirebaseAuth() {
 
   const logout = () => signOut(auth);
 
-  return { user, loading, busy, error, login, loginAsGuest, logout };
+  return { user, loading, busy, signingIn: busy, error, login, loginAsGuest, logout };
 }
 
 export const useAuth = LOCAL_DATA && !LEGACY_HOST ? useLocalAuth : useFirebaseAuth;

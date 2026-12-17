@@ -16,10 +16,10 @@ const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(asy
     }) },
   })).code));
 
-function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false } = {}) {
+function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, redirectFails } = {}) {
   const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
   if (migrated) values.set(migration, "1");
-  if (returning) values.set(redirect, "1");
+  if (returning) values.set(redirect, returning === true ? "1" : returning);
   const storage = { getItem: k => values.get(k) ?? null, setItem: (k,v) => values.set(k,v), removeItem: k => values.delete(k) };
   const apps = [], auths = new Map(), warmed = [], calls = [];
   const popup = Promise.withResolvers(), session = Promise.withResolvers();
@@ -41,21 +41,32 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
     "firebase/app": { getApps: () => apps, initializeApp(_, name) { const app = { name }; apps.push(app); return app; } },
     "firebase/auth": {
       browserPopupRedirectResolver: "resolver", indexedDBLocalPersistence: "db", browserLocalPersistence: "local", browserSessionPersistence: "session",
-      initializeAuth: init, getAuth: app => init(app), GoogleAuthProvider: class {},
+      initializeAuth: init, getAuth: app => init(app), GoogleAuthProvider: class { id = "google.com"; },
       getRedirectResult(auth) {
         assert.equal(auth, auths.get(helper));
         calls.push("redirect");
         return result ?? { user: user("parent"), providerId: "apple.com" };
       },
       signOut: async () => {},
+      async signInWithRedirect(auth, provider) {
+        assert.equal(auth, auths.get(helper));
+        calls.push("leave:" + provider.id);
+        if (redirectFails) throw Object.assign(new Error("not allowed"), { code: redirectFails });
+        return new Promise(() => {}); // The page leaves.
+      },
     },
     "firebase/firestore": { getFirestore: () => ({}) },
     "react": { useSyncExternalStore: (_,snapshot) => snapshot(), useEffect: fn => fn() },
     "./platform": { isNativeApp: native },
     "./localData": { LOCAL_DATA: true, LEGACY_HOST: legacy },
     "./useGuidePreferences": { useGuidePreferences: () => ({ language: "ru" }) },
-    "@/lib/accessCopy": { AUTH_ERRORS: { restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, guest: { ru: "guest error" } } },
-    "@/lib/parentSignIn": { firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name) },
+    "@/lib/accessCopy": {
+      AUTH_ERRORS: { restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, apple: { ru: "apple error" },
+        appleDisabled: { ru: "apple is not switched on" }, disabled: { ru: "disabled" }, guest: { ru: "guest error" } },
+      providerProblem: (code, provider) => code === "auth/operation-not-allowed" ? (provider === "apple" ? "appleDisabled" : "disabled") : code === "auth/popup-closed-by-user" ? null : provider,
+    },
+    "@/lib/parentSignIn": { firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name),
+      sameSiteAuth: () => sameSite, firebaseProvider: name => ({ id: name + ".com" }) },
     "@/lib/localData": {
       async localRequest(route, data) {
         if (route === "session") { calls.push(route); await session.promise; return live; }
@@ -205,4 +216,39 @@ test("a failed redirect cannot reveal the previous family early or discard a ver
   assert.equal(f.view().loading, false);
   assert.equal(f.view().error, "login error");
   assert(!f.calls.some(c => c.startsWith("exchange:")));
+});
+
+test("with the auth domain on this site, Google and Apple go by a same-tab redirect behind «Входим…»", async () => {
+  for (const provider of ["google", "apple"]) {
+    const f = fixture({ sameSite: true, signIn: () => { throw new Error("no popup on the same-site flow"); } });
+    f.view(); f.session.resolve(); await tick();
+    void f.view().login(provider);
+    await tick();
+    assert.ok(f.calls.includes("leave:" + provider + ".com"));
+    assert.equal(f.values.get(redirect), provider, "the provider is remembered for the way back");
+    assert.equal(f.view().signingIn, true);
+    assert.equal(f.view().busy, true);
+  }
+});
+
+test("Apple not switched on: a clear sentence, no raw Firebase error, and the page can be used again", async () => {
+  const f = fixture({ sameSite: true, redirectFails: "auth/operation-not-allowed" });
+  f.view(); f.session.resolve(); await tick();
+  await f.view().login("apple");
+  assert.equal(f.view().error, "apple is not switched on");
+  assert.equal(f.view().signingIn, false);
+  assert.equal(f.view().busy, false);
+  assert.equal(f.values.has(redirect), false);
+});
+
+test("the way back from an Apple redirect shows «Входим…» until the family is open", async () => {
+  const result = Promise.withResolvers();
+  const f = fixture({ returning: "apple", result: result.promise });
+  f.view();
+  assert.equal(f.view().signingIn, true);
+  f.session.resolve(); await tick();
+  result.resolve({ user: user("parent"), providerId: "apple.com" }); await tick(); await tick();
+  assert.equal(f.view().user.uid, "parent");
+  assert.equal(f.view().signingIn, false);
+  assert.ok(f.calls.includes("parent:apple"));
 });

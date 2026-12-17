@@ -127,8 +127,8 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 Что настроить (Firebase Console → проект `readai-4f87b`):
 
 1. **iOS-приложение в Firebase.** Project settings → Your apps → Add app → iOS. Bundle ID `kz.bookser.app`, App Store ID можно добавить позже. Скачать **GoogleService-Info.plist** и положить в `ios/App/App/` (закоммитить можно: как и веб-конфиг, файл не секретный; доступ к данным защищают правила и сервер). Для Xcode Cloud файл должен быть в репозитории.
-2. **Sign in with Apple.** Authentication → Sign-in method → Apple → Enable. Для нативного входа из iOS-приложения больше ничего не нужно. Для входа через Apple **на сайте** (`VITE_APPLE_SIGN_IN=1` в веб-сборке) дополнительно:
-   - developer.apple.com → Identifiers → «+» → **Services ID**, например `kz.bookser.web`, включить Sign in with Apple, Configure: Primary App ID `kz.bookser.app`, Domains `readai-4f87b.firebaseapp.com`, `bookser.airl.kz`, Return URL `https://readai-4f87b.firebaseapp.com/__/auth/handler`;
+2. **Sign in with Apple.** Authentication → Sign-in method → Apple → Enable. Для нативного входа из iOS-приложения больше ничего не нужно. Для входа через Apple **на сайте** (переменная репозитория `VITE_APPLE_WEB_SIGNIN=1`, прежнее имя `VITE_APPLE_SIGN_IN`) дополнительно, по шагам в `docs/AUTH_DOMAIN.md`:
+   - developer.apple.com → Identifiers → «+» → **Services ID**, например `kz.bookser.web`, включить Sign in with Apple, Configure: Primary App ID `kz.bookser.app`, Domains `readai-4f87b.firebaseapp.com`, `bookser.airl.kz`, Return URLs `https://readai-4f87b.firebaseapp.com/__/auth/handler` и `https://bookser.airl.kz/__/auth/handler`;
    - Keys → «+» → ключ с Sign in with Apple, скачать `.p8` один раз, записать Key ID и Team ID;
    - в Firebase в настройках провайдера Apple вписать Services ID, Team ID, Key ID и содержимое `.p8` (OAuth code flow). Инструкция Firebase: https://firebase.google.com/docs/auth/web/apple
    - Authentication → Settings → Authorized domains: `bookser.airl.kz`, `readai-4f87b.web.app`.

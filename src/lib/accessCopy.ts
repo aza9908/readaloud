@@ -38,6 +38,11 @@ export const AUTH_ERRORS = {
     kk: "Apple арқылы кіру мүмкін болмады. Safari браузерінде қайталап көріңіз.",
     en: "We couldn’t sign you in with Apple. Try again in Safari.",
   },
+  appleDisabled: {
+    ru: "Вход через Apple на сайте ещё не включён. Войдите через Google или откройте приложение Bookser на iPhone.",
+    kk: "Сайтта Apple арқылы кіру әлі қосылмаған. Google арқылы кіріңіз немесе iPhone-дағы Bookser қолданбасын ашыңыз.",
+    en: "Sign in with Apple isn’t switched on for the website yet. Sign in with Google or open the Bookser app on iPhone.",
+  },
   telegram: {
     ru: "Не удалось войти через Telegram. Подтвердите вход в Telegram и попробуйте ещё раз.",
     kk: "Telegram арқылы кіру мүмкін болмады. Telegram қолданбасында кіруді растап, қайталап көріңіз.",
@@ -75,6 +80,24 @@ export const AUTH_ERRORS = {
   },
 } satisfies Record<string, Record<Language, string>>;
 export type AuthProblem = keyof typeof AUTH_ERRORS;
+
+/** A provider error from Google or Apple sign-in in words a parent understands, never the raw Firebase code. */
+export function providerProblem(code: string, provider: "google" | "apple"): AuthProblem | null {
+  switch (code) {
+    case "auth/cancelled-popup-request":
+    case "auth/popup-closed-by-user":
+    case "auth/user-cancelled":
+    case "auth/redirect-cancelled-by-user": return null;
+    case "auth/network-request-failed": return "network";
+    case "auth/unauthorized-domain": return "domain";
+    // Apple not switched on in Firebase (or no Services ID / key yet): say so instead of a generic failure.
+    case "auth/operation-not-allowed":
+    case "auth/invalid-oauth-client-id":
+    case "auth/invalid-oauth-provider":
+    case "auth/configuration-not-found": return provider === "apple" ? "appleDisabled" : "disabled";
+    default: return provider;
+  }
+}
 
 export function authProblem(code: string, guest = false): AuthProblem | null {
   switch (code) {
