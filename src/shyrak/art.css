@@ -26,7 +26,7 @@
 /* Coin medallion: the number sits on its ribbon. */
 .sh-coin-medallion { position: relative; display: block; width: 64px; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); }
 .sh-coin-medallion img { display: block; width: 100%; height: auto; }
-.sh-coin-medallion b { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font: 800 21cqw/1.2 "Roboto Slab", Georgia, serif; color: #2e1a08; }
+.sh-coin-medallion b { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font: 800 max(14px, 21cqw)/1.2 "Roboto Slab", Georgia, serif; color: #2e1a08; }
 
 /* «Маркет» plank (Russian): the image is the button. */
 .sh-market-art { display: block; width: 150px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 6px 8px #000a); min-height: 44px; }
