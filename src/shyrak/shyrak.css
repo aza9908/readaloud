@@ -99,22 +99,6 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 .sh-hud-right { display: grid; gap: 8px; justify-items: end; }
 .sh-hud-row { display: flex; align-items: center; gap: 10px; }
 
-.sh-level { display: flex; align-items: center; }
-.sh-star { width: 84px; height: 84px; flex: none; filter: drop-shadow(0 4px 6px #0009); position: relative; z-index: 1; }
-.sh-star-num { font: 800 36px var(--sh-ui); fill: #fff6e0; paint-order: stroke; stroke: #4a1a0a; stroke-width: 3px; }
-.sh-level-plates { display: grid; gap: 4px; margin-left: -18px; }
-.sh-rank {
-  display: flex; align-items: center; gap: 4px; padding: 4px 26px 4px 26px; min-height: 36px;
-  font: 800 22px/1 var(--sh-ui); color: #fff3dc; text-shadow: 0 2px 0 #2a150a;
-  background: linear-gradient(#6b4528, #3e2614); border: 2px solid #a9783f; border-radius: 6px 18px 18px 6px;
-  clip-path: polygon(0 0, 92% 0, 100% 50%, 92% 100%, 0 100%);
-}
-.sh-rank-flame { width: 14px; height: 18px; background: radial-gradient(60% 70% at 50% 75%, #fff0a8, #ff8c1f 60%, #0000 70%); border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%; }
-.sh-xp { display: flex; align-items: center; gap: 6px; padding: 2px 10px 2px 22px; min-height: 26px; background: #2a1a10e6; border: 2px solid #8a5e30; border-radius: 6px 14px 14px 6px; }
-.sh-xp-tag { font: 800 11px var(--sh-ui); color: #f3d28a; }
-.sh-xp-bar { width: 86px; height: 8px; border-radius: 4px; background: #120b07; overflow: hidden; }
-.sh-xp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffe08a); transform-origin: left; }
-.sh-xp b { font: 800 14px var(--sh-ui); color: #fff3dc; min-width: 3.5em; text-align: right; }
 
 .sh-stats { display: flex; align-items: center; gap: 14px; padding: 6px 4px; }
 .sh-stat { display: flex; align-items: center; gap: 8px; }
@@ -233,12 +217,6 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   /* Market stands on the scene's top-left corner, Read / talk / sound on its top-right. */
   .sh-market-button { position: absolute; z-index: 3; right: var(--pad-r); top: calc(100% + 10px); font-size: 19px; min-width: 0; min-height: 44px; padding: 6px 14px; }
   .sh-modes { position: absolute; z-index: 3; right: var(--pad-r); top: calc(100% + 66px); flex-direction: column; gap: 8px; }
-  .sh-star { width: 60px; height: 60px; }
-  .sh-star-num { font-size: 34px; }
-  .sh-rank { font-size: 17px; min-height: 30px; padding-inline: 22px 20px; }
-  .sh-xp-bar { width: 34px; }
-  .sh-xp { padding-inline: 18px 8px; gap: 4px; }
-  .sh-xp b { font-size: 13px; min-width: 0; }
   .sh-stat b { font-size: 17px; }
   .sh-stat b, .sh-stat small { white-space: nowrap; }
   .sh-stat b.sh-stat-pill { font-size: 13px; padding: 2px 8px; }
@@ -269,17 +247,12 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 @media (max-width: 359px) {
   .sh-stat small { font-size: 10px; }
   .sh-stat b { font-size: 15px; }
-  .sh-level-plates { margin-left: -14px; }
-  .sh-rank { font-size: 15px; }
-  .sh-xp-bar { width: 40px; }
 }
 /* Short landscape phones (844×390): a slimmer HUD and controls. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 799px) {
   .shyrak-home { --mt: 56px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .sh-star { width: 64px; height: 64px; }
-  .sh-rank { font-size: 17px; min-height: 30px; }
   .sh-stat b { font-size: 17px; }
   .sh-market-button { font-size: 20px; min-width: 0; min-height: 44px; padding: 6px 16px; }
   .sh-round { width: 46px; height: 46px; }
@@ -465,14 +438,6 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-grid .add-card-hint { color
 
 /* Large screens: the HUD at the prototype's size (measured on the 1470×801 recording). */
 @media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
-  .sh-star { width: 128px; height: 128px; }
-  .sh-level-plates { margin-left: -26px; gap: 6px; }
-  .sh-rank { font-size: 34px; min-height: 56px; padding-inline: 34px 40px; }
-  .sh-rank-flame { width: 20px; height: 26px; }
-  .sh-xp { min-height: 36px; padding-inline: 30px 14px; }
-  .sh-xp-tag { font-size: 14px; }
-  .sh-xp-bar { width: 150px; height: 10px; }
-  .sh-xp b { font-size: 20px; }
   .sh-stats { gap: 22px; padding-top: 18px; margin-left: 26px; }
   .sh-stat svg { transform: scale(1.35); }
   .sh-stat small { font-size: 16px; }

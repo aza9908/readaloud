@@ -53,6 +53,62 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
   const [quest, setQuest] = useState(false);
   const [sessions, setSessions] = useState<ReadingSession[] | null>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  // Portrait: the HUD scrolls away with a long page. While its medallion is out of view, a copy pinned to the
+  // top-right corner is where the page's coins fly (PageCoins / CoinBurst find [data-coin-target]); it shows
+  // only while coins arrive, then fades.
+  const [walletHidden, setWalletHidden] = useState(false);
+  const [peek, setPeek] = useState(0);
+  const lastCoins = useRef(p.coins);
+  useEffect(() => {
+    const wallet = frameRef.current?.querySelector(".sh-reader-hud .sh-coin-medallion");
+    if (!wallet || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setWalletHidden(entry.intersectionRatio < .6), { threshold: [0, .6, 1] });
+    io.observe(wallet);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    if (p.coins > lastCoins.current && walletHidden) {
+      const at = Date.now(); setPeek(at);
+      const done = window.setTimeout(() => setPeek(current => current === at ? 0 : current), 2400);
+      lastCoins.current = p.coins;
+      return () => window.clearTimeout(done);
+    }
+    lastCoins.current = p.coins;
+  }, [p.coins, walletHidden]);
+  const dockRef = useRef<HTMLElement>(null);
+  // Landscape: the text column starts 12 px under the lowest HUD part above it and ends 12 px above the dock's
+  // real top (the mic with its hint, «Задание» with its label, a two-line status), both measured, so no line of
+  // the tale ever lies under a control, also while the column scrolls.
+  useEffect(() => {
+    const frame = frameRef.current, dock = dockRef.current;
+    if (!frame) return;
+    const hud = frame.querySelector<HTMLElement>(".sh-reader-hud");
+    const page = frame.querySelector<HTMLElement>(".sh-reader-page");
+    const measure = () => {
+      // The text's own box: the column's right padding is kept free for the controls at the edge.
+      const box = page?.getBoundingClientRect(), cs = page && getComputedStyle(page);
+      const col = box && cs ? { left: box.left + parseFloat(cs.paddingLeft), right: box.right - parseFloat(cs.paddingRight) } : null;
+      const above = (r: DOMRect) => r.width > 0 && (!col || (r.right > col.left && r.left < col.right));
+      if (dock) {
+        // Only what stands under the text counts (Bookser's pill lies under the picture).
+        const tops = [...dock.querySelectorAll<HTMLElement>(":scope > *, .sh-reader-actions > *")].map(el => el.getBoundingClientRect()).filter(above).map(r => r.top);
+        const top = Math.min(...tops);
+        if (Number.isFinite(top)) frame.style.setProperty("--dock-h", `${Math.ceil(window.innerHeight - top + 12)}px`);
+      } else frame.style.removeProperty("--dock-h");
+      if (hud && col) {
+        const bottoms = [...hud.querySelectorAll<HTMLElement>(".sh-back, .sh-level, .sh-stats, .sh-wallet > *, .sh-modes")]
+          .map(el => el.getBoundingClientRect()).filter(above).map(r => r.bottom);
+        frame.style.setProperty("--text-top", `${Math.ceil(Math.max(0, ...bottoms) + 12)}px`);
+      }
+    };
+    const ro = new ResizeObserver(measure);
+    if (dock) { ro.observe(dock); for (const el of dock.children) ro.observe(el); }
+    if (hud) ro.observe(hud);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+  }, [p.finished, p.listening]);
   useEffect(() => {
     if (!user) return;
     let alive = true;
@@ -80,7 +136,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
 
   // A horizontal swipe on the text turns the page (not while reading aloud).
   const touch = useRef<{ x: number; y: number } | null>(null);
-  return <div className="sh-reader-frame"
+  return <div className="sh-reader-frame" ref={frameRef}
     onTouchStart={event => { const t = event.touches[0]; touch.current = t ? { x: t.clientX, y: t.clientY } : null; }}
     onTouchEnd={event => {
       const start = touch.current, t = event.changedTouches[0];
@@ -122,7 +178,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       </div>
       <div className="sh-hud-right">
         <div className="sh-hud-row sh-wallet">
-          <CoinMedallion coins={p.coins} label={c.coins(p.coins)} />
+          <CoinMedallion coins={p.coins} label={c.coins(p.coins)} language={p.guideLanguage} target={!walletHidden} />
           <MarketButton label={c.market} language={p.guideLanguage} onClick={p.toMarket} />
         </div>
         <div className="sh-hud-row sh-modes" role="group">
@@ -133,6 +189,10 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
         </div>
       </div>
     </header>
+
+    <div className="sh-coin-peek" data-show={peek ? "" : undefined} aria-hidden="true">
+      <CoinMedallion coins={p.coins} label={c.coins(p.coins)} language={p.guideLanguage} target={walletHidden} />
+    </div>
 
     <main className="reader-page sh-reader-page" id="reader-passage" tabIndex={-1}>
       <div className="sh-reader-caption">
@@ -148,7 +208,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       {p.els.gloss}
     </main>
 
-    {!p.finished && <footer className="reader-controls sh-reader-dock" aria-label={p.ui.controls} data-stay-visible={p.listening}>
+    {!p.finished && <footer ref={dockRef} className="reader-controls sh-reader-dock" aria-label={p.ui.controls} data-stay-visible={p.listening}>
       <div className="sh-reader-guide"><FlameIcon />{p.els.guide}</div>
       <div className="sh-reader-status">{p.els.status}</div>
       <div className="sh-reader-actions">

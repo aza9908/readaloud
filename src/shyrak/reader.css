@@ -12,7 +12,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell {
 /* Scene: the page picture full-bleed on the left, fading to dark under the text. */
 .sh-reader-scene { position: fixed; z-index: 0; inset: 0 auto 0 0; width: var(--scene-w); overflow: hidden; background: #0b0f17; }
 .sh-reader-scene::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, transparent 50%, #0d0a08b3 80%, var(--sh-bg) 100%), linear-gradient(180deg, #0d0a0866 0, transparent 16%, transparent 78%, #0d0a08b3 100%); }
+  background: linear-gradient(90deg, transparent 44%, #0d0a08b3 72%, var(--sh-bg) 88%), linear-gradient(180deg, #0d0a0866 0, transparent 16%, transparent 78%, #0d0a08b3 100%); }
+/* The text column starts at 52vw (89.7 % of the 58vw picture): the fade is solid from 88 %, so no line stands on the picture. */
 .sh-reader-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader-illustration { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; max-width: none; width: 100%; height: 100%; }
 .sh-reader-scene .reader-illustration[data-kind="initial"] .reader-picture { display: none; }
@@ -27,8 +28,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud { positio
 /* Text on the right. */
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page {
   /* Landscape: the text column ends above the dock and scrolls by itself, so no line ever passes under it. */
-  position: fixed; z-index: 2; inset: 0 0 var(--dock-h) calc(var(--scene-w) - 6vw); width: auto; max-width: none; margin: 0;
-  padding: clamp(130px, 24svh, 220px) calc(var(--pad-r) + 64px) 16px 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none;
+  position: fixed; z-index: 2; inset: var(--text-top, clamp(130px, 24svh, 220px)) 0 var(--dock-h) calc(var(--scene-w) - 6vw); width: auto; max-width: none; margin: 0;
+  padding: 0 calc(var(--pad-r) + 64px) 16px 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none;
 }
 .sh-reader-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 12px; }
 .sh-reader-caption .sh-caption { margin: 0; }
@@ -121,7 +122,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 @media (orientation: landscape) and (max-height: 500px) {
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --mic: 66px; --dock-h: 112px; }
   /* The first line of the text stays above «Ещё» and the mic (667×375: it ran 13 px into the dock row). */
-  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 76px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-top: 0; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption { margin-bottom: 4px; gap: 4px 10px; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption .sh-caption { font-size: 13px; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption .reader-page-rewards { padding: 1px 8px 1px 2px; font-size: 12px; }
@@ -170,7 +171,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
 /* Short portrait phones (iPhone SE): a lower picture so the first lines sit above the dock. */
 @media (orientation: portrait) and (max-height: 700px) {
   .sh-reader-scene { height: 22svh; }
-  .sh-reader-hud .sh-modes { flex-direction: row; top: calc(100% + 10px); right: calc(var(--pad-r) + 118px); }
+  /* In a row left of «Маркет» (124 px plank + 8 px), not under it. */
+  .sh-reader-hud .sh-modes { flex-direction: row; top: calc(100% + 10px); right: calc(var(--pad-r) + 132px); }
   .sh-reader-actions { gap: 10px; }
   .sh-reader-actions .sh-scroll svg { width: 54px; height: 36px; }
   .sh-reader-actions .sh-scroll-label { font-size: 14px; padding: 2px 10px; }
@@ -206,3 +208,59 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .re
 /* As in the prototype: the text stands on the scene with no card behind it, in a medium weight. */
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-frame .sh-reader-page .reading-canvas { background: none; border: 0; box-shadow: none; padding: 0; }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-frame .sh-reader-page .reading-canvas .karaoke-word { font-weight: 600; }
+/* The day's stats sit on the page picture in the reader: always on their dark plate (night and day), so the
+   labels never depend on what the picture has under them. */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud .sh-stats { background: #2a1a10e0; border-radius: 16px; padding: 6px 12px; }
+/* «Ещё»: the plank's screws stay clear of the word. */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-more-toggle { padding-inline: 24px; }
+/* The page's coins fly to the HUD medallion in ~0.75 s (PageCoins: spread 300 ms in this shell). */
+html[data-shell="shyrak"] .reader-coin-flight span { animation-duration: .74s; will-change: transform, opacity; }
+/* The pinned copy of the medallion (ReaderLayout): out of sight until coins land on it while the HUD is scrolled away. */
+.sh-coin-peek { position: fixed; z-index: 7; top: var(--pad-t); right: var(--pad-r); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-8px) scale(.9);
+  transition: opacity .2s ease, transform .25s cubic-bezier(.34, 1.56, .64, 1), visibility 0s linear .25s; }
+.sh-coin-peek[data-show] { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.sh-coin-peek .sh-coin-medallion { width: 52px; }
+@media (prefers-reduced-motion: reduce) { .sh-coin-peek { transition: opacity .2s ease; transform: none; } }
+/* 320–359 px: «Ещё», the mic with its hint and «Задание» fit side by side without touching. */
+@media (max-width: 359px) {
+  .sh-reader-actions { grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr) !important; gap: 4px !important; }
+  .sh-reader-mic { width: 116px; min-width: 116px; max-width: 116px; }
+  .sh-reader-mic .sh-mic-hint { font-size: 12px; line-height: 15px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-more-toggle { font-size: 15px; padding-inline: 18px; min-height: 44px; }
+  .sh-reader-actions .sh-scroll { min-width: 0; }
+  .sh-reader-actions .sh-scroll img { width: 52px; }
+  .sh-reader-actions .sh-scroll-label { font-size: 13px; padding: 2px 8px; }
+}
+/* A phone on its side (≤ 500 px tall): the text column is short, so the caption keeps only the page coins and the
+   progress line (the page number is in «Ещё»), and the «tap a word» tip is left out; the column scrolls with the
+   cursor (readerViewport). */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption > .sh-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page .word-audio-hint { display: none; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-caption { margin-bottom: 6px; }
+}
+/* A phone on its side: the room goes to the text. Read / talk / sound stand in a column at the right edge (the
+   text column's right padding keeps clear of them), the page arrows sit on the picture beside the text, the mic's
+   hint is left to its label, and on the narrowest (≤ 700 px) the day's stats stay on home. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --mic: 60px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud .sh-modes { position: fixed; z-index: 5; top: calc(var(--pad-t) + 64px); right: var(--pad-r);
+    display: flex; flex-direction: column; gap: 6px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud .sh-modes .sh-round { width: 44px; height: 44px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page { padding-right: calc(var(--pad-r) + 56px); }
+  .sh-edge { top: 50%; width: 44px; height: 44px; }
+  .sh-edge-next { right: auto; left: calc(var(--scene-w) - 6vw - 56px); }
+  .sh-reader-mic .sh-mic-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; min-height: 0; }
+  .sh-reader-mic { width: auto; min-width: var(--mic); max-width: none; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .reader-pause { bottom: var(--pad-b); right: var(--pad-r); }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud .sh-stats { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Bookser's pill gets the width it needs for a short line (it broke words inside at 568 px). */
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-dock { grid-template-columns: minmax(0, 40vw) minmax(0, 1fr) auto; gap: 10px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-guide .shyraq-says-bubble { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+}
+/* A word longer than the column breaks with a hyphen where the language allows it, never runs past the column. */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page .reading-canvas .karaoke-word { -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere; }

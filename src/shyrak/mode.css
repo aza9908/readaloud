@@ -1,31 +1,96 @@
-/* «Слушаю Bookser» / «Читаю сам» (BookModePage) in the campfire shell: the reader's scene, wood and gold. */
-html[data-shell="shyrak"] .sh-mode-shell { --mode-scene: 56vw; position: relative; min-height: 100svh; max-width: none; margin: 0;
-  padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) calc(var(--mode-scene) - 4vw);
-  background: var(--sh-bg); color: var(--sh-cream); font-family: var(--sh-ui); }
+/* «Слушаю Bookser» / «Читаю сам» (BookModePage) in the campfire shell: the reader's layout contract
+   (owner, 2026-12-18: the text lay across the picture). Landscape: the picture fills the left 58vw and fades to
+   the solid page colour by 88 % of its width; everything else (the title, the text, the page controls) lives in
+   the column from 52vw on the solid colour, the text scrolling inside it. Portrait: title, picture, text, then
+   the page controls on a solid bar. The selectors outrank pages.css's `.child-shell` rule (it took the padding). */
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell {
+  --mode-scene: 58vw; --mode-col: calc(var(--mode-scene) * .9);
+  --pad-t: max(14px, env(safe-area-inset-top)); --pad-r: max(16px, env(safe-area-inset-right)); --pad-b: max(16px, env(safe-area-inset-bottom));
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; align-content: stretch; gap: 16px;
+  width: auto; max-width: none; height: 100svh; min-height: 0; margin: 0; overflow: hidden; box-sizing: border-box;
+  padding: var(--pad-t) var(--pad-r) var(--pad-b) calc(var(--mode-col) + 8px);
+  background: var(--sh-bg); color: var(--sh-cream); font-family: var(--sh-ui);
+}
 .sh-mode-scene { position: fixed; inset: 0 auto 0 0; width: var(--mode-scene); overflow: hidden; background: #0b0f17; z-index: 0; }
 .sh-mode-scene img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sh-mode-scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 50%, color-mix(in srgb, var(--sh-bg) 70%, transparent) 80%, var(--sh-bg) 100%); }
-html[data-shell="shyrak"] .sh-mode-shell > :not(.sh-mode-scene) { position: relative; z-index: 1; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-top { background: none; border: 0; box-shadow: none; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-kicker { color: var(--sh-grey); font: 800 14px var(--sh-ui); letter-spacing: .06em; text-transform: uppercase; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-title h1 { color: var(--sh-cream); font-family: var(--sh-ui); }
-html[data-shell="shyrak"] .sh-mode-shell .round-control { width: 48px; height: 48px; color: #f4e7cf; border: 2px solid #2a170b;
-  background: radial-gradient(circle at 50% 45%, #6e4426 0 55%, #4a2a14 100%); box-shadow: inset 0 2px 0 #a37144, 0 4px 0 #22130a; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-page { background: none; border: 0; box-shadow: none; padding: 0; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-text { background: none; border: 0; box-shadow: none; padding: 0; color: var(--sh-grey); }
-html[data-shell="shyrak"] .sh-mode-shell .mode-text .karaoke-word { font-weight: 800; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-controls { background: none; border: 0; box-shadow: none; gap: 10px; flex-wrap: wrap; }
-html[data-shell="shyrak"] .sh-mode-shell .mode-controls .btn-ghost { min-height: 48px; color: #fbf0dc; border: 3px solid #2e1a0d; border-radius: 12px 16px 12px 18px;
+.sh-mode-scene::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 46%, color-mix(in srgb, var(--sh-bg) 80%, transparent) 74%, var(--sh-bg) 88%); }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell > :not(.sh-mode-scene) { position: relative; z-index: 1; min-width: 0; }
+
+/* Head: back, the mode and the title, A− / A+ — one row on the page colour. */
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-top { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-title { min-width: 0; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-kicker { margin: 0; color: var(--sh-grey); font: 800 13px/1.2 var(--sh-ui); letter-spacing: .06em; text-transform: uppercase; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-title h1 { margin: 0; color: var(--sh-cream); font: 800 22px/1.2 var(--sh-ui); overflow-wrap: anywhere; text-shadow: none; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-size { display: flex; gap: 8px; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .round-control { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #f4e7cf; border: 2px solid #2a170b;
+  background: radial-gradient(circle at 50% 45%, #6e4426 0 55%, #4a2a14 100%); box-shadow: inset 0 2px 0 #a37144, 0 4px 0 #22130a; opacity: 1; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .round-control:disabled { filter: grayscale(.5) brightness(.75); opacity: 1; }
+
+/* The page: the text column, scrolling by itself when the page is long; long words wrap inside it. */
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-page { min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: none; border: 0; box-shadow: none; padding: 0 6px 0 4px; margin-left: -4px; overflow-wrap: anywhere; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-text { background: none; border: 0; box-shadow: none; padding: 0; color: var(--sh-grey); }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-text .karaoke-word { font-weight: 800; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .tale-note { margin: 0; }
+
+/* Page controls: «Назад» left, the counter (and «Слушать») centred, «Дальше» right, one baseline, all opaque. */
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  background: none; border: 0; box-shadow: none; padding: 0; margin: 0; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-prev { justify-self: start; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-next { justify-self: end; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-center { display: contents; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { grid-template-areas: "prev count next"; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-prev { grid-area: prev; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-next { grid-area: next; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-count { grid-area: count; justify-self: center; }
+/* «Слушаю Bookser»: «Слушать» gets its own centred row above the page turns, so nothing has to squeeze. */
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell[data-mode="listen"] .mode-controls { grid-template-areas: "play play play" "prev count next"; row-gap: 12px; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-play { grid-area: play; justify-self: center; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > button, html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-play {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 18px; white-space: nowrap; opacity: 1; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls .btn-ghost { color: #fbf0dc; border: 3px solid #2e1a0d; border-radius: 12px 16px 12px 18px;
   background: linear-gradient(180deg, #7a4c2a, #4a2c18); box-shadow: inset 0 2px 0 #a6774a, 0 4px 0 #24140a; font: 800 16px var(--sh-ui); }
-html[data-shell="shyrak"] .sh-mode-shell .mode-controls .btn-primary { min-height: 52px; color: var(--sh-gold-ink); border: 0; border-radius: 999px;
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls .btn-ghost:disabled { color: #d9c7ad; background: linear-gradient(180deg, #5e4330, #3e2a1c); box-shadow: 0 3px 0 #24140a; cursor: default; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls .btn-primary { min-height: 52px; color: var(--sh-gold-ink); border: 0; border-radius: 999px;
   background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); box-shadow: inset 0 2px 0 #fff4c8, 0 4px 0 #6d4714; font: 800 18px var(--sh-ui); }
-html[data-shell="shyrak"] .sh-mode-shell .mode-count { color: var(--sh-grey); font: 800 15px var(--sh-ui); }
-html[data-shell="shyrak"] .sh-mode-shell .mode-done { background: var(--sh-panel); border: 2px solid var(--sh-copper); color: var(--sh-cream); }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-count { color: var(--sh-cream); font: 800 15px var(--sh-ui); white-space: nowrap; }
+html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-done { align-self: start; background: var(--sh-panel); border: 2px solid var(--sh-copper); color: var(--sh-cream); }
+
 @media (orientation: portrait), (max-width: 559px) {
-  html[data-shell="shyrak"] .sh-mode-shell { --mode-scene: 100vw; padding: calc(34svh + 8px) max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  .sh-mode-scene { position: absolute; height: 34svh; width: 100%; border-radius: 0 0 24px 24px; }
-  .sh-mode-scene::after { background: linear-gradient(180deg, color-mix(in srgb, var(--sh-bg) 50%, transparent) 0, transparent 30%, transparent 75%, var(--sh-bg) 100%); }
-  html[data-shell="shyrak"] .sh-mode-shell .mode-top { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 14px; right: 14px; }
-  html[data-shell="shyrak"] .sh-mode-shell .mode-title h1 { color: #fff3dc; text-shadow: 0 2px 6px #000c; }
-  html[data-shell="shyrak"] .sh-mode-shell .mode-kicker { color: #fff3dc; text-shadow: 0 1px 4px #000c; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell { --mode-scene: 100vw; display: flex; flex-direction: column; gap: 12px; height: auto; min-height: 100svh; overflow: visible;
+    padding: var(--pad-t) var(--pad-r) 0 max(14px, env(safe-area-inset-left)); }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-top { order: 1; }
+  .sh-mode-scene { position: relative; order: 2; inset: auto; width: auto; height: 34svh; flex: none; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1); border-radius: 0 0 24px 24px; }
+  .sh-mode-scene::after { background: linear-gradient(180deg, transparent 70%, var(--sh-bg) 100%); }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-page { order: 3; overflow: visible; flex: 1 0 auto; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .tale-note { order: 4; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { order: 5; position: sticky; bottom: 0; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1);
+    padding: 12px var(--pad-r) var(--pad-b) max(14px, env(safe-area-inset-left)); background: var(--sh-bg); box-shadow: 0 -10px 16px var(--sh-bg); }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell > :is(.mode-done, [role=dialog]) { order: 6; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > button { padding: 0 12px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-title h1 { font-size: 19px; }
+}
+@media (max-width: 359px) {
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { gap: 6px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > button { padding: 0 10px; font-size: 15px; }
+}
+/* A narrow column (320–400 px phones, a phone on its side): the page turns become round arrows (their names stay
+   for screen readers), «Слушать» between them, the counter on its own line. */
+@media (max-width: 400px), (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { grid-template-areas: "prev count next"; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell[data-mode="listen"] .mode-controls { grid-template-areas: "prev play next" "count count count"; row-gap: 8px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { width: 52px; padding: 0; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) .mode-turn-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* A phone on its side: a narrower picture, a one-line title, smaller round buttons, so the text has the room. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell { --mode-scene: 46vw; gap: 10px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-top { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .round-control { width: 44px; height: 44px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-kicker { font-size: 11px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-title h1 { font-size: 16px; overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > button, html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { min-height: 44px; }
+  html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { width: 48px; }
 }

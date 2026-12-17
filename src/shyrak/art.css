@@ -5,28 +5,63 @@
 .sh-flame-icon { font-size: 30px; }
 .sh-flame-icon:not([data-lit]) { filter: none; }
 
-/* Level star: the real star; the number is centred on its red disc. */
-.sh-star { position: relative; display: block; width: 84px; height: auto; flex: none; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); z-index: 1; }
-.sh-star img { display: block; width: 100%; height: auto; }
-.sh-star-num { position: absolute; left: 2%; right: 0; top: 50.5%; transform: translateY(-50%); text-align: center;
-  font: 800 40cqw/1 var(--sh-ui); color: #fff8ec; text-shadow: 0 2px 0 #6b2412, 0 0 6px #0006; fill: none; stroke: none; }
+/* Level badge (ui.tsx LevelBadge): one coordinate system, 1 unit (--u) = 1 pixel of the owner's screenshot 06.
+   Box: x 6…, y 28…306 of the screenshot. Ribbon rows 88–212 from x 200 (under the star), plate rows 216–306 from
+   x 180 (its chamfer under the hex), the star + hex (270×272 at x 6, y 28) on top. Numbers: hudbadge.py. */
+.sh-level { --u: calc(84px / 254); position: relative; display: block; flex: none; width: max-content; height: calc(var(--u) * 278);
+  font-family: var(--sh-ui); filter: drop-shadow(0 calc(var(--u) * 8) calc(var(--u) * 10) #0008); }
+.sh-lv-emblem { position: absolute; z-index: 1; left: 0; top: 0; width: calc(var(--u) * 270); height: calc(var(--u) * 272); }
+.sh-lv-emblem img { display: block; width: 100%; height: 100%; }
+/* The number is centred on the red disc (centre 138.5 / 132 of the box). */
+/* Outlined in dark brown (an 8-way ring, --text-ring for the contrast check), so it reads on the glossy disc. */
+.sh-lv-num { --o: max(1px, calc(var(--u) * 4)); --text-ring: #4a1a0a; position: absolute; left: calc(var(--u) * 138.5); top: calc(var(--u) * 132); translate: -50% -50%;
+  font: 800 calc(var(--u) * 104)/1 var(--sh-ui); color: #fff8ec; letter-spacing: -.02em; white-space: nowrap;
+  text-shadow: var(--o) 0 0 #4a1a0a, calc(var(--o) * -1) 0 0 #4a1a0a, 0 var(--o) 0 #4a1a0a, 0 calc(var(--o) * -1) 0 #4a1a0a,
+    calc(var(--o) * .7) calc(var(--o) * .7) 0 #4a1a0a, calc(var(--o) * -.7) calc(var(--o) * .7) 0 #4a1a0a, calc(var(--o) * .7) calc(var(--o) * -.7) 0 #4a1a0a, calc(var(--o) * -.7) calc(var(--o) * -.7) 0 #4a1a0a,
+    0 calc(var(--u) * 7) 0 #6b2412, 0 0 calc(var(--u) * 10) #0007; }
+.sh-lv-num[data-len="2"] { font-size: calc(var(--u) * 84); }
+.sh-lv-plates { display: grid; grid-template-rows: calc(var(--u) * 124) calc(var(--u) * 90); row-gap: calc(var(--u) * 4);
+  margin-left: calc(var(--u) * 174); padding-top: calc(var(--u) * 60); width: max-content; }
+.sh-lv-rank, .sh-lv-xp { display: flex; align-items: center; min-width: 0; box-sizing: border-box; background-repeat: no-repeat; white-space: nowrap; }
+/* Ribbon: from x 200; the text starts after the star's right spike (x 252) and ends 20 units before the arrow's diamond (x 504);
+   at least as long as the owner's (to x 604); the plate always reaches 68 units past it, as drawn. */
+.sh-lv-rank { margin: 0 calc(var(--u) * 68) 0 calc(var(--u) * 20); min-width: calc(var(--u) * 404);
+  padding: calc(var(--u) * 6) calc(var(--u) * 100) 0 calc(var(--u) * 52);
+  background-image: image-set(url(/shyrak/ui/ribbon-end.webp) 1x, url(/shyrak/ui/ribbon-end@2x.webp) 2x), image-set(url(/shyrak/ui/ribbon-mid.webp) 1x, url(/shyrak/ui/ribbon-mid@2x.webp) 2x);
+  background-position: right 0 top 0, left 0 top 0;
+  background-size: calc(var(--u) * 80) 100%, calc(100% - var(--u) * 78) 100%; }
+/* Badge texts carry a thin dark ring (--text-ring) on top of the drop shadow: they read on the gold rims too. */
+.sh-lv-text { --r: max(1px, calc(var(--u) * 3)); --text-ring: #2a150a;
+  text-shadow: var(--r) 0 0 #2a150a, calc(var(--r) * -1) 0 0 #2a150a, 0 var(--r) 0 #2a150a, 0 calc(var(--r) * -1) 0 #2a150a,
+    calc(var(--r) * .7) calc(var(--r) * .7) 0 #2a150a, calc(var(--r) * -.7) calc(var(--r) * .7) 0 #2a150a, calc(var(--r) * .7) calc(var(--r) * -.7) 0 #2a150a, calc(var(--r) * -.7) calc(var(--r) * -.7) 0 #2a150a,
+    0 calc(var(--u) * 5) 0 #2a150a, 0 0 calc(var(--u) * 6) #0008; }
+.sh-lv-rank .sh-lv-text { display: flex; align-items: center; gap: calc(var(--u) * 12); font: 800 max(15px, calc(var(--u) * 64))/1 var(--sh-ui); color: #fff3dc; }
+.sh-lv-rank .sh-emoji { font-size: .8em; }
+/* Plate: from x 180; the number is right-aligned to x 605 and never runs under the hex (x 268). */
+.sh-lv-xp { justify-content: flex-end; min-width: calc(var(--u) * 492); padding: calc(var(--u) * 3) calc(var(--u) * 67) 0 calc(var(--u) * 88);
+  background-image: image-set(url(/shyrak/ui/plate-end.webp) 1x, url(/shyrak/ui/plate-end@2x.webp) 2x), image-set(url(/shyrak/ui/plate-start.webp) 1x, url(/shyrak/ui/plate-start@2x.webp) 2x), image-set(url(/shyrak/ui/plate-mid.webp) 1x, url(/shyrak/ui/plate-mid@2x.webp) 2x);
+  background-position: right 0 top 0, left 0 top 0, left calc(var(--u) * 118) top 0;
+  background-size: calc(var(--u) * 62) 100%, calc(var(--u) * 120) 100%, calc(100% - var(--u) * 178) 100%; }
+.sh-lv-xp .sh-lv-text { font: 800 max(12px, calc(var(--u) * 47))/1 var(--sh-ui); color: #fff3dc; font-variant-numeric: tabular-nums; }
 
-/* Ribbon and XP plate: 3-slice of the real plates (left edge, stretchable wood, right arrow). */
-.sh-level-plates { --rh: 36px; margin-left: -20px; gap: 2px; }
-.sh-rank { height: var(--rh); min-height: 0; padding: 0 0 0 calc(var(--rh) * .55); box-sizing: border-box; clip-path: none; background: none; border-radius: 0;
-  border-style: solid; border-width: 0 calc(var(--rh) * .577) 0 calc(var(--rh) * .0615);
-  border-image: url(/shyrak/ui/rank-ribbon@2x.webp) 0 75 0 8 fill stretch; font-size: calc(var(--rh) * .56); gap: 4px; }
-.sh-rank .sh-emoji { font-size: .8em; }
-.sh-xp { height: calc(var(--rh) * .62); min-height: 0; padding: 0 0 0 calc(var(--rh) * .9); box-sizing: border-box; background: none; border-radius: 0; justify-content: flex-end;
-  border-style: solid; border-width: 0 calc(var(--rh) * .62 * .725) 0 calc(var(--rh) * .62 * .1);
-  border-image: url(/shyrak/ui/xp-plate@2x.webp) 0 58 0 8 fill stretch; min-width: calc(var(--rh) * 3.9); }
-.sh-xp b { font-size: calc(var(--rh) * .46); color: #fff3dc; text-shadow: 0 2px 0 #2a150a; min-width: 0; }
-.sh-xp-tag, .sh-xp-bar { display: none; }
-
-/* Coin medallion: the number sits on its ribbon. */
-.sh-coin-medallion { position: relative; display: block; width: 64px; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); }
+/* Coin medallion: the count on its own dark plate across the lower lip, cream on brown in both looks, never
+   wider than the text needs; ≥ 10 000 is shortened in ui.tsx (coinShort). */
+.sh-coin-medallion { position: relative; display: block; flex: none; width: 64px; container-type: inline-size; filter: drop-shadow(0 4px 6px #0008); padding-bottom: 6%; }
 .sh-coin-medallion img { display: block; width: 100%; height: auto; }
-.sh-coin-medallion b { position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; font: 800 max(14px, 21cqw)/1.2 "Roboto Slab", Georgia, serif; color: #2e1a08; }
+.sh-coin-medallion .sh-coin-count { position: absolute; left: 50%; bottom: 0; translate: -50% 0; box-sizing: border-box; min-width: 52%; height: 1.42em;
+  display: grid; place-items: center; padding: 0 .38em; border-radius: 999px; white-space: nowrap;
+  font: 800 max(13px, 22cqw)/1 var(--sh-ui); font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+  color: #fff3dc; text-shadow: 0 1px 0 #1a0d05, 0 0 3px #000a;
+  background: linear-gradient(180deg, #5a3920, #2a170c); border: max(1.5px, 1.6cqw) solid #d6a556; box-shadow: inset 0 1px 0 #ffffff26, 0 2px 4px #0009; }
+/* «+N» when a page pays: beside the count, on the side towards the screen, rises and fades (transform/opacity only). */
+.sh-coin-gain { position: absolute; right: calc(100% + 4px); bottom: 2px; z-index: 2; padding: 2px 10px; border-radius: 999px; pointer-events: none; will-change: transform, opacity;
+  font: 800 max(14px, 20cqw)/1.2 var(--sh-ui); font-style: normal; color: #3a2208; white-space: nowrap;
+  background: linear-gradient(180deg, var(--sh-gold-1, #ffe08a), var(--sh-gold-2, #e9a83a)); box-shadow: 0 3px 8px #0008;
+  animation: sh-coin-gain 1.1s .55s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes sh-coin-gain { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 18% { opacity: 1; transform: translateY(0) scale(1.06); } 70% { opacity: 1; transform: translateY(-4px) scale(1); } 100% { opacity: 0; transform: translateY(-14px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .sh-coin-gain { animation: sh-coin-gain-still 1.4s ease both; } }
+@keyframes sh-coin-gain-still { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+.sh-coin-medallion .sh-coin-count[data-len="5"] { font-size: max(12px, 19cqw); padding-inline: .3em; }
 
 /* «Маркет» plank (Russian): the image is the button. */
 .sh-market-art { display: block; width: 150px; padding: 0; border: 0; background: none; cursor: pointer; filter: drop-shadow(0 6px 8px #000a); min-height: 44px; }
@@ -54,8 +89,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-g
 
 /* Sizes per layout */
 @media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
-  .sh-star { width: 128px; }
-  .sh-level-plates { --rh: 56px; margin-left: -30px; }
+  .sh-level { --u: calc(127px / 254); }
   .sh-coin-medallion { width: 95px; }
   .sh-market-art { width: 215px; }
   .sh-scroll img { width: 140px; }
@@ -65,20 +99,39 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-g
   .sh-flame-icon { font-size: 40px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .sh-star { width: 64px; }
-  .sh-level-plates { --rh: 30px; margin-left: -16px; }
+  .sh-level { --u: calc(64px / 254); }
   .sh-coin-medallion { width: 52px; }
   .sh-market-art { width: 128px; }
   .sh-scroll img { width: 72px; }
   .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
 }
 @media (orientation: portrait), (max-width: 559px) {
-  .sh-star { width: 60px; }
-  .sh-level-plates { --rh: 30px; margin-left: -14px; }
+  .sh-level { --u: calc(62px / 254); }
   .sh-coin-medallion { width: 52px; }
   .sh-market-art { width: 124px; }
   .sh-scroll img { width: 64px; }
   .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
 }
-.sh-rank { min-width: calc(var(--rh) * 3.2); }
-@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) { .sh-hud-left { flex-wrap: nowrap; } .sh-stats { margin-left: 8px; padding-top: 4px; } }
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) { .sh-stats { margin-left: 8px; padding-top: 4px; } }
+/* The left cluster never runs under the coin and «Маркет»: it takes the room that is left and wraps the day's
+   stats under the badge when even the compact stats do not fit (1024 px tablets). */
+.sh-hud-left { flex: 1 1 0; min-width: 0; }
+.sh-hud-right { flex: none; }
+@media (orientation: landscape) and (min-width: 1024px) and (max-width: 1365px) and (min-height: 600px) {
+  .sh-stats { gap: 12px; margin-left: 0; }
+  .sh-stat + .sh-stat { padding-left: 12px; }
+  .sh-stat small { font-size: 13px; }
+  .sh-stat b { font-size: 22px; }
+  .sh-stat b.sh-stat-pill { font-size: 14px; }
+  .sh-stat-icon { font-size: 36px; } .sh-flame-icon { font-size: 32px; }
+  .sh-hud-row { gap: 12px; }
+  .sh-market-button.sh-market-art { width: 180px; min-width: 0; min-height: 44px; }
+  .sh-market-button:not(.sh-market-art) { font-size: 34px; min-width: 180px; min-height: 64px; }
+}
+
+/* 320–359 px phones: a slightly smaller badge and rank so the longest rank («Campfire», «Костёр») ends before the coin. */
+@media (max-width: 359px) {
+  .sh-level { --u: calc(56px / 254); }
+  .sh-lv-rank .sh-lv-text { font-size: 13px; }
+  .sh-lv-xp .sh-lv-text { font-size: 11px; }
+}

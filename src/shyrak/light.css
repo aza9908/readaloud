@@ -10,8 +10,8 @@ html[data-shell="shyrak"][data-child]:not(.dark) {
   --sh-copper: #a8703f;
   --sh-cream: #3a2414;   /* main text */
   --sh-grey: #6b5440;    /* upcoming words, secondary text: 6.0:1 */
-  --sh-orange: #b4470c;  /* current word: 4.7:1 */
-  --guide-focus: #b4470c;
+  --sh-orange: #a33d07;  /* current word: 5.5:1 on the page, 5.1:1 on the gliding wash */
+  --guide-focus: #a33d07;
 }
 html[data-shell="shyrak"][data-child]:not(.dark) body { background: var(--sh-bg); color: var(--sh-cream); }
 
@@ -66,7 +66,7 @@ html[data-shell="shyrak"]:not(.dark) .sh-entry-choices small { color: #5a4430; }
 
 /* Reader: page picture, then a cream text panel. */
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after {
-  background: linear-gradient(90deg, transparent 55%, #f6ecd9cc 84%, var(--sh-bg) 100%), linear-gradient(180deg, #2a1a1044 0, transparent 16%);
+  background: linear-gradient(90deg, transparent 46%, #f6ecd9cc 74%, var(--sh-bg) 88%), linear-gradient(180deg, #2a1a1044 0, transparent 16%);
 }
 @media (orientation: portrait), (max-width: 559px) {
   html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after { background: linear-gradient(180deg, #2a1a1044 0, transparent 20%, transparent 80%, #f6ecd9aa 100%); }

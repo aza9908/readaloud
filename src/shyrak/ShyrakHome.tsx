@@ -143,7 +143,7 @@ export default function ShyrakHome() {
       </div>
       <div className="sh-hud-right">
         <div className="sh-hud-row sh-wallet">
-          <CoinMedallion coins={coins} label={c.coins(coins)} />
+          <CoinMedallion coins={coins} label={c.coins(coins)} language={language} />
           <MarketButton label={c.market} language={language} onClick={() => setMarket(true)} />
         </div>
         <div className="sh-hud-row sh-modes" role="group">

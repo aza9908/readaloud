@@ -136,6 +136,7 @@ export default function BookModePage() {
     if (!listening.current) stop();
     setPageIndex(Math.max(0, to));
     window.scrollTo({ top: 0, behavior: "instant" });
+    document.querySelector(".mode-page")?.scrollTo({ top: 0 });
   }
 
   async function finish(result?: QuizScore) {
@@ -192,14 +193,16 @@ export default function BookModePage() {
         {mode === "listen" && SPEECH_SERVICE_ENABLED && wordsBefore >= LISTEN_WORDS && <p className="tale-note" data-tone="info" role="status">{m.listenCap(LISTEN_WORDS)}</p>}
 
         <nav className="mode-controls" aria-label={m.pageOf(pageIndex + 1, book.pages.length)}>
-          <button type="button" className="btn-ghost" disabled={pageIndex === 0} onClick={() => turn(pageIndex - 1)}>
-            <ChevronLeft size={20} strokeWidth={2.6} aria-hidden="true" />{m.prev}
+          <button type="button" className="btn-ghost mode-prev" disabled={pageIndex === 0} onClick={() => turn(pageIndex - 1)}>
+            <ChevronLeft size={20} strokeWidth={2.6} aria-hidden="true" /><span className="mode-turn-label">{m.prev}</span>
           </button>
-          {mode === "listen" && <button type="button" className="btn-primary mode-play" disabled={!canVoice} aria-pressed={playing}
-            onClick={toggle}>{playing ? <Pause size={22} aria-hidden="true" /> : <Play size={22} aria-hidden="true" />}{playing ? m.pause : m.play}</button>}
-          <output className="mode-count">{m.pageOf(pageIndex + 1, book.pages.length)}</output>
-          <button type="button" className={last ? "btn-primary" : "btn-ghost"} onClick={() => turn(pageIndex + 1)}>
-            {last ? m.finish : m.next}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
+          <span className="mode-center">
+            {mode === "listen" && <button type="button" className="btn-primary mode-play" disabled={!canVoice} aria-pressed={playing}
+              onClick={toggle}>{playing ? <Pause size={22} aria-hidden="true" /> : <Play size={22} aria-hidden="true" />}{playing ? m.pause : m.play}</button>}
+            <output className="mode-count">{m.pageOf(pageIndex + 1, book.pages.length)}</output>
+          </span>
+          <button type="button" className={(last ? "btn-primary" : "btn-ghost") + " mode-next"} onClick={() => turn(pageIndex + 1)}>
+            <span className="mode-turn-label">{last ? m.finish : m.next}</span><ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
           </button>
         </nav>
       </>}
