@@ -73,7 +73,13 @@ export function Bookser({ size, mood = "hello", still = false, paused = false, s
     setLive(true);
     return () => { handle.destroy(); rig.current = undefined; setLive(false); };
   }, [animate, small]);
-  useEffect(() => { rig.current?.setMood(motion); }, [motion, live]);
+  // A celebration (a mood that turns happy while he is quiet) gets one small hop; speaking never hops.
+  const lastMotion = useRef(motion);
+  useEffect(() => {
+    rig.current?.setMood(motion);
+    if (motion === "happy" && lastMotion.current !== "happy" && !speaking) rig.current?.celebrate();
+    lastMotion.current = motion;
+  }, [motion, live, speaking]);
   useEffect(() => {
     if (!rig.current) return;
     if (visible && !paused && !document.hidden) rig.current.start(); else rig.current.stop();
