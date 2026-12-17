@@ -64,4 +64,4 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add sr/output
           git commit -m "Real-ESRGAN 4x outputs and contact sheets (run ${{ github.run_id }})" || exit 0
-          git push origin HEAD:assets/bookser-sr
+          for i in 1 2 3; do git pull --rebase -q origin assets/bookser-sr && git push origin HEAD:assets/bookser-sr && break; sleep 5; done

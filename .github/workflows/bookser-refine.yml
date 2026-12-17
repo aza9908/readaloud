@@ -1,0 +1,55 @@
+# Low-strength img2img refinement of Bookser's super-resolved stills with FLUX.1 [schnell] on the CPU
+# (free, Apache-2.0; stable-diffusion.cpp and the model files pinned and sha256-checked by
+# scripts/art/setup-flux-cpu.sh). Inputs: sr/refine/<name>.png (multiples of 64). Each strength is one
+# matrix job; results land in sr/output/refine/<name>-s<strength>.png on this branch. Identity is checked
+# afterwards (overlay diff against the source) before anything is used.
+name: bookser-refine
+on:
+  push:
+    branches: ["assets/bookser-sr"]
+    paths: ["sr/refine/**", ".github/workflows/bookser-refine.yml"]
+  workflow_dispatch:
+concurrency: { group: bookser-refine, cancel-in-progress: false }
+permissions: { contents: write }
+env:
+  PROMPT: "soft 3D-rendered cream-white flame spirit character, front view, big round white eyes with orange rims and small brown pupils, orange blush cheeks, small open smiling mouth, bluish translucent glowing base, warm orange rim glow, wispy flame tips, dark brown background, Pixar-like painterly render, smooth, clean, high detail"
+jobs:
+  refine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        strength: ["0.15", "0.25", "0.35"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch stable-diffusion.cpp and FLUX.1 schnell (pinned, sha256-checked)
+        run: echo "SD_BIN=$(bash scripts/art/setup-flux-cpu.sh /tmp/flux)" >> "$GITHUB_ENV"
+      - name: img2img at strength ${{ matrix.strength }}
+        run: |
+          mkdir -p out
+          m=/tmp/flux/models
+          for f in sr/refine/*.png; do
+            n=$(basename "$f" .png)
+            read W H < <(python3 -c "from PIL import Image; i=Image.open('$f'); print(*i.size)")
+            "$SD_BIN" --diffusion-model $m/flux1-schnell-Q5_0.gguf --t5xxl $m/t5xxl-Q4_0.gguf --clip_l $m/clip_l.safetensors --vae $m/ae.safetensors \
+              -p "$PROMPT" --cfg-scale 1.0 --sampling-method euler --steps 8 -W "$W" -H "$H" --seed 7 \
+              -i "$f" --strength ${{ matrix.strength }} --vae-tiling -o "out/$n-s${{ matrix.strength }}.png"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: "refine-${{ matrix.strength }}", path: out/, retention-days: 3 }
+  commit:
+    needs: refine
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dl, pattern: "refine-*", merge-multiple: true }
+      - run: |
+          mkdir -p sr/output/refine && cp dl/*.png sr/output/refine/ 2>/dev/null || true
+          git config user.name "bookser-sr"; git config user.email "actions@users.noreply.github.com"
+          git add sr/output/refine
+          git commit -m "FLUX schnell img2img refinement (run ${{ github.run_id }})" || exit 0
+          for i in 1 2 3; do git pull --rebase -q origin assets/bookser-sr && git push origin HEAD:assets/bookser-sr && break; sleep 5; done
