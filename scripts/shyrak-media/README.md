@@ -17,5 +17,5 @@ Bookser's rig (front-facing «Классика», real pixels): crop screenshot 
 Actions (push to assets/bookser-sr: .github/workflows/bookser-sr.yml, sr.py, Real-ESRGAN x4plus, then x2plus for
 the 4K masters), then cut the layers:
 
-    python3 -I scripts/shyrak-media/rig_cut.py skin-classic.png /tmp/rig --height 1024
+    python3 -I scripts/shyrak-media/rig_cut.py skin-classic-8x.png /tmp/rig   # the 8x master (x4plus then x2plus); layers at 1280 px
     cp /tmp/rig/*.webp public/shyrak/bookser/rig/ && cp -r /tmp/rig/s public/shyrak/bookser/rig/ && cp /tmp/rig/rig.json src/shyrak/bookserRig.json

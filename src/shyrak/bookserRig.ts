@@ -48,6 +48,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   const fctx = face.getContext("2d")!;
   const glow = document.createElement("canvas");
   const warp = document.createElement("canvas");
+  const rim = document.createElement("canvas");   // a soft warm-brown edge for light pages, where cream on cream fades
   const wctx = warp.getContext("2d")!;
   let L: Layers | undefined;
   let mood: RigMood = "idle";
@@ -87,6 +88,15 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     g.globalCompositeOperation = "source-in";
     g.fillStyle = "#ffb060";
     g.fillRect(0, 0, glow.width, glow.height);
+    rim.width = glow.width; rim.height = glow.height;
+    const r = rim.getContext("2d")!;
+    r.clearRect(0, 0, rim.width, rim.height);
+    r.filter = `blur(${Math.max(1.5, face.height * 0.012)}px)`;
+    r.drawImage(L.body, pad, pad, face.width, face.height);
+    r.filter = "none";
+    r.globalCompositeOperation = "source-in";
+    r.fillStyle = "#8a4514";
+    r.fillRect(0, 0, rim.width, rim.height);
   }
 
   function drawFace(now: number, dt: number) {
@@ -180,6 +190,10 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     // glow behind him
     const pulse = 0.55 + 0.15 * Math.sin(t * 2.1) + 0.3 * levelS;
     const gp = (glow.width - fw) / 2;
+    if (!document.documentElement.classList.contains("dark") && !canvas.closest(".shyraq-real")) {
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(rim, -fw / 2 - gp, -fh - gp + fh * 0.008);
+    }
     ctx.globalAlpha = Math.min(0.9, pulse);
     ctx.drawImage(glow, -fw / 2 - gp, -fh - gp);
     ctx.globalAlpha = 1;

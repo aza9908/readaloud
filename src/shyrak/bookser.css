@@ -5,6 +5,8 @@
   filter: drop-shadow(0 0 6px #ffb35a88); transition: opacity .2s; }
 .bookser .bookser-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .bookser[data-live] .bookser-still { opacity: 0; }
+/* The still on light pages gets the same warm-brown edge the rig draws (cream on cream fades). */
+html:not(.dark) .bookser:not(.shyraq-real *) .bookser-still { filter: drop-shadow(0 1px 2px #8a451466) drop-shadow(0 0 6px #ffb35a88); }
 
 /* Inside the shared avatar box (ShyraqAvatar, a square): he stands centred, his base near the bottom. */
 .shyraq-real .shyraq-rig { position: relative; }
