@@ -1,7 +1,9 @@
 import { ageText, ageBandNote, PROFILE_COPY } from "@/lib/profileCopy";
 import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { shyrakShell } from "@/lib/shell";
+import { entryPassed } from "@/shyrak/state";
 import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, BookOpen, ChevronRight, Coins, LockKeyhole, LogOut, Plus, X } from "lucide-react";
@@ -57,6 +59,9 @@ export function ReaderWelcome() {
   </div>;
 }
 
+// The campfire shell asks «who is coming in» first (src/shyrak/EntryScreen.tsx), once per session.
+const EntryScreen = lazy(() => import("@/shyrak/EntryScreen"));
+
 export default function ProfileSelectPage() {
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
@@ -104,8 +109,12 @@ export default function ProfileSelectPage() {
     setCreating(true);
   }, [profiles]);
 
+  const [entry, setEntry] = useState(() => shyrakShell && !entryPassed());
   if (!user) return null;
   if (profiles === null) return <ReaderWelcome />;
+  if (entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
+    <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }} />
+  </Suspense>;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();

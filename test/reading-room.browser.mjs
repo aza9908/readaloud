@@ -244,12 +244,13 @@ async function check(screen) {
     assert.equal(await page.getByText("Книг прочитано", { exact: true }).count(), 0);
     await page.goBack();
     await profile.click();
-    // A child's card opens the home tab with the reading path; the shelf is one tab away.
-    await page.locator(".child-tabs").waitFor();
+    // A child's card opens home (the campfire shell by default, the reading path in the classic one);
+    // the shelf is one tab, or Market → Tales, away.
+    await page.locator(".child-tabs, .sh-hud").first().waitFor();
     await inspect("home");
     // Talking with Shyraq starts from home as well, and a 360 px phone with a large font cuts nothing.
     await button("Поговорить с Шыраком").waitFor();
-    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page), [], "home clips text at 360 px");
+    if (screen.label === "compact") assert.deepEqual(await clippedOnSmallPhone(page, await page.locator(".sh-hud").count() ? ".sh-hud" : ".child-tabs"), [], "home clips text at 360 px");
     await openShelf(page);
     const shelf = page.locator('[data-book-id="turnip"] button').first();
     await shelf.waitFor();
