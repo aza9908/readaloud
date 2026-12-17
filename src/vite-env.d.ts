@@ -20,6 +20,8 @@ interface ImportMetaEnv {
   readonly VITE_APPLE_SIGN_IN?: string;
   /** Numeric id of the Telegram login bot (the part of its token before ":"). */
   readonly VITE_TELEGRAM_BOT_ID?: string;
+  /** Child-facing shell: "shyrak" (default, the campfire shell) or "classic" (rollback). */
+  readonly VITE_SHELL?: string;
   readonly VITE_FIREBASE_API_KEY: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN: string;
   readonly VITE_FIREBASE_PROJECT_ID: string;

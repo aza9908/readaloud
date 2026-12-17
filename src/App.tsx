@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { WebUpdate } from "./components/WebUpdate";
-import { Route, Switch, Redirect } from "wouter";
+import { Route, Switch, Redirect, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubscription } from "@/hooks/useSubscription";
 import { isNativeApp } from "@/lib/platform";
@@ -23,10 +23,13 @@ import { transferPath, bookserOrigin, oldBookserHost } from "@/lib/appAddress";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { GuidePreferences } from "@/components/GuidePreferences";
 import { ChildSkeleton } from "@/components/ChildShell";
+import { shyrakShell } from "@/lib/shell";
+import { markChildArea } from "@/lib/appearance";
 
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
-const HomePage = lazy(() => import("@/pages/HomePage"));
+// The default campfire shell draws its own home (src/shyrak); VITE_SHELL=classic keeps the old one.
+const HomePage = lazy(() => shyrakShell ? import("@/shyrak/ShyrakHome") : import("@/pages/HomePage"));
 const HeroesPage = lazy(() => import("@/pages/HeroesPage"));
 const ProgressPage = lazy(() => import("@/pages/ProgressPage"));
 // Listening to Bookser or reading alone: a light page, loaded the first time a child picks it.
@@ -49,7 +52,14 @@ function SignInParentStep({ signedIn, children }: { signedIn: boolean; children:
 }
 
 export default function App() {
-  return <GuidePreferences><WebUpdate /><AppContent /></GuidePreferences>;
+  return <GuidePreferences><WebUpdate /><ShellTheme /><AppContent /></GuidePreferences>;
+}
+
+/** Child screens get the campfire look in the default shell; the landing and parent area keep theirs. */
+function ShellTheme() {
+  const [path] = useLocation();
+  useEffect(() => { markChildArea(path); }, [path]);
+  return null;
 }
 
 function AppContent() {

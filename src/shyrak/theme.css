@@ -1,0 +1,101 @@
+/* Campfire shell («Шырақ»): tokens and the reader's look. Loaded with the app (it is small); the home
+   scene, Market and the intro load their own styles (shyrak.css) with their chunk.
+   Active only with html[data-shell="shyrak"][data-child] — child screens of the default shell. */
+
+html[data-shell="shyrak"] {
+  --sh-bg: #0d0a08;
+  --sh-bg-2: #1a120c;
+  --sh-panel: #2a1c13;
+  --sh-panel-2: #1c130d;
+  --sh-copper: #7d4f2c;
+  --sh-copper-2: #a8703f;
+  --sh-gold-1: #f6d98a;
+  --sh-gold-2: #c8923a;
+  --sh-gold-ink: #3a2208;
+  --sh-cream: #f6ecd9;
+  --sh-grey: #a99b88;
+  --sh-orange: #ffad5c;
+  --sh-ui: "Nunito", var(--font-system);
+  --sh-slab: "Roboto Slab", "PT Serif", Georgia, serif;
+}
+
+html[data-shell="shyrak"][data-child].dark {
+  --canvas: #0f0b08;
+  --surface: #1f150f;
+  --edge: #4a3020;
+  --ink: #f6ecd9;
+  --muted: #bcae99;
+  --accent: #b85a24;
+  --accent-ink: #f6ecd9;
+  --accent-panel: #2d1d13;
+  --guide-focus: #b85a24;
+  /* kids-theme.css tokens in warm browns instead of night purple */
+  --text: #f6ecd9;
+  --text-soft: #c9bcaa;
+  --outline: #a8703f;
+  --selected: #f6d98a;
+  --on-selected: #3a2208;
+  --lilac: #3a2617;
+  --paper: #140d09;
+  --paper-raised: #241811;
+  --line: #4a3020;
+  --line-deep: #0a0604;
+  --bar-glass: rgb(20 13 9 / .88);
+  --hero-sky: linear-gradient(160deg, #3a2414 0%, #24160d 50%, #140d09 100%);
+  --glass: rgba(36, 24, 17, .95);
+  --stage-button: #f6d98a;
+  --stage-button-ink: #3a2208;
+}
+html[data-shell="shyrak"][data-child].dark .shyraq-says-art { background: #3a2617; box-shadow: 0 0 0 .32rem #24160d; }
+html[data-shell="shyrak"][data-child] body { background: var(--sh-bg); }
+
+/* ── Reader ─────────────────────────────────────────────────────────────── */
+html[data-shell="shyrak"][data-child] .reader-shell {
+  background: radial-gradient(120% 70% at 20% 100%, #2a160b 0%, transparent 60%), var(--sh-bg);
+  color: var(--sh-cream);
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas { color: var(--sh-grey); }
+
+/* The current word: orange ink with an orange line under it. The gliding backing (focus-glide)
+   becomes that line plus a faint warm wash, so it still slides from word to word. */
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-current {
+  color: var(--sh-orange); background-color: transparent; box-shadow: none;
+  text-decoration: underline solid var(--sh-orange); text-decoration-thickness: .09em; text-underline-offset: .16em;
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-current[data-glide] { text-decoration: none; }
+@supports selector(:has(a)) {
+  html[data-shell="shyrak"][data-child] .reader-shell .has-focus-glide .focus-glide {
+    background: linear-gradient(to top, var(--sh-orange) 0 .09em, #ffad5c1f .09em 100%);
+    background-size: auto; border-radius: .18em .18em 0 0;
+  }
+}
+/* Verified and heard words: cream, no fill; the voice trail is a thin warm line. */
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
+  color: var(--sh-cream); background: transparent; box-shadow: none;
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) {
+  color: #e9dcc5; background: transparent; box-shadow: inset 0 -.06em #ffad5c80;
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) {
+  color: #ffc2b8; background: #6e1f1a;
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-narrated {
+  color: var(--sh-cream); background: #6a431c; box-shadow: 0 0 0 .12em #6a431c;
+}
+
+/* Reader chrome in the warm dark palette. */
+html[data-shell="shyrak"][data-child] .reader-shell :is(.reader-toolbar, .reader-dock) {
+  background: linear-gradient(#1c130dee, #140d09ee); border-color: #4a3020; color: var(--sh-cream);
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reader-go {
+  background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink);
+  box-shadow: inset 0 2px 0 #fff4c8, 0 4px 0 #7a5418, 0 10px 22px #0008; border: 0;
+  font-family: var(--sh-ui); font-weight: 900;
+}
+html[data-shell="shyrak"][data-child] .reader-shell .reader-go:focus-visible { outline: 3px solid var(--sh-cream); outline-offset: 3px; }
+
+/* The passage card and the syllable aid (every other syllable tinted) in warm tones. */
+html[data-shell="shyrak"][data-child] .reader-page .reading-canvas {
+  background: #1c130d; color: var(--sh-grey); border-color: #4a3020; box-shadow: inset .32rem 0 #6b4527;
+}
+html[data-shell="shyrak"][data-child] .reading-canvas .syl-split .syl:nth-child(even) { color: #dcbf94; }

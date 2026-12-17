@@ -16,17 +16,18 @@ import "./polish.css";
 import "./motion.css";
 import "./rhythm.css";
 import "./literacy.css";
+import { SHELL } from "./lib/shell";
+import { applyAppearance, appearance } from "./lib/appearance";
+// The campfire shell: tokens and the reader's look (small); its fonts load only where they are used.
+import "@fontsource/nunito/800.css";
+import "@fontsource/nunito/900.css";
+import "@fontsource/roboto-slab/700.css";
+import "./shyrak/theme.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 import { installTapOrigin } from "@/lib/motion";
 
-// Follow the device appearance until the reader chooses a theme.
-const appearance = window.matchMedia("(prefers-color-scheme: dark)");
-function applyAppearance() {
-  let saved: string | null = null;
-  try { saved = localStorage.getItem("theme"); } catch { /* Private browsing may disable storage. */ }
-  document.documentElement.classList.toggle("dark", saved === "dark" || (saved !== "light" && appearance.matches));
-}
+document.documentElement.dataset.shell = SHELL;
 applyAppearance();
 installAudioSession();
 installTapSounds();
