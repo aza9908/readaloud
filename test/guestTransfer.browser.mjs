@@ -20,6 +20,8 @@ export async function checkGuestTransfer({ base, db, auth, firestore }) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
+    // The campfire shell asks «Кто сейчас входит?» once per session first; this suite checks the reader cards.
+    await context.addInitScript(() => sessionStorage.setItem("bookser.shyrak.entry", "1"));
     for (const site of [source,origin]) await context.grantPermissions(["local-network-access"],{origin:site});
     await context.addInitScript(({auth,firestore}) => { window.__FIREBASE_DEFAULTS__ = {emulatorHosts:{auth,firestore,functions:"127.0.0.1:5001"}}; },{auth,firestore});
     for (const originUnderTest of [source,origin]) await context.route(originUnderTest+"/**",async route=>{
