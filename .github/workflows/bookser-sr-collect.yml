@@ -1,0 +1,23 @@
+# Commits the outputs of an earlier bookser-sr / bookser-refine run (its artifacts) to this branch, for a run
+# whose own commit step lost a push race. Push sr/collect.txt with "<run id> <artifact pattern>".
+name: bookser-sr-collect
+on:
+  push:
+    branches: ["assets/bookser-sr"]
+    paths: ["sr/collect.txt"]
+permissions: { contents: write, actions: read }
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - id: req
+        run: read id pat < sr/collect.txt; echo "id=$id" >> "$GITHUB_OUTPUT"; echo "pat=$pat" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { path: dl, pattern: "${{ steps.req.outputs.pat }}", merge-multiple: true, run-id: "${{ steps.req.outputs.id }}", github-token: "${{ github.token }}" }
+      - run: |
+          mkdir -p sr/output && cp -rn dl/* sr/output/ && find sr/output -newer sr/collect.txt -type f | head
+          git config user.name "bookser-sr"; git config user.email "actions@users.noreply.github.com"
+          git add sr/output
+          git commit -m "Collect outputs of run ${{ steps.req.outputs.id }}" || exit 0
+          for i in 1 2 3 4; do git pull --rebase -q origin assets/bookser-sr && git push origin HEAD:assets/bookser-sr && break; sleep 7; done
