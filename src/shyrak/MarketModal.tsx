@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getPendingRequests, getRewards, purchaseAvatar, requestReward } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { prizeTitle } from "@/lib/parentDashboardCopy";
@@ -75,6 +76,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
       <h2 id="sh-market-title">{c.market}</h2>
       <CoinPill coins={coins} label={c.coins(coins)} />
       <button type="button" className="sh-pill sh-parents" onClick={toParents}>{c.parents}</button>
+      <span className="sh-theme"><ThemeToggle /></span>
       <CloseX label={c.close} onClick={onClose} />
     </div>
     <PillTabs<Tab> label={c.market} current={tab} onChange={setTab}

@@ -1,0 +1,97 @@
+/* Day look of the campfire shell: the same components and layout, only colours change. Warm parchment
+   instead of the night, dark brown text, wood and gold kept, the current word orange-underlined (4.7:1).
+   The recorded night scene stays as it is, framed on the parchment (no fake daylight on the video). */
+
+html[data-shell="shyrak"][data-child]:not(.dark) {
+  --sh-bg: #f6ecd9;
+  --sh-bg-2: #efe0c4;
+  --sh-panel: #fbf3e3;
+  --sh-panel-2: #f3e6cc;
+  --sh-copper: #a8703f;
+  --sh-cream: #3a2414;   /* main text */
+  --sh-grey: #6b5440;    /* upcoming words, secondary text: 6.0:1 */
+  --sh-orange: #b4470c;  /* current word: 4.7:1 */
+  --guide-focus: #b4470c;
+}
+html[data-shell="shyrak"][data-child]:not(.dark) body { background: var(--sh-bg); color: var(--sh-cream); }
+
+/* Home: the night scene sits in a copper frame; the text side is parchment. */
+@media (orientation: landscape) and (min-width: 560px) and (min-height: 501px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --scene-w: 56vw; --scene-h: calc(100svh - 20px); }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene { inset: 10px auto 10px 10px; width: 56vw; border-radius: 28px; border: 3px solid #a8703f; box-shadow: 0 12px 30px #5a3a2055; }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene::after { background: none; }
+}
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-stats { background: #2a1a10d9; border-radius: 16px; padding: 6px 12px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Short landscape phones have no room for a framed scene: home keeps the night look there. */
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --sh-bg: #0d0a08; --sh-cream: #f6ecd9; --sh-grey: #a99b88; --sh-orange: #ffad5c; }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-stats { background: none; padding: 0; }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home :is(.sh-caption, .sh-mic-hint) { color: #e5d9c6; }
+}
+
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-caption { color: #6b5440; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-prompt { color: var(--sh-grey); }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-mic-hint { color: #3a2414; text-shadow: none; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-skeleton { background: #3a24140f; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-theme .theme-switch,
+html[data-shell="shyrak"][data-child].dark .sh-theme .theme-switch { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-theme .theme-switch { background: #fffaf0; color: #3a2414; border: 2px solid #a8703f; }
+html[data-shell="shyrak"][data-child].dark .sh-theme .theme-switch { background: #2a2522; color: #fff3dc; border: 2px solid #6b625a; }
+
+/* Panels: parchment cards with copper borders. */
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-panel { box-shadow: 0 30px 80px #3a241466, inset 0 1px 0 #fff; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-panel::backdrop { background: #3a241466; }
+html[data-shell="shyrak"][data-child]:not(.dark) :is(.sh-pill, .sh-close, .sh-dark-pill) { background: #fffaf0; color: #3a2414; border-color: #d9c3a0; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-pill[aria-selected="true"] { background: linear-gradient(180deg, var(--sh-gold-1), var(--sh-gold-2)); color: var(--sh-gold-ink); border-color: #c8923a; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-dark-pill { color: #7a3a0a; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-card { background: #fffaf0; border-color: #e3cfae; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-card[data-on] { border-color: #c8923a; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-card-art { background: radial-gradient(circle at 50% 40%, #3a2618, #1a100a); }
+html[data-shell="shyrak"][data-child]:not(.dark) :is(.sh-card-sub, .sh-muted, .sh-row-title) { color: #5a4430; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-link { color: #8a3a0a; }
+html[data-shell="shyrak"][data-child]:not(.dark) :is(.sh-quest-reward, .sh-step) { background: #fffaf0; border-color: #e3cfae; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-step[data-state="active"] { background: linear-gradient(#fff4dc, #f6e4c0); border-color: #c8923a; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-step[data-state="locked"] { color: #6b5440; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-step-n { background: #fffaf0; color: #3a2414; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-quest-reward small { color: #8a5a10; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-segments i { background: #efe0c4; border-color: #d9c3a0; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-quest-head :is(h2, p) { color: #fff3dc; }
+
+/* Entry screen */
+html[data-shell="shyrak"]:not(.dark) .sh-entry { background: radial-gradient(70% 60% at 50% 40%, #fff6e3, #f1e2c6 70%); color: #3a2414; }
+html[data-shell="shyrak"]:not(.dark) .sh-entry h1 { color: #9a4a10; text-shadow: none; }
+html[data-shell="shyrak"]:not(.dark) .sh-entry p { color: #5a4430; }
+html[data-shell="shyrak"]:not(.dark) .sh-entry-choices button { color: #3a2414; background: #fffaf0; border-color: #c8923a; box-shadow: 0 8px 20px #5a3a2033; }
+html[data-shell="shyrak"]:not(.dark) .sh-entry-choices small { color: #5a4430; }
+
+/* Reader: page picture, then a cream text panel. */
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after {
+  background: linear-gradient(90deg, transparent 55%, #f6ecd9cc 84%, var(--sh-bg) 100%), linear-gradient(180deg, #2a1a1044 0, transparent 16%);
+}
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after { background: linear-gradient(180deg, #2a1a1044 0, transparent 20%, transparent 80%, #f6ecd9aa 100%); }
+}
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) { color: #4a3020; box-shadow: inset 0 -.06em #b4470c80; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) { color: #8a1a12; background: #ffe0d8; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas .word-narrated { color: #3a2414; background: #ffe0a3; box-shadow: 0 0 0 .12em #ffe0a3; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reading-canvas .syl-split .syl:nth-child(even) { color: #8a5a2a; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-caption .reader-page-rewards { background: #fffaf0; border-color: #d9c3a0; color: #3a2414; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-status .reader-live-row,
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-status :is(.reader-compatibility, .reader-live-hint) { background: #fffaf0; color: #3a2414; border: 1px solid #d9c3a0; }
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell.sh-reader-shell .sh-reader-dock { background: linear-gradient(#f6ecd900, var(--sh-bg) 22%); }
+}
+html[data-shell="shyrak"][data-child]:not(.dark) #sh-more-menu.sh-more-menu .reader-bookmark,
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-type { background: #fffaf0; color: #3a2414; border-color: #d9c3a0; }
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-type button { color: #3a2414; }
+html[data-shell="shyrak"][data-child]:not(.dark) #sh-more-menu .sh-more-link { color: #8a3a0a; }
+.sh-more-row { display: flex; justify-content: flex-start; }
+.sh-more-row .theme-switch { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; }
+/* Bookser's pill keeps light text on green in both looks. */
+.reader-shell.sh-reader-shell .sh-reader-guide .reader-guide :is(p, b, span, button, strong) { color: #f4f9ea; }
+.reader-shell.sh-reader-shell .sh-reader-guide .reader-guide .reader-live-hint, .reader-shell.sh-reader-shell .sh-reader-guide .reader-retry-word b { color: #fff5c8; }
+@media (orientation: landscape) and (min-width: 560px) and (min-height: 501px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-side { left: 60vw; }
+}
+html[data-shell="shyrak"][data-child]:not(.dark) .sh-quest-head { background: #3a2414; }
+html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell { background: var(--sh-bg); }

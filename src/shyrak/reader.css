@@ -78,7 +78,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-status :is(.r
 .sh-reader-actions { display: flex; align-items: flex-end; gap: 16px; }
 .sh-reader-mic { display: grid; justify-items: center; gap: 6px; min-width: var(--mic); width: max-content; max-width: 150px; }
 .sh-reader-mic .sh-mic-hint { white-space: normal; text-align: center; line-height: 1.15; }
-html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-command-group, html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-command { display: grid; justify-items: center; gap: 14px; margin: 0; padding: 0; background: none; border: 0; position: static; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-command-group, html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-command { display: grid; justify-items: center; gap: 14px; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; position: static; }
 /* The start button and, while reading, the pause button take the wooden mic's place and look. */
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go, html[data-shell="shyrak"] .reader-shell.sh-reader-shell .reader-live-actions .reader-pause {
   width: var(--mic); height: var(--mic); min-height: 0; padding: 0; margin: 0; border-radius: 50%; display: grid; place-items: center; font-size: 0;

@@ -18,6 +18,8 @@ import { getSessions } from "@/lib/firestore";
 import { dailyGoalMinutes, dayKey, liveStreak, readToday } from "@/lib/childHome";
 import { dayCount } from "@/lib/childCopy";
 import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import "./light.css";
 import type { ReaderCopy } from "@/lib/readerCopy";
 import type { Book, ChildProfile, Language, ReadingSession } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
@@ -157,6 +159,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
                 aria-label={p.ui.largerTitle} title={p.ui.largerTitle} aria-controls="reader-passage"><ZoomIn size={22} aria-hidden="true" /></button>
             </div>
             {!p.listening && p.els.tools}
+            <div className="sh-more-row"><ThemeToggle /></div>
             {p.showSource && <button type="button" className="reader-credit sh-more-link" aria-haspopup="dialog" onClick={p.showSource}>{p.ui.source}</button>}
           </div>
         </div>
