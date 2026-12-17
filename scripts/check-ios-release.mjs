@@ -46,6 +46,10 @@ const plist = readFileSync("ios/App/App/Info.plist", "utf8");
 for (const name of ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription", "NSCameraUsageDescription", "NSPhotoLibraryUsageDescription"]) {
   if (!new RegExp(`<key>${name}</key>\\s*<string>[^<]{10,}</string>`).test(plist)) errors.push(`Info.plist: нет текста ${name}.`);
 }
+if (!existsSync("ios/App/App/PrivacyInfo.xcprivacy") || !project.includes("PrivacyInfo.xcprivacy in Resources")) {
+  errors.push("ios/App/App/PrivacyInfo.xcprivacy: манифест конфиденциальности должен быть в ресурсах приложения.");
+}
+if (!/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/.test(plist)) errors.push("Info.plist: ITSAppUsesNonExemptEncryption = false.");
 if (/NSAllowsArbitraryLoads<\/key>\s*<true\/>|NSAllowsArbitraryLoadsInWebContent<\/key>\s*<true\/>/.test(plist)) {
   errors.push("Info.plist: App Transport Security отключён (NSAllowsArbitraryLoads).");
 }

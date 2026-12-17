@@ -42,3 +42,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         return config
     }
 }
+
+/// The app's root view controller (Main.storyboard). The status bar follows the page's colour:
+/// the web app keeps one `<meta name="theme-color">` in step with its theme (src/lib/nativeChrome.ts),
+/// WKWebView publishes it as `themeColor`, and a dark page gets light status-bar text, a light page dark.
+/// Before the page sets a colour the campfire shell is dark, so light text.
+class BookserViewController: CAPBridgeViewController {
+    private var themeObservation: NSKeyValueObservation?
+
+    override func capacitorDidLoad() {
+        super.capacitorDidLoad()
+        statusBarStyle = .lightContent
+        themeObservation = webView?.observe(\.themeColor, options: [.new]) { [weak self] webView, _ in
+            DispatchQueue.main.async { self?.follow(webView.themeColor) }
+        }
+    }
+
+    private func follow(_ color: UIColor?) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        var style = UIStatusBarStyle.lightContent
+        if let color = color, color.getRed(&red, green: &green, blue: &blue, alpha: &alpha),
+           0.2126 * red + 0.7152 * green + 0.0722 * blue >= 0.55 {
+            style = .darkContent
+        }
+        if style != statusBarStyle { setStatusBarStyle(style) }
+    }
+}
