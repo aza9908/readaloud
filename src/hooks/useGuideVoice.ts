@@ -10,16 +10,18 @@ import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
 import { guideClipName, guideLineAsText, practiceClipName } from "@/lib/guideClips";
+import { kazakhPracticeTake, practiceReplay } from "@/lib/kazakhPracticeAudio";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
+// Vite emits hashed URLs. Only the recording on the current card is fetched.
+const azhar = import.meta.glob<string>("/server/deploy/kk-practice/*.mp3", { eager: true, import: "default", query: "?url&no-inline" });
 const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
 
 export type GuideLine = keyof typeof lines.ru;
 export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: number) => void } |
   /**
    * `patient`: a whole page sentence, allowed a long first synthesis; hints stay on a short leash.
-   * `syllables`: the word said syllable by syllable with short pauses (a warm-up word), cut on the
-   * server from one slow recording of the whole word.
+   * `syllables`: the word said syllable by syllable with short pauses, cut from one recording.
    * `mood`: how Shyraq feels in the line (talk lines); page narration and taught words have none.
    */
   { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; mood?: VoiceMood; follow?: (word: number) => void } |
@@ -161,9 +163,36 @@ export function useGuideVoice() {
           // A missing recording falls through to synthesis in the same language.
         }
       }
-      const key = textKey(part);
+      const take = kazakhPracticeTake(part);
+      const key = take ? take.path + (part.syllables?.length ? ":split" : part.slow ? ":slow" : ":whole") : textKey(part);
       const stored = key ? wordCache.current.get(key) : undefined;
       if (stored) return stored;
+      const remember = (decoded: AudioBuffer) => {
+        if (key && !signal.aborted) {
+          if (wordCache.current.size >= 40) {
+            const oldest = wordCache.current.keys().next().value;
+            if (oldest) wordCache.current.delete(oldest);
+          }
+          wordCache.current.set(key, decoded);
+        }
+        return decoded;
+      };
+      if (take && azhar[take.path]) {
+        try {
+          const response = await fetch(azhar[take.path], { signal });
+          if (!response.ok) throw new Error("Practice recording unavailable");
+          const original = await audio.decodeAudioData(await response.arrayBuffer());
+          if (signal.aborted) throw signal.reason;
+          if (!part.slow && !part.syllables?.length) return remember(withTail(audio, original));
+          const samples = practiceReplay(original.getChannelData(0), original.sampleRate, take.ends, !!part.syllables?.length);
+          const replay = audio.createBuffer(1, samples.length, original.sampleRate);
+          replay.getChannelData(0).set(samples);
+          return remember(withTail(audio, replay));
+        } catch (error) {
+          if (signal.aborted) throw error;
+          // Missing asset or unsupported decoder: keep the original Kazakh server request.
+        }
+      }
       // The microphone is paused while Shyraq speaks: never keep it closed waiting on a slow
       // server. A short hint gets 5 s, a longer line time in proportion to its length (a flat 5 s
       // skipped long lines), page narration far longer; a part made while an earlier part plays
@@ -173,14 +202,7 @@ export function useGuideVoice() {
       signal.addEventListener("abort", () => limit.abort(), { once: true });
       const { bytes, cacheable } = await speakBookText(part.language, part.text, !!part.slow, limit.signal, part.syllables, part.mood).finally(() => clearTimeout(timer));
       const decoded = withTail(audio, await audio.decodeAudioData(bytes));
-      if (key && cacheable && !signal.aborted) {
-        if (wordCache.current.size >= 40) {
-          const oldest = wordCache.current.keys().next().value;
-          if (oldest) wordCache.current.delete(oldest);
-        }
-        wordCache.current.set(key, decoded);
-      }
-      return decoded;
+      return cacheable && !take ? remember(decoded) : decoded;
     }
     const clip = "effect" in part ? part.effect : guideClipName(part.language, part.line);
     try {

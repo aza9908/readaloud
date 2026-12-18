@@ -78,13 +78,10 @@
 .sh-round[data-icon="music-off"]::after { content: ""; position: absolute; left: 18%; right: 18%; top: 50%; height: 4px; border-radius: 2px; background: #e9604a; transform: rotate(-45deg); }
 .sh-round { position: relative; }
 
-/* Wooden mic (home) and the reader's start button. */
+/* Wooden mic on the campfire home. */
 .sh-mic { padding: 0; border: 0; background: none; box-shadow: 0 8px 18px #000b; }
 .sh-mic img { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .sh-mic[data-live] { box-shadow: 0 0 0 4px #ffb35a88, 0 8px 18px #000b; }
-html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go {
-  background: url(/shyrak/ui/btn-mic@2x.webp) center / 100% 100% no-repeat; border: 0; box-shadow: 0 8px 18px #000b; }
-html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go > svg { display: none; }
 
 /* Quest scroll */
 .sh-scroll img { display: block; width: 96px; height: auto; filter: drop-shadow(0 6px 6px #0009); }

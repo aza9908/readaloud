@@ -1,10 +1,30 @@
+import { oldBookserHost } from "../lib/appAddress";
+
 /** Small per-device choices of the campfire shell, kept in localStorage (never sent anywhere). */
 const get = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const put = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
-/** The intro story shows once per device; browser fixtures that turn onboarding off skip it too. */
-export const introSeen = () => get("bookser.shyrak.intro") === "seen" || get("bookser.onboarding") === "off";
-export const markIntroSeen = () => put("bookser.shyrak.intro", "seen");
+// Older builds recorded "seen" for the silent, manually paged story. Give
+// those families one chance to see the complete narrated film on startup.
+const filmKey = "bookser.shyrak.intro";
+const filmVersion = "narrated-1";
+export function markIntroSeen() {
+  put(filmKey, filmVersion);
+  try { sessionStorage.setItem(filmKey, filmVersion); } catch { /* storage disabled */ }
+}
+
+/** Only a fresh launch at the app's front door. Do not cover an auth return,
+ * a shared book, a migration from the old site or an explicit navigation. */
+export function startWithIntro({ hostname, pathname, search, hash }: Pick<Location, "hostname" | "pathname" | "search" | "hash">) {
+  if (pathname !== "/" || hash || hostname === oldBookserHost) return false;
+  for (const key of new URLSearchParams(search).keys()) {
+    if (!["lang", "__bookser", "gclid", "fbclid"].includes(key) && !key.startsWith("utm_")) return false;
+  }
+  if (get("bookser.onboarding") === "off" || get(filmKey) === filmVersion) return false;
+  try {
+    return sessionStorage.getItem(filmKey) !== filmVersion && !sessionStorage.getItem("bookser.google-redirect");
+  } catch { return true; }
+}
 
 /** Which bought flame Shyraq wears, per reader. Ownership itself is in the profile (unlockedAvatars). */
 export const wornSkin = (profileId: string) => get("bookser.shyrak.skin." + profileId) ?? "classic";

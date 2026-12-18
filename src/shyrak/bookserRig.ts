@@ -11,10 +11,13 @@
  *     from its upper lip with the voice envelope;
  *  2. the flame: the face is drawn in horizontal strips, the top ones shifted a few pixels by a slow wave
  *     (the body below the eyes never moves);
- *  3. a soft warm glow (his own silhouette, blurred once) pulses gently; moods only change the face.
+ *  3. the conversational palette and reading light blend over the same fixed silhouette.
  * Frame rate is capped (30 fps, 20 for small sizes); the caller stops it off-screen and while the mic listens.
  */
 import geo from "./bookserRig.json";
+import type { FlameFrame } from "@/lib/flameResponse";
+import type { ShyraqMood } from "@/lib/shyraqMotion";
+import { createExpression, expressionEyes, type BookserFrame, type ExpressionInput } from "./bookserExpression";
 import { createGaze, pupilOffset, type GazeMood } from "./bookserGaze";
 import type { VoiceShape } from "@/lib/guideArticulation";
 import { mouthPose, stepPose, QUIET_MOUTH, REST_MOUTH, type MouthPose } from "./bookserMouth";
@@ -25,7 +28,10 @@ const LOUDNESS: VoiceShape = { round: 0.1, wide: 0.5, opening: 0.85, seal: 0 };
 export type RigMood = GazeMood;
 export interface RigHandle {
   lookAt(x: number, y: number): void;
-  setMood(m: RigMood): void; setLevel(v: number, shape?: VoiceShape): void; celebrate(): void; start(): void; stop(): void; destroy(): void;
+  setExpression(input: ExpressionInput): void;
+  setMood(m: RigMood): void;
+  setLevel(v: number, shape?: VoiceShape, tone?: ShyraqMood): void;
+  celebrate(): void; start(): void; stop(): void; destroy(): void;
   /** Draw one frame at a given time (ms) with a fixed step: deterministic tests and captures. Resolves once the layers are in. */
   renderAt(now: number, dt?: number): Promise<void>;
 }
@@ -76,6 +82,8 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
   let L: Layers | undefined;
   let mood: RigMood = "idle";
   let level = 0, levelS = 0;
+  let tone: ShyraqMood | undefined, input: ExpressionInput = {};
+  const react = createExpression();
   let voiceShape: VoiceShape | undefined;
   const pose: MouthPose = { ...REST_MOUTH }, target: MouthPose = { ...REST_MOUTH };
   const weight: Record<RigMood, number> = { idle: 1, speaking: 0, happy: 0, thinking: 0, sleepy: 0 };
@@ -126,13 +134,65 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     r.fillRect(0, 0, rim.width, rim.height);
   }
 
-  function drawFace(now: number, dt: number) {
+  // The whites in the source artwork are asymmetric. Use the same traced
+  // contour for shading and eyelids so neither leaves slivers at the rim.
+  function eyeContour(right: boolean) {
+    if (right) {
+      fctx.moveTo(721, 668);
+      fctx.bezierCurveTo(807, 685, 863, 888, 783, 934);
+      fctx.bezierCurveTo(729, 956, 675, 852, 678, 755);
+      fctx.bezierCurveTo(680, 696, 696, 665, 721, 668);
+    } else {
+      fctx.moveTo(483, 673);
+      fctx.bezierCurveTo(537, 671, 565, 747, 562, 810);
+      fctx.bezierCurveTo(560, 879, 494, 957, 430, 938);
+      fctx.bezierCurveTo(379, 926, 361, 884, 364, 829);
+      fctx.bezierCurveTo(367, 762, 429, 673, 483, 673);
+    }
+    fctx.closePath();
+  }
+
+  // Re-light the original pixels with two blend passes. Multiplication
+  // keeps the artist's shaded contours. Screen supplies the blue in the
+  // cool shadows and the bright gold at the tips. Leave eye whites untouched.
+  function tintBody(f: FlameFrame) {
+    if (!L || Math.max(f.heat, f.frost, f.joy, f.pride, f.wonder, f.laugh) < .002) return;
+    const joy = Math.min(1, f.joy + f.laugh);
+    const r = 255 - 168 * f.frost;
+    const g = 255 - 132 * f.heat - 133 * f.frost - 25 * f.pride - 23 * joy - 51 * f.wonder;
+    const b = 255 - 125 * f.heat - 126 * f.pride - 57 * joy;
+    fctx.save();
+    fctx.beginPath();
+    fctx.rect(0, 0, RIG_W, RIG_H);
+    eyeContour(false);
+    eyeContour(true);
+    fctx.clip("evenodd");
+    fctx.globalCompositeOperation = "multiply";
+    const fire = fctx.createRadialGradient(550, 1020, 0, 550, 1020, 880);
+    const colour = (k: number) => `rgb(${255 - k * (255 - r)},${255 - k * (255 - g)},${255 - k * (255 - b)})`;
+    fire.addColorStop(0, colour(.37));
+    fire.addColorStop(.54, colour(.84));
+    fire.addColorStop(1, colour(1.17));
+    fctx.fillStyle = fire;
+    fctx.fillRect(0, 0, RIG_W, RIG_H);
+    fctx.globalCompositeOperation = "screen";
+    fctx.fillStyle = `rgb(${36 * f.wonder},${55 * f.frost + 12 * joy + 36 * f.pride},${167 * f.frost + 124 * f.wonder})`;
+    fctx.fillRect(0, 0, RIG_W, RIG_H);
+    fctx.restore();
+    fctx.globalCompositeOperation = "destination-in";
+    fctx.drawImage(L.body, 0, 0, RIG_W, RIG_H);
+    fctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawFace(now: number, dt: number, f: FlameFrame) {
     if (!L) return;
     const s = scale;
     fctx.setTransform(1, 0, 0, 1, 0, 0);
     fctx.clearRect(0, 0, face.width, face.height);
     fctx.setTransform(s, 0, 0, s, 0, 0);
     fctx.drawImage(L.body, 0, 0, RIG_W, RIG_H);
+    tintBody(f);
+    const expression = expressionEyes(f);
     const pupil = gaze.advance(mood, dt);
     if (now > blinkAt) { blink = now; blinkAt = now + (mood === "speaking" ? rand(4000, 7000) : Math.random() < .2 ? 260 : rand(2800, 6000)); }
     const b = blink ? now - blink : Infinity;
@@ -145,41 +205,56 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
       const img = i === 0 ? L!.pupilL : L!.pupilR;
       fctx.save();
       fctx.beginPath();
-      fctx.ellipse(e.cx, e.cy, e.rx * 1.02, e.ry * 1.02, (e.angle * Math.PI) / 180, 0, Math.PI * 2);
+      eyeContour(i === 1);
       fctx.clip();
       // Move the pupil centres, not the original inward-looking crop positions.
-      const offset = pupilOffset(pupil.x, pupil.y, i === 1);
+      const free = 1 - expression.focus;
+      const offset = pupilOffset(pupil.x * free, Math.max(-1, Math.min(1, pupil.y * free + expression.gazeY)), i === 1);
       const px = e.cx + e.rx * offset.x, py = e.cy + e.ry * offset.y;
-      const w = e.pupil.w, h = e.pupil.h;
+      const w = e.pupil.w * expression.pupil, h = e.pupil.h * expression.pupil;
       fctx.drawImage(img, px - w / 2, py - h / 2, w, h);
       // A small fixed light source in both pupils, above the cheeks.
       fctx.beginPath();
       fctx.arc(px - w * .11, py - h * .19, w * .092, 0, Math.PI * 2);
       fctx.fillStyle = "#fffbe9";
       fctx.fill();
-      if (lid > 0.01) {
-        // the upper lid: his cream skin with a soft shade, sliding down over the eye; its lower edge is an
-        // arc in the colour of his eye ring (a lash line), so a closed eye reads as a curved line, not a disc
-        // the lids meet a little below the eye's middle: the closed eye is a downward-curved lash line
-        const meet = e.cy + e.ry * 0.3, top = e.cy - e.ry * 1.05, edge = top + lid * (meet - top);
-        const bottom = e.cy + e.ry * 1.05, low = bottom - lid * (bottom - meet);
+      const upper = lid + (1 - lid) * expression.upper;
+      const lower = lid + (1 - lid) * expression.lower;
+      if (upper > .01 || lower > .01) {
+        fctx.translate(e.cx, e.cy);
+        fctx.rotate(expression.tilt * (i ? -1 : 1) * (1 - lid));
+        fctx.translate(-e.cx, -e.cy);
+        // The arcs share one seam as the blink closes. Both lids extend
+        // well past the clip, including during the steepest inward tilt.
+        const top = e.cy - e.ry * 1.05, bottom = e.cy + e.ry * 1.05;
+        const meet = e.cy + e.ry * .1;
+        const edge = top + upper * (meet - top), low = bottom - lower * (bottom - meet);
+        const left = e.cx - e.rx * 2, right = e.cx + e.rx * 2;
+        const curve = e.ry * (.35 + .35 * lid);
+        const lift = curve * lid - .48 * e.ry * (1 - lid);
         const [r, g, bl] = e.lid;
-        const shade = fctx.createLinearGradient(0, top, 0, edge);
-        shade.addColorStop(0, "rgb(248,232,208)"); shade.addColorStop(1, "rgb(238,212,178)");
+        const ice = f.frost, red = f.heat;
+        const shade = fctx.createLinearGradient(0, top, 0, bottom);
+        shade.addColorStop(0, `rgb(${248 - 157 * ice},${232 - 75 * ice - 96 * red},${208 + 46 * ice - 99 * red - 95 * f.pride})`);
+        shade.addColorStop(1, `rgb(${238 - 161 * ice},${212 - 72 * ice - 95 * red},${178 + 70 * ice - 94 * red - 70 * f.pride})`);
         fctx.fillStyle = shade;
         fctx.beginPath();
-        fctx.ellipse(e.cx, edge - e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, 0, Math.PI * 2);
+        fctx.moveTo(left, edge - curve);
+        fctx.quadraticCurveTo(e.cx, edge + curve, right, edge - curve);
+        fctx.lineTo(right, top - e.ry);
+        fctx.lineTo(left, top - e.ry);
         fctx.fill();
-        // the lower lid rises to meet it (skin, no line)
-        fctx.fillStyle = "rgb(240,216,184)";
         fctx.beginPath();
-        fctx.ellipse(e.cx, low + e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, 0, Math.PI * 2);
+        fctx.moveTo(left, low - lift);
+        fctx.quadraticCurveTo(e.cx, low + lift, right, low - lift);
+        fctx.lineTo(right, bottom + e.ry);
+        fctx.lineTo(left, bottom + e.ry);
         fctx.fill();
-        fctx.strokeStyle = `rgba(${r},${Math.round(g * .85)},${Math.round(bl * .8)},${Math.min(1, lid * 3)})`;
-        fctx.lineWidth = Math.max(2, e.rx * 0.13);
-        fctx.lineCap = "round";
+        fctx.strokeStyle = `rgba(${r - 208 * ice},${g * .85 - 53 * red},${bl * .8 + 183 * ice},${Math.min(1, upper * 3)})`;
+        fctx.lineWidth = Math.max(2, e.rx * .13);
         fctx.beginPath();
-        fctx.ellipse(e.cx, edge - e.ry * 1.6, e.rx * 1.6, e.ry * 1.6, 0, Math.PI * 0.2, Math.PI * 0.8);
+        fctx.moveTo(left, edge - curve);
+        fctx.quadraticCurveTo(e.cx, edge + curve, right, edge - curve);
         fctx.stroke();
       }
       fctx.restore();
@@ -192,18 +267,33 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     if (speakingNow && voiceShape && level > 0.035) mouthPose(voiceShape, level, target);
     else if (speakingNow && !voiceShape && level > 0.05) mouthPose(LOUDNESS, level, target);
     else if (speakingNow) { target.height = QUIET_MOUTH.height; target.width = QUIET_MOUTH.width; target.round = 0; }
-    else { target.height = blend("mouth"); target.width = 1; target.round = 0; }
+    else {
+      target.height = blend("mouth") * (1 - .24 * f.pride - .23 * f.wonder) + .28 * f.beat;
+      target.width = 1 - .33 * f.wonder + .12 * f.pride + .1 * f.joy + .06 * f.laugh;
+      target.round = f.wonder;
+    }
     stepPose(pose, target, dt, speakingNow);
     const m = geo.mouth;
     const w = m.w * pose.width, h = m.h * pose.height, x = m.x + (m.w - w) / 2, y = m.y + 2;
+    // Let the smile relax between words. Never mask an audible vowel.
+    const concern = Math.min(1, f.frost + f.heat) * (speakingNow ? Math.max(0, 1 - levelS * 7) : 1);
+    if (concern > .01) {
+      fctx.lineCap = "round";
+      fctx.strokeStyle = `rgba(97,48,45,${concern})`;
+      fctx.lineWidth = 18;
+      fctx.beginPath();
+      fctx.moveTo(m.x + 36, y + 62);
+      fctx.quadraticCurveTo(m.x + m.w / 2, y - 4 + 38 * f.heat, m.x + m.w - 36, y + 62);
+      fctx.stroke();
+    }
     if (pose.round < 0.98) {
-      fctx.globalAlpha = 1 - pose.round;
+      fctx.globalAlpha = (1 - pose.round) * (1 - concern);
       fctx.drawImage(L.mouth, x, y, w, h);
     }
     if (pose.round > 0.02) {
       // rounded lips (о, у): the same mouth pixels seen through an oval
       fctx.save();
-      fctx.globalAlpha = pose.round;
+      fctx.globalAlpha = pose.round * (1 - concern);
       fctx.beginPath();
       fctx.ellipse(x + w / 2, y + h * 0.55, w * 0.42, h * 0.5, 0, 0, Math.PI * 2);
       fctx.clip();
@@ -211,6 +301,21 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
       fctx.restore();
     }
     fctx.globalAlpha = 1;
+  }
+
+  // Two rising embers made of the real spark. Fade before wrapping.
+  function embers(t: number, f: BookserFrame, fw: number, fh: number) {
+    const strength = Math.min(1, f.pride + .7 * f.wonder + .46 * f.laugh + .62 * f.light);
+    if (!L || strength < .01 || opts.small) return;
+    for (const side of [-1, 1]) {
+      const phase = (Math.max(0, t) * .5 + (side < 0 ? .12 : .57)) % 1;
+      const peak = Math.sin(Math.PI * phase);
+      const x = fw * side * (.4 + .032 * peak), y = fh * (-.6 - .31 * phase);
+      const size = fw * (.16 + .07 * peak);
+      ctx.globalAlpha = strength * peak;
+      ctx.drawImage(L.spark, x - size / 2, y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function frame(now: number) {
@@ -228,8 +333,10 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     if (!L) return;
     size();
     for (const m of MOODS) weight[m] = smooth(weight[m], m === mood ? 1 : 0, 1 / 0.1, dt);   // ~300 ms ease
-    drawFace(now, dt);
-    swayPhase += dt * blend("speed");
+    const speaking = mood === "speaking";
+    const f = react(input, speaking ? tone : undefined, speaking ? level : 0, dt);
+    drawFace(now, dt, f);
+    swayPhase += dt * (blend("speed") + f.heat * .36 - f.frost * .24 + f.plume * .26 + f.laugh * .51);
     const t = (now - t0) / 1000;
     const W = canvas.width, H = canvas.height;
     const fw = face.width, fh = face.height;
@@ -240,20 +347,21 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     const baseX = Math.round(W / 2), baseY = Math.round(H - fh * RIG_PAD);
     ctx.translate(baseX, baseY);
     // glow behind him
-    const pulse = 0.74 + 0.06 * Math.sin(t * 1.2) + 0.06 * levelS;   // a soft warm rim light
+    const pulse = .74 + .06 * Math.sin(t * 1.2) + .06 * levelS + .1 * f.light + .08 * f.energy;
     const gp = (glow.width - fw) / 2;
     if (!document.documentElement.classList.contains("dark") && !canvas.closest(".shyraq-real")) {
       ctx.globalAlpha = 0.42;
       ctx.drawImage(rim, -fw / 2 - gp, -fh - gp + fh * 0.008);
     }
-    ctx.globalAlpha = Math.min(0.9, pulse);
+    ctx.globalAlpha = Math.min(.9, pulse) * (1 - .86 * f.frost - .28 * f.heat);
     ctx.drawImage(glow, -fw / 2 - gp, -fh - gp);
     ctx.globalAlpha = 1;
     // the flame in strips (into an untransformed canvas, so no seams): a wave rising up the flame,
     // stronger toward the tips
     const strip = opts.small ? 3 : 2;
     const still = fh * 0.56;               // below the eyes' tops nothing sways
-    const amp = fw * blend("sway");   // a few pixels at the very top only
+    const amp = fw * Math.min(.05, blend("sway") * (1 - .48 * f.frost)
+      + .014 * f.heat + .016 * f.plume + .012 * f.joy + .017 * f.laugh + .007 * f.light);
     const margin = (warp.width - fw) / 2;
     wctx.setTransform(1, 0, 0, 1, 0, 0);
     wctx.clearRect(0, 0, warp.width, warp.height);
@@ -261,10 +369,11 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
       const h = Math.min(strip, fh - y);
       const k = y < still ? Math.pow((still - y) / still, 1.8) : 0;
       if (k === 0) { wctx.drawImage(face, 0, y, fw, fh - y, margin, y, fw, fh - y); break; }
-      const off = amp * k * (Math.sin(swayPhase * 2 * Math.PI * 0.55 + y / fh * 7) * 0.7 + Math.sin(swayPhase * 2 * Math.PI * 1.3 + y / fh * 15) * 0.3);
+      const off = fw * k * .009 * f.tilt + amp * k * (Math.sin(swayPhase * 2 * Math.PI * 0.55 + y / fh * 7) * 0.7 + Math.sin(swayPhase * 2 * Math.PI * 1.3 + y / fh * 15) * 0.3);
       wctx.drawImage(face, 0, y, fw, h, margin + off, y, fw, h);
     }
     ctx.drawImage(warp, -fw / 2 - margin, -fh);
+    embers(t, f, fw, fh);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (!painted) { painted = true; opts.onPaint?.(); }
   }
@@ -280,8 +389,9 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
 
   return {
     lookAt(x, y) { gaze.target(x, y); },
-    setMood(m) { mood = m; },
-    setLevel(v, shape) { level = v; voiceShape = shape; },
+    setExpression(next) { input = next; },
+    setMood(m) { if (m !== "speaking") tone = undefined; mood = m; },
+    setLevel(v, shape, delivery) { level = v; voiceShape = shape; tone = delivery; },
     celebrate() { /* he stands: no hop (owner, 2026-12-18) */ },
     async renderAt(now, dt = 1 / 60) { await loadRig(variant ?? "full"); if (!L) L = await loadRig(variant ?? "full"); draw(now, dt); },
     start() { if (running) return; running = true; last = 0; lastDraw = 0; raf = requestAnimationFrame(frame); },   // dt restarts: no jump on resume

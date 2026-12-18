@@ -78,10 +78,26 @@ export async function auditReaderScenes(vite) {
     }
   }
   const starters = JSON.parse(await readFile(new URL("../src/lib/starterBooks.json", import.meta.url), "utf8"));
+  // The installer uses pages. Splitting text by paragraphs alone misses the
+  // short page breaks that used to replace these illustrations with initials.
+  const splitScenes = new Map([
+    ["Колобок", [1, 1, 2, 3, 3, 4, 5, 6, 6, 6, 6]],
+    ["Теремок", [1, 2, 2, 3, 4, 5]],
+    ["Маша и медведь", [1, 2, 3, 4, 5, 5]],
+  ]);
   for (const book of starters) {
     const pictures = pageIllustrations({ ...book, pages: book.text.trim().split(/\n\s*\n/) });
     for (const picture of pictures) checkEditions(picture, book.language, book.title);
+    const installed = pageIllustrations(book);
+    for (const picture of installed) checkEditions(picture, book.language, book.title);
+    const order = splitScenes.get(book.title) ?? pictures.map((_, i) => i + 1);
+    assert.deepEqual(installed.map(p => p.art.id), order.map(n => pictures[n - 1].art.id), book.title);
   }
+  const { libraryKey, librarySrcSet } = await vite.ssrLoadModule("/src/lib/libraryHd.ts");
+  assert.equal(libraryKey("https://example.org/assets/rybak-11.webp"), null);
+  assert.equal(libraryKey("/assets/rybak-11-AaBb_Cd3.webp"), "rybak-11");
+  assert.match(librarySrcSet("/src/assets/library/rybak-11.webp"), / 864w, /);
+  assert.match(librarySrcSet("/src/assets/library/turgenev-prose-cover.webp"), / 720w, .*2400.webp\?v=butterfly 2400w$/);
   for (const language of ["ru", "kk", "en"]) {
     for (const plan of storyPlans) {
       const [title, ...pages] = tellPlan(plan, language, planNames(plan, language)[0]);

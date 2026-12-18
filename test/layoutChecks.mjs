@@ -209,3 +209,16 @@ export async function layoutIssues(page, { minGap = 8, minTarget = 44, strip = 1
 export function failures(issues) {
   return [...issues.covered.map(m => "covered: " + m), ...issues.tight.map(m => "tight: " + m), ...issues.callouts.map(m => "callout: " + m)];
 }
+
+/** The reading button must keep its label, size and place between More and Quest,
+ * including when the microphone changes it to Pause. Runs inside page.evaluate. */
+export function readerActionsIssue() {
+  const [left, middle, right] = [".sh-more-toggle", ".sh-reader-mic :is(.reader-go, .reader-pause)", ".sh-scroll"]
+    .map(selector => document.querySelector(".sh-reader-actions " + selector));
+  if (![left, middle, right].every(button => button?.textContent.trim())) return "missing action or label";
+  const [a, b, c] = [left, middle, right].map(button => button.getBoundingClientRect());
+  if ([a, b, c].some(r => r.width < 44 || r.height < 44 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight + 1))
+    return "reading control too small or offscreen";
+  if (a.right > b.left || b.right > c.left) return "reading controls overlap";
+  return null;
+}

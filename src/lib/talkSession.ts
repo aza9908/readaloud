@@ -37,7 +37,7 @@ export type TalkReason = "stopped" | "silence" | "microphone" | "trouble";
 /**
  * What went wrong with the last turn, for the screen's own copy (never spoken twice):
  * no-input: the microphone delivers no sound. denied: no microphone or permission refused.
- * transcribe: the speech server failed or timed out. chat: the chat route failed, the answer is Shyraq's own.
+ * transcribe: the speech server failed or timed out. chat: the conversation service is temporarily unavailable.
  */
 export type TalkTrouble = "no-input" | "denied" | "transcribe" | "chat";
 
@@ -59,6 +59,8 @@ export interface TalkSession {
   /** Speech-server failures in a row; two end the talk with an explanation. */
   failures: number;
   trouble?: TalkTrouble;
+  delivery?: VoiceMood;
+  retryQuestion?: string;
   /** The word game in progress, if any. */
   practice?: PracticeState;
   /** Word-game rounds finished in this talk, so the next round brings new words. */
@@ -77,8 +79,9 @@ export type TalkEvent =
   | { type: "heard"; text: string }
   /** The speech server failed or did not answer in time: not the child's silence. */
   | { type: "unheard" }
-  /** The answer to the child's turn `turn`; `scripted` when the chat route failed and Shyraq answered himself. */
-  | { type: "answered"; text: string; turn: number; scripted?: boolean; mood?: VoiceMood }
+  | { type: "chatFailed"; turn: number; limited: boolean }
+  /** A safety handoff is spoken but kept out of later model history. */
+  | { type: "answered"; text: string; turn: number; guarded?: boolean; mood?: VoiceMood; cue?: import("./flameResponse").FlameCue }
   /** A tap on Shyraq. */
   | { type: "tap" }
   /** The microphone failed or was taken away: refused/absent ("denied") or delivering no sound ("no-input"). */
@@ -135,7 +138,7 @@ export const talkLines: Record<Language, {
       "no-input": "Микрофон не передаёт звук. Проверь, не выключен ли он.",
       denied: "Нет доступа к микрофону. Разреши его в настройках.",
       transcribe: "Не получилось распознать речь: сервер не ответил.",
-      chat: "Сейчас Bookser использует встроенные ответы.",
+      chat: "Связь прервалась. Можешь повторить вопрос.",
     },
   },
   kk: {
@@ -155,7 +158,7 @@ export const talkLines: Record<Language, {
       "no-input": "Микрофоннан дыбыс келмей тұр. Өшіп тұрған жоқ па, тексер.",
       denied: "Микрофонға рұқсат жоқ. Баптаулардан рұқсат бер.",
       transcribe: "Сөзді тану мүмкін болмады: сервер жауап бермеді.",
-      chat: "Қазір Bookser дайын жауаптарды қолданады.",
+      chat: "Байланыс үзілді. Сұрағыңды қайталай аласың.",
     },
   },
   en: {
@@ -175,7 +178,7 @@ export const talkLines: Record<Language, {
       "no-input": "The microphone sends no sound. Check that it isn't muted.",
       denied: "No access to the microphone. Allow it in the settings.",
       transcribe: "Couldn't recognise the speech: the server didn't answer.",
-      chat: "Bookser is using built-in replies for now.",
+      chat: "The connection dropped. You can ask again.",
     },
   },
 };
@@ -225,7 +228,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
     // The opening is a single short utterance. Separate requests for "Hi!",
     // the name and the question could leave just the first fragment audible.
     const saying = state === "greeting" ? [text] : splitReply(text);
-    return { session: { ...session, ...next, state, saying }, effects: [{ kind: "speak", sentences: saying, mood } as TalkEffect] };
+    return { session: { ...session, ...next, state, saying, delivery: mood }, effects: [{ kind: "speak", sentences: saying, mood } as TalkEffect] };
   };
   const listen = (next: Partial<TalkSession> = {}) =>
     ({ session: { ...session, ...next, state: "listening" as TalkState, saying: [] }, effects: [{ kind: "listen" } as TalkEffect] });
@@ -318,16 +321,23 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       // "У меня есть кот Барсик": remembered for this talk and the next ones.
       const facts = rememberTurn(session.facts ?? [], question, context.language);
       return {
-        session: { ...session, state: "thinking", silences: 0, failures: 0, turn, history, facts, saying: [], heard: question, trouble: undefined, offerMore: false },
+        session: { ...session, state: "thinking", silences: 0, failures: 0, retryQuestion: undefined, turn, history, facts, saying: [], heard: question, trouble: undefined, offerMore: false },
         // The model sees the turns before this question; the question itself travels separately.
         effects: [{ kind: "ask", question, history: session.history, turn, facts }],
       };
+    }
+    case "chatFailed": {
+      if (session.state !== "thinking" || event.turn !== session.turn) return same;
+      // Never insert a network message in the dialogue or send an unanswered
+      // question twice. A retry reuses the transcript, without opening a new mic.
+      return listen({ history: session.history.slice(0, -1), trouble: "chat",
+        retryQuestion: event.limited ? undefined : session.heard });
     }
     case "answered": {
       if (session.state !== "thinking" || event.turn !== session.turn) return same;
       const text = event.text.trim();
       if (!text) return listen();
-      return speak({ history: capHistory([...session.history, { role: "shyraq", text }]), trouble: event.scripted ? "chat" : undefined }, text,
+      return speak({ history: event.guarded ? session.history.slice(0, -1) : capHistory([...session.history, { role: "shyraq", text }]), trouble: undefined, retryQuestion: undefined }, text,
         "speaking", event.mood ?? "gentle");
     }
   }

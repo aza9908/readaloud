@@ -12,7 +12,7 @@ import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
 import { reapplyAudioSession, useForRecording } from "@/lib/audioSession";
 import { practiceLines, practicePool, type SpeechPart } from "@/lib/wordPractice";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
-import { scriptedTurn, voiceMood, type VoiceMood } from "../../server/shyraq-talk.mjs";
+import { getBookserReply, readingRequest, retryCopy, type ChatResponse } from "@/lib/bookserConversation";
 import { loadFacts, saveFacts, type ChildFact } from "@/lib/aboutMe";
 
 /** The voice Shyraq speaks with: the page's guide voice, shared so he never talks over himself. */
@@ -40,6 +40,7 @@ interface Props {
    */
   capture?: VoiceCapture | null;
   context?: TalkContext;
+  readingLight?: number;
   bookStress?: ReadonlyMap<string, number>;
   /** "Read the page to me" leaves the talk and reads the page, where there is one. */
   readPage?: () => void;
@@ -47,12 +48,6 @@ interface Props {
   profileId?: string;
   close: () => void;
 }
-
-const PAGE_COMMAND: Record<Language, RegExp> = {
-  ru: /(прочитай|почитай|прочти)( мне)? (эту )?страниц/u,
-  kk: /(бетті|бетін) оқы/u,
-  en: /read( me)? (this |the )?page/u,
-};
 
 const tickleCopy = {
   ru: { action: "Пощекотать Bookser", hint: "Давай поболтаем! Коснись меня, и я засмеюсь.", reply: "Хи-хи! Перестань!" },
@@ -81,10 +76,10 @@ const moods: Record<TalkSession["state"], ShyraqMood> = {
  * Every turn is observable: the screen always shows what Shyraq understood ("Я услышал: …"),
  * says so out loud when it was nothing, and names the failure when it was not the child: no
  * sound from the microphone, the speech server failing or timing out, or the chat route failing
- * (then the answer is his own scripted one, and the screen says so). Each turn's outcome and
+ * (a retry keeps the actual question). Each turn's outcome and
  * timings go to anonymous telemetry (talkTelemetry.ts), never its audio or words.
  */
-export function ShyraqTalk({ language, bookLanguage = language, voice, capture, context, bookStress, readPage, profileId, close }: Props) {
+export function ShyraqTalk({ language, bookLanguage = language, voice, capture, context, bookStress, readPage, profileId, readingLight, close }: Props) {
   const { effects, spoken } = useGuidePreferences();
   const lines = talkLines[language];
   const practiceCopy = practiceLines[language];
@@ -107,6 +102,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   const live = useRef<TalkSession>(session);
   const microphone = useRef<VoiceCapture | null>(capture ?? null);
   const listening = useRef<AbortController>();
+  const pending = useRef<AbortController>();
   const tapToTickle = useRef<() => void>(null);
   const [tickling, setTickling] = useState(false);
   const resumeTimer = useRef<number>();
@@ -149,8 +145,10 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     if (!alive.current) return;
     const step = reduceTalk(live.current, event, { language, title: context?.title, pool, facts: remembered });
     if (step.session === live.current && !step.effects.length) return;
+    if (step.session.state !== "thinking") pending.current?.abort();
     // Colour belongs to a single conversational turn. No feedback on reading errors.
     if (event.type === "heard" && step.session.state === "thinking") flame.respond(event.text);
+    else if (event.type === "answered" && event.cue) flame.cue = event.cue;
     else if (step.session.state === "listening" || step.session.state === "goodbye" || step.session.practice) flame.respond("");
     live.current = step.session;
     setSession(step.session);
@@ -173,7 +171,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
         const measure = heardAt.current;
         let offset = 0;
         // Preserve the single greeting and the word game's exact syllable and stress plan.
-        const conversation = !effect.parts && live.current.state === "speaking" && (language === "ru" || language === "kk");
+        const conversation = !effect.parts && live.current.state === "speaking";
         const mood = effect.mood ?? "gentle";
         const tones = conversation ? conversationTones(effect.sentences, flame.cue, mood) : [];
         const plan: SpeechPart[] = effect.parts ?? effect.sentences.map((text, i) => ({ text, mood: tones[i] ?? flameTone(flame.cue, mood) }));
@@ -206,6 +204,8 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
         return;
       }
       case "ask":
+        listening.current?.abort();
+        listening.current = undefined;
         void answer(effect.question, effect.history, effect.turn, effect.facts);
         return;
       case "end":
@@ -292,7 +292,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
       dispatch({ type: "heard", text: "" });
       return;
     }
-    if (readPageRef.current && PAGE_COMMAND[language].test(text.toLocaleLowerCase(language))) {
+    if (readPageRef.current && readingRequest(language, text) === "page") {
       // Leaving to read the page is the answer.
       reportTalkTurn({ cause: "ok", language, ...timing.current });
       dispatch({ type: "stop" });
@@ -304,39 +304,35 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     if (live.current.state !== "thinking") reportTalkTurn({ cause: "ok", language, ...timing.current });
   }
 
-  /**
-   * Gemini through the Bookser server, with the last turns and the page; Shyraq's own scripted
-   * reply on any failure, marked so the screen can say the answer is his own.
-   */
+  /** Use the same conversation endpoint for speech and text. Cancel a turn
+   * when leaving the conversation or starting practice. */
   async function answer(question: string, history: TalkTurn[], turn: number, facts: ChildFact[]) {
     setNotice("");
     const scene = context?.scene?.trim() || undefined;
     const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene, history, facts };
     const report = { language, ...timing.current, historyTurns: history.length, hasPage: !!context?.page };
     const asked = performance.now();
-    let text = "";
-    let mood: VoiceMood = "gentle";
-    let failure: { code: string; timedOut: boolean } | undefined;
-    if (!LOCAL_DATA) failure = { code: "no-server", timedOut: false };
-    else {
-      const timeout = new AbortController();
-      const timer = window.setTimeout(() => timeout.abort(), CHAT_TIMEOUT_MS);
-      try {
-        const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", body, timeout.signal);
-        text = reply.answer?.trim() ?? "";
-        mood = voiceMood(reply.mood);
-        if (!text) failure = { code: "chat-unavailable", timedOut: false };
-      } catch (error) {
-        const code = failureCode(error, timeout.signal.aborted);
-        failure = { code: code === "unavailable" && !timeout.signal.aborted ? "chat-unavailable" : code, timedOut: timeout.signal.aborted };
-      } finally { window.clearTimeout(timer); }
+    pending.current?.abort();
+    const request = pending.current = new AbortController();
+    const timer = window.setTimeout(() => request.abort(), CHAT_TIMEOUT_MS);
+    try {
+      const reply = await getBookserReply(body, () => LOCAL_DATA
+        ? localRequest<ChatResponse>("shyraq/chat", body, request.signal)
+        : Promise.reject({ code: "no-server" }));
+      if (!alive.current || pending.current !== request || live.current.turn !== turn) return;
+      reportTalkTurn({ ...report, cause: "ok", chatMs: performance.now() - asked,
+        turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });
+      dispatch({ type: "answered", ...reply, turn });
+    } catch (error) {
+      if (!alive.current || pending.current !== request || live.current.turn !== turn || live.current.state !== "thinking") return;
+      const timedOut = request.signal.aborted;
+      const code = failureCode(error, timedOut);
+      reportTalkTurn({ ...report, cause: timedOut ? "chat-timeout" : "chat-failed", chatMs: performance.now() - asked, code });
+      dispatch({ type: "chatFailed", turn, limited: code === "chat-limit" });
+    } finally {
+      window.clearTimeout(timer);
+      if (pending.current === request) pending.current = undefined;
     }
-    const chatMs = performance.now() - asked;
-    if (failure) {
-      reportTalkTurn({ ...report, cause: failure.timedOut ? "chat-timeout" : "chat-failed", chatMs, code: failure.code });
-      ({ text, mood } = scriptedTurn({ language, question, title: context?.title, page: context?.page, word: context?.word, scene, history, facts }));
-    } else reportTalkTurn({ ...report, cause: "ok", chatMs, turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });
-    dispatch({ type: "answered", text, turn, scripted: !!failure, mood });
   }
 
   /** Open the microphone (asked once, kept open for the whole talk) and start the loop. */
@@ -371,6 +367,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       alive.current = false;
+      pending.current?.abort();
       window.clearTimeout(resumeTimer.current);
       useForRecording(false, "talk");
       document.removeEventListener("visibilitychange", onVisibility);
@@ -413,9 +410,9 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={showLaugh ? lines.tapHint : playful ? tickleCopy[language].action : state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
-        <ShyraqAvatar tickleSound={(playful || (effects && spoken && state === "idle" && !microphone.current)) && language}
+        <ShyraqAvatar readingLight={readingLight} tickleSound={(playful || (effects && spoken && state === "idle" && !microphone.current)) && language}
           listeningTickle={playful ? { tap: tapToTickle, pause: pauseForLaugh } : undefined}
-          subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
+          subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={state === "speaking" && !practice ? session.delivery ?? "gentle" : moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
       </button>
       {status && <p className="shyraq-talk-status" role="status" data-state={showLaugh ? "speaking" : state}>
         {!showLaugh && state === "listening" ? <Mic size={20} aria-hidden="true" /> : state === "thinking" ? <span className="shyraq-talk-dots" aria-hidden="true"><i /><i /><i /></span> : <Hand size={20} aria-hidden="true" />}
@@ -441,7 +438,12 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     </div>
     {!showLaugh && session.heard !== undefined && <p className="shyraq-talk-heard" data-heard={session.heard ? "words" : "nothing"}>
       {session.heard ? lines.heardCaption(session.heard) : lines.heardNothing}</p>}
-    {session.trouble && <p className="shyraq-talk-trouble" role="status" data-trouble={session.trouble}>{lines.troubleCopy[session.trouble]}</p>}
+    {session.trouble && <p className="shyraq-talk-trouble" role="status" data-trouble={session.trouble}>{session.trouble === "chat" && !session.retryQuestion
+      ? retryCopy[language].later : lines.troubleCopy[session.trouble]}</p>}
+    {session.trouble === "chat" && session.retryQuestion && state === "listening" && !showLaugh &&
+      <button type="button" className="world-secondary" onClick={() => {
+        if (microphone.current?.waitingQuietly && session.retryQuestion) dispatch({ type: "heard", text: session.retryQuestion });
+      }}>{retryCopy[language].retry}</button>}
     {(state === "greeting" || state === "speaking") && <p className="shyraq-talk-hint">{lines.tapHint}</p>}
     </div>
     <div className="shyraq-talk-actions">

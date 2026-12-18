@@ -14,9 +14,12 @@ blurred or cropped, no upscaling.
 - intro-story-* is the complete 45.6 s film, 30 fps. The six scenes share one video timeline.
   The iOS and web packages omit the four separate, silent editing sources. Still images stay available
   for reduced motion and for devices without a compatible decoder.
-- intro-story-{ru,kk,en}.m4a are the three 44.1 kHz mono ElevenLabs performances (Ekaterina, Azhar,
-  Vexa). IntroStory uses the chosen track as its clock, including for src/shyrak/introTiming.json.
-  To edit the mix, use scripts/shyrak-media/intro_voice.py with the extracted main takes, then the
+- intro-story-{ru,kk,en}.m4a are final 44.1 kHz mono mixes. The Russian narrator comes from the
+  original prototype screen recordings. All three mixes use the musical motif isolated from those
+  recordings. Azhar (kk) and Vexa (en) retain their original ElevenLabs performances and timings.
+  IntroStory uses the chosen track as its clock, including for src/shyrak/introTiming.json.
+  Preserve these mixes. The older scripts/shyrak-media/intro_voice.py only recreates the prior dry
+  synthetic narration and its timeline. Its inputs were the extracted main takes, then the
   retakes, then the English ending, in that order. Each input folder has MP3s and timings.json.
   The voice-samples branches bookser-intro9, bookser-retake9, bookser-ending9 contain the recording
   scripts. Rendering again uses provider credits and would require a new listening check.

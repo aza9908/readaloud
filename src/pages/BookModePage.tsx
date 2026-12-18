@@ -29,9 +29,10 @@ import { bookStressFor } from "@/lib/glossary";
 import { bandForBook } from "@/lib/readingLevel";
 import { readerTypeSize, saveReaderTypeSize, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { pageIllustrations } from "@/lib/pageIllustrations";
+import { agePicture, readerIllustrationBand } from "@/lib/ageIllustrations";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import type { Book, ChildProfile, QuizScore } from "@/lib/types";
-import { librarySrcSet, SCENE_SIZES, useLibraryHd } from "@/lib/libraryHd";
+import { SCENE_SIZES, useLibraryHd } from "@/lib/libraryHd";
 
 /** Shyraq reads at most this many words of one book aloud (ElevenLabs cost); the rest is read alone. */
 export const LISTEN_WORDS = 2500;
@@ -44,9 +45,11 @@ function store(): Storage | undefined {
 }
 
 /** The page picture of the mode scene: srcset on the web, the 1600 px version swapped in by the app. */
-function ScenePicture({ url }: { url: string }) {
-  const shown = useLibraryHd(url);
-  return <img src={shown ?? url} srcSet={librarySrcSet(url)} sizes={SCENE_SIZES} alt="" decoding="async" />;
+function ScenePicture({ sources }: { sources: (string | null | undefined)[] }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const url = sources.find((src): src is string => !!src && !failed.includes(src));
+  const image = useLibraryHd(url, src => setFailed(previous => [...previous, src]));
+  return url ? <img key={image.srcSet ?? url} sizes={SCENE_SIZES} alt="" decoding="async" {...image} /> : null;
 }
 
 export default function BookModePage() {
@@ -169,11 +172,12 @@ export default function BookModePage() {
   const pic = illustrations[pageIndex];
   const wideScene = shyrakShell && wide;
   const art = pic && pic.art.kind !== "initial" ? pic.art : null;
-  const scenePicture = pic?.originals[0] ?? art?.page ?? art?.cover ?? book.coverUrl ?? SHYRAK_ASSETS.forest.poster;
+  const scenePictures = [pic?.originals[0], art && agePicture(art, readerIllustrationBand(profile.age)),
+    art?.page, art?.cover, book.coverUrl, SHYRAK_ASSETS.forest.poster];
 
   return (
     <main className={"world-shell child-shell mode-shell" + (shyrakShell ? " sh-mode-shell" : "")} lang={language} data-mode={mode}>
-      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><ScenePicture key={scenePicture} url={scenePicture} /></div>}
+      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><ScenePicture key={pageIndex} sources={scenePictures} /></div>}
       <header className="mode-top">
         <button type="button" className="round-control" aria-label={m.back} onClick={() => { stop(); navigate(shelf); }}>
           <ChevronLeft size={22} strokeWidth={2.6} aria-hidden="true" />

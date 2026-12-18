@@ -18,7 +18,9 @@ const BASE = "/shyrak/";
 export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poster: string; posterSet?: string }
 // The same versioned clips are used by the intro, the home screen and the reader.
 // Capacitor reads the literal filenames from its bundle.
-const revision = (name: string) => name === "scene-forest" && !isNativeApp ? "?v=glow8" : "";
+const revision = (name: string) => isNativeApp ? ""
+  : name === "scene-forest" ? "?v=glow8"
+  : name === "intro-story" ? "?v=story10" : "";
 const scene = (name: string, still = name): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
   hq: [BASE + name + "-1080.mp4" + revision(name)],
@@ -32,7 +34,7 @@ export const SHYRAK_ASSETS = {
   forest: scene("scene-forest"),
   /** The same picture timeline is shared by three complete, local narration tracks. */
   story: scene("intro-story", "intro-1"),
-  narration: (lang: "ru" | "kk" | "en") => BASE + "intro-story-" + lang + ".m4a",
+  narration: (lang: "ru" | "kk" | "en") => BASE + "intro-story-" + lang + ".m4a" + revision("intro-story"),
   /** Per-chapter posters for reduced motion, buffering or a missing decoder. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
   /** Intro line 5: the owner's screenshot 02 (Bookser at the moonlit window), a still. */
@@ -58,6 +60,21 @@ export function preferHq() {
 /** A screen that shows the 3840 px rendition: the app, or 2000+ device pixels across. */
 export function preferUhd() {
   return isNativeApp || Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2000;
+}
+
+// Cover scales to the film *height* on a tall screen. A 1280x720 frame
+// enlarged across a Retina phone can otherwise be only 400 source px wide.
+export function storyProfile(height: number, dpr: number, connection?: Connection, native = false) {
+  if (native) return "ios";
+  if (connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "")) return "lite";
+  return height * dpr > 1080 ? "uhd" : "hq";
+}
+
+export function storySources() {
+  const connection = (navigator as Navigator & { connection?: Connection }).connection;
+  const height = window.innerWidth < window.innerHeight ? Math.min(window.innerHeight * .62, window.innerWidth * 1.18) : window.innerHeight;
+  const profile = storyProfile(height, window.devicePixelRatio || 1, connection, isIOSApp);
+  return videoSources(SHYRAK_ASSETS.story, profile);
 }
 
 function videoProfile(hq = preferHq()) {

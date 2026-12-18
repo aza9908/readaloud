@@ -1,7 +1,7 @@
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
-import { ArrowRight, Pause, Volume2 } from "lucide-react";
+import { ArrowRight, Pause, Play, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import type { useAuth } from "@/hooks/useAuth";
 import { prepareWebSignIn } from "@/lib/firebase";
@@ -27,7 +27,7 @@ const labels = {
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     parentCopyApple: "Войди через Apple или Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Войдите в аккаунт или откройте библиотеку без входа.", appStart: "Открыть библиотеку",
-    or: "или", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
+    or: "или", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Смотреть историю Bookser", help: "Как читать с Bookser?",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
     signingIn: "Входим…",
   },
@@ -37,7 +37,7 @@ const labels = {
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     parentCopyApple: "Apple немесе Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Аккаунтыңызға кіріңіз немесе кітапхананы қонақ ретінде ашыңыз.", appStart: "Кітапхананы ашу",
-    or: "немесе", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
+    or: "немесе", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Bookser хикаясын көру", help: "Bookser-мен қалай оқимыз?",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
     signingIn: "Кіріп жатырмыз…",
   },
@@ -47,13 +47,11 @@ const labels = {
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     parentCopyApple: "Sign in with Apple or Google, then create a reader profile with a name and age.",
     appCopy: "Sign in or open your library as a guest.", appStart: "Open the library",
-    or: "or", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
+    or: "or", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Watch Bookser’s story", help: "How do I read with Bookser?",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
     signingIn: "Signing you in…",
   },
 };
-const introKey = "bookser.guide.intro";
-
 
 // Little sparks around Shyraq: flat, original, decorative.
 function Sparks() {
@@ -71,17 +69,16 @@ function TelegramMark() {
   </svg>;
 }
 
-export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth> }) {
+export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
   // A second sign-in must not replace a session being restored.
   const busy = auth.loading || auth.busy;
   const apple = useAppleSignIn();
   const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
-  const [intro, setIntro] = useState(() => {
-    if (isNativeApp) return false; // Show Apple, Google and the guest library from the first launch.
-    try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
-  });
+  // The short, interactive reading tutorial is now opt-in under Settings.
+  // After the movie (including Skip) the sign-in buttons are always first.
+  const [intro, setIntro] = useState(false);
   useEffect(() => { if (!intro) prepareWebSignIn(); }, [intro]);
   const [unavailable, setUnavailable] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -90,7 +87,6 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
   function next() {
     stopVoice();
     setIntro(false);
-    try { localStorage.setItem(introKey, "seen"); } catch { /* This visit can still continue. */ }
   }
   // Karaoke: the words light up one by one as Shyraq says them. Classes are toggled on the
   // spans directly, so the page does not re-render for every word.
@@ -159,7 +155,14 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
     <div className="world-shell welcome-shell guide-welcome">
       <header className="world-bar">
         <BookserWordmark />
-        <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
+        <div className="bar-actions"><GuideSettingsButton practice={busy || intro ? undefined : {
+          label: c.help,
+          open: () => {
+            setAsked(false);
+            setIntro(true);
+            requestAnimationFrame(startHere);
+          },
+        }} /><ThemeToggle /></div>
       </header>
       {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={stopVoice} appleMark={<AppleMark />} />}
       <main id="start" className="guide-landing" data-native={isNativeApp || undefined} data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
@@ -235,11 +238,9 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
                 </>}
             </div>
             <div className="sign-in-links">
-              <button type="button" className="bar-link guide-replay" disabled={busy} onClick={() => {
-                setAsked(false);
-                setIntro(true);
-                if (isNativeApp) void say("intro");
-              }}><Volume2 size={18} aria-hidden="true" />{c.replay}</button>
+              <button type="button" className="bar-link guide-replay" disabled={busy} onClick={replay}>
+                <Play size={18} aria-hidden="true" />{c.replay}
+              </button>
               {window.location.origin === bookserOrigin && <a className="bar-link" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
             </div>
             {error && <p className="welcome-error" role="alert">{error}</p>}

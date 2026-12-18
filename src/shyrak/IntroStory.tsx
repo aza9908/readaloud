@@ -1,25 +1,28 @@
 /** One timed narration per language drives one uninterrupted movie and its captions.
  * No speech requests during playback. The home microphone and fire stay unmounted. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
+import { ChevronDown, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
-import type { Language } from "@/lib/types";
+import { LANGUAGES, type Language } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
-import { SHYRAK_ASSETS, videoSources } from "./assets";
+import { SHYRAK_ASSETS, storySources } from "./assets";
 import { WoodButton } from "./ui";
 import { captionAt, durationMs, boundaries } from "./introTimeline";
 import "./shyrak.css";
 
 const ui = {
-  ru: { title: "История Bookser", play: "Смотреть со звуком", resume: "Продолжить", pause: "Пауза", sound: "Включить голос", mute: "Выключить голос", again: "Сначала", retry: "Повторить", error: "Не удалось загрузить голос" },
-  kk: { title: "Bookser хикаясы", play: "Дыбыспен көру", resume: "Жалғастыру", pause: "Кідірту", sound: "Дыбысты қосу", mute: "Дыбысты өшіру", again: "Басынан", retry: "Қайталау", error: "Дыбыс жүктелмеді" },
-  en: { title: "Bookser’s story", play: "Play with sound", resume: "Resume", pause: "Pause", sound: "Unmute", mute: "Mute", again: "Restart", retry: "Try again", error: "Couldn't load narration" },
+  ru: { title: "История Bookser", play: "Смотреть со звуком", silent: "Смотреть без звука", language: "Язык истории", resume: "Продолжить", pause: "Пауза", sound: "Включить голос", mute: "Выключить голос", again: "Сначала", retry: "Повторить", error: "Не удалось загрузить голос" },
+  kk: { title: "Bookser хикаясы", play: "Дыбыспен көру", silent: "Дыбыссыз көру", language: "Хикая тілі", resume: "Жалғастыру", pause: "Кідірту", sound: "Дыбысты қосу", mute: "Дыбысты өшіру", again: "Басынан", retry: "Қайталау", error: "Дыбыс жүктелмеді" },
+  en: { title: "Bookser’s story", play: "Play with sound", silent: "Play muted", language: "Story language", resume: "Resume", pause: "Pause", sound: "Unmute", mute: "Mute", again: "Restart", retry: "Try again", error: "Couldn't load narration" },
 };
 
-type Props = { language: Language; onDone: () => void; spoken: boolean };
+type Props = {
+  language: Language; onDone: () => void; muted: boolean;
+  toggleMute: () => void; changeLanguage: (language: Language) => void;
+};
 type Mode = "starting" | "playing" | "paused" | "blocked" | "error";
 
-function Movie({ language, onDone, spoken }: Props) {
+function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const copy = SHYRAK_COPY[language];
   const labels = ui[language];
   const audio = useRef<HTMLAudioElement>(null);
@@ -28,10 +31,9 @@ function Movie({ language, onDone, spoken }: Props) {
   const done = useRef(false);
   const generation = useRef(0);
   const [mode, setMode] = useState<Mode>("starting");
-  const [muted, setMuted] = useState(!spoken);
   const [caption, setCaption] = useState(() => captionAt(language, 0));
   const [sources] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? [] : videoSources(SHYRAK_ASSETS.story));
+    ? [] : storySources());
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const src = sources[index];
@@ -124,7 +126,7 @@ function Movie({ language, onDone, spoken }: Props) {
   return <div className="sh-intro" role="dialog" aria-modal="true" aria-label={labels.title} lang={language}
     data-scene={chapter} onKeyDown={e => { if (e.key === "Escape") finish(); }}>
     <div className="sh-intro-film" aria-hidden="true">
-      {(!src || !visible) && <img src={still.poster} srcSet={still.posterSet} sizes="100vw" alt="" />}
+      {(!src || !visible) && <img src={still.poster} srcSet={still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />}
       {src && <video key={src} ref={film} src={src} playsInline muted disablePictureInPicture preload="auto"
         data-visible={visible || undefined} onLoadedData={() => setVisible(true)} onCanPlay={follow} onPlaying={() => setVisible(true)}
         onError={() => { setVisible(false); setIndex(i => i + 1); }} />}
@@ -135,16 +137,25 @@ function Movie({ language, onDone, spoken }: Props) {
       onPause={() => { film.current?.pause(); if (audio.current?.paused && !audio.current.ended) setMode(m => m === "playing" ? "paused" : m); }}
       onEnded={finish} onError={() => { film.current?.pause(); setMode("error"); }}/>
     <header>
-      <button type="button" className="story-tool" onClick={() => setMuted(m => !m)}
-        aria-label={muted ? labels.sound : labels.mute}>{muted ? <VolumeX /> : <Volume2 />}</button>
+      <div className="story-options">
+        <button type="button" className="story-tool" onClick={toggleMute}
+          aria-label={muted ? labels.sound : labels.mute}>{muted ? <VolumeX /> : <Volume2 />}</button>
+        <label className="story-language">
+          <span aria-hidden="true">{LANGUAGES.find(option => option.value === language)?.label}</span>
+          <ChevronDown size={16} aria-hidden="true" />
+          <select aria-label={labels.language} value={language} onChange={e => changeLanguage(e.target.value as Language)}>
+            {LANGUAGES.map(option => <option key={option.value} value={option.value} lang={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+      </div>
       <WoodButton className="sh-intro-skip" onClick={finish}>{copy.skip}</WoodButton>
     </header>
     {showStart && <div className="story-resume">
       {mode === "error" && <span role="alert">{labels.error}</span>}
-      <button autoFocus type="button" onClick={() => {
-        if (mode === "blocked" && audio.current) { audio.current.muted = false; setMuted(false); }
-        play();
-      }}><Play fill="currentColor" size={22}/>{mode === "error" ? labels.retry : mode === "blocked" ? labels.play : labels.resume}</button>
+      <button autoFocus type="button" onClick={play}>
+        <Play fill="currentColor" size={22}/>
+        {mode === "error" ? labels.retry : mode === "blocked" ? (muted ? labels.silent : labels.play) : labels.resume}
+      </button>
     </div>}
     <footer>
       <p className="sh-subtitle" aria-label={copy.intro[chapter]}>
@@ -164,6 +175,13 @@ function Movie({ language, onDone, spoken }: Props) {
 }
 
 export default function IntroStory({ onDone, locale }: { onDone: () => void; locale?: Language }) {
-  const { language, spoken } = useGuidePreferences();
-  return <Movie key={locale ?? language} onDone={onDone} language={locale ?? language} spoken={locale ? true : spoken} />;
+  const { language, setLanguage, spoken } = useGuidePreferences();
+  // A replay link can preview another language without changing family settings.
+  // Choosing a language explicitly also updates the interface after the film.
+  const [preview, setPreview] = useState(locale);
+  const [muted, setMuted] = useState(!spoken);
+  const current = preview ?? language;
+  return <Movie key={current} onDone={onDone} language={current} muted={muted}
+    toggleMute={() => setMuted(value => !value)}
+    changeLanguage={next => { setPreview(undefined); setLanguage(next); }} />;
 }

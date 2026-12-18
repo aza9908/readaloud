@@ -46,9 +46,9 @@ const cues: [FlameCue, RegExp][] = [
   ["surprised", /^(?:ого+|вау+|таңғажайып|ухты|удив(?:и|л|ля)\p{L}*|изум(?:и|л)\p{L}*|ничегосебе|wow+|whoa+|surpris(?:e|ed|ing|es)|amaz(?:ed|ing)|таңғал\p{L}*|таңдан\p{L}*|мәссаған|апырмай)$/u],
   ["proud", /^(?:горжусь|гордимся|горди(?:сь|тся|шься|тесь)|горд(?:ый|ая|ость|о|а|ы|ым|ишься)?|proud(?:ly)?|pride|мақтан(?:амын|ам|амыз|шы|сын|асың|ады|ған|ып)?|мақтаныш\p{L}*)$/u],
   ["laugh", /^(?:посме[йю]\p{L}*|рассме[йю]\p{L}*|хаха\p{L}*|хихи\p{L}*|щекот\p{L}*|пощекоч\p{L}*|хохоч\p{L}*|хохот\p{L}*|laugh\p{L}*|giggl\p{L}*|tickl\p{L}*|haha\p{L}*|hehe\p{L}*|қытық\p{L}*|күлші|күлейік)$/u],
-  ["happy", /^(?:ура+|рад(?:а|ы|ость|уюсь|уйся)?|весел\p{L}*|улыб\p{L}*|счастлив\p{L}*|смешно|сме[йю]\p{L}*|получилось|happy|happier|yay+|hooray|joy\p{L}*|smile|funny|excited|қуаны\p{L}*|көңілді|бақытты\p{L}*|күл\p{L}*)$/u],
-  ["angry", /^(?:злюсь|зли\p{L}*|злой|злая|злость|зол|разозл\p{L}*|серди\p{L}*|сержусь|рассер\p{L}*|ярост\p{L}*|злюк\p{L}*|бешенств\p{L}*|angry|mad|furious|rage|angrier|ашу\p{L}*|ызал\p{L}*)$/u],
-  ["cold", /^(?:разочар\p{L}*|огорч\p{L}*|грущу|груст\p{L}*|обидно|расстро\p{L}*|остынь|остыл\p{L}*|остыв\p{L}*|замерз\p{L}*|ледян\p{L}*|sad|upset|disappoint\p{L}*|icy|cold|freeze|downhearted|мұң\p{L}*|ренжі\p{L}*|өкін\p{L}*|суық|көңілсіз\p{L}*)$/u],
+  ["happy", /^(?:ура+|рад(?:а|ы|ость|уюсь|уйся)?|весел\p{L}*|улыб\p{L}*|счастлив\p{L}*|смешно|сме[йю]\p{L}*|получилось|happy|happier|yay+|hooray|joy\p{L}*|smile|funny|excited|қуан\p{L}*|көңілді|бақытты\p{L}*|күл\p{L}*)$/u],
+  ["angry", /^(?:злюсь|зли\p{L}*|злой|злая|злость|зол|разозл\p{L}*|серди\p{L}*|сержусь|рассер\p{L}*|ярост\p{L}*|злюк\p{L}*|бешенств\p{L}*|angry|mad|furious|rage|angrier|ашу(?:лан|лы|ым|ың|ға)\p{L}*|ызал\p{L}*)$/u],
+  ["cold", /^(?:разочар\p{L}*|огорч\p{L}*|одиноко|печаль\p{L}*|грущу|груст\p{L}*|обидно|расстро\p{L}*|остынь|остыл\p{L}*|остыв\p{L}*|замерз\p{L}*|ледян\p{L}*|sad|lonely|upset|disappoint\p{L}*|icy|cold|freeze|downhearted|мұң\p{L}*|ренжі\p{L}*|өкін\p{L}*|суық|көңілсіз\p{L}*)$/u],
 ];
 const negative = /^(?:не|нет|not|never|don't|dont|isn't|isnt|емес\p{L}*|жоқ)$/u;
 export function flameCue(text: string): FlameCue {
@@ -67,8 +67,10 @@ export function flameCue(text: string): FlameCue {
     if (command && /^(?:красный|красным|red|қызыл)$/u.test(words[i])) effect = "angry";
     if (command && /^(?:синий|синим|голубым|blue|көк)$/u.test(words[i])) effect = "cold";
     if (command && /^(?:золотым|золотой|gold|golden|алтын)$/u.test(words[i])) effect = "happy";
+    if (words[i] === "жоқ" && /^күй/u.test(words[i - 1]) && words[i - 2] === "көңіл") effect = "cold";
     if (effect) {
-      const negated = negative.test(words[i - 1]) || (colour.test(words[i - 1]) && negative.test(words[i - 2]))
+      const negated = negative.test(words[i - 1])
+        || (/^(?:очень|совсем|really|very|so)$/u.test(words[i - 1]) && negative.test(words[i - 2])) || (colour.test(words[i - 1]) && negative.test(words[i - 2]))
         || /^(?:емес|жоқ)/u.test(words[i + 1]);
       cue = negated ? "gold" : effect;
     }
@@ -163,7 +165,7 @@ function laughBeat(seconds: number, language?: Language) {
 
 /** The body follows vowel energy, the plume follows a little later.
  * Colour changes more slowly so it cannot blink with individual syllables. */
-export function createFlameMotion() {
+export function createFlameMotion(inferTemperature = true) {
   let energy = 0, plume = 0, tilt = 0, heat = 0, frost = 0, joy = 0, phase = 0, strong = 0, soft = 0;
   let wonder = 0, pride = 0, laugh = 0, giggleTime = 0, side = 1;
   return (signal: Pick<ConversationFlame, "energy" | "pitch" | "cue">, jaw: number, dt: number, reduce: boolean, reset: boolean,
@@ -177,7 +179,7 @@ export function createFlameMotion() {
     strong = fixed ? 0 : smooth(strong, unit((level - .68) * 3.2), 3);
     soft = fixed ? 0 : smooth(soft, level > .08 && level < .43 ? unit(.56 - signal.pitch) : 0, 2.3);
     const cue = tickle ? "laugh" : signal.cue;
-    const plain = cue === "gold";
+    const plain = inferTemperature && cue === "gold";
     heat = smooth(heat, cue === "angry" ? 1 : plain ? unit((strong - .43) * 1.25) : 0, 4);
     frost = smooth(frost, cue === "cold" ? 1 : plain ? unit((soft - .32) * .95) : 0, 3.5);
     joy = smooth(joy, cue === "happy" ? 1 : 0, 5);
