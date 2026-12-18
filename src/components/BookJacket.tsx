@@ -6,6 +6,7 @@ import { assignedImage } from "@/lib/pageOriginals";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { hasTitleArt, jacketArt, titleKey, type JacketBook } from "@/lib/storyArt";
 import { revealOnLoad } from "@/lib/motion";
+import { librarySrcSet } from "@/lib/libraryHd";
 
 export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?: string }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -24,7 +25,7 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
     <span className="book-jacket" aria-hidden="true" data-age-band={band} data-art={photo ? "original" : art.id} data-kind={photo ? "photo" : art.kind}>
       <img ref={revealOnLoad} className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"
         referrerPolicy="no-referrer" src={photo || src}
-        srcSet={!photo && src === art.cover && art.cover !== art.page && art.kind === "scene" ? `${art.cover} 360w, ${art.page} 840w` : undefined}
+        srcSet={photo ? librarySrcSet(photo) : src === art.cover && art.cover !== art.page && art.kind === "scene" ? `${art.cover} 360w, ${art.page} 840w` : undefined}
         sizes={sizes}
         onError={photo || src !== art.cover ? () => setBroken(previous => [...previous, photo || src]) : undefined} />
     </span>
