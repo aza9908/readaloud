@@ -4,9 +4,9 @@
  * The reading screen has neither: it owns the whole screen while a child reads.
  * The parent area stays behind «Я родитель» on the profiles screen, never in this tab bar.
  */
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, ChevronLeft, Flame, House, Medal, Sparkles } from "lucide-react";
+import { BookOpen, ChevronLeft, Flame, House, Medal, Plus, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAchievements, getProfile, getSessions } from "@/lib/firestore";
 import { childTabs, liveStreak, readingStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
@@ -16,6 +16,9 @@ import type { Achievement, ChildProfile, ReadingSession } from "@/lib/types";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "./GuidePreferences";
 import { ShyraqSays } from "./ShyraqSays";
+import { QuickAdd, type QuickAddHandle } from "./QuickAdd";
+import { quickAddCopy } from "@/lib/quickAddCopy";
+import { shyrakShell } from "@/lib/shell";
 
 const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, heroes: Sparkles, progress: Medal };
 
@@ -45,14 +48,25 @@ export function ChildBar({ profile, sessions }: { profile: ChildProfile; session
  * Bottom tabs. Links, not buttons: each tab is a place with its own address, and the library
  * also offers quick access to rewards and activities without leaving the shelf.
  */
-export function ChildTabBar({ profileId, current }: { profileId: string; current: ChildTab }) {
+export function ChildTabBar({ profileId, current, addRef, onAdded }: {
+  profileId: string; current: ChildTab;
+  /** Home's own photo / text / file buttons open the same sheet as «+». */
+  addRef?: RefObject<QuickAddHandle>; onAdded?: () => void;
+}) {
   const { language } = useGuidePreferences();
+  const ownRef = useRef<QuickAddHandle>(null);
+  const add = addRef ?? ownRef;
   const labels = TAB_LABEL[language] ?? TAB_LABEL.ru;
-  return <nav className="child-tabs" lang={language} aria-label={CHILD_NAV[language].sections}>
-    <ul>
+  return <><nav className="child-tabs" lang={language} aria-label={CHILD_NAV[language].sections}>
+    <ul data-add={shyrakShell || undefined}>
       {childTabs.map(tab => {
         const Icon = ICONS[tab];
-        return <li key={tab}>
+        return <Fragment key={tab}>{shyrakShell && tab === "heroes" && <li>
+          <button type="button" className="child-tab child-add" onClick={() => add.current?.choose()}>
+            <span className="child-tab-icon" aria-hidden="true"><Plus size={30} strokeWidth={3} /></span>
+            <span className="child-tab-label">{quickAddCopy[language].plus}</span>
+          </button>
+        </li>}<li>
           <Link href={`${TAB_PATH[tab]}?profile=${encodeURIComponent(profileId)}`} className="child-tab" data-tab={tab}
             aria-current={tab === current ? "page" : undefined}
             onClick={event => {
@@ -63,10 +77,11 @@ export function ChildTabBar({ profileId, current }: { profileId: string; current
             <span className="child-tab-icon" aria-hidden="true"><Icon size={24} strokeWidth={2.4} /></span>
             <span className="child-tab-label">{labels[tab]}</span>
           </Link>
-        </li>;
+        </li></Fragment>;
       })}
     </ul>
-  </nav>;
+  </nav>
+  {shyrakShell && <QuickAdd ref={add} profileId={profileId} onAdded={onAdded} />}</>;
 }
 
 export interface ReaderData {

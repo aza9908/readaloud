@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prepareWaveRecorder } from "@/lib/recordWave";
 import { useForPlayback } from "@/lib/audioSession";
+import { takePrimedAudio } from "@/lib/primedAudio";
 import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, nextCaptionWord, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
@@ -117,7 +118,7 @@ export function useGuideVoice() {
   // Call inside a tap so iOS permits later coaching audio from the same context.
   const activate = useCallback(() => {
     useForPlayback();
-    context.current ??= prepareWaveRecorder();
+    context.current ??= takePrimedAudio() ?? prepareWaveRecorder();
     // "interrupted" is iOS after a call or when the app was in the background.
     if (context.current && context.current.state !== "running") activation.current = context.current.resume().catch(() => {});
   }, []);

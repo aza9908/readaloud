@@ -68,7 +68,7 @@ const app = createApp({ file, origin: base, books: booksService({ apiKey: "test-
 app.listen(0, "127.0.0.1");
 await once(app, "listening");
 const vite = await preview({ preview: { port: 4173, strictPort: true, host: "127.0.0.1", proxy: { "/api/bookser": `http://127.0.0.1:${app.address().port}` } } });
-const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined });
+const browser = engine === "webkit" ? await webkit.launch() : await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ["--disable-audio-output"] });
 const photos = await Promise.all(["src/assets/reading-pages/foxhare-2.webp", "src/assets/reading-pages/kolobok-1.webp", "src/assets/worlds/turnip-garden-720.webp"]
   .map(async (path, i) => ({ name: `page-${i + 1}.webp`, mimeType: "image/webp", buffer: await readFile(path) })));
 
@@ -100,6 +100,8 @@ try {
   await page.locator(".my-books").scrollIntoViewIfNeeded();
   await shot("1-shelf-add");
   await add.click();
+  // «+» opens the short way first; the full sheet with proofreading and covers is one link away.
+  await page.getByRole("dialog", { name: "Что прочитать вслух?" }).getByRole("button", { name: "Подробная настройка книги" }).click();
   const sheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
   await sheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
   assert.equal(await page.getByText("Введите код", { exact: false }).count(), 0, "no parent code to add a book");
@@ -195,9 +197,34 @@ try {
   const profile = (await (await post("store", { kind: "read", path: `users/${uid}/profiles/reader` })).json()).data;
   assert.equal(profile.coins, 5, "reading alone pays no coins");
 
+  // 7. The short way: «+» on any child screen, a pasted text, «Слушать», and Bookser is already reading.
+  await page.goto(base + "/progress?profile=reader");
+  await page.locator(".child-add").click();
+  const quick = page.getByRole("dialog", { name: "Что прочитать вслух?" });
+  await quick.getByRole("button", { name: /Вставить текст/ }).click();
+  await quick.getByLabel("Текст для чтения").fill("Синий кит\n\nКит живёт в океане. Он очень большой.");
+  await quick.getByRole("button", { name: "Слушать", exact: true }).click();
+  await page.waitForURL(/\/read\/[^/]+\/listen\?profile=reader$/);
+  await page.getByRole("heading", { name: "Синий кит" }).waitFor();
+  await page.locator(".mode-text .word-narrated").first().waitFor({ timeout: 15000 });
+  // …and a photo from home: read without a separate button, the first photo is the cover.
+  read = 0;
+  await page.goto(base + "/home?profile=reader");
+  for (let i = 0; i < 6 && !await page.locator(".sh-add").isVisible(); i++) await page.waitForTimeout(500);
+  const skip = page.getByRole("button", { name: /Пропустить/ });
+  if (await skip.count()) await skip.first().click();
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"), page.locator('.sh-add [data-source="photo"]').click()]);
+  await picker.setFiles(photos[0]);
+  await quick.getByRole("button", { name: "Слушать", exact: true }).click();
+  await page.waitForURL(/\/listen\?profile=reader$/);
+  await page.locator(".mode-text .word-narrated").first().waitFor({ timeout: 15000 });
+  const quickBooks = (await (await post("store", { kind: "query", query: { path: "books" } })).json()).map(row => row.data);
+  assert.ok(quickBooks.some(book => book.title === "Синий кит" && book.language === "ru"));
+  assert.ok(quickBooks.some(book => book.title.startsWith("Жил-был ёжик") && /^data:image/.test(book.coverUrl)));
+
   assert.deepEqual(errors, []);
   await context.close();
-  console.log(`${engine} own books: photos, review, shelf row, three modes, listening, reading alone and questions passed`);
+  console.log(`${engine} own books: photos, review, shelf row, three modes, listening, reading alone, questions and the short way passed`);
 } finally {
   await browser.close();
   await new Promise(resolve => vite.httpServer.close(resolve));

@@ -27,6 +27,7 @@ import { ShyraqSays } from "@/components/ShyraqSays";
 import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
+import type { QuickAddHandle } from "@/components/QuickAdd";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import { isOwnBook, MyBooksRow, ReadModeChooser, starterCopy } from "@/components/MyBooks";
 import { useToast } from "@/components/Toast";
@@ -80,7 +81,8 @@ export default function LibraryPage() {
   const [showUpload, setShowUpload] = useState(false);
   // A child adds a book by themselves (owner, 2026-12-17); a page the reader finds scary or adult
   // asks for the parent code inside the sheet, swearing is refused.
-  const startUpload = () => setShowUpload(true);
+  const add = useRef<QuickAddHandle>(null);
+  const startUpload = () => add.current ? add.current.choose() : setShowUpload(true);
   /** An own book asks how to read it: aloud with the cursor, listening to Bookser, or alone. */
   const [modeFor, setModeFor] = useState<{ entry: FeedEntry; from?: HTMLElement } | null>(null);
   const [showGuide, setShowGuide] = useState(false);
@@ -430,7 +432,7 @@ export default function LibraryPage() {
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />{nav.manage}</button>}
           </div>
       </section>
-      <ChildTabBar profileId={profile.id} current="library" />
+      <ChildTabBar profileId={profile.id} current="library" addRef={add} onAdded={reload} />
 
       <CardCollection
         open={showCards}

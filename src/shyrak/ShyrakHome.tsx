@@ -5,7 +5,7 @@
  * keeps; reading itself happens in the unchanged reader (/read/:id), talking in the existing
  * Shyraq chat. Landscape: scene full-bleed, panel on the right. Portrait: scene on top.
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import "./shyrak.css";
 import "./art.css";
@@ -27,7 +27,11 @@ import { idleLine } from "@/lib/shyraqLines";
 import { talkLines } from "@/lib/talkSession";
 import type { Book } from "@/lib/types";
 import { isOwnBook, ReadModeChooser } from "@/components/MyBooks";
-import { OwnTaleDialog } from "@/components/OwnTaleDialog";
+import type { QuickAddHandle } from "@/components/QuickAdd";
+import { BookJacket } from "@/components/BookJacket";
+import { getOwnBooks } from "@/lib/firestore";
+import { quickAddCopy } from "@/lib/quickAddCopy";
+import { Camera, FileUp, Type } from "lucide-react";
 import { SHYRAK_COPY } from "./copy";
 import { levelFor, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
@@ -71,7 +75,11 @@ export default function ShyrakHome() {
   const [sound, setSound] = useState(soundWanted);
   const [touched, setTouched] = useState(false);
   const [skin, setSkin] = useState(() => wornSkin(profileId));
-  const [upload, setUpload] = useState(false);
+  const add = useRef<QuickAddHandle>(null);
+  const [own, setOwn] = useState<Book[]>([]);
+  const uid = user?.uid;
+  const loadOwn = useCallback(() => { if (uid) void getOwnBooks(uid).then(setOwn).catch(() => {}); }, [uid]);
+  useEffect(loadOwn, [loadOwn]);
   const [chooser, setChooser] = useState<Book | null>(null);
 
   // The fire plays only after a first tap, only here, and never while a microphone may be open.
@@ -111,6 +119,7 @@ export default function ShyrakHome() {
     void setFire(false);
     navigate(`/read/${node.bookId}?profile=${encodeURIComponent(profile.id)}`);
   };
+  const q = quickAddCopy[language];
   const toggleSound = () => { setTouched(true); setSound(on => { saveSoundWanted(!on); return !on; }); };
   const talk = () => { setMode("talk"); chat.open(); };
 
@@ -156,9 +165,16 @@ export default function ShyrakHome() {
 
     <section className="sh-side" aria-live="polite">
       {mode === "read" ? <>
+        {/* The app's main thing: the child's own text, read aloud by Bookser. */}
+        <div className="sh-add" role="group" aria-label={q.title}>
+          {([["photo", Camera, q.photo], ["text", Type, q.text], ["file", FileUp, q.file]] as const).map(([id, Icon, label]) =>
+            <button key={id} type="button" data-source={id} onClick={() => add.current?.start(id)}>
+              <span aria-hidden="true"><Icon size={26} strokeWidth={2.4} /></span>{label}
+            </button>)}
+        </div>
         {path === null ? <span className="sh-skeleton" role="status" aria-label="…" />
           : current && book ? <button type="button" className="sh-book" onClick={() => open(current)}>
-            <span className="sh-caption">{current.title} · {c.pageOf(page + 1, book.pages.length)}</span>
+            <span className="sh-caption">{session ? `${q.resume}: ` : ""}{current.title} · {c.pageOf(page + 1, book.pages.length)}</span>
             <span className="sh-preview" lang={book.language}>{preview.map((word, i) => <span key={i} className={i === 0 ? "sh-word-now" : undefined}>{word} </span>)}{preview.length >= 34 ? "…" : ""}</span>
           </button>
           : <p className="sh-prompt">{c.emptyShelf}</p>}
@@ -168,23 +184,30 @@ export default function ShyrakHome() {
       </>}
     </section>
 
+    {mode === "read" && own.length > 0 && <section className="sh-own" aria-label={q.mine}>
+      <h2>{q.mine}</h2>
+      <ul>{own.slice(0, 20).map(item => <li key={item.id}>
+        <button type="button" data-book-id={item.id} aria-label={item.title} onClick={() => setChooser(item)}>
+          <BookJacket book={item} sizes="96px" /><span aria-hidden="true" lang={item.language}>{item.title}</span>
+        </button></li>)}</ul>
+    </section>}
+
     <footer className="sh-actions">
       {current && <QuestScroll label={c.quest} fresh={!session} onClick={() => setQuest(true)} />}
       <MicButton label={mode === "read" ? c.micRead : c.micTalk} hint={mode === "read" ? c.micRead : c.micTalk}
         onClick={mode === "read" ? () => open(current) : chat.open} live={chat.active} />
     </footer>
 
-    <ChildTabBar profileId={profile.id} current="home" />
+    <ChildTabBar profileId={profile.id} current="home" addRef={add} onAdded={() => { loadOwn(); void reloadShelf(); }} />
 
     {chat.sheet}
     <Suspense fallback={null}>
       {market && <MarketModal open={market} onClose={() => setMarket(false)} profile={profile} setProfile={setProfile}
-        books={books} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); setUpload(true); }}
+        books={books} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); add.current?.choose(); }}
         onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0, block: null }, picked); }} />}
       {quest && current && <QuestModal open={quest} onClose={() => setQuest(false)} node={current} book={book} session={session} onStart={() => { setQuest(false); open(current); }} />}
       {intro && <IntroStory onDone={() => setIntro(false)} />}
     </Suspense>
-    {user && <OwnTaleDialog uid={user.uid} open={upload} onClose={() => setUpload(false)} onCreated={() => { void reloadShelf(); }} />}
     {chooser && <ReadModeChooser book={chooser} profileId={profile.id} closeLabel={c.close} onClose={() => setChooser(null)} />}
     <RewardSheet reward={reward} onClose={closeReward} />
   </main>;

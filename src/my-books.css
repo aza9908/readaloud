@@ -43,3 +43,23 @@
 .mode-done p { margin: 0; line-height: 1.45; }
 .mode-done .btn-primary { margin-bottom: 6px; }
 .mode-score { font: 800 1.125rem var(--font-display); color: var(--good); }
+
+/* «Добавить и слушать» (QuickAdd): photo, text or file, then one big «Слушать». */
+.quick-body { display: grid; gap: 12px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+.quick-sources { display: grid; gap: 12px; }
+.quick-body .btn-ghost, .quick-body .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 52px; }
+.quick-body .quick-listen { min-height: 64px; font-size: 1.25rem; }
+.quick-link { justify-self: center; min-height: 48px; padding: 0 12px; background: none; border: 0; color: inherit; font: 700 1rem var(--font-display); text-decoration: underline; text-underline-offset: .2em; }
+.quick-shots { display: flex; gap: 12px; margin: 0; padding: 4px 4px 8px; list-style: none; overflow-x: auto; }
+.quick-shots li { position: relative; flex: none; width: 96px; }
+.quick-shots img { width: 96px; height: 128px; object-fit: cover; border-radius: 12px; border: 3px solid var(--edge); }
+.quick-shots li[data-state="done"] img { border-color: var(--good); }
+.quick-shots li:is([data-state="waiting"], [data-state="reading"]) img { opacity: .6; }
+.quick-shots small { display: block; line-height: 1.2; margin-top: 4px; }
+.quick-shots .round-control { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; }
+.quick-status { min-height: 1.5em; margin: 0; font: 700 1.0625rem/1.4 var(--font-display); text-align: center; }
+.quick-status:empty { display: none; }
+.quick-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 12px; }
+.quick-text { min-height: min(34svh, 16rem); resize: vertical; font-size: 1.125rem; line-height: 1.5; }
+.quick-rights { display: flex; gap: .5rem; align-items: flex-start; margin: 0; font-size: .875rem; line-height: 1.4; }
+.quick-rights svg { flex: none; }

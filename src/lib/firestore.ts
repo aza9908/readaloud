@@ -1,3 +1,4 @@
+import { isOwnBook } from "./myBooks";
 import { withReadingEdition } from "./readingEdition";
 import { LOCAL_DATA, localRequest } from "./localData";
 /**
@@ -141,6 +142,12 @@ export async function getBooks(uid: string, language: Language): Promise<Book[]>
   return foldCopies([...available, ...builtIn]).sort((a, b) => a.title.localeCompare(b.title));
 }
 
+/** The family's own books in every language, newest first: a photo of an English page belongs on a Russian home too. */
+export async function getOwnBooks(uid: string): Promise<Book[]> {
+  const snap = await getDocs(query(collection(db, "books"), where("ownerId", "==", uid)));
+  return snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Book, "id">) })).filter(isOwnBook).sort((a, b) => b.createdAt - a.createdAt);
+}
+
 export async function getBook(bookId: string): Promise<Book | null> {
   const science = scienceShelf.find(book => book.id === bookId);
   if (science) return science;
@@ -243,11 +250,13 @@ export async function createCustomBook(
 export async function saveOwnTale(
   uid: string,
   data: { title: string; language: Language; pages: string[]; band: AgeBand; coverEmoji: string; coverUrl: string | null },
+  /** «Добавить и слушать» takes a single page of a picture book, often a few words. */
+  minWords = MIN_TOTAL_WORDS,
 ): Promise<{ id: string; pageCount: number }> {
   const pages = data.pages.map(page => page.trim()).filter(Boolean);
   const totalWords = countWords(pages.join(" "));
-  if (totalWords < MIN_TOTAL_WORDS || totalWords > MAX_TOTAL_WORDS) {
-    throw new Error(`Текст должен быть от ${MIN_TOTAL_WORDS} до ${MAX_TOTAL_WORDS} слов`);
+  if (totalWords < minWords || totalWords > MAX_TOTAL_WORDS) {
+    throw new Error(`Текст должен быть от ${minWords} до ${MAX_TOTAL_WORDS} слов`);
   }
   const title = data.title.trim().slice(0, 120);
   if (taleProblem(title + "\n" + pages.join("\n"))) throw new Error("unsafe-content");

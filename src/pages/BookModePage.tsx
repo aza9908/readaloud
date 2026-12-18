@@ -122,6 +122,21 @@ export default function BookModePage() {
   }, [pageIndex]);
   useEffect(() => () => { listening.current = false; stop(); }, [stop]);
 
+  // «Добавить и слушать» opens the book already reading: the tap on «Слушать» was one screen earlier.
+  const search = useSearch();
+  const autoplay = useRef(new URLSearchParams(search).get("play") === "1");
+  const bookReady = !!user && !!book && !!profile;
+  useEffect(() => {
+    if (!autoplay.current || !bookReady || !canVoice) return;
+    autoplay.current = false;
+    // A reload or a step back must not start the voice by itself.
+    navigate(`${location.pathname}?profile=${encodeURIComponent(profileId)}`, { replace: true });
+    activate();
+    listening.current = true;
+    void readPage(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookReady, canVoice]);
+
   function toggle() {
     if (playing || listening.current) { listening.current = false; stop(); showWord(null); return; }
     activate();
