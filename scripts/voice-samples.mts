@@ -1,91 +1,48 @@
-/**
- * Renders Shyraq voice samples with the real ElevenLabs API, for listening (voice-samples.yml).
- * Five Russian and five Kazakh practice words, each slow and by syllables (one slow recording of
- * the whole word cut at the syllable timings), and one reply per language in three moods.
- * Writes mp3 files, the character timings ElevenLabs returned, and manifest.json to the folder
- * given as the first argument. Needs ELEVENLABS_API_KEY; the key is never printed.
- *
- *   npx tsx scripts/voice-samples.mts out/voice-samples
- *
- * VOICE_SAMPLES=syllables renders only Russian words by syllables (unstressed «при», «ри», «ли»
- * and ы for reference) and keeps each raw with-timestamps recording (raw-*.mp3), so the cut can be
- * redone and measured offline (speech/evaluation/syllable-vowels.py).
- */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { practiceWord } from "../src/lib/wordPractice";
-import type { Language } from "../src/lib/types";
+import { SHYRAK_COPY } from "../src/shyrak/copy";
+const { SHYRAQ_VOICES, elevenRequest } = createRequire(import.meta.url)("../speech/guide-voice.js");
+const out=process.argv[2] || 'out/voice-samples';
+mkdirSync(out,{recursive:true});
+const api=process.env.ELEVENLABS_API_KEY;
+const moods=['gentle','gentle','curious','calm','gentle','cheerful'];
+const timings:Record<string,any>={};
+const failures:string[]=[];
+const selected:string[]=['en-2'];
+for (const lang of ['ru','kk','en'] as const) for(const [i,display] of SHYRAK_COPY[lang].intro.entries()) {
+ const id=lang+'-'+(i+1);
+ if(selected.length && !selected.includes(id))continue;
+ const text=display.replace('Bookser',({ru:'Бу́ксер',kk:'Буксер',en:'Book-ser'})[lang]);
+ const body=elevenRequest(lang,text,false,moods[i]);
+ if(lang==='ru'){
+   body.voice_settings.stability=.56;
+   body.voice_settings.speed=.95;
 
-const out = path.resolve(process.argv[2] ?? "out/voice-samples");
-mkdirSync(out, { recursive: true });
-if (!process.env.ELEVENLABS_API_KEY) throw new Error("Set ELEVENLABS_API_KEY.");
-// A fresh cache, so every sample is rendered now and nothing old is served.
-process.env.BOOKSER_VOICE_CACHE = mkdtempSync(path.join(tmpdir(), "voice-samples-"));
-process.env.BOOKSER_GUIDE_PIPER = path.join(process.env.BOOKSER_VOICE_CACHE, "no-piper");
-const voice = createRequire(import.meta.url)("../speech/guide-voice.js");
-
-// Keep the character timings of every with-timestamps answer, to check the cuts by eye.
-const timings: Record<string, unknown> = {};
-const realFetch = globalThis.fetch;
-globalThis.fetch = async (input, init) => {
-  const response = await realFetch(input, init);
-  const url = String(input);
-  if (url.includes("/with-timestamps") && response.ok) {
-    const data = await response.clone().json();
-    const text = JSON.parse(String(init?.body)).text;
-    timings[text] = data.alignment ?? data.normalized_alignment;
-    if (syllablesOnly && typeof data.audio_base64 === "string") writeFileSync(path.join(out, `raw-${safeName(text)}.mp3`), Buffer.from(data.audio_base64, "base64"));
-  }
-  return response;
-};
-
-const syllablesOnly = process.env.VOICE_SAMPLES === "syllables";
-const words: Record<"ru" | "kk", string[]> = syllablesOnly ? {
-  ru: ["прибежала", "прибежал", "приплыла", "пришла", "принесла", "приходили", "прискакала", "пригрело", "пригожий", "привет",
-    "приветливо", "старика", "старику", "лисичка", "жили", "старик", "говорила", "рыбка", "были", "машина", "черепаха"],
-  kk: [],
-} : {
-  ru: ["машина", "черепаха", "карандаш", "яблоко", "снеговик"],
-  kk: ["балапан", "қарлығаш", "көбелек", "домбыра", "велосипед"],
-};
-const replies: Record<"ru" | "kk", string> = {
-  ru: "Барсик спит на батарее? Вот это кот! А что он любит больше всего?",
-  kk: "Мырза атты мысығың бар екен! Ол не ойнағанды жақсы көреді?",
-};
-const moods = ["cheerful", "curious", "gentle"];
-
-const manifest: { file: string; language: Language; kind: string; text: string; syllables?: string[]; mood?: string; error?: string }[] = [];
-const safeName = (text: string) => text.normalize("NFC").replace(/[́]/gu, "").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40);
-
-async function render(file: string, entry: Omit<(typeof manifest)[number], "file">, make: () => Promise<Buffer>) {
-  try {
-    writeFileSync(path.join(out, file), await make());
-    manifest.push({ file, ...entry });
-    console.log("rendered", file);
-  } catch (error) {
-    manifest.push({ file, ...entry, error: (error as Error).message });
-    console.log("FAILED", file, (error as Error).message);
-  }
+ }
+ if(lang==='kk'){
+  body.text=text;
+  body.voice_settings={stability:.5};
+  body.apply_text_normalization='off';
+ }
+ if(lang==='en')body.text='[warmly] '+text+' [short pause]';
+ if(process.argv[3]==='test'){console.log(id,body.text,body.model_id);continue;}
+ if(!api)throw Error("ElevenLabs key is required");
+ try {
+ const response=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+SHYRAQ_VOICES[lang].voice+'/with-timestamps?output_format=mp3_44100_128',{
+   method:'POST',headers:{'Content-Type':'application/json','xi-api-key':api},signal:AbortSignal.timeout(85000),body:JSON.stringify(body)
+ });
+ const r=await response.json();
+ if(!response.ok){
+  console.error(id,response.status,String(r.detail?.status||'provider_error').slice(0,65));
+  if([401,402,403,429].includes(response.status))process.exit(1);
+  throw Error('tts failed');
+ }
+ const mp3=Buffer.from(r.audio_base64,'base64');
+ if(!r.alignment?.characters.length||mp3.length<10000)throw Error("No narration");
+ timings[id]=r.alignment;
+ writeFileSync(out+'/'+id+'.mp3',mp3);
+ writeFileSync(out+'/timings.json',JSON.stringify(timings));
+ console.log(id,mp3.length,r.alignment.character_end_times_seconds.at(-1));
+ } catch {failures.push(id);}
 }
-
-for (const language of ["ru", "kk"] as const) {
-  for (const [index, raw] of words[language].entries()) {
-    const word = practiceWord(raw, language);
-    const base = `${language}-${index + 1}-${safeName(raw)}`;
-    if (!syllablesOnly) await render(`${base}-slow.mp3`, { language, kind: "slow", text: word.spoken }, () => voice.synthesizeVoice(language, word.spoken, true));
-    await render(`${base}-syllables.mp3`, { language, kind: "syllables", text: word.syllableText, syllables: word.voiceSyllables },
-      () => voice.synthesizeSyllables(language, word.voiceSyllables));
-  }
-  for (const mood of syllablesOnly ? [] : moods) {
-    await render(`${language}-reply-${mood}.mp3`, { language, kind: "reply", text: replies[language], mood },
-      () => voice.synthesizeVoice(language, replies[language], false, undefined, undefined, mood));
-  }
-}
-
-writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-writeFileSync(path.join(out, "timings.json"), JSON.stringify(timings, null, 2) + "\n");
-const failed = manifest.filter(entry => entry.error);
-console.log(`${manifest.length - failed.length} of ${manifest.length} samples rendered.`);
-if (failed.length) process.exitCode = 1;
+if(failures.length)throw Error("Missing recordings: "+failures.join(', '));
