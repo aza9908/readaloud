@@ -9,6 +9,7 @@ import { coachLine, stuckLine, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WH
 import { explainWarmupOnce } from "@/lib/firstRun";
 import { maskProfanity } from "../../server/profanity.mjs";
 import { practiceGroups, practicePronunciation } from "@/lib/practicePronunciation";
+import { modelWord } from "@/lib/kazakhPracticeAudio";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
 import { WARMUP_COPY as copy } from "@/lib/warmupCopy";
@@ -65,8 +66,8 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
     const parts: GuideAudio[] = [];
     if (!glossary && !introduced.current && explainWarmupOnce()) parts.push(coachLine(guideLanguage, WARMUP_INTRO[guideLanguage], "welcome"));
     introduced.current = true;
-    // Every word is first said at teaching speed, with its stress: at normal pace it went by too fast.
-    parts.push({ language, text: spoken, slow: true }, coachLine(guideLanguage, YOUR_TURN[guideLanguage], "prompt"));
+    // Model the original Azhar recording before offering the deliberate slow replay.
+    parts.push(modelWord(language, spoken), coachLine(guideLanguage, YOUR_TURN[guideLanguage], "prompt"));
     let cancelled = false;
     // Automatic: the next word waits for whatever Shyraq is still saying instead of cutting it.
     void play(parts, { automatic: true }).then(outcome => { if (!cancelled && outcome === "unavailable") setNeedsTap(true); });

@@ -2,15 +2,23 @@
 // the text or the buttons, from a 320 px phone to a 4:3 tablet, portrait and landscape, RU/KK/EN.
 // After the local-data build: node test/shyrakLayout.browser.mjs
 import { start, base } from "./fixtures/localApp.mjs";
-import { layoutIssues, failures } from "./layoutChecks.mjs";
+import { readFileSync } from "node:fs";
+import { layoutIssues, failures, readerActionsIssue } from "./layoutChecks.mjs";
 // Reproduce the level-six home screenshot with real counters: 350 XP to reach
 // this level, 28 more earned towards the next 130, and an inactive streak.
 const camp = { kind: "set", path: "users/ux-fixture/profiles/camp", data: {
   name: "Марат", age: 9, defaultLanguage: "ru", avatar: "🦊", coins: 957,
   totalWords: (350 + 28) * 5, totalMs: 0, booksCompleted: 0, createdAt: Date.now() - 10000,
 } };
-const h = await start({ books: [camp] }); const bad = [];
-try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768], [1180, 820], [1466, 800]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
+// The crowded Kazakh phone screenshot was a starter edition, not a library slug.
+const story = JSON.parse(readFileSync(new URL("../src/lib/starterBooks.json", import.meta.url), "utf8"))
+  .find(book => book.id === "starter-kk-er-tostik");
+const tostik = { kind: "set", path: "books/er-tostik", data: {
+  title: story.title, language: story.language, pages: story.pages, band: story.band,
+  totalWords: story.text.split(/\s+/).length, ownerId: "ux-fixture", isCustom: false, createdAt: Date.now(),
+} };
+const h = await start({ books: [camp, tostik] }); const bad = [];
+try { for (const [w, ht] of [[320, 568], [360, 740], [369, 724], [390, 844], [844, 390], [667, 375], [1024, 768], [1180, 820], [1466, 800]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
   const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false }, dark });
   await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
   const profile = w >= 1024 || w === 320 ? "camp" : "kid";
@@ -59,22 +67,30 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
   console.log(w + "x" + ht, language, dark ? "dark" : "light", f.length, JSON.stringify(o), f.join(" | ")); if (f.length || o.hit.length || o.over) bad.push([w, ht, language, dark, f, o]);
   // The campfire reader with a real page picture, in the book's language.
   const book = { ru: "folk-ru-kurochka-ryaba", kk: "folk-kk-tulki-men-tyrna", en: "pd-aesop-hare-tortoise-en" }[language];
-  await s.page.goto(`${base}/read/bookser-library-${book}?profile=kid`);
+  const edition = w === 369 && language === "kk" ? "er-tostik" : "bookser-library-" + book;
+  await s.page.goto(`${base}/read/${edition}?profile=kid`);
   await s.page.locator(".sh-reader-frame .karaoke-word").first().waitFor({ timeout: 60000 });
   const resume = s.page.locator(".room-sheet:has(.btn-ghost)").filter({ has: s.page.locator(".text-2xl") });
   if (await resume.waitFor({ timeout: 1000 }).then(() => true, () => false)) await resume.locator(".btn-ghost").click();
   await s.page.waitForTimeout(400);
   const fr = failures(await layoutIssues(s.page));
   const textClear = await s.page.evaluate(() => {
-    // The first lines of the text are not under the dock, the HUD or the picture's arrows.
-    const word = document.querySelector(".sh-reader-page .karaoke-word")?.getBoundingClientRect();
-    return [".sh-reader-dock .sh-reader-actions", ".sh-reader-hud", ".sh-edge-next"].filter(q => {
-      const b = document.querySelector(q)?.getBoundingClientRect();
-      return word && b && Math.min(word.right, b.right) > Math.max(word.left, b.left) && Math.min(word.bottom, b.bottom) > Math.max(word.top, b.top);
-    });
+    const issues = [];
+    const box = q => document.querySelector(q)?.getBoundingClientRect();
+    const word = box(".sh-reader-page .karaoke-word");
+    if (!word || word.top < box(".sh-reader-hud").bottom - 1 || word.bottom > box(".sh-reader-dock").top + 1)
+      issues.push("first word is not visible at the top of the page");
+    const picture = box(".sh-reader-scene .reader-picture"), explore = box(".scene-explore-trigger");
+    if (picture && explore && picture.bottom > explore.top + 1) issues.push("activity covers the picture");
+    const art = document.querySelector(".sh-reader-scene .reader-picture img:not(.initial-ornament)");
+    if (art && getComputedStyle(art).objectFit !== "contain") issues.push("picture may be cropped");
+    if (box(".sh-reader-hud .sh-coin-medallion").right > box(".sh-page-turns").left)
+      issues.push("coins cover page turns");
+    return issues;
   });
-  // While reading, the pause button stands on the mic slot and never covers its hint.
-  let pauseClash = null;
+  const actionIssue = await s.page.evaluate(readerActionsIssue);
+  if (actionIssue) textClear.push(actionIssue);
+  // The central button keeps its place during live reading.
   if (!dark && language === "ru") {
     // The fixture's own tale reads through the mocked server engine, so reading really starts.
     await s.page.goto(`${base}/read/ru-tale?profile=kid`);
@@ -83,13 +99,9 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
     if (await again.waitFor({ timeout: 1000 }).then(() => true, () => false)) await again.locator(".btn-ghost").click();
     await s.page.locator(".sh-reader-mic .reader-go").click();
     // Without a speech engine (this sandbox has no device model) reading cannot start: CI checks it in layout.browser.mjs.
-    if (!await s.page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 15000 }).then(() => true, () => false)) console.log("  (reading did not start here; pause/hint checked in layout.browser.mjs)");
+    if (!await s.page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 15000 }).then(() => true, () => false)) console.log("  (reading did not start here; pause position checked in layout.browser.mjs)");
     else {
-      pauseClash = await s.page.evaluate(() => {
-        const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
-        const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
-        return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) ? "pause covers the mic hint" : null;
-      });
+      const pauseClash = await s.page.evaluate(readerActionsIssue);
       if (pauseClash) textClear.push(pauseClash);
     }
   }

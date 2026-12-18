@@ -1,3 +1,4 @@
+import { readingLight } from "@/shyrak/progress";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
 import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
@@ -122,7 +123,7 @@ export default function LibraryPage() {
   const playingRef = useRef(false);
   playingRef.current = voicePlaying;
   /** Talk with Shyraq in the shelf language: hands-free where recording works, the text chat elsewhere. */
-  const chat = useShyraqChat({ language, profileId, voice: guideVoice });
+  const chat = useShyraqChat({ language, profileId, readingLight: readingLight(profile?.totalWords), voice: guideVoice });
   /** Parent-only list of the family's own books (delete lives here, not on a card). */
   const [showOwn, setShowOwn] = useState(false);
   const wide = useIsWideScreen();
@@ -421,7 +422,7 @@ export default function LibraryPage() {
             )}
             {books && books.length > 0 && visible && visible.length === 0 && !shelfBooks?.others.length && (
               <div className="kid-card empty-state col-span-full">
-                {shyrakShell ? <Bookser size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
+                {shyrakShell ? <Bookser readingLight={readingLight(profile.totalWords)} size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.noTopic}</h3>
                 <p>{c.tryTopic}</p>
                 <div className="flex flex-col gap-2 min-[26rem]:flex-row">
@@ -437,7 +438,7 @@ export default function LibraryPage() {
 
             {books?.length === 0 && (
               <div className="kid-card empty-state col-span-full">
-                {shyrakShell ? <Bookser size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
+                {shyrakShell ? <Bookser readingLight={readingLight(profile.totalWords)} size={96} mood="curious" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
                 <h3>{c.empty}</h3>
                 <p>{c.starter(STARTER_COUNT)}</p>
                 <button

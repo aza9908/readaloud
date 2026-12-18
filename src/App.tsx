@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { WebUpdate } from "./components/WebUpdate";
 import { Route, Switch, Redirect, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
@@ -26,8 +26,9 @@ import { ChildSkeleton } from "@/components/ChildShell";
 import { shyrakShell } from "@/lib/shell";
 import { markChildArea } from "@/lib/appearance";
 import { WordTooltip } from "@/shyrak/WordTooltip";
+import IntroStory from "@/shyrak/IntroStory";
+import { markIntroSeen, startWithIntro } from "@/shyrak/state";
 
-const IntroStory = lazy(() => import("@/shyrak/IntroStory"));
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
 // The default campfire shell draws its own home (src/shyrak); VITE_SHELL=classic keeps the old one.
@@ -57,10 +58,16 @@ export default function App() {
   const [path, navigate] = useLocation();
   const query = new URLSearchParams(location.search);
   const lang = query.get("lang");
+  const [launch, setLaunch] = useState(() => startWithIntro(window.location));
+  const story = <IntroStory locale={lang === "kk" || lang === "en" || lang === "ru" ? lang : undefined}
+    onDone={() => {
+      markIntroSeen();
+      setLaunch(false);
+      if (path === "/intro") navigate(query.get("from") === "profiles" ? "/profiles" : "/", { replace: true });
+    }} />;
   return <GuidePreferences><WebUpdate /><ShellTheme />{path === "/intro"
-    ? <Suspense fallback={null}><IntroStory locale={lang === "kk" || lang === "en" || lang === "ru" ? lang : undefined}
-        onDone={() => navigate(query.get("from") === "profiles" ? "/profiles" : "/", { replace: true })}/></Suspense>
-    : <AppContent />}</GuidePreferences>;
+    ? story
+    : <AppContent launchStory={launch && path === "/" ? story : null} replay={() => navigate("/intro")} />}</GuidePreferences>;
 }
 
 /** Child screens get the campfire look in the default shell; the landing and parent area keep theirs. */
@@ -70,7 +77,7 @@ function ShellTheme() {
   return shyrakShell && path.startsWith("/read/") ? <WordTooltip /> : null;
 }
 
-function AppContent() {
+function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: () => void }) {
   const auth = useAuth();
   const { user, loading } = auth;
   // Без подписки дальше экрана подписки не пройти, но только в iOS-приложении:
@@ -80,6 +87,10 @@ function AppContent() {
   useEffect(() => {
     if (destination) window.location.replace(destination);
   }, [destination]);
+
+  // Restore the session during the film. Skip is usable from frame one,
+  // without waiting for Firebase or starting a second welcome dialog.
+  if (launchStory) return <>{launchStory}</>;
 
   // Keep the ordinary welcome screen mounted during sign-in. Deep links
   // show only public chrome until the account and entitlement are known.
@@ -119,7 +130,7 @@ function AppContent() {
         </FamilyReaders>
         </ParentAccessProvider>
       ) : (
-        <LandingPage auth={auth} />
+        <LandingPage auth={auth} replay={replay} />
       )}
     </ToastProvider>
   );

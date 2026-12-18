@@ -87,7 +87,11 @@ try {
       if (want("landing")) await step("landing", async () => {
         const context = await h.browser.newContext({ viewport: { width, height }, deviceScaleFactor: touch ? 2 : 1, isMobile: touch, hasTouch: touch,
           locale: "ru-RU", colorScheme: "light", reducedMotion: "reduce" });
-        await context.addInitScript(prefs => { localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", "light"); }, prefs);
+        await context.addInitScript(prefs => {
+          localStorage.setItem("bookser.onboarding", "off");
+          localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs));
+          localStorage.setItem("theme", "light");
+        }, prefs);
         const page = await context.newPage();
         await page.goto(base);
         await page.locator(".phone-screen").waitFor({ timeout: 30000 });
@@ -101,7 +105,7 @@ try {
 
       const s = await h.open({ width, height, touch, scale: touch ? 2 : 1, prefs });
       const { page, speech, context } = s;
-      await context.addInitScript(() => { localStorage.setItem("bookser.onboarding", "off"); localStorage.setItem("bookser.guide.intro", "seen"); });
+      await context.addInitScript(() => { localStorage.setItem("bookser.onboarding", "off"); });
       page.setDefaultTimeout(30000);
       // The reward sheet greets a returning child; close it like the browser suites do.
       await page.addLocatorHandler(page.locator(".reward-sheet"), async sheet => {
@@ -214,7 +218,6 @@ try {
       });
       if (want("first-run")) await step("first-run", async () => {
         const f = await h.open({ width, height, touch, scale: touch ? 2 : 1, prefs });
-        await f.context.addInitScript(() => localStorage.setItem("bookser.guide.intro", "seen"));
         await f.page.goto(base + "/profiles");
         await f.page.locator(".reader-ticket", { hasText: "Дана" }).click();
         if (await f.page.getByRole("dialog").first().waitFor({ timeout: 10000 }).then(() => true, () => false)) {

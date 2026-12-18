@@ -28,17 +28,16 @@ import type { Book } from "@/lib/types";
 import { isOwnBook, ReadModeChooser } from "@/components/MyBooks";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { SHYRAK_COPY } from "./copy";
-import { levelFor, xpFor } from "./progress";
+import { levelFor, readingLight, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { CoinMedallion, MarketButton, FlameIcon, Hourglass, LevelBadge, RoundButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
-import { introSeen, markIntroSeen, wornSkin } from "./state";
+import { wornSkin } from "./state";
 
 const MarketModal = lazy(() => import("./MarketModal"));
 const QuestModal = lazy(() => import("./QuestModal"));
-const IntroStory = lazy(() => import("./IntroStory"));
 
 export default function ShyrakHome() {
   const { user } = useAuth();
@@ -59,12 +58,11 @@ export default function ShyrakHome() {
   const byId = useMemo(() => new Map((books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).map(book => [book.id, book])), [books]);
   const guideVoice = useGuideVoice();
   const current = path?.find(node => node.state === "current") ?? null;
-  const chat = useShyraqChat({ language, profileId, voice: guideVoice, title: current?.reason === "open" ? current.title : undefined });
+  const chat = useShyraqChat({ language, profileId, readingLight: readingLight(profile?.totalWords), voice: guideVoice, title: current?.reason === "open" ? current.title : undefined });
 
   // The reader's «Маркет» comes back here with ?market=1.
   const [market, setMarket] = useState(() => new URLSearchParams(window.location.search).get("market") === "1");
   const [quest, setQuest] = useState(false);
-  const [intro, setIntro] = useState(() => !introSeen());
   const [sound, setSound] = useState(soundWanted);
   const [touched, setTouched] = useState(false);
   const [skin, setSkin] = useState(() => wornSkin(profileId));
@@ -78,7 +76,7 @@ export default function ShyrakHome() {
   }, [added, byId]);
 
   // The fire plays only after a first tap, only here, and never while a microphone may be open.
-  const hold = chat.active || intro || guideVoice.playing;
+  const hold = chat.active || guideVoice.playing;
   useEffect(() => { if (touched) void setFire(sound && !hold); }, [touched, sound, hold]);
   useEffect(() => () => { void setFire(false); }, []);
   useEffect(() => {
@@ -90,11 +88,6 @@ export default function ShyrakHome() {
 
   if (unavailable) return <ReaderUnavailable />;
   if (!profile || !sessions || !achievements) return <ChildSkeleton cards={2} />;
-
-  // Decode a single movie on phones. Keep the ambient fire and home controls out of the dialog.
-  if (intro) return <Suspense fallback={<div className="sh-intro" />}>
-    <IntroStory onDone={() => { markIntroSeen(); setIntro(false); }} />
-  </Suspense>;
 
   const now = new Date();
   const today = readToday(sessions, dayKey(now));
@@ -124,7 +117,7 @@ export default function ShyrakHome() {
   const read = () => current && book ? open(current) : navigate(shelfPath);
 
   return <main lang={language} className="shyrak-home" data-mode={chat.active ? "talk" : "read"}>
-    <ForestScene label={c.talkPrompt} onMascot={chat.open} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
+    <ForestScene readingLight={readingLight(profile.totalWords)} label={c.talkPrompt} onMascot={chat.open} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
       mascot={<ShyrakSprite skin={skin} mood={chat.active ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">

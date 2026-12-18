@@ -25,3 +25,10 @@ export const WORDS_PER_XP = 5;
 export function xpFor(profile: { totalWords?: number }) {
   return Math.floor(Math.max(0, profile.totalWords ?? 0) / WORDS_PER_XP);
 }
+
+/** Warm light builds fastest over the first few pages. No reset on a new
+ * day, no penalty for a misread word, no dependency on a spent coin. */
+export function readingLight(words = 0) {
+  if (!Number.isFinite(words) || words <= 0) return 0;
+  return .42 * words / (words + 90) + .58 * words / (words + 3000);
+}

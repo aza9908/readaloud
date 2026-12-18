@@ -1,3 +1,4 @@
+import { readingLight } from "@/shyrak/progress";
 import { shyrakShell } from "@/lib/shell";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 import { ShyrakReaderLayout, type ShyrakReaderProps } from "@/shyrak/ReaderLayout";
@@ -1005,6 +1006,7 @@ function ReadingSessionPage() {
   }
 
   const oralTotal = baseOral.current.total + latestSnapRef.current.oralTotal;
+  const glow = readingLight((profileBeforeRef.current?.totalWords ?? profile.totalWords) + latestSnapRef.current.oralConfirmed);
   const oralCorrect = baseOral.current.confirmed + latestSnapRef.current.oralConfirmed;
   const progressPct = finished ? 100 : positionPercent(pageOffsets, pageIndex, restoreRef.current?.wordIndex ?? reader.currentIndex);
   let startLabel = reader.wordsRead > 0 || baseMsRef.current > 0 ? ui.continue : ui.read;
@@ -1096,6 +1098,9 @@ function ReadingSessionPage() {
             <ChevronRight size={22} aria-hidden="true" />
           </button>
         </nav>;
+  const pauseEl = <button className="reader-pause" aria-label={ui.pause} title={ui.pause} onClick={reader.pause}>
+    <Pause size={18} strokeWidth={2.3} aria-hidden="true" /><span>{ui.pause}</span>
+  </button>;
   const statusEl = <>
         {guideError && <p role="status" className="reader-compatibility">{ui.voiceDown}</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
@@ -1113,9 +1118,7 @@ function ReadingSessionPage() {
                 <button className="btn-ghost reader-skip" onClick={reader.skipWord}>
                   {ui.skip} <SkipForward size={16} strokeWidth={2.2} aria-hidden="true" />
                 </button>
-                <button className="reader-pause" aria-label={ui.pause} title={ui.pause} onClick={reader.pause}>
-                  <Pause size={18} strokeWidth={2.3} aria-hidden="true" /><span>{ui.pause}</span>
-                </button>
+                {!shyrakShell && pauseEl}
               </div>
             </div>
           )}
@@ -1169,7 +1172,8 @@ function ReadingSessionPage() {
             allowFast={reader.engine === "server" && (book.language === "ru" || book.language === "en")} />
         </div>;
   const shyrakProps: ShyrakReaderProps = {
-    els: { mission: missionEl, surface: surfaceEl, gloss: glossEl, scene: sceneEl, guide: guideEl, rewards: rewardsEl,
+    readingLight: glow,
+    els: { pause: pauseEl, mission: missionEl, surface: surfaceEl, gloss: glossEl, scene: sceneEl, guide: guideEl, rewards: rewardsEl,
       pageNav: pageNavEl, status: statusEl, go: goEl, tools: toolsEl },
     book, profile, page: pageIndex, coins, percent: progressPct, finished, listening: reader.isListening, starting: reader.isStarting,
     ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(), toMarket: () => void stopAndExit("market"),
@@ -1220,14 +1224,14 @@ function ReadingSessionPage() {
         canRecord={canRecordClips} profileId={profileId} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
         play={(parts, options) => { activateGuide(); return playGuide(parts, options); }} close={() => { stopGuide(); setTricky(null); }} />}
 
-      {talk && <ShyraqTalk language={guideLanguage} bookLanguage={book.language} bookStress={narrationStress} capture={talk.capture} profileId={profileId}
+      {talk && <ShyraqTalk language={guideLanguage} bookLanguage={book.language} readingLight={glow} bookStress={narrationStress} capture={talk.capture} profileId={profileId}
         voice={{ activate: activateGuide, speak: speakGuide, prepare: prepareGuide, stop: stopGuideAudio, subscribeVoiceLevel }}
         context={{ title: book.title, page: pageContent, word: wordPronunciation(words[reader.getCursor()]), words: trickyWords.map(w => w.word),
           scene: illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
             ? illustrations[pageIndex].art.alt : undefined }}
         readPage={() => { closeTalk(); void listenToPage(); }} close={closeTalk} />}
 
-      {shyraqOpen && <ShyraqDialog language={guideLanguage} bookLanguage={book.language} profileId={canRecordClips ? profileId : ""}
+      {shyraqOpen && <ShyraqDialog readingLight={glow} language={guideLanguage} bookLanguage={book.language} profileId={canRecordClips ? profileId : ""}
         title={book.title} page={pageContent}
         word={wordPronunciation(words[reader.getCursor()])}
         scene={illustrations[pageIndex]?.art?.kind !== "initial" && illustrations[pageIndex]?.art?.language === book.language
@@ -1326,7 +1330,7 @@ function ReadingSessionPage() {
 
       {wallet && !finished && <aside className="wallet-bubble" aria-label={WALLET[guideLanguage].line} lang={guideLanguage}>
         <span className="wallet-bubble-art" aria-hidden="true">
-          <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+          <ShyraqAvatar readingLight={glow} subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
         </span>
         <div className="wallet-bubble-copy">
           <p><Coins size={18} aria-hidden="true" />{WALLET[guideLanguage].line}</p>
@@ -1363,7 +1367,7 @@ function ReadingSessionPage() {
             {/* Shyraq says it himself, in his bubble; the coins are the big number; one button to go on. */}
             <section className="shyraq-says finish-says" aria-label={ui.result}>
               <span className="shyraq-says-art" aria-hidden="true">
-                <ShyraqAvatar subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
+                <ShyraqAvatar readingLight={glow} subscribeVoiceLevel={subscribeVoiceLevel} playing={guidePlaying} mood="celebrate" />
               </span>
               <div className="shyraq-says-bubble">
                 <h2 lang={guideLanguage}>{ui.wellDone}, {profile.name}!</h2>

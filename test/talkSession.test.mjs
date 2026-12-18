@@ -170,11 +170,21 @@ test("no sound from the microphone and a refused microphone say different things
   assert.deepEqual(denied.effects, [{ kind: "speak", sentences: splitReply(talkLines.ru.noMicrophone), mood: "calm" }]);
 });
 
-test("a scripted answer after a chat failure is marked for the screen, a real one clears it", () => {
-  let { session } = run(listening(), [{ type: "heard", text: "кто ты" }, { type: "answered", text: "Я Шырақ.", turn: 1, scripted: true }]);
+test("a chat failure keeps the question ready to retry, without inventing an answer", () => {
+  const before = listening();
+  const request = run(before, [{ type: "heard", text: "кто ты" }]).session;
+  const { session, effects } = reduceTalk(request, { type: "chatFailed", turn: 1, limited: false }, ru);
   assert.equal(session.trouble, "chat");
-  ({ session } = run(session, [{ type: "spoken" }, { type: "heard", text: "а дальше" }, { type: "answered", text: "Дальше бабка.", turn: 2 }]));
-  assert.equal(session.trouble, undefined);
+  assert.deepEqual(effects, [{ kind: "listen" }]);
+  assert.deepEqual(session.history, before.history);
+  assert.equal(session.retryQuestion, "кто ты");
+  const retry = run(session, [{ type: "heard", text: session.retryQuestion }]).session;
+  assert.equal(retry.history.filter(t => t.role === "child").length, 1);
+  assert.equal(reduceTalk(retry, { type: "answered", turn: 1, text: "late" }, ru).session, retry);
+  assert.equal(reduceTalk(retry, { type: "chatFailed", turn: 2, limited: true }, ru).session.retryQuestion, undefined);
+  const answer = run(retry, [{ type: "answered", text: "Я Bookser.", turn: 2 }]).session;
+  assert.equal(answer.trouble, undefined);
+  assert.equal(answer.retryQuestion, undefined);
 });
 
 test("every language has the new lines", () => {

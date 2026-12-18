@@ -10,20 +10,14 @@ import { LOCAL_DATA, localRequest } from "@/lib/localData";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ConversationFlame, flameTone } from "@/lib/flameResponse";
 import { ShyraqAvatar } from "./ShyraqAvatar";
-import { scriptedReply, scriptedTurn, voiceMood, type VoiceMood } from "../../server/shyraq-talk.mjs";
-import { capHistory, CHAT_TIMEOUT_MS, type TalkTurn } from "@/lib/talkSession";
+import { getBookserReply, readingRequest, retryCopy, type ChatResponse } from "@/lib/bookserConversation";
+import { capHistory, CHAT_TIMEOUT_MS, talkLines, type TalkTurn } from "@/lib/talkSession";
 import { shyraqCopy } from "@/lib/shyraqDialogCopy";
 
 export { shyraqCopy };
 
 type Intent = "word" | "page" | "story";
 const intents: Intent[] = ["word", "page", "story"];
-const commands = {
-  ru: { word: /слов|произнош|произнест|звуч/u, page: /страниц|почитай|прочитай|прочти/u, story: /картин|иллюстрац|рисун/u },
-  kk: { word: /сөз|айтыла|дыбыс/u, page: /бетті|бетін|оқып|оқыш/u, story: /сурет|бейне/u },
-  en: { word: /word|pronounc|say this/u, page: /page|read/u, story: /picture|image|artwork/u },
-};
-
 interface Props {
   language: Language;
   bookLanguage?: Language;
@@ -32,6 +26,7 @@ interface Props {
   word: string;
   scene?: string;
   playing: boolean;
+  readingLight?: number;
   subscribeVoiceLevel: SubscribeVoiceLevel;
   /** automatic: a line the child did not tap for; it waits for the current line instead of cutting it. */
   play: (parts: GuideAudio[], options?: { automatic?: boolean }) => Promise<VoiceOutcome>;
@@ -45,7 +40,7 @@ interface Props {
   page?: string;
 }
 
-export function ShyraqDialog({ language, bookLanguage = language, profileId, word, scene, playing, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
+export function ShyraqDialog({ language, bookLanguage = language, profileId, word, scene, playing, readingLight, subscribeVoiceLevel, play, readPage, close, title, page, hello }: Props) {
   const { effects, spoken } = useGuidePreferences();
   const c = shyraqCopy[language];
   const [flame] = useState(() => new ConversationFlame());
@@ -61,6 +56,7 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
   function reply(intent?: Intent) {
     pending.current?.abort();
     pending.current = undefined;
+    setRetry("");
     setThinking(false);
     history.current = [];
     flame.respond("");
@@ -77,23 +73,21 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
     void play([{ language: intent === "story" && scene ? bookLanguage : language, text }]);
   }
 
+  const [retry, setRetry] = useState("");
   const [thinking, setThinking] = useState(false);
   useEffect(() => {
     const opening = hello ?? c.hello;
     history.current = opening.includes("?") ? [{ role: "shyraq", text: opening }] : [];
     setAnswer(opening);
+    setRetry("");
     setThinking(false);
     return () => { pending.current?.abort(); pending.current = undefined; };
   }, [language, profileId, title, hello, c.hello]);
   const micButton = useRef<HTMLButtonElement>(null);
 
-  /**
-   * A free question: Gemini through the Bookser server where it runs (the VPS), otherwise, and on
-   * any failure, Shyraq's own scripted reply about this book (shyraq-talk.mjs). Either way the
-   * reply is at most two sentences and is spoken with Shyraq's voice.
-   */
   async function converse(question: string) {
     setNotice("");
+    setRetry("");
     setSelected(undefined);
     setThinking(true);
     setAnswer(c.wait);
@@ -101,21 +95,25 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
     const request = pending.current = new AbortController();
     const timer = window.setTimeout(() => request.abort(), CHAT_TIMEOUT_MS);
     const turn = { language, question, title, page, word, scene, history: history.current };
-    let text: string;
-    let mood: VoiceMood;
     try {
-      if (!LOCAL_DATA) throw new Error("no server chat");
-      const reply = await localRequest<{ answer: string; mood?: string }>("shyraq/chat", turn, request.signal);
-      text = reply.answer;
-      mood = voiceMood(reply.mood);
-      if (!text) throw new Error("empty");
-    } catch { ({ text, mood } = scriptedTurn(turn)); }
-    finally { window.clearTimeout(timer); }
-    if (pending.current !== request) return;
-    history.current = capHistory([...turn.history, { role: "child", text: question }, { role: "shyraq", text }]);
-    setThinking(false);
-    setAnswer(text);
-    void play([{ language, text, mood: flameTone(flame.cue, mood) }]);
+      const reply = await getBookserReply(turn, () => LOCAL_DATA
+        ? localRequest<ChatResponse>("shyraq/chat", turn, request.signal)
+        : Promise.reject({ code: "no-server" }));
+      if (pending.current !== request) return;
+      if (!reply.guarded) history.current = capHistory([...turn.history, { role: "child", text: question }, { role: "shyraq", text: reply.text }]);
+      flame.cue = reply.cue;
+      setAnswer(reply.text);
+      void play([{ language, text: reply.text, mood: flameTone(reply.cue, reply.mood) }]);
+    } catch (error) {
+      if (pending.current !== request) return;
+      const limited = (error as { code?: string })?.code === "chat-limit";
+      flame.respond("");
+      setAnswer(limited ? retryCopy[language].later : retryCopy[language].failed);
+      if (!limited) setRetry(question);
+    } finally {
+      window.clearTimeout(timer);
+      if (pending.current === request) { pending.current = undefined; setThinking(false); }
+    }
   }
 
   function recognize(text: string) {
@@ -123,13 +121,12 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
     flame.respond(question);
     if (!question) {
       // Nothing heard: a hint in Shyraq's voice, never a silent failure.
-      const unheard = scriptedReply({ language, question: "" });
+      const unheard = talkLines[language].unheard;
       setNotice(unheard);
       void play([{ language, text: unheard }]);
       return;
     }
-    const input = question.toLocaleLowerCase(language);
-    const intent = readPage && intents.find(intent => commands[language][intent].test(input));
+    const intent = readPage && readingRequest(language, question);
     if (intent) { reply(intent); return; }
     void converse(question);
   }
@@ -155,9 +152,11 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
   return <RoomSheet title={c.open} onClose={close} returnFocus=".shyraq-chat-trigger" className="shyraq-dialog story-explorer space-y-3">
     <div lang={language} className="space-y-3">
       <header className="sheet-heading"><h2>{c.open}</h2><CloseButton label={c.close} onClick={close} /></header>
-      <ShyraqAvatar tickleSound={effects && spoken && clip.stage === "idle" && !thinking && language} conversation={flame} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
+      <ShyraqAvatar readingLight={readingLight} tickleSound={effects && spoken && clip.stage === "idle" && !thinking && language} conversation={flame} playing={playing} subscribeVoiceLevel={subscribeVoiceLevel}
         mood={clip.stage === "recording" ? "listen" : clip.stage === "transcribing" || thinking ? "think" : selected ? "encourage" : "hello"} />
       <p className="shyraq-reply" role="status">{answer}</p>
+      {retry && <button type="button" className="world-secondary" disabled={clip.stage !== "idle"}
+        onClick={() => recognize(retry)}>{retryCopy[language].retry}</button>}
       {readPage && <div className="shyraq-options">
         {intents.map(intent => <button key={intent} type="button" aria-pressed={selected === intent}
           disabled={clip.stage !== "idle"} onClick={() => reply(intent)}>{c[intent]}</button>)}

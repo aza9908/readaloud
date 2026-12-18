@@ -29,7 +29,7 @@ try {
     const prefs = { language, spoken: false, effects: false, warmup: false };
     // The welcome page, sign-in step, as a family sees it before any account.
     const context = await h.browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch, colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
-    await context.addInitScript(({ prefs, dark }) => { localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", dark ? "dark" : "light"); localStorage.setItem("bookser.guide.intro", "seen"); }, { prefs, dark });
+    await context.addInitScript(({ prefs, dark }) => { localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", dark ? "dark" : "light"); localStorage.setItem("bookser.onboarding", "off"); }, { prefs, dark });
     const welcome = await context.newPage();
     await welcome.goto(base);
     await welcome.locator('#start[data-step="sign-in"] .sign-in-stack').waitFor({ timeout: 60000 });

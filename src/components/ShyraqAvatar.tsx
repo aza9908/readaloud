@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type Ref } from "react";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { restingMouth } from "@/lib/guideArticulation";
 import { createMotion, type ShyraqBeat, type ShyraqMood } from "@/lib/shyraqMotion";
@@ -24,33 +24,29 @@ export function ShyraqAvatar(props: Parameters<typeof DrawnShyraqAvatar>[0]) {
   return shyrakShell ? <RealBookser {...props} /> : <DrawnShyraqAvatar {...props} />;
 }
 
-function RealBookser({ subscribeVoiceLevel, playing, mood = "hello", paused }: Parameters<typeof DrawnShyraqAvatar>[0]) {
-  return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood}>
-    <span className="shyraq-rig"><Bookser mood={mood} playing={playing} paused={paused} subscribeVoiceLevel={subscribeVoiceLevel} /></span>
+type AvatarProps = Parameters<typeof DrawnShyraqAvatar>[0];
+
+function RealBookser(props: AvatarProps) {
+  const { subscribeVoiceLevel, playing, mood = "hello", paused, conversation, listeningLevel, readingLight } = props;
+  const { rig, touch, laughing } = useTickle(props);
+  const cue = laughing ? "laugh" : conversation?.cue;
+  return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood} data-expression={cue}>
+    <span className="shyraq-rig" ref={rig}>
+      <Bookser mood={mood} playing={playing} paused={paused} subscribeVoiceLevel={subscribeVoiceLevel}
+        conversation={conversation} listeningLevel={listeningLevel} readingLight={readingLight} cue={laughing ? "laugh" : undefined} />
+    </span>
+    {props.tickleSound && <span className="shyraq-tickle"
+      onPointerEnter={event => { if (event.pointerType === "mouse") touch(event); }}
+      onPointerUp={touch} />}
   </span>;
 }
 
-function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
-  subscribeVoiceLevel: SubscribeVoiceLevel;
-  playing: boolean;
-  /** Campfire shell: hold Bookser's loop on its still (the reader's microphone is listening). */
-  paused?: boolean;
-  mood?: ShyraqMood;
-  subscribeBeat?: SubscribeBeat;
-  listeningLevel?: { readonly current: number };
-  conversation?: ConversationFlame;
-  /** Keep the gold silhouette steady on greeting cards, even when the face changes. */
-  steadyBody?: boolean;
-  /** The talk button owns taps and keyboard activation. Only pause an empty turn. */
-  listeningTickle?: { tap: Ref<() => void>; pause: () => false | ((played: boolean) => void) };
-  tickleSound?: Language | false;
-}) {
+// One gesture and audio path for both renderers. Pause an empty listening turn
+// before playing the laugh so Bookser never transcribes its own voice.
+function useTickle({ playing, tickleSound, listeningTickle }: Pick<AvatarProps, "playing" | "tickleSound" | "listeningTickle">) {
   const rig = useRef<HTMLSpanElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const voice = useRef({ level: 0, shape: restingMouth, tone: undefined as ShyraqMood | undefined });
+  const [laughing, setLaughing] = useState(false);
   const canLaugh = !playing && tickleSound;
-  const state = useRef({ playing, mood, listeningLevel, conversation, canLaugh, steadyBody });
-  state.current = { playing, mood, listeningLevel, conversation, canLaugh, steadyBody };
   const tickle = useRef<Tickle>();
   const laugh = useRef<HTMLAudioElement>();
   const blocked = useRef(false);
@@ -96,9 +92,11 @@ function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subsc
     tickle.current = next;
     blocked.current = false;
     laugh.current = clip;
+    setLaughing(true);
     cancelLaugh.current = playTickle(clip, (played, retry) => {
       if (played && !clip.ended) tickle.current = undefined;
       laugh.current = undefined;
+      setLaughing(false);
       cancelLaugh.current = undefined;
       blocked.current = retry;
       resume?.(played);
@@ -117,6 +115,30 @@ function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subsc
     tickleAtPosition((event.clientX - rect.left) / rect.width, tap);
   }
 
+  return { rig, tickle, laugh, canLaugh, touch, laughing };
+}
+
+function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subscribeBeat, listeningLevel, conversation, tickleSound = false, listeningTickle, steadyBody = false }: {
+  subscribeVoiceLevel: SubscribeVoiceLevel;
+  playing: boolean;
+  /** Campfire shell: hold Bookser's loop on its still (the reader's microphone is listening). */
+  paused?: boolean;
+  mood?: ShyraqMood;
+  subscribeBeat?: SubscribeBeat;
+  listeningLevel?: { readonly current: number };
+  conversation?: ConversationFlame;
+  readingLight?: number;
+  /** Keep the gold silhouette steady on greeting cards, even when the face changes. */
+  steadyBody?: boolean;
+  /** The talk button owns taps and keyboard activation. Only pause an empty turn. */
+  listeningTickle?: { tap: Ref<() => void>; pause: () => false | ((played: boolean) => void) };
+  tickleSound?: Language | false;
+}) {
+  const { rig, tickle, laugh, canLaugh, touch } = useTickle({ tickleSound, playing, listeningTickle });
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const voice = useRef({ level: 0, shape: restingMouth, tone: undefined as ShyraqMood | undefined });
+  const state = useRef({ playing, mood, listeningLevel, conversation, canLaugh, steadyBody });
+  state.current = { playing, mood, listeningLevel, conversation, canLaugh, steadyBody };
   const beats = useRef({ hit: -10, miss: -10 });
 
   useEffect(() => subscribeBeat?.(beat => { beats.current[beat] = performance.now() / 1000; }), [subscribeBeat]);

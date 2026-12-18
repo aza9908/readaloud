@@ -265,7 +265,7 @@ async function check(engine) {
     // The speech server is not mocked yet: English reads on the device here, as it does once the
     // server has failed in this tab. The server path for English is checked with the stories below.
     await page.evaluate(key => sessionStorage.setItem(key, "1"), ENGLISH_SERVER_DOWN);
-    await button("Продолжить к входу").click();
+    await button("Войти через Google").waitFor();
     await button("Попробовать без входа").click();
     await page.getByText("Добавь свой первый профиль", { exact: false }).waitFor();
     const uid = (await accounts.listUsers()).users.find(user => !previous.has(user.uid))?.uid;

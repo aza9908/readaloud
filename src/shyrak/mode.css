@@ -1,8 +1,5 @@
-/* «Слушаю Bookser» / «Читаю сам» (BookModePage) in the campfire shell: the reader's layout contract
-   (owner, 2026-12-18: the text lay across the picture). Landscape: the picture fills the left 58vw and fades to
-   the solid page colour by 88 % of its width; everything else (the title, the text, the page controls) lives in
-   the column from 52vw on the solid colour, the text scrolling inside it. Portrait: title, picture, text, then
-   the page controls on a solid bar. The selectors outrank pages.css's `.child-shell` rule (it took the padding). */
+/* «Слушаю Bookser» / «Читаю сам». Keep every scene inside its own column.
+   In portrait, place the whole illustration between the title and the text. */
 html[data-shell="shyrak"] main.mode-shell.sh-mode-shell {
   --mode-scene: 58vw; --mode-col: calc(var(--mode-scene) * .9);
   --pad-t: max(14px, env(safe-area-inset-top)); --pad-r: max(16px, env(safe-area-inset-right)); --pad-b: max(16px, env(safe-area-inset-bottom));
@@ -11,10 +8,16 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell {
   padding: var(--pad-t) var(--pad-r) var(--pad-b) calc(var(--mode-col) + 8px);
   background: var(--sh-bg); color: var(--sh-cream); font-family: var(--sh-ui);
 }
-.sh-mode-scene { position: fixed; inset: 0 auto 0 0; width: var(--mode-scene); overflow: hidden; background: #0b0f17; z-index: 0; }
-.sh-mode-scene img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sh-mode-scene::after { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent 68%, color-mix(in srgb, var(--sh-bg) 36%, transparent) 78%, var(--sh-bg) 89%); }
+.sh-mode-scene {
+  position: fixed; inset: 0 auto 0 0; width: var(--mode-col); box-sizing: border-box; z-index: 0;
+  padding: var(--pad-t) var(--pad-r) var(--pad-b) max(16px, env(safe-area-inset-left));
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--sh-copper) 14%, transparent), transparent 72%);
+}
+.sh-mode-scene img {
+  display: block; width: 100%; height: auto; max-height: 100%; object-fit: contain;
+  border-radius: 14px;
+}
 html[data-shell="shyrak"] main.mode-shell.sh-mode-shell > :not(.sh-mode-scene) { position: relative; z-index: 1; min-width: 0; }
 
 /* Head: back, the mode and the title, A− / A+ — one row on the page colour. */
@@ -61,8 +64,7 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-done { align-self:
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell { --mode-scene: 100vw; display: flex; flex-direction: column; gap: 12px; height: auto; min-height: 100svh; overflow: visible;
     padding: var(--pad-t) var(--pad-r) 0 max(14px, env(safe-area-inset-left)); }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-top { order: 1; }
-  .sh-mode-scene { position: relative; order: 2; inset: auto; width: auto; height: 34svh; flex: none; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1); border-radius: 0 0 24px 24px; }
-  .sh-mode-scene::after { background: linear-gradient(180deg, transparent 88%, var(--sh-bg) 100%); }
+  .sh-mode-scene { position: relative; order: 2; inset: auto; width: 100%; height: min(34svh, 65vw); flex: none; padding: 0; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-page { order: 3; overflow: visible; flex: 1 0 auto; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .tale-note { order: 4; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { order: 5; position: sticky; bottom: 0; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1);
@@ -95,12 +97,6 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-done { align-self:
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { width: 48px; }
 }
 
-/* A diagram is a whole plate. Never crop its edges under the title or the controls. */
-.sh-mode-scene img[src^="data:image/svg+xml"] {
-  object-fit: contain; box-sizing: border-box;
-  padding: 4% 16% 4% 4%;
-  background: var(--sh-bg);
-}
-@media (orientation: portrait), (max-width: 559px) {
-  .sh-mode-scene img[src^="data:image/svg+xml"] { padding: 0 2% 1svh; }
+@media (orientation: portrait) and (max-height: 700px) {
+  .sh-mode-scene { height: 25svh; }
 }

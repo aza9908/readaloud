@@ -115,7 +115,7 @@ function Fireflies() {
  * button in both cases, placed over the recorded Shyraq when the recording shows.
  */
 type ForestProps = {
-  mascot?: ReactNode; label?: string; onMascot?: () => void; media?: SceneMedia | null;
+  readingLight?: number; mascot?: ReactNode; label?: string; onMascot?: () => void; media?: SceneMedia | null;
 };
 
 export function ForestScene({ media = SHYRAK_ASSETS.forest, ...props }: ForestProps) {
@@ -123,7 +123,7 @@ export function ForestScene({ media = SHYRAK_ASSETS.forest, ...props }: ForestPr
   return <ForestStage key={media?.poster ?? "drawn"} media={media} {...props} />;
 }
 
-function ForestStage({ mascot, label, onMascot, media }: ForestProps) {
+function ForestStage({ mascot, label, onMascot, media, readingLight = 0 }: ForestProps) {
   const [poster, setPoster] = useState<"responsive" | "standard" | null>(media?.posterSet ? "responsive" : "standard");
   const [sources, setSources] = useState<string[]>([]);
   const [video] = sources;
@@ -162,6 +162,9 @@ function ForestStage({ mascot, label, onMascot, media }: ForestProps) {
     {media && video && <video key={video} className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
       disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)}
       onError={() => { setPlaying(false); setSources(rest => rest.slice(1)); }} />}
-    {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>{!recorded && mascot}</button>}
+    {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>
+      <span className="sh-reading-glow" aria-hidden="true" style={{ opacity: readingLight }} />
+      {!recorded && mascot}
+    </button>}
   </div>;
 }

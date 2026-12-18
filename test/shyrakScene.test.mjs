@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createGaze, pupilOffset } from "../src/shyrak/bookserGaze.ts";
-import { SHYRAK_ASSETS, videoSources } from "../src/shyrak/assets.ts";
+import { SHYRAK_ASSETS, videoSources, storyProfile } from "../src/shyrak/assets.ts";
 
 const { forest, intro, introWindow } = SHYRAK_ASSETS;
 const supported = (...codecs) => ({
@@ -100,7 +100,7 @@ function movieClock(file) {
   return Math.round(1000 * file.readUInt32BE(i + 20) / file.readUInt32BE(i + 16));
 }
 for (const lang of ["ru","kk","en"]) {
-  test("every word in the six intro scenes follows a full ElevenLabs track in "+lang, () => {
+  test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const audio = asset(SHYRAK_ASSETS.narration(lang));
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);
     assert.equal(boundaries.length, 7);
@@ -134,4 +134,50 @@ test("one continuous intro per video tier, with an offline iOS fallback", () => 
     assert.equal(movieClock(file),durationMs);
     assert.equal(file.readUInt32BE(file.indexOf("stsz")+12),durationMs*30/1000);
   }
+});
+
+import { markIntroSeen, startWithIntro } from "../src/shyrak/state.ts";
+
+test("the narrated movie opens once at launch, including after the old silent intro", t => {
+  const local = new Map([["bookser.shyrak.intro", "seen"], ["bookser.guide.intro", "seen"]]);
+  const session = new Map();
+  for (const [name, store] of [["localStorage", local], ["sessionStorage", session]]) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value: {
+      getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value),
+    }});
+    t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]);
+  }
+  const web = new URL("https://bookser.airl.kz/");
+  const ios = new URL("capacitor://localhost/");
+  assert.equal(startWithIntro(ios), true);
+  assert.equal(startWithIntro(web), true);
+  assert.equal(startWithIntro(new URL("?lang=kk&utm_source=share", web)), true);
+  for (const path of ["/profiles", "/home?profile=kid", "/read/book", "/guest-transfer", "/?code=123", "/?profile=kid", "/#start", "/intro?lang=en"]) {
+    assert.equal(startWithIntro(new URL(path, web)), false, path);
+  }
+  assert.equal(startWithIntro(new URL("https://readai-4f87b.web.app/")), false);
+  session.set("bookser.google-redirect", "apple");
+  assert.equal(startWithIntro(web), false);
+  session.clear();
+  local.set("bookser.onboarding", "off");
+  assert.equal(startWithIntro(ios), false);
+  local.clear();
+  assert.equal(startWithIntro(ios), true);
+  markIntroSeen();
+  session.clear();
+  assert.equal(startWithIntro(ios), false);
+  assert.equal(startWithIntro(web), false);
+  markIntroSeen();
+  local.clear();
+  assert.equal(startWithIntro(web), false, "private window keeps a session fallback");
+});
+
+
+test("small screens use actual picture pixels and reserve 720p for data saving", () => {
+  assert.equal(storyProfile(436, 3), "uhd");
+  assert.equal(storyProfile(470, 2), "hq");
+  assert.equal(storyProfile(440, 3, {effectiveType:"3g"}), "lite");
+  assert.equal(storyProfile(440, 3, {saveData:true}), "lite");
+  assert.equal(storyProfile(440, 3, {saveData:true}, true), "ios");
 });

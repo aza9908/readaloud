@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { practicePronunciation } from "../src/lib/practicePronunciation.ts";
+import { kazakhPracticeTake, modelWord, practiceReplay } from "../src/lib/kazakhPracticeAudio.ts";
+import { practiceClipName } from "../src/lib/guideClips.ts";
 import { AZHAR, kazakhTake } from "../speech/kk-practice.js";
 import assert from "node:assert/strict";
 import { syllables, pickTrickyWords, saidWord, hearWord, lettersForgiven, difficulty, plainWord } from "../src/lib/trickyWords.ts";
@@ -109,6 +111,13 @@ test("every default Kazakh warm-up uses a single recording for all three buttons
       const { spoken, voiceSyllables } = practicePronunciation(word, "kk");
       const take = kazakhTake(AZHAR, spoken);
       assert.ok(take, book.title + " / " + spoken);
+      const first = modelWord("kk", spoken);
+      assert.equal(first.slow, false, "model the original Azhar recording on " + book.title);
+      const local = kazakhPracticeTake(first);
+      assert.ok(local, word);
+      assert.deepEqual(readFileSync(new URL(".." + local.path, import.meta.url)), take.audio);
+      assert.equal(kazakhPracticeTake({ ...first, slow: true }), local);
+      assert.equal(kazakhPracticeTake({ ...first, slow: true, syllables: voiceSyllables }), local);
       assert.equal(kazakhTake(AZHAR, voiceSyllables.join("·"), true), take, word);
       assert.equal(take.segments.length, voiceSyllables.length, word);
     }
@@ -122,6 +131,9 @@ test("all recorded Kazakh words match the actual card spelling, hyphens and syll
     const card = practicePronunciation(word, "kk");
     assert.equal(card.voiceSyllables.join("·"), split);
     const take = kazakhTake(AZHAR, word.toUpperCase());
+    const bundled = kazakhPracticeTake({ language: "kk", text: word.toUpperCase(), syllables: card.voiceSyllables });
+    assert.deepEqual(bundled?.ends, ends);
+    assert.equal(bundled?.path, "/server/deploy/kk-practice/" + word + ".mp3");
     assert.ok(take.audio.length > 1500 && take.audio.subarray(0, 3).toString() === "ID3", word);
     assert.deepEqual(take.segments.map(s => Math.round(1000 * s.end)), ends);
     assert.ok(take.segments.every(s => s.end - s.start > .055), word);
@@ -129,4 +141,48 @@ test("all recorded Kazakh words match the actual card spelling, hyphens and syll
   assert.equal(kazakhTake(AZHAR, "пі·сір·іпті", true), undefined);
   assert.equal(kazakhTake(AZHAR, "Әжем бауырсақ пісіріпті."), undefined);
   assert.equal(kazakhTake("other-voice", "пісіріпті"), undefined);
+});
+
+test("only standalone Kazakh words with exact letters and approved splits use the local recording", () => {
+  const word = { language: "kk", text: "Пісіріпті" };
+  for (const change of [
+    { language: "ru" }, { language: "en" }, { patient: true }, { mood: "gentle" }, { follow() {} },
+    { text: "пысырыпты" }, { text: "пиcіріпті" }, { text: "Әжем пісіріпті." },
+    { text: "құлақтарынды" }, { text: "../пісіріпті" }, { syllables: ["пі", "сір", "іпті"] },
+  ]) assert.equal(kazakhPracticeTake({ ...word, ...change }), undefined);
+  assert.equal(kazakhPracticeTake({ ...word, text: "бір‑бірімізді" })?.path, "/server/deploy/kk-practice/бір-бірімізді.mp3");
+  for (const language of ["ru", "en", "kk"]) assert.equal(modelWord(language, "unknown").slow, true);
+});
+
+test("the two pre-rendered slow replays never override natural speech or syllables", () => {
+  for (const text of ["пісіріп", "құлақтарыңды"]) {
+    const part = { language: "kk", text, slow: true };
+    const clip = practiceClipName(part);
+    assert.ok(clip && readFileSync(new URL("../src/assets/guide/" + clip + ".mp3", import.meta.url)).length > 5000);
+    for (const change of [{ slow: false }, { patient: true }, { mood: "gentle" }, { language: "ru" },
+      { syllables: practicePronunciation(text, "kk").voiceSyllables }]) {
+      assert.equal(practiceClipName({ ...part, ...change }), null);
+    }
+  }
+  assert.equal(practiceClipName({ language: "kk", text: "пісіріпті", slow: true }), null);
+});
+
+test("slow Kazakh replay preserves pitch, word edges and the approved syllable count", () => {
+  for (const rate of [16000, 44100, 48000, 96000]) {
+    const wave = Float32Array.from({ length: rate }, (_, i) => .3 * Math.sin(i * 2 * Math.PI * 220 / rate));
+    const original = wave.slice();
+    const ends = [250, 500, 750, 1000];
+    const slow = practiceReplay(wave, rate, ends, false);
+    assert.ok(slow.length > rate * 1.1 && slow.length < rate * 1.5);
+    const cycles = slow.reduce((n, x, i) => n + (x >= 0 && slow[i - 1] < 0 ? 1 : 0), 0);
+    assert.ok(Math.abs(cycles * rate / slow.length - 220) < 2);
+    const split = practiceReplay(wave, rate, ends, true);
+    const silent = split.reduce((n, x) => n + Number(x === 0), 0);
+    assert.ok(Math.abs(silent - 3 * rate * .3) < 20);
+    for (const replay of [slow, split]) {
+      assert.deepEqual(replay.slice(0, 80), original.slice(0, 80));
+      assert.deepEqual(replay.slice(-80), original.slice(-80));
+    }
+    assert.deepEqual(wave, original, "replaying must not alter the source recording");
+  }
 });

@@ -10,7 +10,7 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
   const { id, kind, src, srcSet } = useMemo(() => selectJacket(book, band, failed), [book, band, failed]);
   return (
     <span className="book-jacket" aria-hidden="true" data-age-band={band} data-art={id} data-kind={kind}>
-      <img ref={revealOnLoad} className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"
+      <img key={srcSet ?? src} ref={revealOnLoad} className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"
         referrerPolicy="no-referrer" srcSet={srcSet} sizes={sizes} src={src}
         onError={id.startsWith("pattern-") ? undefined : () => setFailed(previous => [...previous, srcSet ?? src])} />
     </span>

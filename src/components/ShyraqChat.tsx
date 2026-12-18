@@ -28,8 +28,8 @@ export function canTalkHere(signedIn: boolean) {
   return SPEECH_SERVICE_ENABLED && signedIn && phraseRecordingAvailable();
 }
 
-export function useShyraqChat({ language, profileId, voice, title }: {
-  language: Language; profileId: string; voice: ReturnType<typeof useGuideVoice>; title?: string;
+export function useShyraqChat({ language, profileId, voice, title, readingLight }: {
+  language: Language; profileId: string; voice: ReturnType<typeof useGuideVoice>; title?: string; readingLight?: number;
 }) {
   const { user } = useAuth();
   const [chat, setChat] = useState<{ capture: VoiceCapture | null } | "text" | null>(null);
@@ -41,9 +41,9 @@ export function useShyraqChat({ language, profileId, voice, title }: {
   const close = () => { voice.stop(); setChat(null); };
   const sheet = chat === null ? null
     : chat === "text"
-      ? <ShyraqDialog language={language} profileId="" word="" hello={askHello[language]} title={title}
+      ? <ShyraqDialog readingLight={readingLight} language={language} profileId="" word="" hello={askHello[language]} title={title}
           playing={voice.playing} subscribeVoiceLevel={voice.subscribeVoiceLevel} play={voice.speak} close={close} />
-      : <ShyraqTalk language={language} capture={chat.capture} profileId={profileId} context={title ? { title } : undefined}
+      : <ShyraqTalk readingLight={readingLight} language={language} capture={chat.capture} profileId={profileId} context={title ? { title } : undefined}
           voice={{ activate: voice.activate, speak: voice.speak, prepare: voice.prepare, stop: voice.stop, subscribeVoiceLevel: voice.subscribeVoiceLevel }}
           close={close} />;
   return { open, label: talkLines[language].title, sheet, active: chat !== null, handsFree: talk };

@@ -13,6 +13,7 @@ interface Moment { count: number; art?: StoryArt }
 interface StoredEdition { key: string; language: Language; moments: [string, number, string][] }
 const classicArt = new Map(Object.values(storySequences).flat().map(art => [art.id, art]));
 const byContent = new Map<string, Moment[]>();
+const starterEditions = new Set<string>();
 const catalogue = new Map<string, { words: string; art: StoryArt }[]>();
 
 for (const story of starters) {
@@ -20,8 +21,9 @@ for (const story of starters) {
   const sequence = storySequences[key];
   const paragraphs = story.text.trim().split(/\n\s*\n/).map(passageWords);
   catalogue.set(key, paragraphs.map((words, i) => ({ words, art: sequence[i] })));
-  byContent.set(story.language + ":" + editionKey(paragraphs.join(" ")),
-    paragraphs.map((p, i) => ({ count: wordLength(p), art: sequence[i] })));
+  const edition = story.language + ":" + editionKey(paragraphs.join(" "));
+  starterEditions.add(edition);
+  byContent.set(edition, paragraphs.map((p, i) => ({ count: wordLength(p), art: sequence[i] })));
 }
 for (const edition of additional as StoredEdition[]) {
   byContent.set(edition.language + ":" + edition.key, edition.moments.map(([id, count, alt]) => {
@@ -89,7 +91,10 @@ export function illustrationsForEdition(pages: string[], language: Language, tit
       candidates = excerpts.filter(p => framed.includes(" " + p.words + " ") ||
         (wordLength(text) >= 5 && (" " + p.words + " ").includes(framed))).map(p => p.art);
     }
-    const art = candidates.find(a => a.page && !used.has(a.id));
+    // The installer breaks long paragraphs into multiple reading pages. Only a
+    // full text match may carry a scene over to the next part of that paragraph.
+    const art = candidates.find(a => a.page && !used.has(a.id))
+      ?? (starterEditions.has(key) ? candidates.find(a => a.page) : undefined);
     if (art) used.add(art.id);
     return art;
   });

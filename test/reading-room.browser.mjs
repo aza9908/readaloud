@@ -193,10 +193,15 @@ async function check(screen) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   try {
     await page.goto(base);
-    await button("Продолжить к входу").waitFor();
-    assert.equal(await button("Войти через Google").count(), 0);
     // The emulator adds its own persistent overlay above all application controls.
     await page.addStyleTag({ content: ".firebase-emulator-warning { display: none !important; }" });
+    await button("Войти через Google").waitFor();
+    assert.equal(await page.locator(".sh-intro").count(), 0);
+    // With onboarding disabled the interactive tutorial opens only on demand.
+    await button("Настройки помощника").click();
+    await button("Как читать с Bookser?").click();
+    await button("Продолжить к входу").waitFor();
+    assert.equal(await button("Войти через Google").count(), 0);
     await page.evaluate(async () => { await document.fonts.ready; });
     assert.match(await page.locator("#welcome-title").evaluate(h => getComputedStyle(h).fontFamily), /Source Sans 3/);
     await inspect("welcome");

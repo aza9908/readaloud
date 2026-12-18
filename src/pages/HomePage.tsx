@@ -1,3 +1,4 @@
+import { readingLight } from "@/shyrak/progress";
 /**
  * The child's home: Shyraq says hello, today's goal and the streak flame, one big card to carry on
  * with the current book, and the reading path. Everything comes from data the app already keeps.
@@ -58,7 +59,7 @@ export default function HomePage() {
   const guideVoice = useGuideVoice();
   const currentTitle = path?.find(node => node.state === "current" && node.reason === "open")?.title;
   /** Talking with Shyraq starts here too: tap him, his bubble or the button under it. */
-  const chat = useShyraqChat({ language, profileId, voice: guideVoice, title: currentTitle });
+  const chat = useShyraqChat({ language, profileId, readingLight: readingLight(profile?.totalWords), voice: guideVoice, title: currentTitle });
 
   if (unavailable) return <ReaderUnavailable />;
   if (!profile || !sessions || !achievements) return <ChildSkeleton cards={3} />;
@@ -132,7 +133,7 @@ export default function HomePage() {
         {path === null ? <div className="path-skeleton" role="status" aria-label={CHILD_NAV[language].loading}>{[0, 1, 2].map(i => <span key={i} className="skeleton skeleton-node" data-lane={i} />)}</div>
           : path.length ? <ReadingPath nodes={path} books={byId} onOpen={open} labels={{ done: c.done, current: c.current, next: c.next, read: c.read }} />
           : <div className="kid-card empty-state">
-              {shyrakShell ? <Bookser size={96} mood="hello" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
+              {shyrakShell ? <Bookser readingLight={readingLight(profile.totalWords)} size={96} mood="hello" /> : <img src={shyraqFlame} width={96} height={96} alt="" loading="lazy" />}
               <h3>{c.emptyTitle}</h3><p>{c.emptyText}</p>
               <Link href={`/library?profile=${encodeURIComponent(profile.id)}`} className="world-secondary">{c.toBooks}</Link>
             </div>}

@@ -6,7 +6,7 @@
 //   VITE_BOOKSER_LOCAL_DATA=1 npx vite build && node test/layout.browser.mjs [chromium|webkit]
 import assert from "node:assert/strict";
 import { start, base, pagesRu, pagesKk } from "./fixtures/localApp.mjs";
-import { layoutIssues, failures } from "./layoutChecks.mjs";
+import { layoutIssues, failures, readerActionsIssue } from "./layoutChecks.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const now = Date.now() - 5000;
@@ -36,6 +36,22 @@ try {
       await context.addInitScript(prefs => localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)), prefs);
       const landing = await context.newPage();
       await landing.goto(base);
+      const movie = landing.locator(".sh-intro");
+      await movie.waitFor();
+      assert.equal(await movie.getAttribute("lang"), language);
+      assert.equal(await movie.locator("audio").evaluate(el => el.muted), true);
+      assert.equal(await movie.locator("audio").getAttribute("src"), "/shyrak/intro-story-" + language + ".m4a");
+      assert.equal(await landing.locator("#start").count(), 0);
+      assert.equal(await movie.locator("video").count(), 0, "reduced motion uses stills");
+      await movie.locator(".sh-intro-skip").click();
+      await landing.locator('#start[data-step="sign-in"]').waitFor();
+      if (width === 390) {
+        await landing.reload();
+        await landing.locator("#start .guide-replay").click();
+        await movie.waitFor();
+        await movie.locator(".sh-intro-skip").click();
+        await landing.locator('#start[data-step="sign-in"]').waitFor();
+      }
       await landing.locator(".phone-screen").waitFor({ timeout: 60000 });
       await landing.locator(".phone-screen img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
       await landing.locator(".landing-phone").evaluate(el => el.scrollIntoView({ block: "center" }));
@@ -86,6 +102,8 @@ try {
             kk: ["Қолданба тілі", "Бетті тыңдау", "Беттегі тиындар", "Тағы"],
             en: ["App language", "Listen to the page", "Page coins", "More"],
           };
+          const more = page.locator(".sh-more-toggle");
+          if (await more.count()) await more.click();
           await page.locator("#reader-tools .guide-settings-button").click();
           const settings = page.locator(".guide-settings");
           for (const selected of [...Object.keys(expected).filter(l => l !== language), language]) {
@@ -95,7 +113,7 @@ try {
             assert.equal(await page.locator(".reader-listen-page").textContent(), listen);
             assert.equal(await page.locator(".reader-reward-line strong").textContent(), rewards);
             assert.equal(await page.locator("#reader-tools .guide-settings-label").textContent(), menu);
-            for (const selector of [".reader-toolbar", ".reader-guide", ".reader-page-rewards"]) {
+            for (const selector of [".reader-toolbar, .sh-reader-hud", ".reader-guide", ".reader-page-rewards"]) {
               assert.equal(await page.locator(selector).getAttribute("lang"), selected);
             }
             assert.equal(await passage.getAttribute("lang"), language);
@@ -104,6 +122,7 @@ try {
           }
           await settings.locator(".sheet-close").click();
           await settings.waitFor({ state: "hidden" });
+          if (await more.count() && await more.getAttribute("aria-expanded") === "true") await more.click();
         }
         await toBottom(page);
         await check(page, `reader ${label}`);
@@ -111,15 +130,10 @@ try {
         if (engine === "chromium") {
           speech.transcript = pages[0].replace(/[.,!?]/g, "");
           await page.locator(".reader-paused > .reader-go").click();
-          // Campfire reader: while reading, the pause button sits on the mic slot and never covers its hint.
-          if (await page.locator(".sh-mic-hint").count()) {
+          if (await page.locator(".sh-reader-mic").count()) {
             await page.locator(".reader-live-actions .reader-pause").waitFor({ timeout: 30000 });
-            const clash = await page.evaluate(() => {
-              const a = document.querySelector(".reader-live-actions .reader-pause").getBoundingClientRect();
-              const b = document.querySelector(".sh-reader-mic .sh-mic-hint").getBoundingClientRect();
-              return Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
-            });
-            if (clash) problems.push(`reader ${label}: the pause button covers «${await page.locator(".sh-mic-hint").textContent()}»`);
+            const issue = await page.evaluate(readerActionsIssue);
+            if (issue) problems.push(`reader ${label}: ${issue}`);
           }
           await page.locator('.reader-page-rewards[data-done="true"]').waitFor({ timeout: 60000 });
           await toBottom(page);

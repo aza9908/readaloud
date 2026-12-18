@@ -18,7 +18,7 @@ const langs = (process.env.LANGS || "ru,kk,en").split(",");
 const themes = (process.env.THEMES || "dark,light").split(",");
 const sizes = (process.env.SIZES || "390x844,844x390,820x1180,1440x900").split(",").map(s => s.split("x").map(Number));
 // Screens whose labels grow in Kazakh and English; the rest are captured in Russian only.
-const MULTI = new Set(["landing-signin", "entry", "profiles", "home", "library", "market-tales", "reader-idle"]);
+const MULTI = new Set(["landing-intro", "landing-signin", "entry", "profiles", "home", "library", "market-tales", "reader-idle"]);
 
 const now = Date.now() - 5000;
 const uid = "ux-fixture";
@@ -58,13 +58,14 @@ try {
         locale: "ru-RU", colorScheme: dark ? "dark" : "light", reducedMotion: "reduce" });
       await context.addInitScript(({ prefs, dark, seen }) => {
         localStorage.setItem("bookser.guide.preferences", JSON.stringify(prefs)); localStorage.setItem("theme", dark ? "dark" : "light");
-        if (seen) localStorage.setItem("bookser.guide.intro", "seen");
+        if (seen) localStorage.setItem("bookser.onboarding", "off");
       }, { prefs, dark, seen: step2 === "landing-signin" });
       const page = await context.newPage();
       await page.goto(base);
-      await page.locator("#start").waitFor({ timeout: 30000 });
-      await page.locator("#start").evaluate(el => el.scrollIntoView({ block: "start" }));
-      await capture(page, file(step2), { root: "#start" });
+      const root = step2 === "landing-intro" ? ".sh-intro" : "#start";
+      await page.locator(root).waitFor({ timeout: 30000 });
+      await page.locator(root).evaluate(el => el.scrollIntoView({ block: "start" }));
+      await capture(page, file(step2), { root });
       await context.close();
     });
 
@@ -73,7 +74,6 @@ try {
     if (!anyChild) continue;
     const s = await h.open({ width, height, touch, scale: touch ? 2 : 1, prefs, dark });
     const { page, context } = s;
-    await context.addInitScript(() => { localStorage.setItem("bookser.guide.intro", "seen"); localStorage.setItem("bookser.shyrak.intro", "seen"); });
     page.setDefaultTimeout(30000);
     await page.addLocatorHandler(page.locator(".reward-sheet"), async sheet => { await sheet.locator("button").last().click(); });
 

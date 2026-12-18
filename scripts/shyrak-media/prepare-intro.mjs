@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export function prepareIntro(root) {
   const name = "intro-story-2160-hevc.mp4";
   const output = join(root, "public", "shyrak", name);
-  const digest = "a7f25f71247d81b32d0fbb919124ae1136fcd2c3ebeac0e888a420ed571f6444";
+  const digest = "9651450c9bd0fc3b380972e08c9536b55f160669ef75773cb6a3ab8a011e8f11";
   const valid = data => createHash("sha256").update(data).digest("hex") === digest;
   if (existsSync(output) && valid(readFileSync(output))) return;
   const data = Buffer.concat(Array.from({ length: 6 }, (_, i) =>

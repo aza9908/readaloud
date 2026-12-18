@@ -22,8 +22,13 @@ export function guideLineAsText(language: Language, line: GuideLine) {
 
 /** A whole practice word only. Narration, expressive lines and syllable cuts keep their own audio. */
 export function practiceClipName(part: {
-  language: Language; text: string; patient?: boolean; syllables?: string[]; mood?: string;
+  language: Language; text: string; patient?: boolean; slow?: boolean; syllables?: string[]; mood?: string;
 }) {
-  return part.language === "kk" && !part.patient && !part.mood && !part.syllables?.length &&
-    part.text.trim().toLowerCase() === "жібереді" ? "kk-zhiberedi" : null;
+  if (part.language !== "kk" || part.patient || part.mood || part.syllables?.length) return null;
+  const word = part.text.trim().toLowerCase();
+  // These two short vowel/nasal transitions need the original slow cuts.
+  // Source: server/deploy/kk-practice, same Azhar take, atempo 0.78 and 0.80.
+  if (part.slow && word === "пісіріп") return "kk-pisirip-slow";
+  if (part.slow && word === "құлақтарыңды") return "kk-kulaktaryndy-slow";
+  return word === "жібереді" ? "kk-zhiberedi" : null;
 }

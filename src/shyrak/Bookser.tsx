@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ShyraqMood } from "@/lib/shyraqMotion";
 import type { SubscribeVoiceLevel } from "@/hooks/useGuideVoice";
 import { afterFirstPaint } from "./assets";
+import { expressionCue, unitLight, type ExpressionInput } from "./bookserExpression";
 import { RIG_H, RIG_PAD, RIG_STILL, RIG_STILL_SET, RIG_W, createRig, type RigHandle, type RigMood } from "./bookserRig";
 import "./bookser.css";
 
@@ -31,10 +32,9 @@ export function rigMood(mood: ShyraqMood | string | undefined, speaking: boolean
 
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Bookser({ size, mood = "hello", still = false, paused = false, subscribeVoiceLevel, speakingLevel, playing = false, className = "" }: {
+export function Bookser({ size, mood = "hello", cue, conversation, listeningLevel, readingLight, still = false, paused = false, subscribeVoiceLevel, speakingLevel, playing = false, className = "" }: ExpressionInput & {
   /** Rendered width in CSS px; omitted = fills its box. */
   size?: number;
-  mood?: ShyraqMood;
   /** Always the still picture. */
   still?: boolean;
   /** Hold him still (the reader's microphone is listening). */
@@ -104,6 +104,11 @@ export function Bookser({ size, mood = "hello", still = false, paused = false, s
       surface.removeEventListener("pointerdown", move);
     };
   }, [live, visible, paused, small]);
+  const light = unitLight(readingLight);
+  const expression = expressionCue({ cue, conversation, mood });
+  useEffect(() => {
+    rig.current?.setExpression({ mood, cue, conversation, listeningLevel, readingLight: light });
+  }, [mood, cue, conversation, listeningLevel, light, animate, small]);
   const lastMotion = useRef(motion);
   useEffect(() => {
     rig.current?.setMood(motion);
@@ -119,14 +124,15 @@ export function Bookser({ size, mood = "hello", still = false, paused = false, s
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [visible, paused]);
-  useEffect(() => subscribeVoiceLevel?.((level, shape) => {
-    rig.current?.setLevel(level, shape);
+  useEffect(() => subscribeVoiceLevel?.((level, shape, tone) => {
+    rig.current?.setLevel(level, shape, tone);
     box.current?.style.setProperty("--voice-level", level.toFixed(2));
   }), [subscribeVoiceLevel, animate, small]);
   useEffect(() => { if (speakingLevel !== undefined) rig.current?.setLevel(speakingLevel); }, [speakingLevel, animate, small]);
 
   return <span ref={box} className={"bookser " + className} data-mood={mood} data-motion={motion} data-speaking={speaking || undefined}
-    data-live={live || undefined} style={size ? { width: size } : undefined} aria-hidden="true">
+    data-live={live || undefined} data-expression={expression}
+    style={{ width: size, ["--reading-light" as string]: light }} aria-hidden="true">
     <img className="bookser-still" src={RIG_STILL} srcSet={RIG_STILL_SET} sizes={size ? `${Math.round(size * 0.77)}px` : "(min-width: 700px) 300px, 120px"}
       width={RIG_W} height={RIG_H} alt="" decoding="async" draggable={false} />
     {animate && <canvas ref={canvas} className="bookser-canvas" />}
