@@ -7,18 +7,9 @@ export function shelfLanguages(page) {
   return page.getByRole("group", { name: /^(Язык книг|Кітап тілі|Book language)$/ });
 }
 
-/** Tap the «Книги» tab and wait for the library. In the campfire shell (VITE_SHELL=shyrak, the default)
- * home has no tab bar: the shelf is Маркет → Сказки → «Вся полка». */
+/** The shelf is one tap away in either shell. */
 export async function openShelf(page) {
-  const tab = page.locator('.child-tab[data-tab="library"]');
-  const market = page.locator(".sh-market-button");
-  await tab.or(market).first().waitFor();
-  if (await tab.count()) await tab.click();
-  else {
-    await market.click();
-    await page.locator("#sh-tab-tales").click();
-    await page.locator(".sh-market .sh-link").click();
-  }
+  await page.locator('nav [data-tab="library"]').click();
   await page.waitForURL("**/library?profile=*");
 }
 
@@ -34,7 +25,7 @@ export function dismissRewards(page) {
  * system font (root font 130%): no element inside a card, the header, Shyraq's bubble, library tools or the tabs is
  * wider than its box, and the page never scrolls sideways. Returns the offenders for the message.
  */
-export async function clippedOnSmallPhone(page, ready = ".child-tabs") {
+export async function clippedOnSmallPhone(page, ready = ".child-tabs, .sh-navigation") {
   // A separate page of the same session, so the caller's viewport and zoom stay untouched
   // (resizing a mobile page back and forth left WebKit/Chromium scaled and broke later steps).
   const probe = await page.context().newPage();
@@ -51,9 +42,9 @@ export async function clippedOnSmallPhone(page, ready = ".child-tabs") {
       offenders.push(...await probe.evaluate(zoom => {
         const found = [];
         if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`${zoom || "100%"} page ${document.documentElement.scrollWidth}px wide`);
-        const roots = document.querySelectorAll(".child-shell :is(.kid-card, .child-bar, .shyraq-says, .child-tabs, .library-tools, .feed-top)");
+        const roots = document.querySelectorAll(".child-shell :is(.kid-card, .child-bar, .shyraq-says, .child-tabs, .sh-navigation, .library-tools, .feed-top)");
         for (const root of roots) {
-          for (const control of root.querySelectorAll(".child-tab, .library-tools :is(button,a), .feed-arrows button")) {
+          for (const control of root.querySelectorAll(".child-tab, .sh-nav-item, .library-tools :is(button,a), .feed-arrows button")) {
             const { width, height } = control.getBoundingClientRect();
             if (Math.min(width, height) < 44) found.push(`${zoom || "100%"} ${control.outerHTML.slice(0, 48)} under 44px`);
           }

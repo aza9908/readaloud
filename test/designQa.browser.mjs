@@ -50,11 +50,11 @@ try {
       const top = await s.page.locator(".library-shell .book-jacket").first().evaluate(el => el.getBoundingClientRect().top);
       if (top > height * .45) shelf.primary.push(`first cover at ${Math.round(top)} px, below 45 % of ${height}`);
     }
-    const addCard = await onFirstScreen(s.page, ".my-books .add-book");
+    const addCard = await onFirstScreen(s.page, '.sh-navigation [data-tab="add"]');
     if (addCard) shelf.primary.push(`add-book card off the first screen: ${addCard}`);
     report(`${tag} shelf`, shelf);
     // «Добавить свою книгу» → the photo step: no clipped label, every icon inside its button (coordinator review 2026-12-18).
-    await s.page.locator(".my-books .add-book").first().evaluate(el => el.click());
+    await s.page.locator('.sh-navigation [data-tab="add"]').first().evaluate(el => el.click());
     await s.page.locator(".tale-photo-add button").first().waitFor({ timeout: 30000 });
     await s.page.waitForTimeout(250);
     const photoStep = { rows: [], columns: [], primary: [], colours: [], overflow: [] };
@@ -78,8 +78,10 @@ try {
     await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
     await s.page.waitForTimeout(250);
     const home = await designIssues(s.page, { root: ".sh-hud" });
-    const scan = await onFirstScreen(s.page, ".sh-scan");
-    if (scan) home.primary.push(`«Сканировать книгу» off the first screen: ${scan}`);
+    const tabs = await s.page.locator(".sh-navigation > *").evaluateAll(items => items.map(item => item.dataset.tab));
+    if (tabs.join() !== "home,add,library") home.primary.push("Expected Home / Add / Books");
+    const scan = await onFirstScreen(s.page, '.sh-navigation [data-tab="add"]');
+    if (scan) home.primary.push(`«Добавить» off the first screen: ${scan}`);
     report(`${tag} home`, home);
     await s.page.locator(".sh-market-button").click();
     for (const tab of [0, 1, 2]) {
@@ -87,6 +89,14 @@ try {
       await s.page.waitForTimeout(250);
       // A list of equal offers: no single primary action to check.
       const issues = await designIssues(s.page, { root: ".sh-market" });
+      if (tab === 1) {
+        const jackets = await s.page.locator(".sh-tale-open").evaluateAll(cards => cards.slice(0, 4).map(card => {
+          const img = card.querySelector(".jacket-picture");
+          const { width, height } = img.getBoundingClientRect();
+          return width >= card.clientWidth * .8 && Math.abs(width / height - 1.5) < .05 && getComputedStyle(img).objectFit === "contain";
+        }));
+        if (!jackets.length || !jackets.every(Boolean)) issues.overflow.push("Tale jackets must fill the card at their natural ratio");
+      }
       report(`${tag} market ${tab}`, { ...issues, primary: [] });
     }
     await s.context.close();

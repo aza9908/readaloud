@@ -12,7 +12,7 @@ try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [66
   const f = failures(await layoutIssues(s.page));
   // also: does the mascot overlap HUD controls or text?
   const o = await s.page.evaluate(() => { const r = e => e.getBoundingClientRect(); const m = r(document.querySelector(".sh-mascot"));
-    const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-actions button, .sh-coin-pill, .sh-says")) {
+    const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-continue button, .sh-navigation > *, .sh-coin-pill, .sh-says")) {
       const b = r(el); const x = Math.min(m.right, b.right) - Math.max(m.left, b.left), y = Math.min(m.bottom, b.bottom) - Math.max(m.top, b.top);
       // the canvas corners are transparent: count overlaps deeper than 18% of the sprite
       if (x > m.width * .18 && y > m.height * .18) hit.push(el.className.baseVal ?? el.className); }

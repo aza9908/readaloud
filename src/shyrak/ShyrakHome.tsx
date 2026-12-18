@@ -1,30 +1,29 @@
-/**
- * The child's home in the campfire shell (VITE_SHELL=shyrak): the night forest with Shyraq, the HUD
- * (level, daily goal, streak, coins, Market, read / talk / sound) and, beside the scene, the current
- * book or the talk prompt with the wooden microphone. Everything comes from data the app already
- * keeps; reading itself happens in the unchanged reader (/read/:id), talking in the existing
- * Shyraq chat. Landscape: scene full-bleed, panel on the right. Portrait: scene on top.
- */
+/** Campfire home. The current book opens the reader, the mascot opens the chat,
+ * and the same three controls lead to home, uploads and the shelf on every child page. */
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import "./shyrak.css";
 import "./art.css";
 import "./light.css";
+import "./home-shelf.css";
+import { Mic, ScrollText } from "lucide-react";
+import { BookJacket } from "@/components/BookJacket";
+import { IllustrationAgeProvider } from "@/components/IllustrationAge";
+import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { useAuth } from "@/hooks/useAuth";
 import { useShelfBooks } from "@/hooks/useShelfBooks";
 import { startedCopies } from "@/lib/libraryDedupe";
 import { dailyGoalMinutes, dayKey, liveStreak, readingPath, readToday, type PathNode } from "@/lib/childHome";
 import { dayCount, LIBRARY_COPY } from "@/lib/childCopy";
 import { missionActive, readFirstRun } from "@/lib/firstRun";
-import { PICK_BLOCK_MESSAGE } from "@/lib/readingLevel";
-import { ChildSkeleton, ReaderUnavailable, useReader } from "@/components/ChildShell";
+import { bandForBook, pickBlockReason, readerAge, PICK_BLOCK_MESSAGE } from "@/lib/readingLevel";
+import { ChildSkeleton, ChildTabBar, ReaderUnavailable, useReader } from "@/components/ChildShell";
 import { RewardSheet, useRewardMoment } from "@/components/RewardSheet";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useToast } from "@/components/Toast";
 import { useShyraqChat } from "@/components/ShyraqChat";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { idleLine } from "@/lib/shyraqLines";
-import { talkLines } from "@/lib/talkSession";
 import type { Book } from "@/lib/types";
 import { isOwnBook, ReadModeChooser } from "@/components/MyBooks";
 import { OwnTaleDialog } from "@/components/OwnTaleDialog";
@@ -33,16 +32,13 @@ import { levelFor, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
-import { CoinMedallion, MarketButton, CoinPill, FlameIcon, Hourglass, LevelBadge, MicButton, QuestScroll, RoundButton, ScanBookButton, WoodButton } from "./ui";
-import { myBooksCopy } from "@/lib/myBooksCopy";
+import { CoinMedallion, MarketButton, FlameIcon, Hourglass, LevelBadge, RoundButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
 import { introSeen, wornSkin } from "./state";
 
 const MarketModal = lazy(() => import("./MarketModal"));
 const QuestModal = lazy(() => import("./QuestModal"));
 const IntroStory = lazy(() => import("./IntroStory"));
-
-type Mode = "read" | "talk";
 
 export default function ShyrakHome() {
   const { user } = useAuth();
@@ -56,15 +52,15 @@ export default function ShyrakHome() {
   const books = shelf ?? (loadFailed ? [] : null);
   const [reward, closeReward] = useRewardMoment(profile, achievements, language);
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
-  const path = useMemo(() => profile && books && sessions
-    ? readingPath({ books: startedCopies(books, sessions), sessions: sessions.filter(s => s.language === language), profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
-  [books, sessions, profile, firstRun, language]);
+  const editions = useMemo(() => books && sessions ? startedCopies(books, sessions) : books, [books, sessions]);
+  const path = useMemo(() => profile && editions && sessions
+    ? readingPath({ books: editions, sessions: sessions.filter(s => s.language === language), profile, missionBookId: missionActive(firstRun) ? firstRun?.bookId : null }) : null,
+  [editions, sessions, profile, firstRun, language]);
   const byId = useMemo(() => new Map((books ?? []).flatMap(book => [book, ...(book.copies ?? [])]).map(book => [book.id, book])), [books]);
   const guideVoice = useGuideVoice();
   const current = path?.find(node => node.state === "current") ?? null;
   const chat = useShyraqChat({ language, profileId, voice: guideVoice, title: current?.reason === "open" ? current.title : undefined });
 
-  const [mode, setMode] = useState<Mode>("read");
   // The reader's «Маркет» comes back here with ?market=1.
   const [market, setMarket] = useState(() => new URLSearchParams(window.location.search).get("market") === "1");
   const [quest, setQuest] = useState(false);
@@ -118,13 +114,13 @@ export default function ShyrakHome() {
     void setFire(false);
     navigate(`/read/${node.bookId}?profile=${encodeURIComponent(profile.id)}`);
   };
-  const my = myBooksCopy[language] ?? myBooksCopy.ru;
+  const shelfPath = "/library?profile=" + encodeURIComponent(profile.id);
   const toggleSound = () => { setTouched(true); setSound(on => { saveSoundWanted(!on); return !on; }); };
-  const talk = () => { setMode("talk"); chat.open(); };
+  const read = () => current && book ? open(current) : navigate(shelfPath);
 
-  return <main lang={language} className="shyrak-home" data-mode={mode}>
-    <ForestScene label={c.talkPrompt} onMascot={talk} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
-      mascot={<ShyrakSprite skin={skin} mood={mode === "talk" ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
+  return <main lang={language} className="shyrak-home" data-mode={chat.active ? "talk" : "read"}>
+    <ForestScene label={c.talkPrompt} onMascot={chat.open} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
+      mascot={<ShyrakSprite skin={skin} mood={chat.active ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">
       <div className="sh-hud-left">
@@ -147,47 +143,50 @@ export default function ShyrakHome() {
           <MarketButton label={c.market} language={language} onClick={() => setMarket(true)} />
         </div>
         <div className="sh-hud-row sh-modes" role="group">
-          <RoundButton icon="book" tone="wood" label={c.readMode} active={mode === "read"} pressed={mode === "read"} onClick={() => setMode("read")} />
-          <RoundButton icon="talk" label={c.talkMode} active={mode === "talk"} pressed={mode === "talk"} onClick={() => setMode("talk")} />
+          <RoundButton icon="talk" label={c.talkMode} onClick={chat.open} />
           <RoundButton icon={sound ? "music" : "music-off"} label={sound ? c.soundOff : c.soundOn} pressed={sound} onClick={toggleSound} />
         </div>
       </div>
     </header>
 
-    {/* Shyraq's line, as in the prototype: the existing idle line on the shelf, the talk greeting in talk mode. */}
-    <button type="button" className="sh-says" onClick={mode === "talk" ? chat.open : () => open(current)}>
+    <button type="button" className="sh-says" onClick={read}>
       <FlameIcon />
-      <span>{mode === "talk"
-        ? (current ? talkLines[language].greetingBook(current.title) : talkLines[language].greeting)
-        : idleLine({ screen: "library", mission: missionActive(firstRun), streak, resumeTitle: session ? current?.title : undefined, suggestTitle: current?.title }, language)}</span>
+      <span>{idleLine({ screen: "library", mission: missionActive(firstRun), streak,
+        resumeTitle: session ? current?.title : undefined, suggestTitle: current?.title }, language)}</span>
     </button>
 
     <section className="sh-side" aria-live="polite">
-      {mode === "read" ? <>
-        {path === null ? <span className="sh-skeleton" role="status" aria-label="…" />
-          : current && book ? <button type="button" className="sh-book" onClick={() => open(current)}>
-            <span className="sh-caption">{current.title} · {c.pageOf(page + 1, book.pages.length)}</span>
-            <span className="sh-preview" lang={book.language}>{preview.map((word, i) => <span key={i} className={i === 0 ? "sh-word-now" : undefined}>{word} </span>)}{preview.length >= 34 ? "…" : ""}</span>
+      {path === null ? <span className="sh-skeleton" role="status" aria-label="…" />
+        : current && book ? <>
+          <button type="button" className="sh-book" onClick={read}>
+            <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
+              <BookJacket book={book} sizes="(orientation: portrait) 112px, 144px" />
+            </IllustrationAgeProvider>
+            <span className="sh-book-info">
+              <strong>{current.title}</strong>
+              <span className="sh-caption">{c.pageOf(page + 1, book.pages.length)}</span>
+            </span>
+            <span className="sh-preview" lang={book.language}>{preview.map((word, i) =>
+              <span key={i} className={i === 0 ? "sh-word-now" : undefined}>{word} </span>)}{preview.length >= 34 ? "…" : ""}</span>
           </button>
-          : <button type="button" className="sh-prompt" onClick={() => setUpload(true)}>{my.invite}</button>}
-      </> : <>
-        <p className="sh-caption">{c.talkKicker}</p>
-        <button type="button" className="sh-prompt" onClick={chat.open}>{c.talkPrompt}</button>
-      </>}
+          <div className="sh-continue">
+            <button type="button" className="sh-read-next" onClick={read}>
+              <Mic size={24} aria-hidden="true" />{c.readMode}
+            </button>
+            <button type="button" className="sh-task" onClick={() => setQuest(true)} aria-label={c.quest} title={c.quest}>
+              <ScrollText size={22} aria-hidden="true" /><span>{c.quest}</span>
+            </button>
+          </div>
+        </> : <button type="button" className="sh-read-next" onClick={read}>{c.wholeShelf}</button>}
     </section>
-
-    <footer className="sh-actions">
-      {current && <QuestScroll label={c.quest} fresh={!session} onClick={() => setQuest(true)} />}
-      <MicButton label={mode === "read" ? c.micRead : c.micTalk} hint={mode === "read" ? c.micRead : c.micTalk}
-        onClick={mode === "read" ? () => open(current) : chat.open} live={chat.active} />
-      {user && <ScanBookButton label={my.scan} title={my.add} onClick={() => setUpload(true)} />}
-    </footer>
+    <ChildTabBar profileId={profile.id} current="home" onAdd={() => setUpload(true)} />
 
     {chat.sheet}
     <Suspense fallback={null}>
       {market && <MarketModal open={market} onClose={() => setMarket(false)} profile={profile} setProfile={setProfile}
-        books={books} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); setUpload(true); }}
-        onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0, block: null }, picked); }} />}
+        books={editions} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); setUpload(true); }}
+        onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0,
+          block: pickBlockReason(readerAge(profile.age), bandForBook(picked), profile.lastBookFit) }, picked); }} />}
       {quest && current && <QuestModal open={quest} onClose={() => setQuest(false)} node={current} book={book} session={session} onStart={() => { setQuest(false); open(current); }} />}
       {intro && <IntroStory onDone={() => setIntro(false)} />}
     </Suspense>

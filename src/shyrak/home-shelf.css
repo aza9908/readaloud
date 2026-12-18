@@ -1,0 +1,130 @@
+/* One current book and one primary action. The dock always stays separate. */
+.shyrak-home .sh-side { gap: clamp(12px, 2.6svh, 24px); }
+.shyrak-home .sh-book {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) 1fr;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  text-align: start;
+  color: var(--sh-cream);
+}
+.sh-book .book-jacket {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 14px;
+  box-shadow: 0 3px 0 #8c593a, 0 6px 12px #160e0733;
+}
+.sh-book .jacket-picture { object-fit: contain; }
+.sh-book-info { min-width: 0; }
+.sh-book-info strong, .shyrak-home .sh-says > span, .shyrak-home .sh-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.sh-book-info strong { font: 850 clamp(18px, 2vw, 32px)/1.14 var(--sh-ui); }
+.sh-book-info .sh-caption { margin: 6px 0 0; color: var(--sh-grey); font-weight: 650; }
+.shyrak-home .sh-preview { grid-column: 1 / -1; font-size: clamp(18px, 2vw, 30px); -webkit-line-clamp: 3; }
+.sh-continue { display: flex; gap: 10px; }
+.sh-continue > button, .shyrak-home .sh-read-next {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 800 clamp(16px, 1.5vw, 22px)/1.1 var(--sh-ui);
+  padding: 10px;
+  border-radius: 19px;
+  min-height: 52px;
+}
+.sh-continue svg { flex: none; }
+.shyrak-home .sh-read-next {
+  flex: 1 0 auto;
+  background: linear-gradient(#ffdf77, #ffab27);
+  border: 1px solid #e89e33;
+  color: #321b0c;
+  box-shadow: inset 0 2px #ffefb0, 0 4px #aa570e;
+}
+.sh-continue .sh-task {
+  padding-inline: 14px;
+  background: #483122;
+  border: 1px solid #966736;
+  box-shadow: inset 0 2px #ffffff24, 0 4px #231409;
+  color: #ffebc7;
+  font-size: 15px;
+}
+.sh-continue > button:active { transform: translateY(2px); }
+.shyrak-home .sh-hud button { pointer-events: auto; }
+.shyrak-home .sh-modes .sh-round[data-art] img { filter: brightness(1.45) saturate(1.4); }
+@media (max-height: 630px) and (orientation: portrait) {
+  .shyrak-home .sh-says { font-size: 14px; padding-block: 6px; }
+  .shyrak-home .sh-continue > button { min-height: 46px; }
+  .shyrak-home .sh-modes { flex-direction: row; }
+}
+@media (orientation: landscape) and (min-width: 560px) {
+  .shyrak-home .sh-side {
+    inset: max(156px, 22svh) max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) 59vw;
+    justify-content: center;
+    max-width: 28rem;
+    margin-inline: auto;
+  }
+  .shyrak-home .sh-side > .sh-read-next { flex-grow: 0; }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-side { left: 59vw; }
+  .shyrak-home .sh-says { bottom: max(24px, var(--pad-b)); left: max(24px, var(--pad-l)); }
+  .shyrak-home .sh-stats { flex-wrap: wrap; row-gap: 4px; }
+}
+@media (orientation: landscape) and (max-height: 720px) {
+  .shyrak-home .sh-preview { -webkit-line-clamp: 2; }
+}
+@media (orientation: landscape) and (max-height: 610px) {
+  .shyrak-home .sh-preview { display: none; }
+  .shyrak-home .sh-book { gap: 10px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  html[data-shell="shyrak"][data-child] .shyrak-home .sh-side {
+    top: 124px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    left: 52vw;
+    gap: 8px;
+  }
+  .shyrak-home .sh-book { grid-template-columns: 22% 1fr; }
+  .sh-book-info strong { font-size: 16px; }
+  .sh-book-info .sh-caption { margin-top: 3px; font-size: 13px; }
+  .shyrak-home .sh-continue > button { min-height: 44px; padding-block: 5px; }
+  .shyrak-home .sh-says { left: var(--pad-l); bottom: var(--pad-b); }
+}
+@media (orientation: portrait), (max-width: 559px) {
+  .shyrak-home {
+    --scene-h: min(38svh, max(162px, calc(100svh - 400px - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+  }
+  .shyrak-home .sh-navigation {
+    position: relative;
+    order: 4;
+    inset: auto;
+    width: calc(100% - 24px);
+    margin-block: 10px max(12px, env(safe-area-inset-bottom));
+  }
+  .shyrak-home .sh-modes { top: calc(100% + 70px); }
+  .shyrak-home .sh-side { justify-content: center; margin-inline: auto; width: min(100%, 30rem); flex: 1 0 auto; }
+  .shyrak-home .sh-side > .sh-read-next { flex-grow: 0; }
+  .shyrak-home .sh-preview { -webkit-line-clamp: 2; }
+  .shyrak-home .sh-book { gap: 12px; }
+  .shyrak-home .sh-says { margin-top: -44px; }
+  .shyrak-home .sh-hud .sh-stats { justify-content: space-evenly; width: 100%; }
+  .shyrak-home .sh-coin-medallion { grid-area: coin; padding-bottom: 6px; }
+  .shyrak-home .sh-stat small { font-size: 12px; }
+}
+@media (orientation: portrait) and (max-height: 790px), (max-width: 559px) and (max-height: 790px) {
+  .shyrak-home .sh-preview { display: none; }
+  .shyrak-home .sh-side { gap: 10px; }
+  .shyrak-home .sh-book { grid-template-columns: minmax(0, 28%) 1fr; }
+}
+@media (max-width: 374px), (orientation: landscape) and (max-width: 870px) {
+  .sh-continue .sh-task span { display: none; }
+  .shyrak-home .sh-stat-icon, .shyrak-home .sh-stat .sh-flame-icon { font-size: 22px; }
+  .shyrak-home .sh-stat b { font-size: 15px; }
+  .shyrak-home .sh-stat b.sh-stat-pill { padding-inline: 4px; }
+}

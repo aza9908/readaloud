@@ -11,7 +11,7 @@
  * connections. 30 fps (the forest loop was 60 fps; 30 halves the SR work and reads the same). Posters:
  * 1920 px for the first paint, 3840 px through srcset on large screens.
  */
-import { isNativeApp } from "@/lib/platform";
+import { isIOSApp, isNativeApp } from "@/lib/platform";
 
 const BASE = "/shyrak/";
 
@@ -46,7 +46,7 @@ export function preferHq() {
   if (isNativeApp) return true;
   if (connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "")) return false;
   const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
-  return apple || window.matchMedia("(min-width: 1024px)").matches;
+  return apple || preferUhd() || window.matchMedia("(min-width: 1024px)").matches;
 }
 
 /** A screen that shows the 3840 px rendition: the app, or 2000+ device pixels across. */
@@ -54,20 +54,34 @@ export function preferUhd() {
   return isNativeApp || Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 2000;
 }
 
-/** The first rendition this browser can play, or null. */
+function videoProfile(hq = preferHq()) {
+  return isIOSApp ? "ios" : !hq ? "lite" : preferUhd() ? "uhd" : "hq";
+}
+
+/** Ordered decoder candidates. A supported codec can still fail at playback time. */
+export function videoSources(media: SceneMedia, profile = videoProfile(), probe: Pick<HTMLVideoElement, "canPlayType"> = document.createElement("video")): string[] {
+  // The iOS bundle ships Main 10 and the 1080p fallback, never the 720p file.
+  const list = profile === "ios" ? [...media.uhd, ...media.hq]
+    : profile === "lite" ? [...media.lite, ...media.hq]
+    : profile === "uhd" ? [...media.uhd, ...media.hq, ...media.lite]
+    : [...media.hq, ...media.lite, ...media.uhd];
+  return list.filter(url => {
+    // Match the actual hvcC / avcC records. The forest HQ clip is Level 5,
+    // the intro HQ clips are Level 4 and the small files are Level 3.1.
+    const codec = url.includes("-hevc") ? "hvc1.2.4.L150.90"
+      : url.endsWith("-720.mp4") ? "avc1.64001F"
+      : url.endsWith("scene-forest-1080.mp4") ? "avc1.640032" : "avc1.640028";
+    return (profile === "ios" && media.hq.includes(url)) || !!probe.canPlayType(`video/mp4; codecs="${codec}"`);
+  });
+}
+
 export function pickVideo(media: SceneMedia, hq = preferHq()): string | null {
-  const probe = document.createElement("video");
-  const list = hq ? [...(preferUhd() ? media.uhd : []), ...media.hq, ...media.lite, ...media.uhd] : [...media.lite, ...media.hq];
-  for (const url of list) {
-    const type = url.includes("-hevc") ? 'video/mp4; codecs="hvc1.2.4.L153.B0"' : 'video/mp4; codecs="avc1.640028"';
-    if (probe.canPlayType(type)) return url;
-  }
-  return null;
+  return videoSources(media, videoProfile(hq))[0] ?? null;
 }
 
 /** Run after the first paint (two frames), so videos never compete with the first render. */
 export function afterFirstPaint(run: () => void) {
   let cancelled = false;
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (!cancelled) setTimeout(run, 0); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { if (!cancelled) run(); }, 0)));
   return () => { cancelled = true; };
 }

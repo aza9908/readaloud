@@ -71,7 +71,7 @@ for (const language of languages) {
       await shot(3, "market-tales");
 
       // 4. Add my book (photos of the pages, a file or text).
-      await page.locator(".sh-own-books button").last().click();
+      await page.locator(".sh-tale-tools button").last().click();
       await page.locator(".room-sheet, [role=dialog]").last().waitFor();
       await settle(page, 1000);
       await shot(4, "add-my-book");

@@ -30,6 +30,12 @@
 .shyrak-home .sh-scene-media { top: var(--mt); height: calc(100% - var(--mt)); }
 video.sh-scene-media { opacity: 0; transition: opacity .6s cubic-bezier(.4, 0, .2, 1); }
 video.sh-scene-media[data-playing] { opacity: 1; }
+/* Grade the still and moving forest alike. Keep HUD and story scenes untouched.
+   Swap on the first playing frame so two different flame poses never overlap. */
+.shyrak-home .sh-scene[data-recorded] > .sh-scene-media {
+  filter: saturate(1.62) brightness(1.025) contrast(.96);
+  transition: none;
+}
 /* The recorded Shyraq: the tap target sits over him. The recording is 1470×801 CSS px, drawn with cover. */
 .sh-mascot[data-recorded] {
   left: calc(var(--vx0) + var(--vs) * 300); top: calc(var(--vy0) + var(--vs) * 190); bottom: auto;

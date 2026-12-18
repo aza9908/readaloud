@@ -5,12 +5,17 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { BookOpen, Camera } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getPendingRequests, getRewards, purchaseAvatar, requestReward } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { prizeTitle } from "@/lib/parentDashboardCopy";
-import { WISHES } from "@/lib/childCopy";
+import { LIBRARY_COPY, WISHES } from "@/lib/childCopy";
+import { myBooksCopy } from "@/lib/myBooksCopy";
+import { feedLabels } from "@/components/BookFeed";
+import { IllustrationAgeProvider } from "@/components/IllustrationAge";
+import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { BookJacket } from "@/components/BookJacket";
 import { BookserIcon } from "@/components/BookserIcon";
 import { useGuidePreferences } from "@/components/GuidePreferences";
@@ -18,13 +23,14 @@ import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
 import { successFeedback } from "@/lib/haptics";
 import type { Book, ChildProfile, Language, ParentReward } from "@/lib/types";
-import { AddMyBookCard, isOwnBook } from "@/components/MyBooks";
+import { isOwnBook } from "@/lib/myBooks";
 import { SHYRAK_COPY } from "./copy";
 import { SKINS, SKIN_PREFIX, type SkinId } from "./drawShyrak";
 import { saveWornSkin } from "./state";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { SHYRAK_ASSETS } from "./assets";
 import { CloseX, Coin, CoinPill, GoldButton, Panel, PillTabs } from "./ui";
+import "./market-tales.css";
 
 type Tab = "skins" | "tales" | "rewards";
 
@@ -81,7 +87,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
     </div>
     <PillTabs<Tab> label={c.market} current={tab} onChange={setTab}
       tabs={[{ id: "skins", label: c.tabs.skins }, { id: "tales", label: c.tabs.tales }, { id: "rewards", label: c.tabs.rewards }]} />
-    <div className="sh-panel-body" role="tabpanel" id={"sh-panel-" + tab} aria-labelledby={"sh-tab-" + tab} tabIndex={0}>
+    <div key={tab} className="sh-panel-body" role="tabpanel" id={"sh-panel-" + tab} aria-labelledby={"sh-tab-" + tab} tabIndex={0}>
       {tab === "skins" && <ul className="sh-grid">
         {SKINS.map(s => {
           const have = owned.has(s.id), on = skin === s.id;
@@ -95,34 +101,45 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
           </li>;
         })}
       </ul>}
-      {tab === "tales" && <Tales books={books} c={c} onRead={onRead} onAdd={onAddBook} language={language}
-        shelf={() => { onClose(); navigate("/library?profile=" + encodeURIComponent(profile.id)); }} />}
+      {tab === "tales" && <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
+        <Tales books={books} c={c} onRead={onRead} onAdd={onAddBook} language={language}
+          shelf={() => { onClose(); navigate("/library?profile=" + encodeURIComponent(profile.id)); }} />
+      </IllustrationAgeProvider>}
       {tab === "rewards" && uid && <Rewards uid={uid} profile={profile} />}
     </div>
   </Panel>;
 }
 
 function Tales({ books, c, onRead, onAdd, language, shelf }: { books: Book[] | null; c: typeof SHYRAK_COPY.ru; onRead: (book: Book) => void; onAdd: () => void; language: Language; shelf: () => void }) {
-  if (!books) return <p className="sh-muted" role="status">…</p>;
-  // «Мои книги» first (photos or a file, #117), led by the same add card as the shelf.
-  const own = books.filter(isOwnBook);
-  const rest = books.filter(book => !own.includes(book));
+  const own = books?.filter(isOwnBook) ?? [];
+  const rest = books?.filter(book => !isOwnBook(book)) ?? [];
   const card = (book: Book) => <li key={book.id} className="sh-card sh-tale">
-    <span className="sh-card-art sh-cover"><BookJacket book={book} sizes="10rem" /></span>
-    <strong lang={book.language}>{book.title}</strong>
-    <span className="sh-card-sub">{c.pages(book.pages.length)} · {c.ages(bandForBook(book))}</span>
-    <button type="button" className="sh-dark-pill" onClick={() => onRead(book)}>{c.read}</button>
+    <button type="button" className="sh-tale-open" onClick={() => onRead(book)}>
+      <BookJacket book={book} sizes="(max-width: 559px) 46vw, (max-width: 779px) 30vw, 190px" />
+      <strong lang={book.language}>{book.title}</strong>
+      <span className="sh-card-sub">{c.pages(book.pages.length)} · {c.ages(bandForBook(book))}</span>
+      <span className="sh-dark-pill">{c.read}</span>
+    </button>
   </li>;
   return <>
-    <section aria-labelledby="sh-own" className="sh-own-books">
+    <div className="sh-tale-tools">
+      <button type="button" className="sh-dark-pill sh-link" onClick={shelf}>
+        <BookOpen size={20} aria-hidden="true" />{feedLabels[language].shelf}
+      </button>
+      <button type="button" className="sh-dark-pill" onClick={onAdd}>
+        <Camera size={20} aria-hidden="true" />{myBooksCopy[language].scan}
+      </button>
+    </div>
+    {!books && <p className="sh-muted" role="status">…</p>}
+    {books?.length === 0 && <p className="sh-muted" role="status">{LIBRARY_COPY[language].empty}</p>}
+    {own.length > 0 && <section aria-labelledby="sh-own" className="sh-own-books">
       <h3 id="sh-own" className="sh-row-title">{c.myBooks}</h3>
-      {/* The add card is the first card, before the family's own books. */}
-      <ul className="sh-grid"><AddMyBookCard as="li" language={language} onClick={onAdd} />{own.map(card)}</ul>
-    </section>
-    <section aria-labelledby="sh-all">
-      <h3 id="sh-all" className="sh-row-title">{c.allTales}<button type="button" className="sh-link" onClick={shelf}>{c.wholeShelf}</button></h3>
-      <ul className="sh-grid">{rest.map(card)}</ul>
-    </section>
+      <ul className="sh-grid sh-tale-grid">{own.map(card)}</ul>
+    </section>}
+    {rest.length > 0 && <section aria-labelledby="sh-all">
+      <h3 id="sh-all" className="sh-row-title">{c.allTales}</h3>
+      <ul className="sh-grid sh-tale-grid">{rest.map(card)}</ul>
+    </section>}
   </>;
 }
 

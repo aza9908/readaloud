@@ -1,12 +1,12 @@
 /**
  * The child's shell: the sticky header every child screen shares, the bottom tab bar
- * (Дом / Книги / Герои / Успехи) and the data a child screen needs to draw itself.
+ * (Дом / Добавить / Книги) and the data a child screen needs to draw itself.
  * The reading screen has neither: it owns the whole screen while a child reads.
  * The parent area stays behind «Я родитель» on the profiles screen, never in this tab bar.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, ChevronLeft, Flame, House, Medal, Sparkles } from "lucide-react";
+import { BookOpen, ChevronLeft, Flame, House, Medal, Plus, Sparkles } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { getAchievements, getProfile, getSessions } from "@/lib/firestore";
 import { childTabs, liveStreak, TAB_LABEL, TAB_PATH, type ChildTab } from "@/lib/childHome";
@@ -21,6 +21,7 @@ import { CoinPill, RoundButton } from "@/shyrak/ui";
 import { SHYRAK_COPY } from "@/shyrak/copy";
 import "@/shyrak/shyrak.css";
 import "@/shyrak/pages.css";
+import "@/shyrak/navigation.css";
 
 const ICONS: Record<ChildTab, typeof House> = { home: House, library: BookOpen, heroes: Sparkles, progress: Medal };
 
@@ -50,7 +51,7 @@ export function ChildBar({ profile }: { profile: ChildProfile }) {
 /**
  * The campfire shell's bar on every child page beside home (design QA 2026-12-17): ONE navigation model.
  * Home (the fire with its HUD) is the hub; every other child page has the same wooden back button to it,
- * the reader, the coins and settings, and no bottom tab bar. 48 px controls on one centre line.
+ * the reader, the coins and settings. 48 px controls on one centre line.
  */
 function CampfireBar({ profile }: { profile: ChildProfile }) {
   const [, navigate] = useLocation();
@@ -77,11 +78,35 @@ export function ChildTitle({ id, title, lead, mood }: { id: string; title: strin
  * Bottom tabs. Links, not buttons: each tab is a place with its own address, and the library
  * also offers quick access to rewards and activities without leaving the shelf.
  */
-export function ChildTabBar({ profileId, current }: { profileId: string; current: ChildTab }) {
+export function ChildTabBar({ profileId, current, onAdd, onReselect }: {
+  profileId: string; current: ChildTab; onAdd?: () => void; onReselect?: () => void;
+}) {
   const { language } = useGuidePreferences();
+  const [, navigate] = useLocation();
   const labels = TAB_LABEL[language] ?? TAB_LABEL.ru;
-  // The campfire shell has no tab bar: its pages go back to the fire (CampfireBar).
-  if (shyrakShell) return null;
+  if (shyrakShell) {
+    const query = "?profile=" + encodeURIComponent(profileId);
+    const tab = (id: "home" | "library") => {
+      const Icon = ICONS[id];
+      return <Link className="sh-nav-item" href={TAB_PATH[id] + query} data-tab={id}
+        aria-current={current === id ? "page" : undefined}
+        onClick={event => {
+          if (current === id) { event.preventDefault(); onReselect?.(); }
+          window.scrollTo({ top: 0, behavior: current === id && !prefersReducedMotion() ? "smooth" : "auto" });
+        }}>
+        <Icon size={25} strokeWidth={2.3} aria-hidden="true" />{labels[id]}
+      </Link>;
+    };
+    return <nav className="sh-navigation" lang={language} aria-label={CHILD_NAV[language].sections}>
+      {tab("home")}
+      <button type="button" className="sh-nav-item" data-tab="add" aria-haspopup="dialog"
+        onClick={onAdd ?? (() => navigate(TAB_PATH.library + query + "&add=1"))}>
+        <Plus size={25} strokeWidth={3} aria-hidden="true" />
+        {{ ru: "Добавить", kk: "Қосу", en: "Add" }[language]}
+      </button>
+      {tab("library")}
+    </nav>;
+  }
   return <nav className="child-tabs" lang={language} aria-label={CHILD_NAV[language].sections}>
     <ul>
       {childTabs.map(tab => {

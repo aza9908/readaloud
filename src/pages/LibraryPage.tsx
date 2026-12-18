@@ -84,6 +84,14 @@ export default function LibraryPage() {
   // A child adds a book by themselves (owner, 2026-12-17); a page the reader finds scary or adult
   // asks for the parent code inside the sheet, swearing is refused.
   const startUpload = () => setShowUpload(true);
+  // Secondary screens link here to open the same uploader exactly once.
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    if (params.get("add") !== "1" || !user || !profile || profile.id !== profileId) return;
+    params.delete("add");
+    setShowUpload(true);
+    navigate("/library?" + params.toString(), { replace: true });
+  }, [search, user, profile, profileId, navigate]);
   /** An own book asks how to read it: aloud with the cursor, listening to Bookser, or alone. */
   const [modeFor, setModeFor] = useState<{ entry: FeedEntry; from?: HTMLElement } | null>(null);
   const [justAdded, setJustAdded] = useState<string | null>(null);
@@ -224,7 +232,8 @@ export default function LibraryPage() {
     if (highlightId) entries.sort((a, b) => a.book.id === highlightId ? -1 : b.book.id === highlightId ? 1 : 0);
     const topicName = (id: ShelfTopic) => t[id];
     if (topic !== "all") return [{ id: topic, heading: topicName(topic), entries }, ...otherAges];
-    const mine = entries.filter(entry => entry.mission || entry.progress?.open || entry.book.id === highlightId);
+    const mine = entries.filter(entry => entry.mission || entry.progress?.open || entry.book.id === highlightId
+      || (shyrakShell && entry.progress?.completed));
     const rest = entries.filter(entry => !mine.includes(entry));
     const order: ShelfTopic[] = ["tales", "adventure", "science", "games"];
     return [
@@ -373,11 +382,19 @@ export default function LibraryPage() {
           </div>
         </div>
 
-          <div className="shelf-topics" lang={language} role="group" aria-label={nav.topics} ref={topicsRow}>
+          {shyrakShell ? <div className="sh-shelf-switch" role="group" aria-label={nav.topics}>
+            <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
+            <button type="button" aria-pressed={topic === "tales"} onClick={() => setTopic("tales")}>{topics.tales}</button>
+            <select aria-label={nav.topics} value={topic === "all" || topic === "tales" ? "" : topic}
+              onChange={event => setTopic(event.target.value as ShelfTopic)} data-filtered={topic !== "all" && topic !== "tales" || undefined}>
+              <option disabled value="">{{ ru: "Ещё", en: "More", kk: "Тағы" }[language]}</option>
+              {shelfTopics.filter(({ id }) => id !== "tales").map(({ id }) => <option key={id} value={id}>{topics[id]}</option>)}
+            </select>
+          </div> : <div className="shelf-topics" lang={language} role="group" aria-label={nav.topics} ref={topicsRow}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
             {shelfTopics.map(({ id, icon: Icon }) => <button key={id} type="button" data-topic={id}
               aria-pressed={topic === id} onClick={() => setTopic(id)}><Icon size={19} aria-hidden="true" />{topics[id]}</button>)}
-          </div>
+          </div>}
 
           <h2 id="shelf-heading" className="sr-only">{nav.shelf}</h2>
           <div className="shelf-books" id="bookshelf" role="group" aria-labelledby="shelf-heading" tabIndex={-1} data-layout={wide ? "grid" : "feed"}>
@@ -428,9 +445,12 @@ export default function LibraryPage() {
                 <p className="kid-card-meta">{c.ownHint}</p>
               </div>
             )}
-            {books && topic === "all" && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
+            {books && topic === "all" && !shyrakShell && <MyBooksRow entries={ownEntries} language={language} wide={wide} highlightId={highlightId}
               onOpen={openBook} onAdd={startUpload} mascot={shyrakShell ? <Bookser size={72} mood="curious" /> : <img src={shyraqFlame} width={72} height={72} alt="" loading="lazy" />} />}
-            {shelves?.map(shelf => wide
+            {shelves && [
+              ...(shyrakShell && topic === "all" && ownEntries.length
+                ? [{ id: "family", heading: my.shelf, entries: ownEntries }] : []), ...shelves,
+            ].map((shelf, shelfIndex) => wide
               ? <section key={shelf.id} className="book-feed-section" aria-labelledby={`shelf-${shelf.id}`}>
                   <h3 id={`shelf-${shelf.id}`} className="book-feed-heading">{shelf.heading}</h3>
                   <div className="book-grid" role="list">
@@ -439,7 +459,7 @@ export default function LibraryPage() {
                   </div>
                 </section>
               : <BookFeed key={shelf.id} id={`shelf-${shelf.id}`} heading={shelf.heading} entries={shelf.entries}
-                  primary={(topic !== "all" || !ownEntries.length) && shelf === shelves?.[0]}
+                  primary={shelfIndex === 0 && (shyrakShell || topic !== "all" || !ownEntries.length)}
                   language={language} highlightId={highlightId} onOpen={openBook} />)}
             {books && books.length > 0 && !hasStarters && <div className="card p-5 text-center col-span-full space-y-3 starter-offer">
               <JacketPreview books={starterBooks.filter(book => book.language === language).map(({ title, coverEmoji }) => ({ title, coverEmoji, language }))} />
@@ -459,7 +479,7 @@ export default function LibraryPage() {
             {ownBooks.length > 0 && <button className="bar-link own-books" onClick={() => setShowOwn(true)}><LockKeyhole size={17} aria-hidden="true" />{nav.manage}</button>}
           </div>
       </section>
-      <ChildTabBar profileId={profile.id} current="library" />
+      <ChildTabBar profileId={profile.id} current="library" onAdd={startUpload} onReselect={() => setTopic("all")} />
 
       <CardCollection
         open={showCards}
