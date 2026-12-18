@@ -31,6 +31,7 @@ on:
       - "test/hudChecks.mjs"
       - "test/hudPrecision.browser.mjs"
       - "test/coinFlight.browser.mjs"
+      - "test/screenSweep.browser.mjs"
       - "test/layoutChecks.mjs"
       - "test/fixtures/localApp.mjs"
       - "guest/**"
@@ -70,7 +71,7 @@ jobs:
   # the tale's text in the reader and in «Читаю сам» / «Слушаю Bookser», and the page's coins flying to the medallion.
   hud-precision:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,6 +97,8 @@ jobs:
         run: SIZES=320x568,390x844,844x390,568x320,1116x805,1180x820,1440x900 node test/hudPrecision.browser.mjs
       - name: Coins fly to the medallion when a page is read
         run: node test/coinFlight.browser.mjs
+      - name: No text under another element on any child screen
+        run: SIZES=320x568,390x844,844x390,1180x820,1440x900 node test/screenSweep.browser.mjs
 
   reading-room:
     runs-on: macos-15-intel

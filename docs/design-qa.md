@@ -157,3 +157,19 @@ cut labels. While this pass was built it caught the Market × offset on every si
   control at the top and at the end of its scroll, two lines of it on the first screen, and contrast ≥ 4.5:1 of
   HUD labels and the text against the pixels under them (outlined text against its ring), in RU/KK/EN × night/day
   from 320×568 to 1440×900, plus «Читаю сам» / «Слушаю Bookser». Evidence: `screens/hud-precision/`.
+
+## Overlap sweep (PR 2, 2026-12-18)
+
+- **Read words in the night reader.** A brown box stood behind every read word. It was not the campfire style:
+  `scripts/shyrak-warm-remap.mjs` split selectors at every comma, so `:not(.word-current, .word-error, …)` became
+  a list of complex selectors and its `.dark` copy of the classic reader's filled marks outranked `theme.css`
+  (cream text, no fill). The generator now uses postcss's top-level split, `warm-remap.css` is regenerated, and
+  the campfire rules are lifted over the remap. Read words are cream, words ahead grey, the current word orange.
+- **Level badge:** the rank text starts 8 units past the star's right spike (the 🔥 touched its tip).
+- **Home at 320 px:** the mic's hint wraps under the mic instead of running into «Задание».
+- **Guard:** `test/screenSweep.browser.mjs` (CI step in `hud-precision`) walks home, talk, quest, the three Market
+  tabs, shelf, heroes, progress, the reader and its «Ещё», «Читаю сам» to Shyraq's questions and the warm-up, in
+  RU/KK/EN × night/day at 320×568 … 1440×900. `coveredText` (test/hudChecks.mjs) fails on any text with another
+  element drawn over it (sampled with `elementsFromPoint`) or cut by the screen edge; text in a clipping or
+  sideways-scrolling box counts only where it is shown, and a bottom bar the page can still scroll out of is
+  allowed. Plus `designChecks` rows/columns/cut labels.
