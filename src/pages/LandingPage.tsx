@@ -14,10 +14,9 @@ import { BookserWordmark } from "@/components/ReadingWorld";
 import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
 import { bubblePhrases } from "@/lib/shyraqLines";
-import { AppleMark, ProviderButtons } from "@/components/ProviderButtons";
+import { AppleAppHint, AppleMark, ProviderButtons } from "@/components/ProviderButtons";
 import { useAppleSignIn } from "@/hooks/useAppleSignIn";
-import { sameSiteAuth, TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
-import { Bookser } from "@/shyrak/Bookser";
+import { TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 import { LandingHero, LandingMore } from "@/components/LandingHero";
 import { LANDING } from "@/lib/landingCopy";
 
@@ -27,30 +26,30 @@ const labels = {
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     parentCopyApple: "Войди через Apple или Google, затем создай профиль читателя с именем и возрастом.",
-    appCopy: "Открой семейную библиотеку, затем создай профиль читателя с именем и возрастом.", appStart: "Открыть библиотеку",
+    appCopy: "Войдите в аккаунт или откройте библиотеку без входа.", appStart: "Открыть библиотеку",
     or: "или", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Послушать вступление",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
-    signingIn: "Входим…", signingInHint: "Bookser открывает вашу семейную библиотеку",
+    signingIn: "Входим…",
   },
   kk: {
     hello: "Сәлем, менің атым Bookser!", initialQuestion: "Не істейміз?", listen: "Bookser-ді тыңдау", pause: "Дыбысты тоқтату", next: "Кіруге өту",
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     parentCopyApple: "Apple немесе Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
-    appCopy: "Отбасылық кітапхананы ашып, оқырманның аты мен жасын көрсет.", appStart: "Кітапхананы ашу",
+    appCopy: "Аккаунтыңызға кіріңіз немесе кітапхананы қонақ ретінде ашыңыз.", appStart: "Кітапхананы ашу",
     or: "немесе", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
-    signingIn: "Кіріп жатырмыз…", signingInHint: "Bookser отбасылық кітапханаңызды ашып жатыр",
+    signingIn: "Кіріп жатырмыз…",
   },
   en: {
     hello: "Meet Bookser", initialQuestion: "What will we do?", listen: "Listen to Bookser", pause: "Stop audio", next: "Continue to sign-in",
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     parentCopyApple: "Sign in with Apple or Google, then create a reader profile with a name and age.",
-    appCopy: "Open your family library, then create a reader profile with a name and age.", appStart: "Open the library",
+    appCopy: "Sign in or open your library as a guest.", appStart: "Open the library",
     or: "or", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Listen to the introduction",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
-    signingIn: "Signing you in…", signingInHint: "Bookser is opening your family library",
+    signingIn: "Signing you in…",
   },
 };
 const introKey = "bookser.guide.intro";
@@ -80,6 +79,7 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
   const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
   const [intro, setIntro] = useState(() => {
+    if (isNativeApp) return false; // Show Apple, Google and the guest library from the first launch.
     try { return localStorage.getItem(introKey) !== "seen"; } catch { return true; }
   });
   useEffect(() => { if (!intro) prepareWebSignIn(); }, [intro]);
@@ -162,8 +162,8 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
         <div className="bar-actions"><GuideSettingsButton /><ThemeToggle /></div>
       </header>
       {!isNativeApp && <LandingHero language={language} onStart={startHere} onPreview={stopVoice} appleMark={<AppleMark />} />}
-      <main id="start" className="guide-landing" data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
-        {intro && <div className="guide-landing-languages language-choices" role="group" aria-label={GUIDE_SETTINGS_COPY[language].language}>
+      <main id="start" className="guide-landing" data-native={isNativeApp || undefined} data-step={intro ? "intro" : "sign-in"} aria-labelledby="welcome-title" lang={language}>
+        {(intro || isNativeApp) && <div className="guide-landing-languages language-choices" role="group" aria-label={GUIDE_SETTINGS_COPY[language].language}>
           {LANGUAGES.map(option => <button key={option.value} type="button" lang={option.value}
             aria-pressed={language === option.value} onClick={() => {
               if (language === option.value) { stopVoice(); setAsked(false); }
@@ -228,13 +228,18 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}
                   {apple ? <ProviderButtons apple={apple} language={language} busy={busy} login={login} primary />
                     : <button className="world-primary" data-primary disabled={busy} onClick={() => void login("google")}>{PROFILE_COPY[language].google}</button>}
+                  {!apple && <AppleAppHint language={language} />}
                   {TELEGRAM_BOT_ID > 0 && <button className="sign-in-provider sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}><TelegramMark />{c.telegram}</button>}
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
                   <button className="sign-in-provider sign-in-guest" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
                 </>}
             </div>
             <div className="sign-in-links">
-              <button type="button" className="bar-link guide-replay" onClick={() => setIntro(true)}><Volume2 size={18} aria-hidden="true" />{c.replay}</button>
+              <button type="button" className="bar-link guide-replay" disabled={busy} onClick={() => {
+                setAsked(false);
+                setIntro(true);
+                if (isNativeApp) void say("intro");
+              }}><Volume2 size={18} aria-hidden="true" />{c.replay}</button>
               {window.location.origin === bookserOrigin && <a className="bar-link" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
             </div>
             {error && <p className="welcome-error" role="alert">{error}</p>}
@@ -242,12 +247,7 @@ export default function LandingPage({ auth }: { auth: ReturnType<typeof useAuth>
         </section>
       </main>
       {!isNativeApp && <LandingMore language={language} />}
-      {/* Keep Bookser visible in this tab while the parent chooses an account. */}
-      {auth.signingIn && <div className="sign-in-progress" role="status" aria-live="polite" lang={language}>
-        <Bookser size={132} mood="hello" />
-        <p className="sign-in-progress-title">{c.signingIn}</p>
-        <p className="sign-in-progress-hint">{!auth.loading && !isNativeApp && !sameSiteAuth() ? PROFILE_COPY[language].signInHint : c.signingInHint}</p>
-      </div>}
+      {auth.signingIn && <span role="status" className="sr-only" lang={language}>{c.signingIn}</span>}
       <span className="sr-only" data-reading-room-edition>Bookser</span>
     </div>
   );

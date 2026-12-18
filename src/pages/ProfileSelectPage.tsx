@@ -13,7 +13,7 @@ import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
 import { app, familySlots, prepareWebSignIn, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
 import { useAppleSignIn } from "@/hooks/useAppleSignIn";
-import { ProviderButtons } from "@/components/ProviderButtons";
+import { AppleAppHint, ProviderButtons } from "@/components/ProviderButtons";
 import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES } from "@/lib/types";
@@ -145,9 +145,12 @@ export default function ProfileSelectPage() {
       <header className="world-bar">
         <BookserWordmark />
         <div className="bar-actions">
-          {/* В приложении вход гостевой: выйти — значит потерять библиотеку. */}
+          {/* Guest libraries must remain available on the device. */}
           {!isNativeApp && <button className="bar-link" onClick={() => void logout()}><LogOut size={16} aria-hidden="true" />{c.signOut}</button>}
-          <GuideSettingsButton />
+          <GuideSettingsButton practice={{
+            label: { ru: "Смотреть историю Bookser", kk: "Bookser хикаясын көру", en: "Watch Bookser’s story" }[language],
+            open: () => { voice.stop(); navigate("/intro?lang=" + language + "&from=profiles"); },
+          }} />
           <ThemeToggle />
         </div>
       </header>
@@ -156,12 +159,6 @@ export default function ProfileSelectPage() {
         {(transferAvailable || (isNativeApp && (user.isAnonymous || localFamilies.length > 1))) && (
           <div className="flex flex-wrap gap-2 mb-3">
             {transferAvailable && <a className="bar-link underline" href={transferLink("/profiles")}>{c.transfer}</a>}
-            {LOCAL_DATA && user.isAnonymous && <details>
-              <summary className="bar-link cursor-pointer">{c.signIn}</summary>
-              <div className="sign-in-stack mt-2 mb-3">
-                <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
-              </div>
-            </details>}
             {LOCAL_DATA ? localFamilies.filter(family => family.uid !== user.uid).map((family, i) => (
               <button className="bar-link" key={family.uid} disabled={busy} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError(c.loadError))}>
                 {family.isAnonymous ? c.guest : c.account} {i + 1}
@@ -173,7 +170,11 @@ export default function ProfileSelectPage() {
             ))}
           </div>
         )}
-        {authView.signingIn && <p role="status">{c.signInHint}</p>}
+        {LOCAL_DATA && user.isAnonymous && <div className="sign-in-stack guest-sign-in" role="group" aria-label={c.signIn} aria-busy={busy}>
+          <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
+          {!apple && <AppleAppHint language={language} />}
+        </div>}
+        {authView.signingIn && <p role="status" className="sr-only">{c.signInHint}</p>}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
         <ShyraqSays id="profiles-title" title={c.title} voice={voice}>
           {profiles?.length === 0 && <p>{c.intro}</p>}

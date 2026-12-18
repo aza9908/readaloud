@@ -84,3 +84,54 @@ test("all forest clips have one 8.2 second turn, with matching poster revisions"
     assert.equal(file.readUInt32BE(stsz + 12), 246);
   }
 });
+
+// Media clocks are in milliseconds. Assert that what we ship still matches all
+// six captions, even if one language's copy changes independently of the film.
+import { SHYRAK_COPY } from "../src/shyrak/copy.ts";
+import { boundaries, durationMs, captionAt } from "../src/shyrak/introTimeline.ts";
+import { prepareIntro } from "../scripts/shyrak-media/prepare-intro.mjs";
+import { fileURLToPath } from "node:url";
+const timeline = JSON.parse(readFileSync(new URL("../src/shyrak/introTiming.json", import.meta.url)));
+const asset = url => readFileSync(new URL("../public"+url.split("?")[0], import.meta.url));
+function movieClock(file) {
+  const i = file.indexOf("mvhd");
+  assert.ok(i > 0 && file[i + 4] === 0);
+  assert.ok(file.indexOf("moov") < file.indexOf("mdat"),"playable before full download");
+  return Math.round(1000 * file.readUInt32BE(i + 20) / file.readUInt32BE(i + 16));
+}
+for (const lang of ["ru","kk","en"]) {
+  test("every word in the six intro scenes follows a full ElevenLabs track in "+lang, () => {
+    const audio = asset(SHYRAK_ASSETS.narration(lang));
+    assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);
+    assert.equal(boundaries.length, 7);
+    assert.equal(SHYRAK_COPY[lang].intro.length,6);
+    for (const [scene,text] of SHYRAK_COPY[lang].intro.entries()) {
+      const starts = timeline.words[lang][scene];
+      assert.equal(starts.length,text.trim().split(/\s+/).length);
+      assert.equal(captionAt(lang,boundaries[scene]).scene,scene);
+      for (const [i,t] of starts.entries()) {
+        assert.ok(t>=boundaries[scene] && t<boundaries[scene+1] && (!i || starts[i-1]<t));
+        assert.equal(captionAt(lang,t).local,i);
+      }
+      assert.equal(captionAt(lang,boundaries[scene+1]-1).local,starts.length-1);
+    }
+    assert.equal(captionAt(lang,durationMs+10).scene,5);
+    assert.equal(captionAt(lang,0).local,-1);
+  });
+}
+
+test("one continuous intro per video tier, with an offline iOS fallback", () => {
+  prepareIntro(fileURLToPath(new URL("../", import.meta.url)));
+  const movie = SHYRAK_ASSETS.story;
+  assert.deepEqual(videoSources(movie,"ios",all),[...movie.uhd,...movie.hq]);
+  assert.deepEqual(videoSources(movie,"ios",supported()),movie.hq);
+  assert.deepEqual(videoSources(movie,"lite",all),[...movie.lite,...movie.hq]);
+  for(const [url,width] of [[movie.uhd[0],3840],[movie.hq[0],1920],[movie.lite[0],1280]]) {
+    const file = asset(url);
+    const tkhd=file.indexOf("tkhd");
+    assert.equal(file.readUInt16BE(tkhd+80), width);
+    assert.equal(file.readUInt16BE(tkhd+84), width*9/16);
+    assert.equal(movieClock(file),durationMs);
+    assert.equal(file.readUInt32BE(file.indexOf("stsz")+12),durationMs*30/1000);
+  }
+});

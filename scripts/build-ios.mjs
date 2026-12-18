@@ -32,7 +32,8 @@ run("vite", "build");
 rmSync("dist/assets/speech", { recursive: true, force: true });
 // iOS keeps the HEVC originals and a 1080p H.264 fallback. Only the web player asks for 720p.
 for (const f of readdirSync("dist/shyrak")) {
-  if (f.endsWith("-720.mp4")) rmSync("dist/shyrak/" + f);
+  // Only the complete film is played. The four source cuts stay in the repository.
+  if (f.endsWith("-720.mp4") || /^intro-[1-4]-.*\.mp4$/.test(f)) rmSync("dist/shyrak/" + f);
 }
 // Картинки библиотеки 1600/2400 px не кладём в приложение: оно берёт 1600 с сервера на широких экранах
 // (src/lib/libraryHd.ts, useLibraryHd), в бандле только 960 px.

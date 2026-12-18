@@ -21,6 +21,7 @@ import {
 import { biometricAvailable, enrollBiometric, forgetBiometric, hasBiometric, verifyBiometric } from "@/lib/parentBiometric";
 import { saveParentAccess, setParentRecovery } from "@/lib/firestore";
 import { gateCopy, type GatePurpose } from "@/lib/parentCopy";
+import { prepareParentProof } from "@/lib/parentSignIn";
 import { hasParentSignIn, reauthenticateParent } from "@/lib/auth";
 
 interface Props {
@@ -68,6 +69,10 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   }, [access, stage]);
 
   useEffect(() => { void biometricAvailable().then(setFaceReady); }, []);
+
+  useEffect(() => {
+    if (stage === "forgot" && hasParentSignIn()) prepareParentProof(uid);
+  }, [stage, uid]);
 
   // Живой обратный отсчёт паузы.
   useEffect(() => {
@@ -233,13 +238,15 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   };
 
   const reauth = async () => {
+    if (busy) return;
+    setBusy(true);
     setError("");
     try {
       await reauthenticateParent();
       startReset();
     } catch {
       setError(c.reauthFailed);
-    }
+    } finally { setBusy(false); }
   };
 
   const enableFace = async () => {
@@ -341,7 +348,7 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
           <p className="text-sm text-ink-faint text-center my-3">{c.noQuestion}</p>
         )}
         {!recovery && messages}
-        {hasParentSignIn() && <button className="btn-ghost w-full mt-2" onClick={() => void reauth()}>{c.reauth}</button>}
+        {hasParentSignIn() && <button className="btn-ghost w-full mt-2" disabled={busy} onClick={() => void reauth()}>{c.reauth}</button>}
         <button className="btn-ghost w-full mt-2" onClick={() => { setStage("enter"); setAnswer(""); setError(""); }}>{c.back}</button>
       </RoomSheet>
     );

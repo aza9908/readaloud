@@ -8,18 +8,14 @@
  *
  * Apple and Telegram stay hidden on the website until they are configured, so the site never
  * shows a button that cannot work:
- *   VITE_APPLE_WEB_SIGNIN=1  — force Apple web on. 0 disables it. By default, check web readiness
+ *   VITE_APPLE_WEB_SIGNIN=0  — disable Apple web. Otherwise check the Services ID on the live site
  *                              (VITE_APPLE_SIGN_IN=1 is the older name and still works)
  *   VITE_TELEGRAM_BOT_ID=123 — numeric id of the bot whose domain is set in BotFather
  * In the iPhone app «Войти через Apple» is always shown (App Store rule 4.8).
  *
- * Where Google and Apple open on the website depends on VITE_FIREBASE_AUTH_DOMAIN. With the
- * fallback (readai-4f87b.firebaseapp.com) the popup shows Firebase's own page and Google says
- * «to continue to readai-4f87b.firebaseapp.com». With bookser.airl.kz (nginx proxies /__/auth/
- * and /__/firebase/init.json to Firebase, deploy/bookser-firebase-auth.conf) the parent only
- * sees bookser.airl.kz, and the sign-in runs as a same-tab redirect: Safari and iOS WebKit
- * partition third-party storage, which breaks a redirect through another site but not
- * through our own. Switch-over and rollback: docs/AUTH_DOMAIN.md.
+ * On bookser.airl.kz the official Google and Apple SDKs open their own
+ * account chooser. Firebase verifies the proof in the background. Only
+ * legacy hosts use a Firebase popup. See docs/AUTH_DOMAIN.md.
  *
  * Inside the iPhone app (Capacitor, page served from capacitor://localhost) neither
  * signInWithPopup nor signInWithRedirect works: WKWebView has no popup, Google refuses
@@ -36,12 +32,13 @@ import {
 } from "firebase/auth";
 import { googleSignInAuth } from "./firebase";
 import { isNativeApp } from "./platform";
+import { accountChoice, appleProof, appleWebReady, directWebSignIn, googleAccessToken, prepareGoogle } from "./webIdentity";
 
 export type AccountProvider = "google" | "apple" | "telegram";
 export type TelegramProof = { id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; auth_date: number; hash: string };
 
 export const appleWebFlag = import.meta.env.VITE_APPLE_WEB_SIGNIN || import.meta.env.VITE_APPLE_SIGN_IN;
-export const APPLE_SIGN_IN = isNativeApp || appleWebFlag === "1";
+export const APPLE_SIGN_IN = isNativeApp || (!directWebSignIn && appleWebFlag === "1");
 
 /** iPhone, iPad (iPadOS reports «Macintosh» with touch) and Mac: «Войти через Apple» goes first there. */
 export function appleDevice(): boolean {
@@ -57,7 +54,7 @@ export function providerOrder(apple = APPLE_SIGN_IN): ("apple" | "google")[] {
   return appleDevice() ? ["apple", "google"] : ["google", "apple"];
 }
 
-/** The Firebase auth helper is served from this very site (see the header): sign in by a same-tab redirect. */
+/** Older deployments with a first-party Firebase auth helper support same-tab redirects. */
 export function sameSiteAuth(domain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN ?? "", host = globalThis.location?.host ?? ""): boolean {
   return !isNativeApp && !!domain && domain === host;
 }
@@ -93,11 +90,12 @@ export function firebaseProvider(provider: "google" | "apple", chooseAccount = f
 async function nativeSignIn(providerAuth: Auth, provider: "google" | "apple"): Promise<UserCredential> {
   // Loaded only in the app: the web bundle never needs the plugin.
   const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
-  const result = provider === "apple"
-    ? await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true, scopes: ["email", "name"] })
-    : await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
+  const result = await accountChoice(provider === "apple"
+    ? FirebaseAuthentication.signInWithApple({ skipNativeAuth: true, scopes: ["email", "name"] })
+    : FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true }));
   const idToken = result.credential?.idToken;
-  if (!idToken || (provider === "apple" && !result.credential?.nonce)) {
+  if (!idToken || (result.credential?.providerId && result.credential.providerId !== provider + ".com")
+    || (provider === "apple" && !result.credential?.nonce)) {
     throw Object.assign(new Error("native-sign-in-no-credential"), { code: "auth/no-credential" });
   }
   const credential = provider === "apple"
@@ -113,14 +111,31 @@ async function nativeSignIn(providerAuth: Auth, provider: "google" | "apple"): P
  */
 export function firebaseSignIn(providerAuth: Auth, provider: "google" | "apple", authProvider: AuthProvider): Promise<UserCredential> {
   if (isNativeApp) return nativeSignIn(providerAuth, provider);
+  if (directWebSignIn) {
+    if (provider === "apple") {
+      return appleProof().then(proof => signInWithCredential(providerAuth, new OAuthProvider("apple.com").credential(proof)));
+    }
+    return googleAccessToken().then(token => signInWithCredential(providerAuth, GoogleAuthProvider.credential(null, token)));
+  }
   return signInWithPopup(providerAuth, authProvider, browserPopupRedirectResolver);
+}
+
+/** Preload the single provider when the parent opens a confirmation step.
+ * No popup and no token request until the actual confirmation tap. */
+export function prepareParentProof(uid: string) {
+  if (!directWebSignIn) return;
+  const provider = providerFor(uid);
+  if (provider === "apple") void appleWebReady();
+  if (provider === "google") prepareGoogle();
 }
 
 /** A fresh Firebase sign-in in the helper app instance. Call `done()` once the token has been used. */
 export async function firebaseProof(provider: "google" | "apple"): Promise<{ user: User; token: string; done: () => void }> {
   const providerAuth = googleSignInAuth();
   const { user } = await firebaseSignIn(providerAuth, provider, firebaseProvider(provider, true));
-  return { user, token: await user.getIdToken(), done: () => void signOut(providerAuth).catch(() => {}) };
+  const done = () => void signOut(providerAuth).catch(() => {});
+  try { return { user, token: await user.getIdToken(), done }; }
+  catch (error) { done(); throw error; }
 }
 
 type TelegramWidget = { Login: { auth: (options: { bot_id: number; request_access?: string; lang?: string }, callback: (user: TelegramProof | false) => void) => void } };

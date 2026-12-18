@@ -10,7 +10,16 @@ blurred or cropped, no upscaling.
   bookser-scenes-sr on branch assets/bookser-sr; frame-to-frame change within 0.3 of the source, no flicker) and
   delivered at 30 fps as -2160-hevc.mp4 (3840 px HEVC Main10 hvc1: the iOS app, Apple devices, 2000+ px
   screens), -1080.mp4 (H.264 High), -720.mp4 (H.264, phones), poster .webp (1920) + -3840.webp (srcset).
-  The iOS build keeps only the HEVC files (scripts/build-ios.mjs). The cuts below are the masters.
+  The iOS build keeps HEVC and the 1080p H.264 fallback. The cuts below are the masters.
+- intro-story-* is the complete 45.6 s film, 30 fps. The six scenes share one video timeline.
+  The iOS and web packages omit the four separate, silent editing sources. Still images stay available
+  for reduced motion and for devices without a compatible decoder.
+- intro-story-{ru,kk,en}.m4a are the three 44.1 kHz mono ElevenLabs performances (Ekaterina, Azhar,
+  Vexa). IntroStory uses the chosen track as its clock, including for src/shyrak/introTiming.json.
+  To edit the mix, use scripts/shyrak-media/intro_voice.py with the extracted main takes, then the
+  retakes, then the English ending, in that order. Each input folder has MP3s and timings.json.
+  The voice-samples branches bookser-intro9, bookser-retake9, bookser-ending9 contain the recording
+  scripts. Rendering again uses provider credits and would require a new listening check.
 - scene-forest (master): home/talk loop, rec-c 20.6–23.5 s, 60 fps,
   seamless (loop point found by frame matching, 0.17 s crossfade). hq = 1920 px (HEVC CRF 21 / H.264 High CRF 18),
   lite = 1280 px H.264 CRF 22. Poster 1920 px webp q90.
@@ -27,3 +36,4 @@ blurred or cropped, no upscaling.
   scripts/shyrak-media/rig_cut.py into body (pupils and mouth painted out), pupils, mouth, the real spark,
   and the still (first paint, reduced motion). Graded in the cut (rig_cut.py --contrast 0.3 --saturation 0.22:
   gentle S-curve, livelier oranges, cream body hue kept). Geometry in src/shyrak/bookserRig.json.
+For the standalone 4K file run node scripts/shyrak-media/prepare-intro.mjs. Vite also assembles it automatically before development and release builds, with SHA-256 verification.

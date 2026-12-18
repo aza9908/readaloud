@@ -1,6 +1,7 @@
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useState } from "react";
+import { prepareParentProof } from "@/lib/parentSignIn";
 import { accountDeletionAvailable, deleteAccount } from "@/lib/accountDeletion";
 import type { LocalUser } from "@/hooks/useLocalAuth";
 import { billingEnabled, openManageSubscription } from "@/lib/purchases";
@@ -23,8 +24,7 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
     try {
       await deleteAccount(user);
       // Дальше сменится семья в useLocalAuth и откроется стартовый экран.
-    } catch (e) {
-      console.error("deleteAccount", e);
+    } catch {
       setError(c.deleteError);
       setBusy(false);
     }
@@ -62,7 +62,10 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
           </button>
         </div>
       ) : (
-        <button className="w-full mt-3 min-h-12 py-2 text-sm font-bold text-red-500" onClick={() => setConfirming(true)}>
+        <button className="w-full mt-3 min-h-12 py-2 text-sm font-bold text-red-500" onClick={() => {
+          if (!user.isAnonymous) prepareParentProof(user.uid);
+          setConfirming(true);
+        }}>
           {c.deleteAccount}
         </button>
       )}

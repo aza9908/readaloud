@@ -16,3 +16,6 @@ build-artifacts/
 /dist-dqa/
 /test-results/
 /dist-127/
+
+# Verified from the six source parts at build time
+/public/shyrak/intro-story-2160-hevc.mp4

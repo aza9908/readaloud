@@ -1,3 +1,4 @@
+import { directWebSignIn } from "@/lib/webIdentity";
 import { providerOrder } from "@/lib/parentSignIn";
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import type { Language } from "@/lib/types";
@@ -7,6 +8,15 @@ export function AppleMark() {
     <path d="M16.37 12.6c-.02-2.2 1.8-3.27 1.88-3.32-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.86-.76-1.47.02-2.83.86-3.59 2.17-1.53 2.66-.39 6.6 1.1 8.75.73 1.06 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.41 1.2-2.47-.03-.01-2.3-.88-2.3-3.5zM14.2 6.13c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.64-1.05 1.67-.92 2.66.97.08 1.96-.49 2.56-1.21z"/>
   </svg>;
 }
+export function AppleAppHint({ language }: { language: Language }) {
+  if (!directWebSignIn) return null;
+  return <p className="apple-app-hint"><AppleMark /><span>{{
+    ru: "Вход через Apple доступен в приложении Bookser на iPhone.",
+    kk: "iPhone-дағы Bookser қолданбасына Apple арқылы кіре аласыз.",
+    en: "Sign in with Apple is available in the Bookser app on iPhone.",
+  }[language]}</span></p>;
+}
+
 function GoogleMark() {
   return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
     <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.57-5.17 3.57-8.81z"/>

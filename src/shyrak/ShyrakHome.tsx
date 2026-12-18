@@ -34,7 +34,7 @@ import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { CoinMedallion, MarketButton, FlameIcon, Hourglass, LevelBadge, RoundButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
-import { introSeen, wornSkin } from "./state";
+import { introSeen, markIntroSeen, wornSkin } from "./state";
 
 const MarketModal = lazy(() => import("./MarketModal"));
 const QuestModal = lazy(() => import("./QuestModal"));
@@ -90,6 +90,11 @@ export default function ShyrakHome() {
 
   if (unavailable) return <ReaderUnavailable />;
   if (!profile || !sessions || !achievements) return <ChildSkeleton cards={2} />;
+
+  // Decode a single movie on phones. Keep the ambient fire and home controls out of the dialog.
+  if (intro) return <Suspense fallback={<div className="sh-intro" />}>
+    <IntroStory onDone={() => { markIntroSeen(); setIntro(false); }} />
+  </Suspense>;
 
   const now = new Date();
   const today = readToday(sessions, dayKey(now));
@@ -188,7 +193,6 @@ export default function ShyrakHome() {
         onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0,
           block: pickBlockReason(readerAge(profile.age), bandForBook(picked), profile.lastBookFit) }, picked); }} />}
       {quest && current && <QuestModal open={quest} onClose={() => setQuest(false)} node={current} book={book} session={session} onStart={() => { setQuest(false); open(current); }} />}
-      {intro && <IntroStory onDone={() => setIntro(false)} />}
     </Suspense>
     {user && <OwnTaleDialog uid={user.uid} open={upload} onClose={() => setUpload(false)} onCreated={id => { setAdded(id); void reloadShelf(); }} />}
     {chooser && <ReadModeChooser book={chooser} profileId={profile.id} closeLabel={c.close} onClose={() => setChooser(null)} />}

@@ -1,6 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { prepareIntro } from "./scripts/shyrak-media/prepare-intro.mjs";
+
+prepareIntro(__dirname);
 
 const BUILD_ID = new Date().toISOString().slice(0, 16).replace("T", " ");
 
