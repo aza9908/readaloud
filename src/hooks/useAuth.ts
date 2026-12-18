@@ -11,7 +11,7 @@ import {
 } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
 import { LEGACY_HOST, LOCAL_DATA } from "@/lib/localData";
-import { firebaseProvider, type AccountProvider } from "@/lib/parentSignIn";
+import { firebaseProvider, sameSiteAuth, type AccountProvider } from "@/lib/parentSignIn";
 import { useLocalAuth } from "./useLocalAuth";
 import { AUTH_ERRORS, authProblem, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
@@ -48,12 +48,9 @@ function useFirebaseAuth() {
       await signInWithPopup(auth, authProvider, browserPopupRedirectResolver);
     } catch (e) {
       const code = (e as { code?: string })?.code ?? "";
-      // Popup blocked / unsupported (in-app browsers, some mobile) → redirect.
-      if (
-        code === "auth/popup-blocked" ||
-        code === "auth/cancelled-popup-request" ||
-        code === "auth/operation-not-supported-in-this-environment"
-      ) {
+      // On a separate Firebase origin the callback cannot reliably restore
+      // the parent’s session. Never leave this page on cancellation.
+      if (sameSiteAuth() && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
         try {
           await signInWithRedirect(auth, authProvider);
           return; // page navigates away

@@ -18,6 +18,11 @@ export const AUTH_ERRORS = {
     kk: "Бұл тәсілмен кіру әзірге мүмкін емес. Басқа тәсілді таңдаңыз.",
     en: "This sign-in method is unavailable. Choose another one.",
   },
+  popup: {
+    ru: "Разрешите всплывающие окна для Bookser в Safari или Chrome и нажмите кнопку входа ещё раз.",
+    kk: "Safari немесе Chrome браузерінде Bookser үшін қалқымалы терезелерге рұқсат беріп, кіру түймесін қайта басыңыз.",
+    en: "Allow pop-ups for Bookser in Safari or Chrome and tap the sign-in button again.",
+  },
   network: {
     ru: "Нет связи с сервером. Проверьте интернет и попробуйте снова.",
     kk: "Сервермен байланыс жоқ. Интернетті тексеріп, қайталап көріңіз.",
@@ -88,6 +93,8 @@ export function providerProblem(code: string, provider: "google" | "apple"): Aut
     case "auth/popup-closed-by-user":
     case "auth/user-cancelled":
     case "auth/redirect-cancelled-by-user": return null;
+    case "auth/popup-blocked":
+    case "auth/operation-not-supported-in-this-environment": return "popup";
     case "auth/network-request-failed": return "network";
     case "auth/unauthorized-domain": return "domain";
     // Apple not switched on in Firebase (or no Services ID / key yet): say so instead of a generic failure.
@@ -103,6 +110,8 @@ export function authProblem(code: string, guest = false): AuthProblem | null {
   switch (code) {
     case "auth/cancelled-popup-request":
     case "auth/popup-closed-by-user": return null;
+    case "auth/popup-blocked":
+    case "auth/operation-not-supported-in-this-environment": return "popup";
     case "auth/network-request-failed": return "network";
     case "auth/unauthorized-domain": return "domain";
     case "auth/operation-not-allowed": return guest ? "guestDisabled" : "disabled";

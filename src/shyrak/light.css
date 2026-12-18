@@ -64,10 +64,10 @@ html[data-shell="shyrak"]:not(.dark) .sh-entry-choices small { color: #5a4430; }
 
 /* Reader: page picture, then a cream text panel. */
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after {
-  background: linear-gradient(90deg, transparent 46%, #f6ecd9cc 74%, var(--sh-bg) 88%), linear-gradient(180deg, #2a1a1044 0, transparent 16%);
+  background: linear-gradient(90deg, transparent 68%, #f6ecd95c 78%, var(--sh-bg) 89%), linear-gradient(180deg, #2a1a1044 0, transparent 16%);
 }
 @media (orientation: portrait), (max-width: 559px) {
-  html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after { background: linear-gradient(180deg, #2a1a1044 0, transparent 20%, transparent 80%, #f6ecd9aa 100%); }
+  html[data-shell="shyrak"][data-child]:not(.dark) .sh-reader-scene::after { background: linear-gradient(180deg, #2a1a1044 0, transparent 20%, transparent 90%, #f6ecd988 100%); }
 }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) { color: #4a3020; box-shadow: inset 0 -.06em #b4470c80; }
 html[data-shell="shyrak"][data-child]:not(.dark) .reader-shell .reading-canvas :is(.word-error, .word-skipped):not(.word-current) { color: #8a1a12; background: #ffe0d8; }

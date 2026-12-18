@@ -61,9 +61,9 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
     "./localData": { LOCAL_DATA: true, LEGACY_HOST: legacy },
     "./useGuidePreferences": { useGuidePreferences: () => ({ language: "ru" }) },
     "@/lib/accessCopy": {
-      AUTH_ERRORS: { restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, apple: { ru: "apple error" },
+      AUTH_ERRORS: { popup: { ru: "allow popups" }, restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, apple: { ru: "apple error" },
         appleDisabled: { ru: "apple is not switched on" }, disabled: { ru: "disabled" }, guest: { ru: "guest error" } },
-      providerProblem: (code, provider) => code === "auth/operation-not-allowed" ? (provider === "apple" ? "appleDisabled" : "disabled") : code === "auth/popup-closed-by-user" ? null : provider,
+      providerProblem: (code, provider) => code === "auth/popup-blocked" ? "popup" : code === "auth/operation-not-allowed" ? (provider === "apple" ? "appleDisabled" : "disabled") : code === "auth/popup-closed-by-user" ? null : provider,
     },
     "@/lib/parentSignIn": { firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name),
       sameSiteAuth: () => sameSite, firebaseProvider: name => ({ id: name + ".com" }) },
@@ -91,8 +91,9 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
   const load = code => {
     const module = { exports: {} };
     runInNewContext(code, {
-      module, require: name => deps[name], AbortController, localStorage: storage, window: { localStorage: storage, sessionStorage: storage, setTimeout, clearTimeout },
-      document: { createElement: () => ({}), head: { append: tag => warmed.push(tag.href) } },
+      module, require: name => deps[name], AbortController, localStorage: storage, window: { location: { host: "bookser.example" }, localStorage: storage, sessionStorage: storage, setTimeout, clearTimeout },
+      fetch: async (url, options) => { warmed.push(url); assert.equal(options.credentials, "omit"); },
+      document: { querySelector: () => null, createElement: () => ({}), head: { append: tag => warmed.push(tag.href ?? tag.src) } },
     });
     return module.exports;
   };
@@ -116,7 +117,12 @@ test("VPS session is ready even if the Google iframe never answers, and warm-up 
   f.firebase.prepareWebSignIn();
   assert.equal(f.auths.get(helper).opts.persistence, "session");
   assert.equal(f.auths.get(helper).opts.popupRedirectResolver, "resolver");
-  assert.deepEqual(f.warmed, ["https://fixture.firebaseapp.com","https://apis.google.com","https://accounts.google.com"]);
+  await tick();
+  assert.deepEqual(f.warmed, [
+    "https://fixture.firebaseapp.com", "https://apis.google.com", "https://accounts.google.com", "https://identitytoolkit.googleapis.com",
+    "https://fixture.firebaseapp.com/__/auth/experiments.js", "https://fixture.firebaseapp.com/__/auth/handler.js",
+    "https://apis.google.com/js/api.js",
+  ]);
   assert.equal(f.calls.filter(c => c === "ready:" + helper).length, 1);
   assert.equal(f.view().busy, false);
 });
@@ -251,4 +257,34 @@ test("the way back from an Apple redirect shows «Входим…» until the fa
   assert.equal(f.view().user.uid, "parent");
   assert.equal(f.view().signingIn, false);
   assert.ok(f.calls.includes("parent:apple"));
+});
+
+test("a blocked third-party popup keeps the current family on this page and does not leave a redirect marker", async () => {
+  for (const provider of ["apple", "google"]) {
+    const active = { uid: "guest", isAnonymous: true };
+    const f = fixture({ active, signIn: async () => { throw { code: "auth/popup-blocked" }; } });
+    f.view(); f.session.resolve(); await tick();
+    await f.view().login(provider);
+    assert.equal(f.view().user.uid, "guest");
+    assert.equal(f.view().busy, false);
+    assert.equal(f.view().signingIn, false);
+    assert.equal(f.view().error, "allow popups");
+    assert(!f.values.has(redirect));
+    assert(!f.calls.some(s => /^(exchange|leave):/.test(s)));
+  }
+});
+
+test("native Apple and Google exchange exactly one Firebase proof and preserve the guest library", async () => {
+  for (const provider of ["apple", "google"]) {
+    const active = { uid: "guest", isAnonymous: true };
+    const f = fixture({ active, native: true, signIn: async (_, name) => {
+      assert.equal(name, provider);
+      return { user: user("parent") };
+    } });
+    f.view(); f.session.resolve(); await tick();
+    await f.view().login(provider);
+    assert.equal(f.view().user.uid, "parent");
+    assert.deepEqual(f.view().families.map(family => family.uid), ["guest", "parent"]);
+    assert.deepEqual(f.calls, ["session", "exchange:parent", "parent:" + provider]);
+  }
 });

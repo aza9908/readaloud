@@ -1,5 +1,5 @@
 import { illustrationsForEdition } from "./editorialEditions";
-import { assignedImage } from "./pageOriginals";
+import { assignedImage, editionPictures } from "./pageOriginals";
 import { subjectPicture } from "./passageSubjects";
 import { passageWords } from "./passageText";
 import type { StoryArt } from "./storyArt";
@@ -32,7 +32,7 @@ function pageInitial(passage: string, index: number, language: Language): PageIn
     language, pageNumber: index + 1, seed, letter, excerpt };
 }
 
-type IllustratedBook = Pick<Book, "pages" | "language" | "title"> &
+type IllustratedBook = { [editionPictures]?: Book["pageImages"] } & Pick<Book, "pages" | "language" | "title"> &
   Partial<Pick<Book, "id" | "origin" | "coverEmoji" | "pageImages" | "sourcePages" | "sourceTitle">>;
 const cache = new WeakMap<IllustratedBook, PageIllustration[]>();
 
@@ -47,13 +47,13 @@ export function pageIllustrations(book: IllustratedBook): PageIllustration[] {
   const seenArt = new Set(scenes.flatMap(scene => scene ? [scene.id] : []));
   // A library scene can deliberately span several pages of a fable.
   // Imported books can repeat a generic cover, so still dedupe those.
-  const curated = book.id?.startsWith("bookser-library-");
+  const curated = !!book[editionPictures] || book.id?.startsWith("bookser-library-");
   const seenUrls = new Set<string>();
   const pictures = book.pages.map((passage, index) => {
     const initial = pageInitial(passage, index, book.language);
     const art = scenes[index] ?? subjectPicture(text[index], book.language, seenArt) ?? initial;
     seenArt.add(art.id);
-    const url = assignedImage(book, book.pageImages?.[index]);
+    const url = book[editionPictures]?.[index] ?? assignedImage(book, book.pageImages?.[index]);
     const originals = url && (curated || !seenUrls.has(url)) ? [url] : [];
     if (url) seenUrls.add(url);
     return { originals, art, initial };

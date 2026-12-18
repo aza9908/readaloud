@@ -76,22 +76,50 @@ export function googleSignInAuth() {
 
 let prepared = false;
 
+// On desktop Firebase normally downloads the GAPI loader *after* the tap.
+// Prepare its iframe library in the background before user activation can
+// expire. Safari/mobile already do this during authStateReady. No sign-in,
+// popup or OAuth state is created here. The SDK can still retry on failure.
+function preparePopupLibrary() {
+  const browser = window as Window & {
+    gapi?: { load?: (module: string, callback: () => void) => void; iframes?: unknown };
+  };
+  if (browser.gapi?.iframes || config.authDomain === window.location.host) return;
+  const src = "https://apis.google.com/js/api.js";
+  const load = () => browser.gapi?.load?.("gapi.iframes", () => {});
+  if (browser.gapi?.load) return load();
+  if (document.querySelector('script[src^="' + src + '"]')) return;
+  const script = document.createElement("script");
+  script.src = src;
+  script.async = true;
+  script.onload = load;
+  document.head.append(script);
+}
+
 /** Start the isolated Firebase helper when sign-in is offered. Opening
  * the popup still requires the parent's tap. The iOS app uses native sheets. */
 export function prepareWebSignIn() {
-  if (prepared || isNativeApp || !LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return;
+  if (prepared || !config.authDomain || isNativeApp || !LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return;
   try {
     const helper = googleSignInAuth();
     prepared = true;
-    void helper.authStateReady().catch(() => { prepared = false; });
+    void helper.authStateReady().then(preparePopupLibrary).catch(() => { prepared = false; });
     // On desktop the SDK waits for the tap to start its helper. Reuse
     // connections to the provider and the Google API loader if possible.
-    for (const host of [config.authDomain, "apis.google.com", "accounts.google.com"]) {
+    for (const host of [config.authDomain, "apis.google.com", "accounts.google.com", "identitytoolkit.googleapis.com"]) {
       if (!host) continue;
       const link = document.createElement("link");
       link.rel = "preconnect";
       link.href = "https://" + host;
       document.head.append(link);
+    }
+    // Only cache public static assets. The handler page itself must always
+    // be requested by Firebase with the current one-time authorization state.
+    if (config.authDomain === window.location.host) return; // the local proxy always sends no-store
+    for (const asset of ["experiments.js", "handler.js"]) {
+      void fetch("https://" + config.authDomain + "/__/auth/" + asset, {
+        mode: "no-cors", credentials: "omit", referrerPolicy: "no-referrer",
+      }).catch(() => {});
     }
   } catch { /* An optional warm-up must never block the guest or provider button. */ }
 }

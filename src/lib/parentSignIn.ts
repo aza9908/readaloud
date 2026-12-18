@@ -8,13 +8,13 @@
  *
  * Apple and Telegram stay hidden on the website until they are configured, so the site never
  * shows a button that cannot work:
- *   VITE_APPLE_WEB_SIGNIN=1  — Apple provider enabled in Firebase Auth with a web Services ID
+ *   VITE_APPLE_WEB_SIGNIN=1  — force Apple web on. 0 disables it. By default, check web readiness
  *                              (VITE_APPLE_SIGN_IN=1 is the older name and still works)
  *   VITE_TELEGRAM_BOT_ID=123 — numeric id of the bot whose domain is set in BotFather
  * In the iPhone app «Войти через Apple» is always shown (App Store rule 4.8).
  *
  * Where Google and Apple open on the website depends on VITE_FIREBASE_AUTH_DOMAIN. With the
- * default (readai-4f87b.firebaseapp.com) the popup shows Firebase's own page and Google says
+ * fallback (readai-4f87b.firebaseapp.com) the popup shows Firebase's own page and Google says
  * «to continue to readai-4f87b.firebaseapp.com». With bookser.airl.kz (nginx proxies /__/auth/
  * and /__/firebase/init.json to Firebase, deploy/bookser-firebase-auth.conf) the parent only
  * sees bookser.airl.kz, and the sign-in runs as a same-tab redirect: Safari and iOS WebKit
@@ -40,7 +40,8 @@ import { isNativeApp } from "./platform";
 export type AccountProvider = "google" | "apple" | "telegram";
 export type TelegramProof = { id: number; first_name?: string; last_name?: string; username?: string; photo_url?: string; auth_date: number; hash: string };
 
-export const APPLE_SIGN_IN = isNativeApp || import.meta.env.VITE_APPLE_WEB_SIGNIN === "1" || import.meta.env.VITE_APPLE_SIGN_IN === "1";
+export const appleWebFlag = import.meta.env.VITE_APPLE_WEB_SIGNIN || import.meta.env.VITE_APPLE_SIGN_IN;
+export const APPLE_SIGN_IN = isNativeApp || appleWebFlag === "1";
 
 /** iPhone, iPad (iPadOS reports «Macintosh» with touch) and Mac: «Войти через Apple» goes first there. */
 export function appleDevice(): boolean {
@@ -96,7 +97,9 @@ async function nativeSignIn(providerAuth: Auth, provider: "google" | "apple"): P
     ? await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true, scopes: ["email", "name"] })
     : await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true });
   const idToken = result.credential?.idToken;
-  if (!idToken) throw Object.assign(new Error("native-sign-in-no-token"), { code: "auth/no-credential" });
+  if (!idToken || (provider === "apple" && !result.credential?.nonce)) {
+    throw Object.assign(new Error("native-sign-in-no-credential"), { code: "auth/no-credential" });
+  }
   const credential = provider === "apple"
     ? new OAuthProvider("apple.com").credential({ idToken, rawNonce: result.credential?.nonce })
     : GoogleAuthProvider.credential(idToken, result.credential?.accessToken);

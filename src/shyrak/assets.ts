@@ -8,7 +8,7 @@
  * bookser-scenes-sr; no added flicker: frame-to-frame change stays within 0.3 of the source's) and the
  * renditions are: UHD (3840 px, HEVC Main10 hvc1) for the iOS app, Apple devices and screens of 2000+ device
  * px; HQ (1920 px, H.264 High) for other large screens; lite (1280 px, H.264) for phones and slow
- * connections. 30 fps (the forest loop was 60 fps; 30 halves the SR work and reads the same). Posters:
+ * connections. 30 fps for the intro, 25 fps for the forest. Posters:
  * 1920 px for the first paint, 3840 px through srcset on large screens.
  */
 import { isIOSApp, isNativeApp } from "@/lib/platform";
@@ -25,7 +25,7 @@ const scene = (name: string): SceneMedia => ({
 });
 
 export const SHYRAK_ASSETS = {
-  /** Home and talk: the night forest with the campfire and the live Shyraq (2.7 s seamless loop, 30 fps). */
+  /** Home and talk: the night forest with the campfire and the live Shyraq (5.68 s, 25 fps, clean poses 7…78…8). */
   forest: scene("scene-forest"),
   /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),

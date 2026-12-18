@@ -14,7 +14,7 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell {
 .sh-mode-scene { position: fixed; inset: 0 auto 0 0; width: var(--mode-scene); overflow: hidden; background: #0b0f17; z-index: 0; }
 .sh-mode-scene img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sh-mode-scene::after { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent 46%, color-mix(in srgb, var(--sh-bg) 80%, transparent) 74%, var(--sh-bg) 88%); }
+  background: linear-gradient(90deg, transparent 68%, color-mix(in srgb, var(--sh-bg) 36%, transparent) 78%, var(--sh-bg) 89%); }
 html[data-shell="shyrak"] main.mode-shell.sh-mode-shell > :not(.sh-mode-scene) { position: relative; z-index: 1; min-width: 0; }
 
 /* Head: back, the mode and the title, A− / A+ — one row on the page colour. */
@@ -62,7 +62,7 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-done { align-self:
     padding: var(--pad-t) var(--pad-r) 0 max(14px, env(safe-area-inset-left)); }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-top { order: 1; }
   .sh-mode-scene { position: relative; order: 2; inset: auto; width: auto; height: 34svh; flex: none; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1); border-radius: 0 0 24px 24px; }
-  .sh-mode-scene::after { background: linear-gradient(180deg, transparent 70%, var(--sh-bg) 100%); }
+  .sh-mode-scene::after { background: linear-gradient(180deg, transparent 88%, var(--sh-bg) 100%); }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-page { order: 3; overflow: visible; flex: 1 0 auto; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .tale-note { order: 4; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls { order: 5; position: sticky; bottom: 0; margin: 0 calc(var(--pad-r) * -1) 0 calc(max(14px, env(safe-area-inset-left)) * -1);
@@ -93,4 +93,14 @@ html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-done { align-self:
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-title h1 { font-size: 16px; overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > button, html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { min-height: 44px; }
   html[data-shell="shyrak"] main.mode-shell.sh-mode-shell .mode-controls > :is(.mode-prev, .mode-next.btn-ghost) { width: 48px; }
+}
+
+/* A diagram is a whole plate. Never crop its edges under the title or the controls. */
+.sh-mode-scene img[src^="data:image/svg+xml"] {
+  object-fit: contain; box-sizing: border-box;
+  padding: 4% 16% 4% 4%;
+  background: var(--sh-bg);
+}
+@media (orientation: portrait), (max-width: 559px) {
+  .sh-mode-scene img[src^="data:image/svg+xml"] { padding: 0 2% 1svh; }
 }
