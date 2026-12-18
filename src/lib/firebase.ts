@@ -1,11 +1,12 @@
 import { getApps, initializeApp } from "firebase/app";
 import {
   browserLocalPersistence, browserPopupRedirectResolver, browserSessionPersistence, getAuth, GoogleAuthProvider,
-  indexedDBLocalPersistence, initializeAuth,
+  indexedDBLocalPersistence, inMemoryPersistence, initializeAuth,
 } from "firebase/auth";
 import { getFirestore, initializeFirestore } from "firebase/firestore";
 import { LEGACY_HOST, LOCAL_DATA } from "./localData";
 import { isNativeApp } from "./platform";
+import { directWebSignIn, prepareGoogle } from "./webIdentity";
 
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -66,7 +67,12 @@ export function googleSignInAuth() {
   const existing = getApps().find(candidate => candidate.name === name);
   if (existing) return getAuth(existing);
   const helper = initializeApp(config, name);
-  if (isNativeApp) return initializeAuth(helper, { persistence: indexedDBLocalPersistence });
+  // Native sheets only need this temporary user until the server exchange.
+  // The durable iOS session lives in Preferences, independent of WebKit's DB.
+  if (isNativeApp) return initializeAuth(helper, { persistence: inMemoryPersistence });
+  // The production website uses direct credentials. Registering the popup
+  // resolver here would eagerly start Firebase's auth iframe on mobile.
+  if (directWebSignIn) return initializeAuth(helper, { persistence: browserSessionPersistence });
   // This temporary web identity only lives through the popup/redirect.
   // Its sign-in must not queue behind a blocked legacy IndexedDB upgrade.
   return initializeAuth(helper, {
@@ -100,6 +106,7 @@ function preparePopupLibrary() {
  * the popup still requires the parent's tap. The iOS app uses native sheets. */
 export function prepareWebSignIn() {
   if (prepared || !config.authDomain || isNativeApp || !LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return;
+  if (directWebSignIn) return prepareGoogle();
   try {
     const helper = googleSignInAuth();
     prepared = true;

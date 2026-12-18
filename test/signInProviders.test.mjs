@@ -32,34 +32,45 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transform } from "esbuild";
 
-const compiled = await Promise.all(["lib/parentSignIn", "hooks/useAppleSignIn"].map(async path =>
+const compiled = await Promise.all(["lib/parentSignIn", "hooks/useAppleSignIn", "lib/webIdentity"].map(async path =>
   (await transform(readFileSync(new URL("../src/" + path + ".ts", import.meta.url), "utf8"), {
     loader: "ts", format: "cjs", supported: { "dynamic-import": false },
-    define: { "import.meta.env": JSON.stringify({ VITE_FIREBASE_AUTH_DOMAIN: "fixture.firebaseapp.com", VITE_FIREBASE_API_KEY: "fixture" }) },
+    define: { "import.meta.env": JSON.stringify({ VITE_FIREBASE_AUTH_DOMAIN: "bookser.example", VITE_FIREBASE_API_KEY: "fixture", VITE_GOOGLE_WEB_CLIENT_ID: "test.apps.googleusercontent.com" }) },
   })).code));
 
-function providers({ native = false, flag, authUri, credential } = {}) {
+function providers({ native = false, flag, authUri, credential, google, apple, document, firebase, onSheet } = {}) {
   const calls = [];
   let available;
   const deps = {
     "./platform": { isNativeApp: native }, "@/lib/platform": { isNativeApp: native },
+    "./appAddress": { bookserOrigin: "https://bookser.example" },
     "@/lib/appAddress": { bookserOrigin: "https://bookser.example" },
+    "./firebase": { googleSignInAuth: () => "helper" },
     react: { useState(v) { available = v; return [v, value => { available = value; }]; }, useEffect: fn => fn() },
     "@capacitor-firebase/authentication": { FirebaseAuthentication: {
-      signInWithApple: async options => { calls.push({ ...options, scopes: [...options.scopes] }); return { credential }; },
+      signInWithApple: async options => { calls.push({ ...options, scopes: [...options.scopes] }); return { credential: onSheet ? onSheet("apple") : credential }; },
+      signInWithGoogle: async options => { calls.push({ ...options }); return { credential: onSheet ? onSheet("google") : credential }; },
     } },
-    "firebase/auth": {
+    "firebase/auth": firebase ?? {
+      GoogleAuthProvider: class {
+        static credential(id, access) { return { id, access }; }
+        setCustomParameters() {}
+      },
+      signOut: async value => { calls.push("out:" + value); },
       OAuthProvider: class {
         constructor(name) { assert.equal(name, "apple.com"); }
+        addScope() {}
+        setCustomParameters() {}
         credential(value) { return { ...value }; }
       },
-      signInWithCredential: async (auth, proof) => { calls.push(proof); return { user: auth }; },
+      signInWithCredential: async (auth, proof) => { calls.push(proof); return { user: { uid: auth, getIdToken: async () => "firebase-proof" } }; },
     },
   };
   function load(code) {
     const module = { exports: {} };
     runInNewContext(code, {
       module, require: name => deps[name], location: { origin: "https://bookser.example" },
+      crypto, TextEncoder, document: document ?? {documentElement:{lang:"ru"}}, google, AppleID: { auth: apple },
       AbortController, URL, setTimeout, clearTimeout, navigator: { userAgent: "iPhone" },
       async fetch(_, options) {
         calls.push({ body: JSON.parse(options.body), credentials: options.credentials });
@@ -68,10 +79,11 @@ function providers({ native = false, flag, authUri, credential } = {}) {
     });
     return module.exports;
   }
+  const identity = deps["./webIdentity"] = deps["@/lib/webIdentity"] = load(compiled[2]);
   const flow = load(compiled[0]);
   deps["@/lib/parentSignIn"] = { ...flow, appleWebFlag: flag };
   const { useAppleSignIn } = load(compiled[1]);
-  return { calls, flow, useAppleSignIn, available: () => available };
+  return { calls, flow, identity, useAppleSignIn, available: () => available };
 }
 
 test("iPhone opens Apple before Google and passes its exact raw nonce to Firebase", async () => {
@@ -81,7 +93,7 @@ test("iPhone opens Apple before Google and passes its exact raw nonce to Firebas
   assert.deepEqual([...f.flow.providerOrder()], ["apple", "google"]);
   await f.flow.firebaseSignIn("auth", "apple");
   assert.deepEqual(f.calls, [{ skipNativeAuth: true, scopes: ["email", "name"] }, { idToken: "id", rawNonce: "raw" }]);
-  for (const credential of [{ idToken: "id" }, { nonce: "raw" }]) {
+  for (const credential of [{ idToken: "id" }, { nonce: "raw" }, { idToken: "id", nonce: "raw", providerId: "google.com" }]) {
     const broken = providers({ native: true, credential });
     await assert.rejects(broken.flow.firebaseSignIn("auth", "apple"), { code: "auth/no-credential" });
     assert.equal(broken.calls.length, 1);
@@ -89,9 +101,9 @@ test("iPhone opens Apple before Google and passes its exact raw nonce to Firebas
 });
 
 test("Apple web readiness requires an actual Services ID and the configured return URL", async () => {
-  const callback = "https://fixture.firebaseapp.com/__/auth/handler";
+  const callback = "https://bookser.example/__/auth/handler";
   const good = "https://appleid.apple.com/auth/authorize?client_id=kz.bookser.web&redirect_uri=" + encodeURIComponent(callback);
-  for (const authUri of [undefined, "broken", good.replace(".web", ".app"), good.replace("fixture", "other"),
+  for (const authUri of [undefined, "broken", good.replace(".web", ".app"), good.replace("bookser.example", "other"),
     good.replace("apple.com", "apple.com.invalid"), good]) {
     const f = providers({ authUri });
     f.useAppleSignIn(); f.useAppleSignIn();
@@ -105,4 +117,188 @@ test("Apple web readiness requires an actual Services ID and the configured retu
   disabled.useAppleSignIn();
   assert.equal(disabled.calls.length, 0);
   assert.equal(disabled.available(), false);
+});
+
+test("GIS asks for identity scopes only, authenticates through Firebase once, and works for a fresh proof", async () => {
+  const requests = [];
+  const google = { accounts: { oauth2: { initTokenClient(options) {
+    requests.push(options);
+    return { requestAccessToken() { options.callback({ access_token: "access" }); } };
+  } } } };
+  const f = providers({ google });
+  const signIn = f.flow.firebaseSignIn("auth", "google");
+  assert.equal(requests.length, 1, "the provider opens during click activation");
+  await signIn;
+  const { token, done } = await f.flow.firebaseProof("google");
+  assert.equal(token, "firebase-proof");
+  done();
+  assert.equal(requests.length, 2);
+  for (const req of requests) {
+    assert.equal(req.client_id, "test.apps.googleusercontent.com");
+    assert.equal(req.scope, "openid email profile");
+    assert.equal(req.prompt, "select_account");
+    assert.equal(req.include_granted_scopes, false);
+  }
+  assert.deepEqual(f.calls, [{ id: null, access: "access" }, { id: null, access: "access" }, "out:helper"]);
+});
+
+test("closed, blocked and denied Google sign-ins never authenticate the family", async () => {
+  for (const [kind, error] of [
+    ["popup_closed", "popup-closed-by-user"], ["popup_failed_to_open", "popup-blocked"],
+    ["access_denied", "user-cancelled"], ["no_token", "no-credential"],
+  ]) {
+    const f = providers({ google: { accounts: { oauth2: { initTokenClient(options) {
+      return { requestAccessToken() {
+        if (kind.startsWith("popup")) options.error_callback({ type:kind });
+        else options.callback({ error: kind });
+        options.callback({ access_token: "late" });
+      } };
+    } } } } });
+    await assert.rejects(f.flow.firebaseSignIn("auth", "google"), { code:"auth/" + error });
+    assert.equal(f.calls.length, 0);
+  }
+});
+
+test("failed GIS script loads are deduplicated and retryable", async () => {
+  let scripts = 0;
+  const f = providers({ document: {
+    createElement: () => ({ remove() {} }),
+    head: { append(script) {
+      assert.equal(script.src, "https://accounts.google.com/gsi/client");
+      scripts++;
+      queueMicrotask(() => script.onerror());
+    } },
+  } });
+  f.identity.prepareGoogle();
+  f.identity.prepareGoogle();
+  await assert.rejects(f.flow.firebaseSignIn("auth", "google"), { code: "auth/network-request-failed" });
+  assert.equal(scripts, 1);
+  await assert.rejects(f.flow.firebaseSignIn("auth", "google"), { code: "auth/network-request-failed" });
+  assert.equal(scripts, 2);
+});
+
+test("Apple web validates state and supplies the unhashed nonce only to Firebase", async () => {
+  const callback = "https://bookser.example/__/auth/handler";
+  const authUri = "https://appleid.apple.com/auth/authorize?client_id=kz.bookser.web&redirect_uri=" + encodeURIComponent(callback);
+  const requests = [];
+  let wrongState = false;
+  const apple = {
+    init(options) { requests.push(options); },
+    async signIn() { return { authorization: { state: wrongState ? "old" : requests.at(-1).state, id_token:"signed" } }; },
+  };
+  const f = providers({ authUri, apple });
+  await f.flow.firebaseSignIn("auth", "apple");
+  assert.equal(f.calls[1].idToken, "signed");
+  const nonce = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(f.calls[1].rawNonce))).toString("hex");
+  assert.equal(requests[0].nonce,nonce);
+  assert.equal(requests[0].usePopup,true);
+  assert.equal(requests[0].clientId,"kz.bookser.web");
+  assert.equal(requests[0].redirectURI,callback);
+  wrongState = true;
+  await assert.rejects(f.flow.firebaseSignIn("auth", "apple"), { code:"auth/no-credential" });
+  assert.notEqual(requests[0].nonce,requests[1].nonce);
+  assert.notEqual(requests[0].state,requests[1].state);
+  assert.equal(f.calls.length,2);
+});
+
+test("iOS reauthentication always uses a new native proof and clears the temporary user", async () => {
+  let attempt = 0;
+  const f = providers({ native: true, onSheet: provider => {
+    attempt++;
+    return { idToken: provider + attempt, providerId: provider + ".com", nonce: "nonce" + attempt, accessToken: "opaque" };
+  } });
+  for (const name of ["apple", "apple", "google"]) {
+    const result = await f.flow.firebaseProof(name);
+    assert.equal(result.token, "firebase-proof");
+    result.done();
+  }
+  assert.deepEqual(f.calls, [
+    { skipNativeAuth:true, scopes:["email", "name"] }, { idToken:"apple1",rawNonce:"nonce1" }, "out:helper",
+    { skipNativeAuth:true, scopes:["email", "name"] }, { idToken:"apple2",rawNonce:"nonce2" }, "out:helper",
+    { skipNativeAuth:true }, { id:"google3",access:"opaque" }, "out:helper",
+  ]);
+});
+
+// The production Firebase SDK is exercised with fake identity responses. The
+// fetch shim goes in before the first require because the Node SDK caches it.
+import { createRequire } from "node:module";
+const nodeRequire = createRequire(import.meta.url);
+test("iPhone credentials use the Firebase IDP API and preserve the raw nonce through the SDK", async () => {
+  const original = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options) => {
+    const { origin, pathname } = new URL(url);
+    assert.equal(origin, "https://identitytoolkit.googleapis.com");
+    if (pathname === "/v1/accounts:lookup") return Response.json({ users:[{ localId: "parent" }] });
+    assert.equal(pathname, "/v1/accounts:signInWithIdp");
+    requests.push(Object.fromEntries(new URLSearchParams(JSON.parse(options.body).postBody)));
+    return Response.json({ localId:"parent", idToken:"firebase-proof", refreshToken:"refresh", expiresIn:"3600" });
+  };
+  try {
+    const { initializeApp, deleteApp } = nodeRequire("firebase/app");
+    const firebase = nodeRequire("firebase/auth");
+    const app = initializeApp({ projectId:"fixture", apiKey:"test", authDomain:"bookser.example" }, "native-test");
+    try {
+      const auth = firebase.initializeAuth(app, { persistence: firebase.inMemoryPersistence });
+      const f = providers({ native:true, firebase, onSheet: name => name === "apple"
+        ? { providerId: "apple.com", idToken:"from-apple", nonce:"apple-nonce", authorizationCode:"private-code" }
+        : { providerId: "google.com", idToken:"from-google", accessToken:"google-token" } });
+      for (const name of ["apple","google"]) {
+        const result = await f.flow.firebaseSignIn(auth, name);
+        assert.equal(result.user.uid,"parent");
+        assert.equal(await result.user.getIdToken(),"firebase-proof");
+        await firebase.signOut(auth);
+      }
+      assert.deepEqual(requests, [
+        { id_token: "from-apple", providerId:"apple.com", nonce:"apple-nonce" },
+        { id_token: "from-google", access_token:"google-token", providerId:"google.com" },
+      ]);
+    } finally { await deleteApp(app); }
+  } finally { globalThis.fetch = original; }
+});
+
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, useEffect } from "react";
+import { PROFILE_COPY } from "../src/lib/profileCopy.ts";
+import { GUIDE_SETTINGS_COPY } from "../src/lib/readerCopy.ts";
+import { LANGUAGES } from "../src/lib/types.ts";
+
+test("native first launch offers Apple before Google, guest, language and replay without a full-page loader", async () => {
+  const [buttons, welcome] = await Promise.all(["components/ProviderButtons", "pages/LandingPage"].map(async path =>
+    (await transform(readFileSync(new URL("../src/" + path + ".tsx", import.meta.url), "utf8"), {
+      loader: "tsx", format: "cjs", jsx: "automatic",
+    })).code));
+  for (const language of ["ru", "kk", "en"]) {
+    const account = providers({ native:true });
+    const blank = () => null;
+    const deps = {
+      react: { ...nodeRequire("react"), useLayoutEffect: useEffect },
+      "react/jsx-runtime": nodeRequire("react/jsx-runtime"), "lucide-react": nodeRequire("lucide-react"),
+      "@/lib/platform": { isNativeApp:true }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
+      "@/lib/parentSignIn": account.flow, "@/lib/webIdentity": account.identity,
+      "@/lib/profileCopy": { PROFILE_COPY }, "@/lib/readerCopy": { GUIDE_SETTINGS_COPY }, "@/lib/types": { LANGUAGES },
+      "@/hooks/useAppleSignIn": account, "@/hooks/useGuideVoice": { useGuideVoice: () => ({}) },
+      "@/components/GuidePreferences": { GuideSettingsButton:blank, useGuidePreferences: () => ({ language }) },
+      "@/components/ReadingWorld": { BookserWordmark:blank }, "@/components/ThemeToggle": { ThemeToggle:blank },
+      "@/components/ShyraqAvatar": { ShyraqAvatar:blank },
+    };
+    function load(code) {
+      const module = { exports:{} };
+      runInNewContext(code, { module, require: name => deps[name], window:{location:{origin:"capacitor://localhost"}} });
+      return module.exports;
+    }
+    deps["@/components/ProviderButtons"] = load(buttons);
+    const Page = load(welcome).default;
+    const html = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:false, signingIn:false } }));
+    assert.match(html,/data-step="sign-in"/);
+    assert.match(html,/sign-in-apple.*sign-in-google/s);
+    assert.ok(html.includes(PROFILE_COPY[language].apple));
+    assert.ok(html.includes(PROFILE_COPY[language].google));
+    assert.ok(html.includes("world-primary") && html.includes("guide-replay"));
+    for (const opt of LANGUAGES) assert.ok(html.includes(opt.label));
+    assert.doesNotMatch(html,/apple-app-hint|sign-in-progress|shyraq-listen-hero|disabled=""/);
+    const pending = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:true, signingIn:true } }));
+    assert.doesNotMatch(pending,/sign-in-progress/);
+    assert.match(pending,/sign-in-apple[^>]*disabled/);
+  }
 });

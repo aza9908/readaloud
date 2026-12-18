@@ -114,6 +114,15 @@
 .guide-landing[data-step="sign-in"] .guide-landing-copy { gap: 16px; }
 .sign-in-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
 .sign-in-stack > button { margin: 0 0 4px; }
+.sign-in-stack.guest-sign-in {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  max-width: 42rem; margin: 0 auto 1rem; align-items: center;
+}
+.sign-in-stack .apple-app-hint {
+  display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0; padding: 0 .5rem;
+  color: var(--text-soft); font: 600 .9375rem/1.35 var(--font-display); text-align: start; text-wrap: pretty;
+}
+.apple-app-hint svg { flex: none; }
 .guide-landing .sign-in-stack .world-primary {
   min-height: 56px; padding: 8px 20px; border-radius: 16px; font-size: 1.125rem; gap: 12px;
   box-shadow: 0 4px 0 var(--ember), 0 12px 20px -12px rgb(212 82 10 / .6);
@@ -162,6 +171,8 @@
   .guide-landing-copy { grid-area: copy; align-self: start; }
   .guide-landing[data-step="sign-in"] { grid-template-areas: "art copy"; }
   .guide-landing[data-step="sign-in"] .guide-landing-copy { align-self: center; max-width: 28rem; }
+  .guide-landing[data-native][data-step="sign-in"] { grid-template-areas: "languages copy" "art copy"; }
+  .guide-landing[data-native][data-step="sign-in"] .guide-landing-art { align-self: start; }
   .guide-bubble::before { left: -.66rem; top: 2.4rem; transform: rotate(-45deg); }
 }
 @media (max-height: 30rem) and (orientation: landscape) {
@@ -174,6 +185,20 @@
   .guide-landing .sign-in-stack { gap: 8px; }
   .guide-landing .sign-in-stack .world-primary, .sign-in-provider { min-height: 48px; }
   .sign-in-links > .bar-link { min-height: 44px; }
+}
+/* Keep all three native choices above the fold on a small iPhone. */
+.guide-landing[data-native][data-step="sign-in"] { padding-bottom: 0; }
+@media (max-height: 46rem) and (orientation: portrait) {
+  .guide-landing[data-native][data-step="sign-in"] { --shyraq: clamp(5rem, 14vh, 7rem); gap: 8px; }
+  .guide-landing[data-native][data-step="sign-in"] .guide-bubble { min-height: 0; gap: 4px; padding: 10px 12px; }
+  .guide-landing[data-native][data-step="sign-in"] .guide-bubble h1 { font-size: 1.375rem; }
+  .guide-landing[data-native][data-step="sign-in"] .guide-bubble p { font-size: .9375rem; line-height: 1.3; }
+  .guide-landing[data-native] .sign-in-stack :is(.world-primary, .sign-in-provider) { min-height: 48px; }
+}
+@media (max-height: 46rem) {
+  .guide-landing[data-native][data-step="sign-in"] .guide-landing-copy { gap: 12px; }
+  .guide-landing[data-native] .sign-in-stack { gap: 8px; }
+  .guide-landing[data-native] .sign-in-links > .bar-link { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .shyraq-listen-hero .shyraq-listen-icon { animation: none; }
@@ -1110,14 +1135,3 @@
   .reader-command-group .reader-jump:not(.reader-cancel) { min-width: 3rem; padding-inline: .25rem; font-size: .75rem; }
   .reader-command-group .reader-paused-actions :is(.reader-tile, .guide-settings-button) { font-size: .75rem; }
 }
-
-/* «Входим…»: Bookser over the welcome page while Google or Apple sign the parent in (also on the way
-   back from the same-tab redirect), so the family never sees a blank page or Firebase's loader. */
-.sign-in-progress { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 12px;
-  padding: 24px; text-align: center; background: var(--canvas, #fdf3e3); }
-.sign-in-progress-title { margin: 8px 0 0; color: var(--ink); font: 800 1.75rem/1.2 var(--font-display); }
-.sign-in-progress-hint { margin: 0; color: var(--muted); font: 600 1.0625rem/1.4 var(--font-system, inherit); }
-@media (prefers-reduced-motion: no-preference) {
-  .sign-in-progress { animation: sign-in-fade .2s ease-out both; }
-}
-@keyframes sign-in-fade { from { opacity: 0; } }

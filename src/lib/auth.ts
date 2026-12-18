@@ -7,7 +7,8 @@
  * лет ответа не знал (город рождения, девичья фамилия матери, первая работа).
  */
 
-import { reauthenticateWithPopup, browserPopupRedirectResolver } from "firebase/auth";
+import { GoogleAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, browserPopupRedirectResolver } from "firebase/auth";
+import { directWebSignIn, googleAccessToken } from "./webIdentity";
 import { firebaseProof, providerFor, telegramProof } from "./parentSignIn";
 import { currentLocalUser } from "@/hooks/useLocalAuth";
 import { auth, googleProvider } from "./firebase";
@@ -36,5 +37,8 @@ export async function reauthenticateParent(): Promise<void> {
   }
   const user = auth.currentUser;
   if (!user || !hasParentSignIn()) throw new Error("Parent account verification is unavailable.");
-  await reauthenticateWithPopup(user, googleProvider, browserPopupRedirectResolver);
+  if (directWebSignIn) {
+    const token = await googleAccessToken();
+    await reauthenticateWithCredential(user, GoogleAuthProvider.credential(null, token));
+  } else await reauthenticateWithPopup(user, googleProvider, browserPopupRedirectResolver);
 }

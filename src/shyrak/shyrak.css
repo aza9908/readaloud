@@ -36,8 +36,6 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   filter: saturate(1.92) brightness(1.085) contrast(.97);
   transition: none;
 }
-.sh-intro-layer .sh-scene-media { filter: saturate(1.35) brightness(1.055); }
-.sh-intro-layer .sh-scene-media[src*="scene-forest"] { filter: saturate(1.92) brightness(1.085) contrast(.97); }
 /* The recorded Shyraq: the tap target sits over him. The recording is 1470×801 CSS px, drawn with cover. */
 .sh-mascot[data-recorded] {
   left: calc(var(--vx0) + var(--vs) * 300); top: calc(var(--vy0) + var(--vs) * 190); bottom: auto;
@@ -385,44 +383,81 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 }
 
 /* ── Intro story ─────────────────────────────────────────────────────────── */
-.sh-intro { position: fixed; inset: 0; z-index: 60; background: #07060a; overflow: hidden;
-  --scene-w: 100vw; --scene-h: 100svh; --u: calc(max(100vw, 177.78svh) / 1600); --x0: calc((100vw - var(--u) * 1600) / 2); }
-@media (orientation: portrait), (max-width: 559px) { .sh-intro { --x0: 0px; } }
-.sh-intro .sh-scene { position: absolute; }
-.sh-intro-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1s cubic-bezier(.4, 0, .2, 1); }
-.sh-intro-layer[data-shown] { opacity: 1; }
-@media (orientation: landscape) and (min-width: 560px) {
-  .sh-intro-layer .sh-scene-media { height: min(100%, 100vw / 2.279); object-position: 50% 0%; }
+.sh-intro {
+  position: fixed; inset: 0; z-index: 90; isolation: isolate; overflow: hidden;
+  background: #071127; color: #fff9e9; color-scheme: dark;
+  --pad: clamp(14px, 3.4vw, 42px);
+  --left: max(var(--pad), env(safe-area-inset-left));
+  --right: max(var(--pad), env(safe-area-inset-right));
+  --top: max(14px, env(safe-area-inset-top));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --focus: 50%;
 }
-@media (orientation: portrait), (max-width: 559px) {
-  .sh-intro-layer[data-scene="0"] .sh-scene-media { object-position: 64% 50%; }
-  .sh-intro-layer[data-scene="1"] .sh-scene-media { object-position: 72% 50%; }
-  .sh-intro-layer[data-scene="3"] .sh-scene-media { object-position: 26% 50%; }
+.sh-intro[data-scene="1"] { --focus: 83%; }
+.sh-intro[data-scene="3"] { --focus: 21%; }
+.sh-intro[data-scene="4"] { --focus: 33%; }
+.sh-intro[data-scene="5"] { --focus: 39%; }
+.sh-intro-film, .sh-intro-film :is(video,img), .sh-intro::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sh-intro-film { background: #060a11; }
+.sh-intro-film :is(video,img) {
+  pointer-events: none; object-position: var(--focus) center; object-fit: cover;
+  transition: object-position .42s ease-in-out, filter .6s ease;
 }
-.sh-intro-art { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sh-intro::after { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, #000d); pointer-events: none; }
-.sh-intro-shyrak { position: absolute; z-index: 2; width: min(34vw, 46svh); aspect-ratio: 1; left: 18%; bottom: 24%; }
-.sh-intro-shyrak[data-scene="4"] { left: 30%; bottom: 14%; }
-.sh-intro-shyrak[data-scene="2"] { left: 22%; bottom: 24%; }
-.sh-intro-skip { position: absolute; z-index: 3; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); }
-.sh-intro-next { position: absolute; z-index: 3; bottom: max(16px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
+.sh-intro-film video:not([data-visible]) { opacity: 0; }
+.sh-intro[data-scene="5"] .sh-intro-film video { filter: saturate(1.92) brightness(1.085) contrast(.97); }
+.sh-intro::after {
+  content: ""; pointer-events: none;
+  background: linear-gradient(180deg, #01071580, transparent 21%, transparent 48%, #02071338 62%, #030715ed 100%);
+}
+.sh-intro header, .sh-intro footer, .story-resume {
+  position: absolute; z-index: 1; left: var(--left); right: var(--right); display: flex; align-items: center;
+}
+.sh-intro header { top: var(--top); justify-content: space-between; }
+.sh-intro footer { bottom: var(--bottom); flex-direction: column; gap: clamp(12px, 2.8vh, 27px); }
+.sh-intro .sh-intro-skip {
+  font-size: clamp(16px,1.5vw,21px); min-height: 44px; padding: 7px 22px;
+  position: relative; border-radius: 15px;
+}
+.sh-intro .story-tool, .story-resume button {
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #fff9e9;
+  background: #091324bf; border: 1px solid #fff3da57; box-shadow: 0 3px 12px #090a1138;
+  border-radius: 50%; min-height: 46px; min-width: 46px; padding: 0; touch-action: manipulation;
+}
+.story-tool svg { width: 21px; height: 21px; }
+.story-resume { top: 42%; transform: translateY(-50%); flex-direction: column; gap: 12px; }
+.story-resume span { padding: 6px 12px; background: #090f1eeb; border-radius: 12px; }
+.story-resume button {
+  background: linear-gradient(#ffe9a2,#ffc358); box-shadow: inset 0 1px #fff7da, 0 4px #9f5016, 0 6px 18px #03020b57;
+  color: #40230c; font: 800 clamp(17px, 2vw, 23px)/1.2 var(--sh-ui); min-height: 52px;
+  border-radius: 28px; padding: 10px 24px; gap: 10px;
+}
+.sh-intro button:active { transform: translateY(2px); }
+.story-tools { display: flex; align-items: center; gap: 16px; width: min(100%, 760px); }
+.story-progress { position: relative; flex: 1; height: 5px; border-radius: 9px; background: #faf8f359; overflow: hidden; }
+.story-progress span { display: block; height: 100%; background: #ffca63; transform-origin: left; transform: scaleX(0); }
+.story-progress i { top: 0; height: 100%; position: absolute; width: 3px; background: #091125; }
 .sh-subtitle {
-  position: absolute; z-index: 3; left: max(18px, env(safe-area-inset-left)); right: calc(max(14px, env(safe-area-inset-right)) + 230px);
-  bottom: max(26px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
-  font: 800 clamp(18px, 1.95vw, 30px)/1.4 var(--sh-ui); color: #9b9184; text-shadow: 0 2px 8px #000;
-  max-width: 62rem; margin-inline: auto;
+  width: min(100%, 41em); margin: 0; text-align: center; text-wrap: balance;
+  font: 700 clamp(19px, 2.1vw, 34px)/1.38 var(--sh-ui); color: #e2e5ec;
+  text-shadow: 0 2px 7px #04040a, 0 1px 3px #000; overflow-wrap: anywhere;
 }
-.sh-subtitle [data-said] { color: #fffaf0; }
-@media (orientation: portrait), (max-width: 559px) {
-  .sh-intro-shyrak { width: 58vw; left: 8%; bottom: 36%; }
-  .sh-intro-shyrak[data-scene="4"] { left: 22%; bottom: 34%; }
-  .sh-subtitle { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 76px); font-size: 22px; }
-  .sh-intro-skip, .sh-intro-next { font-size: 20px; min-height: 48px; padding: 6px 20px; }
+.sh-subtitle [data-said] { color: #ffdc92; }
+@media (orientation: portrait) {
+  .sh-intro { --focus: 50%; }
+  .sh-intro-film { height: 71%; }
+  .sh-intro::after { background: linear-gradient(#0309195e, transparent 16%, transparent 47%, #071127 71%); }
+  .sh-intro footer { gap: clamp(14px, 3.5vh, 32px); }
+  .sh-subtitle { font-size: clamp(17px, min(5.3vw, 2.7svh), 28px); line-height: 1.35; }
 }
-
-@media (orientation: landscape) and (max-height: 500px) {
-  .sh-intro-shyrak, .sh-intro-shyrak[data-scene] { width: min(30vw, 44svh); bottom: 40%; }
-  .sh-subtitle { font-size: 19px; right: calc(max(14px, env(safe-area-inset-right)) + 200px); }
+@media (max-height: 500px) and (orientation: landscape) {
+  .sh-intro { --top: max(8px,env(safe-area-inset-top)); --bottom: max(6px,env(safe-area-inset-bottom)); }
+  .sh-intro footer { gap: 2px; }
+  .sh-subtitle { font-size: clamp(15px, 4.8svh, 19px); line-height: 1.22; }
+  .sh-intro::after { background: linear-gradient(transparent 38%, #030715e8 100%); }
+  .story-resume { top: 35%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-intro-film img { transition: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

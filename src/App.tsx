@@ -27,6 +27,7 @@ import { shyrakShell } from "@/lib/shell";
 import { markChildArea } from "@/lib/appearance";
 import { WordTooltip } from "@/shyrak/WordTooltip";
 
+const IntroStory = lazy(() => import("@/shyrak/IntroStory"));
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
 // The default campfire shell draws its own home (src/shyrak); VITE_SHELL=classic keeps the old one.
@@ -53,7 +54,13 @@ function SignInParentStep({ signedIn, children }: { signedIn: boolean; children:
 }
 
 export default function App() {
-  return <GuidePreferences><WebUpdate /><ShellTheme /><AppContent /></GuidePreferences>;
+  const [path, navigate] = useLocation();
+  const query = new URLSearchParams(location.search);
+  const lang = query.get("lang");
+  return <GuidePreferences><WebUpdate /><ShellTheme />{path === "/intro"
+    ? <Suspense fallback={null}><IntroStory locale={lang === "kk" || lang === "en" || lang === "ru" ? lang : undefined}
+        onDone={() => navigate(query.get("from") === "profiles" ? "/profiles" : "/", { replace: true })}/></Suspense>
+    : <AppContent />}</GuidePreferences>;
 }
 
 /** Child screens get the campfire look in the default shell; the landing and parent area keep theirs. */

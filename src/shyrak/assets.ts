@@ -19,18 +19,21 @@ export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poste
 // The same versioned clips are used by the intro, the home screen and the reader.
 // Capacitor reads the literal filenames from its bundle.
 const revision = (name: string) => name === "scene-forest" && !isNativeApp ? "?v=glow8" : "";
-const scene = (name: string): SceneMedia => ({
+const scene = (name: string, still = name): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
   hq: [BASE + name + "-1080.mp4" + revision(name)],
   lite: [BASE + name + "-720.mp4" + revision(name)],
-  poster: BASE + name + ".webp" + revision(name),
-  posterSet: `${BASE}${name}.webp${revision(name)} 1920w, ${BASE}${name}-3840.webp${revision(name)} 3840w`,
+  poster: BASE + still + ".webp" + revision(still),
+  posterSet: `${BASE}${still}.webp${revision(still)} 1920w, ${BASE}${still}-3840.webp${revision(still)} 3840w`,
 });
 
 export const SHYRAK_ASSETS = {
   /** Home and talk: the night forest with the campfire and the live Shyraq (8.2 s, 30 fps, 160° gaze sweep). */
   forest: scene("scene-forest"),
-  /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
+  /** The same picture timeline is shared by three complete, local narration tracks. */
+  story: scene("intro-story", "intro-1"),
+  narration: (lang: "ru" | "kk" | "en") => BASE + "intro-story-" + lang + ".m4a",
+  /** Per-chapter posters for reduced motion, buffering or a missing decoder. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
   /** Intro line 5: the owner's screenshot 02 (Bookser at the moonlit window), a still. */
   introWindow: { uhd: [], hq: [], lite: [], poster: BASE + "intro-5.webp" } as SceneMedia,

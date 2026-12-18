@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import {
-  browserPopupRedirectResolver,
   getRedirectResult,
   onAuthStateChanged,
   signInAnonymously,
-  signInWithPopup,
   signInWithRedirect,
   signOut,
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
 import { LEGACY_HOST, LOCAL_DATA } from "@/lib/localData";
-import { firebaseProvider, sameSiteAuth, type AccountProvider } from "@/lib/parentSignIn";
+import { directWebSignIn } from "@/lib/webIdentity";
+import { firebaseProvider, firebaseSignIn, sameSiteAuth, type AccountProvider } from "@/lib/parentSignIn";
 import { useLocalAuth } from "./useLocalAuth";
 import { AUTH_ERRORS, authProblem, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
@@ -27,7 +26,7 @@ function useFirebaseAuth() {
   useEffect(() => {
     // CRITICAL: without this, the signInWithRedirect flow silently does nothing
     // when the user comes back to the page. This was a real bug.
-    getRedirectResult(auth).catch((e: { code?: string }) => {
+    if (!directWebSignIn) getRedirectResult(auth).catch((e: { code?: string }) => {
       const msg = authProblem(e?.code ?? "");
       if (msg) setError(msg);
     });
@@ -44,13 +43,12 @@ function useFirebaseAuth() {
     const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
     setBusy(true);
     try {
-      // Popup first — best UX on desktop.
-      await signInWithPopup(auth, authProvider, browserPopupRedirectResolver);
+      await firebaseSignIn(auth, provider, authProvider);
     } catch (e) {
       const code = (e as { code?: string })?.code ?? "";
       // On a separate Firebase origin the callback cannot reliably restore
       // the parent’s session. Never leave this page on cancellation.
-      if (sameSiteAuth() && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
+      if (!directWebSignIn && sameSiteAuth() && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
         try {
           await signInWithRedirect(auth, authProvider);
           return; // page navigates away

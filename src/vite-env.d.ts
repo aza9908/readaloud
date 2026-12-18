@@ -23,6 +23,7 @@ interface ImportMetaEnv {
   readonly VITE_TELEGRAM_BOT_ID?: string;
   /** Child-facing shell: "shyrak" (default, the campfire shell) or "classic" (rollback). */
   readonly VITE_SHELL?: string;
+  readonly VITE_GOOGLE_WEB_CLIENT_ID?: string;
   readonly VITE_FIREBASE_API_KEY: string;
   readonly VITE_FIREBASE_AUTH_DOMAIN: string;
   readonly VITE_FIREBASE_PROJECT_ID: string;

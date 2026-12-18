@@ -1,16 +1,16 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
+import { browserPopupRedirectResolver, getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
 import { app, auth, familyAuth, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
 import { AUTH_ERRORS, providerProblem, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
 import { isNativeApp } from "@/lib/platform";
+import { directWebSignIn } from "@/lib/webIdentity";
 import { firebaseProvider, firebaseSignIn, rememberProvider, sameSiteAuth, telegramProof, type AccountProvider } from "@/lib/parentSignIn";
 
 export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
-/** `signingIn`: a Google or Apple sign-in is under way (also on the way back from the redirect), so the
- * page shows Bookser's own «Входим…» instead of a blank page or Firebase's loader. */
+/** Keep account actions exclusive until the server confirms the family. */
 type AuthView = LocalSession & { loading: boolean; busy: boolean; signingIn: boolean; error: AuthProblem | null };
 const restoredKey = "bookser.local-session-migrated";
 const redirectKey = "bookser.google-redirect";
@@ -102,7 +102,8 @@ async function boot() {
       storageSet("sessionStorage", redirectKey, null);
       let result;
       try {
-        result = await readWithTimeout(() => getRedirectResult(providerAuth));
+        // A family may still be returning from a redirect begun before the update.
+        result = await readWithTimeout(() => getRedirectResult(providerAuth, browserPopupRedirectResolver));
       } catch (error) {
         // The provider failed before any exchange. The cookie is still
         // valid, and a late helper result can no longer change accounts.
@@ -145,13 +146,12 @@ async function login(provider: AccountProvider = "google") {
   }
   const authProvider = provider === "apple" ? firebaseProvider("apple") : googleProvider;
   update({ signingIn: true });
-  // The Firebase helper lives on this site (authDomain = bookser.airl.kz behind the nginx proxy): go to
-  // Google or Apple in the same tab and come back here. Works in Safari and iOS, no popup window.
-  if (sameSiteAuth()) {
+  // Alternate hosts can still run the legacy same-site flow.
+  if (!directWebSignIn && sameSiteAuth()) {
     try {
       storageSet("sessionStorage", redirectKey, provider);
       await signInWithRedirect(googleSignInAuth(), authProvider);
-      return; // The page is leaving; «Входим…» stays until it does.
+      return; // The page is leaving.
     } catch (error) {
       storageSet("sessionStorage", redirectKey, null);
       const problem = providerProblem((error as { code?: string }).code ?? "", provider);
@@ -169,14 +169,15 @@ async function login(provider: AccountProvider = "google") {
       update(session);
     } finally { void signOut(providerAuth).catch(() => {}); }
   } catch (error) {
-    const code = (error as { code?: string }).code;
+    const code = String((error as { code?: unknown })?.code ?? "");
     // With a third-party authDomain a redirect would strand Safari on the
     // helper page. Keep the family here and let them allow the popup and retry.
     // The native sheet reports a parent who changed their mind as a plain error with code 1001 (Apple) or "canceled".
-    const message = String((error as { message?: string }).message ?? "");
+    const message = String((error as { message?: string })?.message ?? "");
     const cancelled = code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request"
       || code === "auth/user-cancelled" || code === "auth/redirect-cancelled-by-user"
-      || /cancel/i.test(message) || /\b1001\b/.test(message);
+      || /cancel/i.test(message) || (isNativeApp && (code === "1001" || code === "-5"
+        || /\b1001\b|отмен(?:ил|ен|ён|а)|бас тарт/i.test(message)));
     // A provider that is not switched on gets its own sentence, never the raw Firebase error.
     const known = code && !isNativeApp ? providerProblem(code, provider) : null;
     if (!cancelled) update({ error: known && known !== provider ? known : failure[provider] });

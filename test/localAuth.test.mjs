@@ -16,7 +16,7 @@ const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(asy
     }) },
   })).code));
 
-function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, redirectFails } = {}) {
+function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, direct = false, redirectFails } = {}) {
   const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
   if (migrated) values.set(migration, "1");
   if (returning) values.set(redirect, returning === true ? "1" : returning);
@@ -40,7 +40,7 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
   const deps = {
     "firebase/app": { getApps: () => apps, initializeApp(_, name) { const app = { name }; apps.push(app); return app; } },
     "firebase/auth": {
-      browserPopupRedirectResolver: "resolver", indexedDBLocalPersistence: "db", browserLocalPersistence: "local", browserSessionPersistence: "session",
+      browserPopupRedirectResolver: "resolver", indexedDBLocalPersistence: "db", inMemoryPersistence: "ram", browserLocalPersistence: "local", browserSessionPersistence: "session",
       initializeAuth: init, getAuth: app => init(app), GoogleAuthProvider: class { id = "google.com"; },
       getRedirectResult(auth) {
         assert.equal(auth, auths.get(helper));
@@ -61,7 +61,7 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
     "./localData": { LOCAL_DATA: true, LEGACY_HOST: legacy },
     "./useGuidePreferences": { useGuidePreferences: () => ({ language: "ru" }) },
     "@/lib/accessCopy": {
-      AUTH_ERRORS: { popup: { ru: "allow popups" }, restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, apple: { ru: "apple error" },
+      AUTH_ERRORS: { nativeApple: { ru: "Apple failed" }, nativeGoogle: { ru: "Google failed" }, popup: { ru: "allow popups" }, restored: { ru: "retry" }, login: { ru: "login error" }, google: { ru: "google error" }, apple: { ru: "apple error" },
         appleDisabled: { ru: "apple is not switched on" }, disabled: { ru: "disabled" }, guest: { ru: "guest error" } },
       providerProblem: (code, provider) => code === "auth/popup-blocked" ? "popup" : code === "auth/operation-not-allowed" ? (provider === "apple" ? "appleDisabled" : "disabled") : code === "auth/popup-closed-by-user" ? null : provider,
     },
@@ -96,6 +96,9 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
       document: { querySelector: () => null, createElement: () => ({}), head: { append: tag => warmed.push(tag.href ?? tag.src) } },
     });
     return module.exports;
+  };
+  deps["./webIdentity"] = deps["@/lib/webIdentity"] = {
+    directWebSignIn: direct, prepareGoogle: () => warmed.push("GIS"),
   };
   const firebase = deps["@/lib/firebase"] = load(modules[0]);
   deps["@/lib/platform"] = deps["./platform"];
@@ -224,7 +227,7 @@ test("a failed redirect cannot reveal the previous family early or discard a ver
   assert(!f.calls.some(c => c.startsWith("exchange:")));
 });
 
-test("with the auth domain on this site, Google and Apple go by a same-tab redirect behind «Входим…»", async () => {
+test("alternate same-site deployments retain the legacy redirect", async () => {
   for (const provider of ["google", "apple"]) {
     const f = fixture({ sameSite: true, signIn: () => { throw new Error("no popup on the same-site flow"); } });
     f.view(); f.session.resolve(); await tick();
@@ -247,7 +250,7 @@ test("Apple not switched on: a clear sentence, no raw Firebase error, and the pa
   assert.equal(f.values.has(redirect), false);
 });
 
-test("the way back from an Apple redirect shows «Входим…» until the family is open", async () => {
+test("the way back from an old Apple redirect holds the identity until the family is open", async () => {
   const result = Promise.withResolvers();
   const f = fixture({ returning: "apple", result: result.promise });
   f.view();
@@ -279,6 +282,7 @@ test("native Apple and Google exchange exactly one Firebase proof and preserve t
     const active = { uid: "guest", isAnonymous: true };
     const f = fixture({ active, native: true, signIn: async (_, name) => {
       assert.equal(name, provider);
+      assert.equal(_.opts.persistence, "ram");
       return { user: user("parent") };
     } });
     f.view(); f.session.resolve(); await tick();
@@ -286,5 +290,67 @@ test("native Apple and Google exchange exactly one Firebase proof and preserve t
     assert.equal(f.view().user.uid, "parent");
     assert.deepEqual(f.view().families.map(family => family.uid), ["guest", "parent"]);
     assert.deepEqual(f.calls, ["session", "exchange:parent", "parent:" + provider]);
+  }
+});
+
+
+test("production uses direct Google and Apple credentials without a Firebase popup, redirect or helper iframe", async () => {
+  for (const provider of ["apple", "google"]) {
+    const guest = { uid: "guest", isAnonymous: true };
+    const f = fixture({ active: guest, sameSite: true, direct: true, migrated: true,
+      signIn: async (auth, name) => {
+        assert.equal(name, provider);
+        assert.equal(auth.opts.popupRedirectResolver, undefined);
+        return { user: user("parent") };
+      },
+    });
+    f.view(); f.session.resolve(); await tick();
+    f.firebase.prepareWebSignIn();
+    assert.deepEqual(f.warmed, ["GIS"]);
+    assert.equal(f.auths.has(helper), false);
+    await f.view().login(provider);
+    assert.deepEqual(f.calls, ["session", "exchange:parent", "parent:" + provider]);
+    assert.equal(f.values.has(redirect), false);
+    assert.equal(f.view().signingIn, false);
+    assert.equal(f.view().user.uid, "parent");
+    assert.deepEqual(f.view().families.map(x => x.uid), ["guest", "parent"]);
+  }
+});
+
+test("a cancelled direct sign-in never exchanges a proof or falls back to the Firebase loading page", async () => {
+  const f = fixture({ direct:true, sameSite:true, migrated:true, signIn: async () => { throw { code:"auth/user-cancelled" }; } });
+  f.view(); f.session.resolve(); await tick();
+  await f.view().login("google");
+  assert.deepEqual(f.calls, ["session"]);
+  assert.equal(f.view().busy, false);
+  assert.equal(f.view().error, null);
+  assert.equal(f.values.has(redirect), false);
+});
+
+test("native cancel and failed verification preserve the guest and unlock retry", async () => {
+  for (const [provider, reason, expected] of [
+    ["apple", { code: 1001 }, null], ["apple", { message: "Невозможно завершить операцию. (Ошибка 1001.)" }, null],
+    ["apple", { code: "auth/missing-or-invalid-nonce" }, "Apple failed"],
+    ["google", { message: "The user canceled the sign-in flow." }, null],
+    ["google", { message: "Кіруден бас тартылды" }, null],
+    ["google", { code: "auth/invalid-credential" }, "Google failed"],
+  ]) {
+    const active = { uid: "guest", isAnonymous: true };
+    let attempts = 0;
+    const f = fixture({ active, native: true, signIn: async () => {
+      if (++attempts === 1) throw reason;
+      return { user: user("parent") };
+    } });
+    f.view(); f.session.resolve(); await tick();
+    await f.view().login(provider);
+    assert.deepEqual(f.calls, ["session"]);
+    assert.equal(f.view().user.uid, "guest");
+    assert.equal(f.view().error, expected);
+    assert.equal(f.view().busy, false);
+    assert.equal(f.view().signingIn, false);
+    await f.view().login(provider);
+    assert.deepEqual(f.calls, ["session", "exchange:parent", "parent:" + provider]);
+    assert.equal(f.view().user.uid, "parent");
+    assert.equal(f.view().error, null);
   }
 });
