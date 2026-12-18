@@ -40,7 +40,9 @@ try {
       await movie.waitFor();
       assert.equal(await movie.getAttribute("lang"), language);
       assert.equal(await movie.locator("audio").evaluate(el => el.muted), true);
-      assert.equal(await movie.locator("audio").getAttribute("src"), "/shyrak/intro-story-" + language + ".m4a");
+      const track = new URL(await movie.locator("audio").getAttribute("src"), base);
+      assert.equal(track.pathname, "/shyrak/intro-story-" + language + ".m4a");
+      assert.ok(track.searchParams.get("v"), "the browser must request the versioned narration");
       assert.equal(await landing.locator("#start").count(), 0);
       assert.equal(await movie.locator("video").count(), 0, "reduced motion uses stills");
       await movie.locator(".sh-intro-skip").click();
