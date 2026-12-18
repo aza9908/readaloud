@@ -101,7 +101,10 @@ function movieClock(file) {
 }
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
-    const audio = asset(SHYRAK_ASSETS.narration(lang));
+    const url = SHYRAK_ASSETS.narration(lang);
+    assert.match(url, /\.m4a\?v=voice11$/);
+    assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
+    const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);
     assert.equal(boundaries.length, 7);
     assert.equal(SHYRAK_COPY[lang].intro.length,6);
