@@ -30,7 +30,7 @@ import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import { isOwnBook, MyBooksRow, ReadModeChooser, starterCopy } from "@/components/MyBooks";
 import { useToast } from "@/components/Toast";
-import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic } from "lucide-react";
+import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic, ChevronDown } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -114,6 +114,8 @@ export default function LibraryPage() {
   const c = LIBRARY_COPY[language];
   const nav = CHILD_NAV[language];
   const topics = feedLabels[language];
+  const moreTopic = topic === "all" || topic === "tales" ? "" : topic;
+  const moreLabel = { ru: "Ещё", en: "More", kk: "Тағы" }[language];
   /** First run: the mission card, and what Shyraq says by himself after a quiet moment. */
   const firstRun = useMemo(() => { try { return readFirstRun(localStorage, profileId); } catch { return null; } }, [profileId]);
   const idle = useSpokenLine(guideVoice);
@@ -385,11 +387,14 @@ export default function LibraryPage() {
           {shyrakShell ? <div className="sh-shelf-switch" role="group" aria-label={nav.topics}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
             <button type="button" aria-pressed={topic === "tales"} onClick={() => setTopic("tales")}>{topics.tales}</button>
-            <select aria-label={nav.topics} value={topic === "all" || topic === "tales" ? "" : topic}
-              onChange={event => setTopic(event.target.value as ShelfTopic)} data-filtered={topic !== "all" && topic !== "tales" || undefined}>
-              <option disabled value="">{{ ru: "Ещё", en: "More", kk: "Тағы" }[language]}</option>
-              {shelfTopics.filter(({ id }) => id !== "tales").map(({ id }) => <option key={id} value={id}>{topics[id]}</option>)}
-            </select>
+            <label className="sh-topic-picker" data-filtered={moreTopic ? true : undefined}>
+              <span aria-hidden="true">{moreLabel}</span>
+              <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
+              <select aria-label={moreLabel + " · " + nav.topics} value={moreTopic} onChange={event => setTopic(event.target.value as ShelfTopic)}>
+                <option disabled value="">{moreLabel}</option>
+                {shelfTopics.filter(({ id }) => id !== "tales").map(({ id }) => <option key={id} value={id}>{topics[id]}</option>)}
+              </select>
+            </label>
           </div> : <div className="shelf-topics" lang={language} role="group" aria-label={nav.topics} ref={topicsRow}>
             <button type="button" aria-pressed={topic === "all"} onClick={() => setTopic("all")}>{topics.shelf}</button>
             {shelfTopics.map(({ id, icon: Icon }) => <button key={id} type="button" data-topic={id}

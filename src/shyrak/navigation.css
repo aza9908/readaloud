@@ -55,7 +55,7 @@ html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
 
 .sh-shelf-switch {
   display: grid;
-  grid-template-columns: minmax(max-content, 1.35fr) 1fr minmax(0, 1fr);
+  grid-template-columns: minmax(max-content, 1.25fr) minmax(max-content, 1fr) minmax(0, 1fr);
   width: min(100%, 30rem);
   gap: 8px;
   margin-block: 8px 18px;
@@ -65,13 +65,40 @@ html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
   min-height: 44px;
   border: 1.5px solid var(--sh-copper);
   border-radius: 16px;
-  padding: 6px clamp(8px, 2.7vw, 20px);
+  padding: 6px clamp(6px, 1.8vw, 12px);
   background: var(--sh-panel);
   color: var(--sh-cream);
   font: 750 clamp(14px, 3.7vw, 17px)/1.12 var(--sh-ui);
   cursor: pointer;
 }
-.sh-shelf-switch select { text-overflow: ellipsis; text-align: center; padding-inline: 4px; }
+/* Keep the platform picker, with the same centred label and chevron on Safari and Chrome. */
+.sh-topic-picker {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(4px, 1.5vw, 8px);
+  text-align: center;
+  overflow: hidden;
+}
+.sh-topic-picker svg { flex: none; }
+.sh-topic-picker > span { min-width: 0; }
+.sh-topic-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.sh-topic-picker:focus-within, .sh-shelf-switch button:focus-visible {
+  outline: 3px solid var(--guide-focus, var(--sh-copper));
+  outline-offset: 2px;
+}
+@media (max-width: 430px) {
+  .sh-topic-picker svg { width: 16px; }
+}
 .sh-shelf-switch :is([aria-pressed="true"], [data-filtered]) {
   background: linear-gradient(#ffe495, #f2b348);
   color: #3a210b;
@@ -89,6 +116,6 @@ html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
   .shyrak-home .sh-navigation { left: 52vw; bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 359px) {
-  .sh-shelf-switch { gap: 5px; }
+  .sh-shelf-switch { gap: 6px; }
   .sh-navigation { font-size: 13px; }
 }

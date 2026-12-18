@@ -197,14 +197,6 @@ html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: calc(v
 /* Hero filters: one scrolling row of pills («Для мальчиков» stood alone on a second row). */
 html[data-shell="shyrak"][data-child] .hero-filters { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: calc(0px - var(--sh-page-pad)); padding: 0 var(--sh-page-pad) 4px; }
 html[data-shell="shyrak"][data-child] .hero-filters::-webkit-scrollbar { display: none; }
-/* HUD stats never break «ЦЕЛЬ ДНЯ» or «0 ДНЕЙ» over two lines on a tablet. */
-html[data-shell="shyrak"] .sh-stat :is(small, .sh-stat-pill) { white-space: nowrap; }
-@media (orientation: landscape) and (max-width: 1279px) and (min-height: 501px) {
-  html[data-shell="shyrak"] .sh-stats { gap: 10px; }
-  html[data-shell="shyrak"] .sh-stat + .sh-stat { padding-left: 10px; }
-  html[data-shell="shyrak"] .sh-stat b:not(.sh-stat-pill) { font-size: 18px; white-space: nowrap; }
-}
-
 /* Profiles: Bookser's disc no longer slides under the sticky bar; the reader card's arrow is the campfire gold. */
 html[data-shell="shyrak"][data-child] .profile-shell > main { padding-top: 16px; }
 html[data-shell="shyrak"][data-child] .ticket-go {

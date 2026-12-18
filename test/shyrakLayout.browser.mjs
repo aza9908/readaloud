@@ -3,13 +3,49 @@
 // After the local-data build: node test/shyrakLayout.browser.mjs
 import { start, base } from "./fixtures/localApp.mjs";
 import { layoutIssues, failures } from "./layoutChecks.mjs";
-const h = await start({}); const bad = [];
-try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768], [1180, 820]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
+// Reproduce the level-six home screenshot with real counters: 350 XP to reach
+// this level, 28 more earned towards the next 130, and an inactive streak.
+const camp = { kind: "set", path: "users/ux-fixture/profiles/camp", data: {
+  name: "Марат", age: 9, defaultLanguage: "ru", avatar: "🦊", coins: 957,
+  totalWords: (350 + 28) * 5, totalMs: 0, booksCompleted: 0, createdAt: Date.now() - 10000,
+} };
+const h = await start({ books: [camp] }); const bad = [];
+try { for (const [w, ht] of [[320, 568], [360, 740], [390, 844], [844, 390], [667, 375], [1024, 768], [1180, 820], [1466, 800]]) for (const language of ["ru", "kk", "en"]) for (const dark of [false, true]) {
   const s = await h.open({ width: w, height: ht, touch: w < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: false }, dark });
   await s.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
-  await s.page.goto(`${base}/home?profile=kid`); await s.page.locator(".sh-hud").waitFor({ timeout: 60000 });
+  const profile = w >= 1024 || w === 320 ? "camp" : "kid";
+  await s.page.goto(`${base}/home?profile=${profile}`); await s.page.locator(".sh-read-next").waitFor({ timeout: 60000 });
   await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(300);
   const f = failures(await layoutIssues(s.page));
+  f.push(...await s.page.evaluate(({ dark, profile }) => {
+    const issues = [];
+    const box = selector => document.querySelector(selector).getBoundingClientRect();
+    const scene = box(".sh-scene"), stats = box(".sh-stats");
+    if (innerHeight >= innerWidth) {
+      if (stats.bottom > scene.top + 0.5) issues.push("portrait stats cover the forest");
+    } else if (!dark && innerHeight > 500) {
+      const gap = Math.min(stats.left - scene.left, scene.right - stats.right,
+        stats.top - scene.top, scene.bottom - stats.bottom);
+      if (gap < 4) issues.push(`stats too close to the forest frame (${gap.toFixed(1)}px)`);
+    }
+    for (const label of document.querySelectorAll(".sh-stat small, .sh-stat b")) {
+      const b = label.getBoundingClientRect();
+      if (b.left < stats.left - 1 || b.right > stats.right + 1 || label.scrollWidth > label.clientWidth + 1)
+        issues.push(`stat overflows: ${label.textContent}`);
+    }
+    const xp = document.querySelector(".sh-lv-xp .sh-lv-text");
+    const text = xp.getBoundingClientRect(), plate = box(".sh-lv-xp");
+    if (profile === "camp" && xp.textContent.replace(/\s/g, "") !== "28/130") issues.push("missing level-six progress");
+    if (Math.min(text.top - plate.top, plate.bottom - text.bottom) < plate.height * .15 ||
+        text.left < plate.left || text.right > plate.right || xp.scrollWidth > xp.clientWidth + 1)
+      issues.push(`XP touches the plate edge: ${xp.textContent}`);
+    const flame = document.querySelector(".sh-says .sh-flame-icon");
+    if (flame.clientWidth < parseFloat(getComputedStyle(flame).fontSize) * .85 ||
+        flame.scrollWidth > flame.clientWidth + 1) issues.push("home prompt clips the flame");
+    const read = box(".sh-read-next"), nav = box(".sh-navigation");
+    if (nav.top - read.bottom < 4) issues.push("reading button touches the navigation");
+    return issues;
+  }, { dark, profile }));
   // also: does the mascot overlap HUD controls or text?
   const o = await s.page.evaluate(() => { const r = e => e.getBoundingClientRect(); const m = r(document.querySelector(".sh-mascot"));
     const hit = []; for (const el of document.querySelectorAll(".sh-hud button, .sh-level, .sh-stat, .sh-side .sh-caption, .sh-preview, .sh-continue button, .sh-navigation > *, .sh-coin-pill, .sh-says")) {
