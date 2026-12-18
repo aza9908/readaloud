@@ -85,6 +85,21 @@ try {
       if (url) assert.deepEqual(art[i].originals, [url], title.id + " page " + (i+1));
     }
   }
+  // Both the built-in edition and older shelf copies must render the same butterfly,
+  // including when an import has no usable photo or its source is Wikisource.
+  const { BookJacket } = await vite.ssrLoadModule("/src/components/BookJacket.tsx");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const jacket = book => renderToStaticMarkup(createElement(BookJacket, { book }));
+  const prose = libraryShelf.find(book => book.id === "bookser-library-pd-turgenev-stikhotvoreniya-ru");
+  const old = { language: "ru", title: "Стихотворения в прозе", coverEmoji: "📖", isCustom: true };
+  for (const book of [prose, old, { ...old, origin: "wikisource", coverEmoji: "🌐" }]) {
+    const html = jacket(book);
+    assert.ok(html.includes('src="' + prose.coverUrl + '"'));
+    assert.ok(html.includes("turgenev-prose-cover-1600.webp?v=butterfly 1600w"));
+  }
+  assert.ok(jacket({ ...old, coverUrl: "/family.webp" }).includes('src="/family.webp"'));
+  assert.ok(!jacket({ ...old, title: "Песни в прозе" }).includes(prose.coverUrl));
   const fables = libraryShelf.find(book => book.id === "bookser-library-pd-krylov-basni-ru");
   const scenesByPage = [1,1,2,3,4,4,5,5,6,6,7,7,8,8,8];
   assert.match(fables.pages[3], /^Лебедь, Щука и Рак/);

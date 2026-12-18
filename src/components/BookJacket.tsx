@@ -7,6 +7,7 @@ import { pageIllustrations } from "@/lib/pageIllustrations";
 import { hasTitleArt, jacketArt, titleKey, type JacketBook } from "@/lib/storyArt";
 import { revealOnLoad } from "@/lib/motion";
 import { librarySrcSet } from "@/lib/libraryHd";
+import proseCover from "@/assets/library/turgenev-prose-cover.webp";
 
 export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?: string }) {
   const [broken, setBroken] = useState<string[]>([]);
@@ -19,8 +20,13 @@ export function BookJacket({ book, sizes = "80px" }: { book: JacketBook; sizes?:
   const src = edition && !broken.includes(edition) ? edition : art.cover;
   // A title with its own painted cover keeps it; page pictures stand in only for books without one.
   const pagePictures = book.coverUrl || book.isCustom || !hasTitleArt(book) ? book.pageImages ?? [] : [];
+  // Older imported copies lack the library cover URL and otherwise get an emoji.
+  // Keep family photos and explicitly chosen custom covers ahead of the bundled art.
+  const restoreProse = titleKey(book.language, book.title) === "ru:стихотворения в прозе"
+    && (!book.isCustom || !book.coverEmoji || ["📖", "📚", "✨", "🌐", "🦋", "🕊️"].includes(book.coverEmoji));
   const photo = [book.coverUrl, ...pagePictures]
-    .map(url => assignedImage(book, url)).find(url => url && !broken.includes(url));
+    .map(url => assignedImage(book, url)).find(url => url && !broken.includes(url))
+    ?? (restoreProse && !broken.includes(proseCover) ? proseCover : undefined);
   return (
     <span className="book-jacket" aria-hidden="true" data-age-band={band} data-art={photo ? "original" : art.id} data-kind={photo ? "photo" : art.kind}>
       <img ref={revealOnLoad} className="jacket-picture" alt="" width={360} height={240} loading="lazy" decoding="async"

@@ -16,6 +16,9 @@ import keys from "./libraryHd.json";
 
 const HD = new Set<string>(keys);
 const BASE = "/library-hd/";
+// Static HD files keep their names across releases. Give a changed cover a new cache key.
+const hdUrl = (key: string, width: number) =>
+  `${BASE}${key}-${width}.webp${key === "turgenev-prose-cover" ? "?v=butterfly" : ""}`;
 // Dev: /src/assets/library/zhirenshe-06.webp; build: /assets/zhirenshe-06-BTtX__Gq.webp (8-char hash).
 const NAME = /\/([a-z][a-z0-9-]*?-(?:\d{2}|cover))(?:-[\w-]{8})?\.webp(?:\?.*)?$/;
 
@@ -28,7 +31,8 @@ export function libraryKey(url: string | null | undefined): string | null {
 export function librarySrcSet(url: string | null | undefined): string | undefined {
   const key = libraryKey(url);
   if (!key || isNativeApp) return undefined;
-  return `${url} 960w, ${BASE}${key}-1600.webp 1600w, ${BASE}${key}-2400.webp 2400w`;
+  const baseWidth = key === "turgenev-prose-cover" ? 720 : 960;
+  return `${url} ${baseWidth}w, ${hdUrl(key, 1600)} 1600w, ${hdUrl(key, 2400)} 2400w`;
 }
 
 const wide = () => typeof window !== "undefined" && (window.innerWidth > 700 || window.innerWidth * (window.devicePixelRatio || 1) > 1200);
@@ -37,7 +41,7 @@ const ready = new Set<string>();
 /** The app only: the bundled picture first, the decoded 1600 px version from the server once it is ready. */
 export function useLibraryHd(url: string | null | undefined): string | null | undefined {
   const key = isNativeApp ? libraryKey(url) : null;
-  const hd = key ? `${bookserOrigin}${BASE}${key}-1600.webp` : null;
+  const hd = key ? `${bookserOrigin}${hdUrl(key, 1600)}` : null;
   const [shown, setShown] = useState(() => (hd && ready.has(hd) ? hd : url));
   useEffect(() => {
     setShown(hd && ready.has(hd) ? hd : url);
