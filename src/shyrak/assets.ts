@@ -8,7 +8,7 @@
  * bookser-scenes-sr; no added flicker: frame-to-frame change stays within 0.3 of the source's) and the
  * renditions are: UHD (3840 px, HEVC Main10 hvc1) for the iOS app, Apple devices and screens of 2000+ device
  * px; HQ (1920 px, H.264 High) for other large screens; lite (1280 px, H.264) for phones and slow
- * connections. 30 fps for the intro, 25 fps for the forest. Posters:
+ * connections. 30 fps for the intro and forest. Posters:
  * 1920 px for the first paint, 3840 px through srcset on large screens.
  */
 import { isIOSApp, isNativeApp } from "@/lib/platform";
@@ -16,16 +16,19 @@ import { isIOSApp, isNativeApp } from "@/lib/platform";
 const BASE = "/shyrak/";
 
 export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poster: string; posterSet?: string }
+// The same versioned clips are used by the intro, the home screen and the reader.
+// Capacitor reads the literal filenames from its bundle.
+const revision = (name: string) => name === "scene-forest" && !isNativeApp ? "?v=glow7" : "";
 const scene = (name: string): SceneMedia => ({
-  uhd: [BASE + name + "-2160-hevc.mp4"],
-  hq: [BASE + name + "-1080.mp4"],
-  lite: [BASE + name + "-720.mp4"],
-  poster: BASE + name + ".webp",
-  posterSet: `${BASE}${name}.webp 1920w, ${BASE}${name}-3840.webp 3840w`,
+  uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
+  hq: [BASE + name + "-1080.mp4" + revision(name)],
+  lite: [BASE + name + "-720.mp4" + revision(name)],
+  poster: BASE + name + ".webp" + revision(name),
+  posterSet: `${BASE}${name}.webp${revision(name)} 1920w, ${BASE}${name}-3840.webp${revision(name)} 3840w`,
 });
 
 export const SHYRAK_ASSETS = {
-  /** Home and talk: the night forest with the campfire and the live Shyraq (5.68 s, 25 fps, clean poses 7…78…8). */
+  /** Home and talk: the night forest with the campfire and the live Shyraq (8.2 s, 30 fps, 180° gaze sweep). */
   forest: scene("scene-forest"),
   /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
@@ -68,9 +71,10 @@ export function videoSources(media: SceneMedia, profile = videoProfile(), probe:
   return list.filter(url => {
     // Match the actual hvcC / avcC records. The forest HQ clip is Level 5,
     // the intro HQ clips are Level 4 and the small files are Level 3.1.
-    const codec = url.includes("-hevc") ? "hvc1.2.4.L150.90"
-      : url.endsWith("-720.mp4") ? "avc1.64001F"
-      : url.endsWith("scene-forest-1080.mp4") ? "avc1.640032" : "avc1.640028";
+    const file = url.split("?", 1)[0];
+    const codec = file.includes("-hevc") ? "hvc1.2.4.L150.90"
+      : file.endsWith("-720.mp4") ? "avc1.64001F"
+      : file.endsWith("scene-forest-1080.mp4") ? "avc1.640032" : "avc1.640028";
     return (profile === "ios" && media.hq.includes(url)) || !!probe.canPlayType(`video/mp4; codecs="${codec}"`);
   });
 }
