@@ -40,6 +40,7 @@ import { mergeVerifiedWords } from "../../server/verified-words.mjs";
 import { isProfane, maskProfanity } from "../../server/profanity.mjs";
 import { taleProblem } from "../../server/taleSafety.mjs";
 import { scienceShelf } from "./scienceShelf";
+import { withEditionPictures } from "./pageOriginals";
 import { foldCopies } from "./libraryDedupe";
 import {
   queueKey, decideJoin, teamForNextPlayer,
@@ -150,7 +151,8 @@ export async function getBook(bookId: string): Promise<Book | null> {
     if (book) return book;
   }
   const snap = await getDoc(doc(db, "books", bookId));
-  return snap.exists() ? withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }) : null;
+  if (!snap.exists()) return null;
+  return withEditionPictures(withReadingEdition({ id: snap.id, ...(snap.data() as Omit<Book, "id">) }));
 }
 
 // ───────────────── Custom books (upload feature) ─────────────────

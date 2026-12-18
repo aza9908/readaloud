@@ -12,9 +12,9 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell {
 /* Scene: the page picture full-bleed on the left, fading to dark under the text. */
 .sh-reader-scene { position: fixed; z-index: 0; inset: 0 auto 0 0; width: var(--scene-w); overflow: hidden; background: #0b0f17; }
 .sh-reader-scene::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(90deg, transparent 44%, #0d0a08b3 72%, var(--sh-bg) 88%), linear-gradient(180deg, #0d0a0866 0, transparent 16%, transparent 78%, #0d0a08b3 100%); }
-/* The text column starts at 52vw (89.7 % of the 58vw picture): the fade is solid from 88 %, so no line stands on the picture. */
-.sh-reader-fallback { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
+  background: linear-gradient(90deg, transparent 68%, #0d0a085c 78%, var(--sh-bg) 89%), linear-gradient(180deg, #0d0a0866 0, transparent 16%, transparent 78%, #0d0a08b3 100%); }
+/* The text column starts at 52vw (89.7 % of the 58vw picture): the fade is solid from 89 %, so no line stands on the picture. */
+.sh-reader-fallback { filter: saturate(1.92) brightness(1.085) contrast(.97); position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 30% 50%; }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader-illustration { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; max-width: none; width: 100%; height: 100%; }
 .sh-reader-scene .reader-illustration[data-kind="initial"] .reader-picture { display: none; }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader-picture, html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .original-mount { position: absolute; inset: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: #0b0f17; box-shadow: none; aspect-ratio: auto; }
@@ -145,7 +145,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
   .sh-reader-frame { display: flex; flex-direction: column; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-hud { position: relative; order: 1; }
   .sh-reader-scene { position: relative; order: 2; inset: auto; width: 100%; height: 34svh; flex: none; border-radius: 0 0 24px 24px; }
-  .sh-reader-scene::after { background: linear-gradient(180deg, transparent 60%, var(--sh-bg) 100%); }
+  .sh-reader-scene::after { background: linear-gradient(180deg, transparent 88%, var(--sh-bg) 100%); }
   .sh-reader-scene .reader-picture-footer { top: auto; bottom: 10px; left: 50%; translate: -50% 0; }
   .sh-edge { position: absolute; top: auto; bottom: 12px; translate: none; width: 48px; height: 48px; }
   /* Both page arrows at the picture's bottom centre: on the right the next arrow lay under the HUD's round buttons (360×740). */
@@ -182,7 +182,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-j
   .sh-reader-guide { animation: none; }
 }
 /* The picture stays (a little dimmer) while the child reads; no filter on a full-screen image. */
-html[data-shell="shyrak"] .reader-shell.sh-reader-shell[data-focus="reading"] .reader-illustration { opacity: .85; filter: none; }
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell[data-focus="reading"] .reader-illustration { opacity: 1; filter: none; }
 /* How much of the book is read: a slim bar under the caption (the classic toolbar's meter). */
 .sh-reader-progress { flex: 1 0 100%; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
 .sh-reader-progress i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffe08a); transform-origin: left; }
@@ -263,3 +263,13 @@ html[data-shell="shyrak"] .reader-coin-flight span { animation-duration: .74s; w
 }
 /* A word longer than the column breaks with a hyphen where the language allows it, never runs past the column. */
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page .reading-canvas .karaoke-word { -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere; }
+
+/* A diagram is a whole plate. Never crop its edges under the title or the controls. */
+html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader-picture img[src^="data:image/svg+xml"] {
+  object-fit: contain; box-sizing: border-box;
+  padding: clamp(64px, 18svh, 155px) 16% clamp(72px, 19svh, 170px) 4%;
+  background: var(--sh-bg);
+}
+@media (orientation: portrait), (max-width: 559px) {
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader-picture img[src^="data:image/svg+xml"] { padding: 0 2% 1svh; }
+}

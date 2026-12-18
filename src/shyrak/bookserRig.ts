@@ -15,14 +15,16 @@
  * Frame rate is capped (30 fps, 20 for small sizes); the caller stops it off-screen and while the mic listens.
  */
 import geo from "./bookserRig.json";
+import { createGaze, pupilOffset, type GazeMood } from "./bookserGaze";
 import type { VoiceShape } from "@/lib/guideArticulation";
 import { mouthPose, stepPose, QUIET_MOUTH, REST_MOUTH, type MouthPose } from "./bookserMouth";
 
 /** Without a viseme (a level only): a plain open vowel scaled by loudness. */
 const LOUDNESS: VoiceShape = { round: 0.1, wide: 0.5, opening: 0.85, seal: 0 };
 
-export type RigMood = "idle" | "speaking" | "happy" | "thinking" | "sleepy";
+export type RigMood = GazeMood;
 export interface RigHandle {
+  lookAt(x: number, y: number): void;
   setMood(m: RigMood): void; setLevel(v: number, shape?: VoiceShape): void; celebrate(): void; start(): void; stop(): void; destroy(): void;
   /** Draw one frame at a given time (ms) with a fixed step: deterministic tests and captures. Resolves once the layers are in. */
   renderAt(now: number, dt?: number): Promise<void>;
@@ -31,9 +33,9 @@ export interface RigHandle {
 /** Per-mood targets; every frame blends them by weights that ease toward the current mood (~300 ms). */
 const MOODS: RigMood[] = ["idle", "speaking", "happy", "thinking", "sleepy"];
 const LOOK: Record<RigMood, { mouth: number; sway: number; speed: number }> = {
-  idle: { mouth: 1, sway: 0.008, speed: 0.9 },
+  idle: { mouth: 1, sway: 0.027, speed: 0.67 },
   speaking: { mouth: 0.8, sway: 0.006, speed: 0.8 },
-  happy: { mouth: 1.1, sway: 0.008, speed: 1 },
+  happy: { mouth: 1.1, sway: 0.032, speed: 0.85 },
   thinking: { mouth: 0.6, sway: 0.006, speed: 0.8 },
   sleepy: { mouth: 0.4, sway: 0.005, speed: 0.6 },
 };
@@ -62,7 +64,7 @@ export const RIG_PAD = 0.12;
 const smooth = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
-export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } = {}): RigHandle {
+export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; onPaint?: () => void } = {}): RigHandle {
   let variant: RigSize | undefined;
   const ctx = canvas.getContext("2d")!;
   const face = document.createElement("canvas");
@@ -82,7 +84,8 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
   let raf = 0, running = false, last = 0, lastDraw = 0;
   const t0 = performance.now();
   // state
-  const pupil = { x: 0, y: 0, tx: 0, ty: 0, next: 0 };
+  const gaze = createGaze();
+  let painted = false, destroyed = false;
   let blinkAt = performance.now() + rand(1500, 4000), blink = 0, lidRest = 0;
   let scale = 1;
 
@@ -130,16 +133,9 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     fctx.clearRect(0, 0, face.width, face.height);
     fctx.setTransform(s, 0, 0, s, 0, 0);
     fctx.drawImage(L.body, 0, 0, RIG_W, RIG_H);
-    // pupils wander a little around their rest; thinking looks up and aside
-    if (now > pupil.next) {
-      pupil.next = now + rand(1200, 3200);
-      pupil.tx = mood === "thinking" ? -0.22 : rand(-0.2, 0.2);
-      pupil.ty = mood === "thinking" ? -0.3 : mood === "sleepy" ? 0.08 : rand(-0.14, 0.08);
-    }
-    pupil.x = smooth(pupil.x, pupil.tx, 6, dt); pupil.y = smooth(pupil.y, pupil.ty, 6, dt);
-    // blink: close 70 ms, hold 40, open 90; sometimes twice
+    const pupil = gaze.advance(mood, dt);
     if (now > blinkAt) { blink = now; blinkAt = now + (mood === "speaking" ? rand(4000, 7000) : Math.random() < .2 ? 260 : rand(2800, 6000)); }
-    const b = now - blink;
+    const b = blink ? now - blink : Infinity;
     // eased: close 90 ms, hold 50, open 130 (5 + 3 + 8 frames at 60 Hz)
     const ease = (u: number) => u * u * (3 - 2 * u);
     const blinkClose = b < 90 ? ease(b / 90) : b < 140 ? 1 : b < 270 ? 1 - ease((b - 140) / 130) : 0;
@@ -151,7 +147,16 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
       fctx.beginPath();
       fctx.ellipse(e.cx, e.cy, e.rx * 1.02, e.ry * 1.02, (e.angle * Math.PI) / 180, 0, Math.PI * 2);
       fctx.clip();
-      fctx.drawImage(img, e.pupil.x + pupil.x * e.rx, e.pupil.y + pupil.y * e.ry, e.pupil.w, e.pupil.h);
+      // Move the pupil centres, not the original inward-looking crop positions.
+      const offset = pupilOffset(pupil.x, pupil.y, i === 1);
+      const px = e.cx + e.rx * offset.x, py = e.cy + e.ry * offset.y;
+      const w = e.pupil.w, h = e.pupil.h;
+      fctx.drawImage(img, px - w / 2, py - h / 2, w, h);
+      // A small fixed light source in both pupils, above the cheeks.
+      fctx.beginPath();
+      fctx.arc(px - w * .11, py - h * .19, w * .092, 0, Math.PI * 2);
+      fctx.fillStyle = "#fffbe9";
+      fctx.fill();
       if (lid > 0.01) {
         // the upper lid: his cream skin with a soft shade, sliding down over the eye; its lower edge is an
         // arc in the colour of his eye ring (a lash line), so a closed eye reads as a curved line, not a disc
@@ -261,6 +266,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     }
     ctx.drawImage(warp, -fw / 2 - margin, -fh);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!painted) { painted = true; opts.onPaint?.(); }
   }
 
   // The small layers while his face is at most 384 device px tall, the full ones above.
@@ -268,17 +274,18 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean } =
     const want: RigSize = canvas.getBoundingClientRect().height * Math.min(window.devicePixelRatio || 1, 2.5) / (1 + 2 * RIG_PAD) <= RIG_H * 0.375 ? "small" : "full";
     if (want === variant) return;
     variant = want;
-    void loadRig(want).then(l => { if (variant !== want) return; L = l; size(); makeGlow(); if (!running) draw(performance.now(), 0); }).catch(() => {});
+    void loadRig(want).then(l => { if (destroyed || variant !== want) return; L = l; size(); makeGlow(); if (!running) draw(performance.now(), 0); }).catch(() => {});
   }
   pick();
 
   return {
-    setMood(m) { if (m !== mood) { mood = m; pupil.next = 0; } },
+    lookAt(x, y) { gaze.target(x, y); },
+    setMood(m) { mood = m; },
     setLevel(v, shape) { level = v; voiceShape = shape; },
     celebrate() { /* he stands: no hop (owner, 2026-12-18) */ },
     async renderAt(now, dt = 1 / 60) { await loadRig(variant ?? "full"); if (!L) L = await loadRig(variant ?? "full"); draw(now, dt); },
     start() { if (running) return; running = true; last = 0; lastDraw = 0; raf = requestAnimationFrame(frame); },   // dt restarts: no jump on resume
     stop() { running = false; cancelAnimationFrame(raf); },
-    destroy() { running = false; cancelAnimationFrame(raf); },
+    destroy() { destroyed = true; running = false; cancelAnimationFrame(raf); },
   };
 }

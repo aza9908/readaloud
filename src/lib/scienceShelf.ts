@@ -1,12 +1,14 @@
+import { scienceFigures } from "./scienceFigures";
 import type { Book, Language } from "./types";
 
 function scienceBook(id: string, language: Language, title: string, band: NonNullable<Book["band"]>,
   ageMin: number, ageMax: number, pages: string[]): Book {
   const totalWords = pages.join(" ").trim().split(/\s+/u).length;
+  const pageImages = id.startsWith("first-rocket-") ? scienceFigures.balloon : scienceFigures.orbit;
   return {
     id: "bookser-science-" + id, title, language, band, ageMin, ageMax, pages, totalWords,
     estimatedMinutes: Math.max(1, Math.ceil(totalWords / 60)), difficulty: "medium", readingCategory: "reference",
-    coverEmoji: "🚀", coverUrl: null, ownerId: null, isCustom: false, createdAt: 0,
+    coverEmoji: "🚀", coverUrl: pageImages[1], pageImages, ownerId: null, isCustom: false, createdAt: 0,
   };
 }
 

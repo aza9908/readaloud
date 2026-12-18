@@ -100,6 +100,8 @@ try {
   }
   assert.ok(jacket({ ...old, coverUrl: "/family.webp" }).includes('src="/family.webp"'));
   assert.ok(!jacket({ ...old, title: "Песни в прозе" }).includes(prose.coverUrl));
+  await (await import("./coverAudit.mjs")).auditCovers(vite);
+  await (await import("./readerScenes.mjs")).auditReaderScenes(vite);
   const fables = libraryShelf.find(book => book.id === "bookser-library-pd-krylov-basni-ru");
   const scenesByPage = [1,1,2,3,4,4,5,5,6,6,7,7,8,8,8];
   assert.match(fables.pages[3], /^Лебедь, Щука и Рак/);

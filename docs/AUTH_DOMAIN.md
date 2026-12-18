@@ -8,14 +8,19 @@
 - nginx на VPS проксирует `/__/auth/` и `/__/firebase/init.json` на `https://readai-4f87b.firebaseapp.com`
   (`deploy/bookser-firebase-auth.conf`, ставит `scripts/vps-apply.sh` при обычном деплое, проверка `nginx -t`
   с откатом). Без кэша, без наших cookie, с проверкой сертификата Firebase.
-- `authDomain` берётся из переменной репозитория `VITE_FIREBASE_AUTH_DOMAIN` (пусто = как раньше,
-  `readai-4f87b.firebaseapp.com` из `.env.production`).
+- По умолчанию сайт использует `bookser.airl.kz` из `.env.production`.
+  Переменная репозитория `VITE_FIREBASE_AUTH_DOMAIN` имеет приоритет.
 - Когда `authDomain` = домен сайта, вход идёт в той же вкладке (redirect), без всплывающего окна: так он
   работает и в Safari / iOS с разделением сторонних хранилищ. Пока идёт вход и на обратном пути показывается
   наш экран «Входим…» с Bookser.
-- «Войти через Apple» на сайте показывается при `VITE_APPLE_WEB_SIGNIN=1`; в iOS-приложении всегда.
-  На устройствах Apple кнопка Apple первая, на остальных первая Google; размеры одинаковые. Если провайдер
-  Apple ещё не включён, родитель видит понятную фразу, а не ошибку Firebase.
+- Для внешнего домена Firebase приложение заранее загружает скрипты входа. Браузер может
+  на короткое время показать адрес Firebase в отдельном окне. Если браузер блокирует окно,
+  Bookser остаётся в текущей вкладке и объясняет, как разрешить всплывающие окна.
+- На `bookser.airl.kz` кнопка Apple по умолчанию появляется, когда Firebase возвращает для
+  Apple адрес входа с веб-идентификатором Services ID и правильной ссылкой возврата.
+  Проверка через `accounts:createAuthUri` не передаёт данные семьи. В памяти вкладки на пять минут
+  сохраняется только результат проверки. В iOS кнопка Apple доступна всегда.
+  На устройствах Apple кнопка Apple первая, на остальных первая Google. Размеры одинаковые.
 - В iOS-приложении вход идёт через нативные окна Google и Apple (плагин `@capacitor-firebase/authentication`,
   `skipNativeAuth`), страница firebaseapp.com там не открывается вообще.
 
@@ -33,14 +38,12 @@
 4. Задеплоить этот релиз как обычно (`deploy/vps`). Проверить: `https://bookser.airl.kz/__/firebase/init.json`
    отдаёт JSON с `"projectId": "readai-4f87b"`, `https://bookser.airl.kz/__/auth/handler` открывает страницу Firebase
    (не наш сайт). Шаг «Check the Firebase Auth helper» в Actions показывает то же.
-5. **GitHub** → Settings → Secrets and variables → Actions → Variables → New repository variable:
-   `VITE_FIREBASE_AUTH_DOMAIN` = `bookser.airl.kz`. Задеплоить ещё раз.
+5. Если переменная `VITE_FIREBASE_AUTH_DOMAIN` задана в GitHub, проверьте, что она равна `bookser.airl.kz`.
 6. Проверить в Safari на iPhone и в Chrome: «Войти через Google» → окно Google пишет «Bookser» /
    «to continue to bookser.airl.kz», адресная строка только bookser.airl.kz и accounts.google.com, после
    выбора аккаунта открывается семья.
 
-**Откат:** удалить переменную `VITE_FIREBASE_AUTH_DOMAIN` (или поставить `readai-4f87b.firebaseapp.com`) и
-задеплоить. nginx-прокси можно не трогать: без переменной он не используется.
+Для отката задайте `VITE_FIREBASE_AUTH_DOMAIN=readai-4f87b.firebaseapp.com` в GitHub и повторите публикацию. Прокси можно оставить.
 
 ## Вход через Apple на сайте
 
@@ -52,4 +55,8 @@
    `kz.bookser.app`) → скачать `.p8` (один раз), записать **Key ID**; **Team ID** справа вверху аккаунта.
 3. **Firebase console** → Authentication → Sign-in method → Apple → Enable: Services ID `kz.bookser.web`,
    OAuth code flow: Apple team ID, Key ID, Private key (содержимое `.p8`) → Save.
-4. **GitHub** → Variables: `VITE_APPLE_WEB_SIGNIN` = `1`, задеплоить. Откат: удалить переменную.
+4. Открыть новую вкладку и проверить полный вход через Apple, включая возврат и доступ к библиотеке.
+   Автоматическая проверка не подтверждает действительность ключа и регистрацию адреса возврата у Apple.
+   При необходимости можно задать `VITE_APPLE_WEB_SIGNIN` в Variables репозитория и заново выпустить сайт.
+   Значение `0` скрывает кнопку, `1` принудительно включает её. Пустое значение оставляет автоматическую проверку,
+   если старая переменная `VITE_APPLE_SIGN_IN` также пуста.

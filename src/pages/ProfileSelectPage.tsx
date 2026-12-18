@@ -12,6 +12,8 @@ import { chooseLocalFamily } from "@/hooks/useLocalAuth";
 import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
 import { app, familySlots, prepareWebSignIn, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
+import { useAppleSignIn } from "@/hooks/useAppleSignIn";
+import { ProviderButtons } from "@/components/ProviderButtons";
 import { isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES } from "@/lib/types";
@@ -65,6 +67,7 @@ const EntryScreen = lazy(() => import("@/shyrak/EntryScreen"));
 export default function ProfileSelectPage() {
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
+  const apple = useAppleSignIn(!!user?.isAnonymous);
   useEffect(() => { if (user?.isAnonymous) prepareWebSignIn(); }, [user?.isAnonymous]);
   const localFamilies = "families" in authView ? authView.families : [];
   const [, navigate] = useLocation();
@@ -116,6 +119,8 @@ export default function ProfileSelectPage() {
     <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }} />
   </Suspense>;
 
+  const transferAvailable = window.location.origin === bookserOrigin || (user.isAnonymous && window.location.hostname === oldBookserHost);
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!user || !profiles || !name.trim() || saving) return;
@@ -148,13 +153,18 @@ export default function ProfileSelectPage() {
       </header>
 
       <main>
-        {(window.location.origin === bookserOrigin || (user.isAnonymous && window.location.hostname === oldBookserHost)) && (
+        {(transferAvailable || (isNativeApp && (user.isAnonymous || localFamilies.length > 1))) && (
           <div className="flex flex-wrap gap-2 mb-3">
-            <a className="bar-link underline" href={transferLink("/profiles")}>{c.transfer}</a>
-            {LOCAL_DATA && user.isAnonymous && <button className="bar-link" disabled={busy} onClick={() => void login()}>{c.google}</button>}
+            {transferAvailable && <a className="bar-link underline" href={transferLink("/profiles")}>{c.transfer}</a>}
+            {LOCAL_DATA && user.isAnonymous && <details>
+              <summary className="bar-link cursor-pointer">{c.signIn}</summary>
+              <div className="sign-in-stack mt-2 mb-3">
+                <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
+              </div>
+            </details>}
             {LOCAL_DATA ? localFamilies.filter(family => family.uid !== user.uid).map((family, i) => (
-              <button className="bar-link" key={family.uid} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError(c.loadError))}>
-                {family.isAnonymous ? c.guest + " " + (i + 1) : c.googleFamily}
+              <button className="bar-link" key={family.uid} disabled={busy} onClick={() => void chooseLocalFamily(family.uid).catch(() => setError(c.loadError))}>
+                {family.isAnonymous ? c.guest : c.account} {i + 1}
               </button>
             )) : familySlots().filter(slot => slot !== app.name).map((slot, i) => (
               <button className="bar-link" key={slot} onClick={() => { selectFamily(slot); window.location.assign("/profiles"); }}>
@@ -163,6 +173,7 @@ export default function ProfileSelectPage() {
             ))}
           </div>
         )}
+        {authView.signingIn && <p role="status">{c.signInHint}</p>}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
         <ShyraqSays id="profiles-title" title={c.title} voice={voice}>
           {profiles?.length === 0 && <p>{c.intro}</p>}

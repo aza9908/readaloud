@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createGaze, pupilOffset } from "../src/shyrak/bookserGaze.ts";
 import { SHYRAK_ASSETS, videoSources } from "../src/shyrak/assets.ts";
 
 const { forest, intro, introWindow } = SHYRAK_ASSETS;
@@ -27,4 +28,41 @@ test("metered playback stays small, and a missing decoder or a still image produ
   assert.deepEqual(videoSources(forest, "lite", all), [...forest.lite, ...forest.hq]);
   assert.deepEqual(videoSources(forest, "uhd", supported()), []);
   assert.deepEqual(videoSources(introWindow, "ios", all), []);
+});
+
+test("eyes explore both sides and heights through complete loops without snapping", () => {
+  for (const fps of [24, 30, 60]) {
+    const gaze = createGaze();
+    let x = 0, y = 0;
+    const positions = new Set();
+    for (let i = 0; i < fps * 65; i++) {
+      const next = gaze.advance("idle", 1 / fps);
+      assert.ok(Math.hypot(next.x - x, next.y - y) < 4.8 / fps);
+      ({ x, y } = next);
+      if (x > .8) positions.add("right");
+      if (x < -.8) positions.add("left");
+      if (y > .65) positions.add("down");
+      if (y < -.5) positions.add("up");
+    }
+    assert.equal(positions.size, 4);
+  }
+});
+
+test("touch focus is temporary, with safe pupil margins across mood changes", () => {
+  const gaze = createGaze();
+  gaze.target(33, -50);
+  gaze.target(NaN, Infinity);
+  let x = 0, y = 0;
+  for (let i = 0; i < 1200; i++) {
+    const mood = ["thinking", "speaking", "sleepy", "happy"][Math.floor(i / 300)];
+    const next = gaze.advance(mood, 1 / 60);
+    assert.ok(Math.hypot(next.x - x, next.y - y) < .25);
+    ({ x, y } = next);
+    if (i === 50) assert.ok(x > .95 && y < -.95);
+    if (i === 130) assert.ok(x < .3);
+    for (const right of [false, true]) {
+      const p = pupilOffset(x, y, right);
+      assert.ok(Math.hypot(p.x, p.y) < .551);
+    }
+  }
 });

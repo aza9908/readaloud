@@ -2,13 +2,14 @@ import starters from "./starterBooks.json";
 import additional from "./editorialEditions.json";
 import oldStarters from "./starterArtEditions.json";
 import { storyPlans, planNames, tellPlan } from "./storyGen";
+import { planCover } from "./planCovers";
 import { storySequences } from "./storySequences";
 import { titleKey, type StoryArt } from "./storyArt";
 import { editionKey, passageWords, wordLength } from "./passageText";
 import type { Language } from "./types";
 
 const images = import.meta.glob<string>(["../assets/passage-plates/*.webp","!../assets/passage-plates/motif-*.webp"], { eager: true, import: "default" });
-interface Moment { count: number; art: StoryArt }
+interface Moment { count: number; art?: StoryArt }
 interface StoredEdition { key: string; language: Language; moments: [string, number, string][] }
 const classicArt = new Map(Object.values(storySequences).flat().map(art => [art.id, art]));
 const byContent = new Map<string, Moment[]>();
@@ -40,14 +41,19 @@ const indexedPlans = new Set<Language>();
 function indexPlanArt(language: Language) {
   if (indexedPlans.has(language)) return;
   for (const plan of storyPlans) {
-    if (!images["../assets/passage-plates/plate-" + plan.id + "-1.webp"]) continue;
+    // Only exact editions qualify. Painted plates have priority over the
+    // short offline tales’ wordless diagrams, which can span several pages.
+    const drawings = plan[language].slice(1).map((_, i) =>
+      images["../assets/passage-plates/plate-" + plan.id + "-" + (i + 1) + ".webp"] ?? planCover(plan.id, i));
     for (const name of planNames(plan, language)) {
       const scenes = tellPlan(plan, language, name).slice(1);
       const moments = scenes.map((scene, i): Moment => {
         const id = "plate-" + plan.id + "-" + (i + 1);
-        const page = images["../assets/passage-plates/" + id + ".webp"];
+        const page = drawings[i];
+        const count = wordLength(passageWords(scene));
+        if (!page) return { count };
         const alt = scene.match(/^.*?[.!?](?:[»”]|$|\s)/u)?.[0].trim() ?? scene;
-        return { count: wordLength(passageWords(scene)), art: { id, page, cover: page, language, kind: "scene", alt } };
+        return { count, art: { id, page, cover: page, language, kind: "scene", alt } };
       });
       byContent.set(language + ":" + editionKey(passageWords(scenes.join(" "))), moments);
     }
@@ -71,7 +77,8 @@ export function illustrationsForEdition(pages: string[], language: Language, tit
       }
       let cursor = momentStart;
       for (let i = moment; i < edition.length && cursor < end; i++) {
-        candidates.push(edition[i].art);
+        const drawing = edition[i].art;
+        if (drawing) candidates.push(drawing);
         cursor += edition[i].count;
       }
       if (page > 0 && page === pages.length - 1) candidates.reverse();

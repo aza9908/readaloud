@@ -127,6 +127,8 @@ function ForestStage({ mascot, label, onMascot, media }: ForestProps) {
   const [poster, setPoster] = useState<"responsive" | "standard" | null>(media?.posterSet ? "responsive" : "standard");
   const [sources, setSources] = useState<string[]>([]);
   const [video] = sources;
+  // Version only the web URL. Capacitor reads the exact filename from the app.
+  const movie = media === SHYRAK_ASSETS.forest && !isIOSApp ? video + "?v=glow6" : video;
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!media) return;
@@ -159,7 +161,7 @@ function ForestStage({ mascot, label, onMascot, media }: ForestProps) {
       srcSet={poster === "responsive" ? media.posterSet : undefined}
       sizes={isIOSApp ? "3840px" : "(orientation: portrait) max(100vw, 70svh), max(100vw, 184svh)"}
       alt="" decoding="async" onError={e => setPoster(poster === "responsive" && !e.currentTarget.currentSrc.endsWith(media.poster) ? "standard" : null)} />}
-    {media && video && <video key={video} className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
+    {media && video && <video key={video} className="sh-scene-media" data-playing={playing || undefined} src={movie} autoPlay muted loop playsInline
       disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)}
       onError={() => { setPlaying(false); setSources(rest => rest.slice(1)); }} />}
     {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>{!recorded && mascot}</button>}

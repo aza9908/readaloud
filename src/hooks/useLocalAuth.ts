@@ -163,22 +163,19 @@ async function login(provider: AccountProvider = "google") {
     const providerAuth = googleSignInAuth();
     // In the iPhone app this is the native Apple / Google sheet; on the website, the popup.
     const result = await firebaseSignIn(providerAuth, provider, authProvider);
-    const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
-    if (session.user) rememberProvider(session.user.uid, provider);
-    update(session);
-    void signOut(providerAuth).catch(() => {});
+    try {
+      const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
+      if (session.user) rememberProvider(session.user.uid, provider);
+      update(session);
+    } finally { void signOut(providerAuth).catch(() => {}); }
   } catch (error) {
     const code = (error as { code?: string }).code;
-    if (!isNativeApp && (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment")) {
-      try {
-        storageSet("sessionStorage", redirectKey, provider);
-        await signInWithRedirect(googleSignInAuth(), authProvider);
-        return;
-      } catch { storageSet("sessionStorage", redirectKey, null); }
-    }
+    // With a third-party authDomain a redirect would strand Safari on the
+    // helper page. Keep the family here and let them allow the popup and retry.
     // The native sheet reports a parent who changed their mind as a plain error with code 1001 (Apple) or "canceled".
     const message = String((error as { message?: string }).message ?? "");
     const cancelled = code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request"
+      || code === "auth/user-cancelled" || code === "auth/redirect-cancelled-by-user"
       || /cancel/i.test(message) || /\b1001\b/.test(message);
     // A provider that is not switched on gets its own sentence, never the raw Firebase error.
     const known = code && !isNativeApp ? providerProblem(code, provider) : null;
