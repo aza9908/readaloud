@@ -202,12 +202,12 @@ N = 246
 points = [
     (0, 18),
     (15, 23),
-    (42, 90),
-    (53, 88),
+    (42, 80),
+    (53, 78),
     (87, -3),
     (98, -5),
-    (134, -90),
-    (146, -87),
+    (134, -80),
+    (146, -77),
     (176, -27),
     (195, 0),
     (209, 3),
@@ -230,7 +230,7 @@ def paint(i, face, n, angle):
     cy = 522 + 3 * math.cos(3 * time) - 2 * math.sin(2 * time)
     cx = 549 + 2 * math.sin(time * 2)
     pitch = 2.6 * math.sin(time * 4) - 2.3 * math.sin(time * 3)
-    # Inverse-ray projection on the visible half of a rounded face with yaw in [-90,90].
+    # Inverse-ray projection on the visible half of a rounded face with yaw in [-80,80].
     dy = y - cy
     radius = 136 * np.sqrt(np.maximum(0.42, 1 - (dy / 184) ** 2))
     u = (x - cx) / radius

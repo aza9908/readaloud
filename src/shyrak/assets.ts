@@ -18,7 +18,7 @@ const BASE = "/shyrak/";
 export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poster: string; posterSet?: string }
 // The same versioned clips are used by the intro, the home screen and the reader.
 // Capacitor reads the literal filenames from its bundle.
-const revision = (name: string) => name === "scene-forest" && !isNativeApp ? "?v=glow7" : "";
+const revision = (name: string) => name === "scene-forest" && !isNativeApp ? "?v=glow8" : "";
 const scene = (name: string): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
   hq: [BASE + name + "-1080.mp4" + revision(name)],
@@ -28,7 +28,7 @@ const scene = (name: string): SceneMedia => ({
 });
 
 export const SHYRAK_ASSETS = {
-  /** Home and talk: the night forest with the campfire and the live Shyraq (8.2 s, 30 fps, 180° gaze sweep). */
+  /** Home and talk: the night forest with the campfire and the live Shyraq (8.2 s, 30 fps, 160° gaze sweep). */
   forest: scene("scene-forest"),
   /** Intro story scenes (played once, then held on the last frame): cabin, grandmother, fire tales, the spark wakes. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
