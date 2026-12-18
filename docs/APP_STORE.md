@@ -12,6 +12,8 @@
 
 ---
 
+Текущий релиз: версия, сборка, архив без Mac и тексты «Что нового» в `docs/appstore/RELEASE-2.1.0.md`.
+
 ## 0. Что уже есть в репозитории
 
 | Что | Где | Состояние |
@@ -100,7 +102,7 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 1. App Store Connect → Apps → Bookser → вкладка **Xcode Cloud** → Get Started.
 2. Подключить GitHub: авторизовать Xcode Cloud в репозитории `aza9908/readaloud` (права на чтение; делает владелец репозитория).
 3. Workflow: Product `App`, Scheme `App`, Start Condition: Branch Changes → ветка релиза (`release/bookser-kazakh-speech` или `main`), Actions: **Archive** iOS с Deployment Preparation **TestFlight and App Store**. Post-Actions: **TestFlight Internal Testing** → группа внутренних тестировщиков. Environment: Xcode последней стабильной версии, macOS последней.
-4. Скрипт `ios/App/ci_scripts/ci_post_clone.sh` Xcode Cloud находит сам по пути `ci_scripts` рядом с проектом (`ios/App/App.xcodeproj`). Он ставит Node 20 (Homebrew, иначе архив с nodejs.org), делает `npm ci` и `npm run ios:sync` (tsc, vite build, `cap sync ios`), то есть то же, что `npm run ios` на Mac. Если `GoogleService-Info.plist` нет в репозитории, скрипт предупредит в логе, сборка продолжится. Документация Apple: https://developer.apple.com/documentation/xcode/writing-custom-build-scripts
+4. Скрипт `ios/App/ci_scripts/ci_post_clone.sh` Xcode Cloud находит сам по пути `ci_scripts` рядом с проектом (`ios/App/App.xcodeproj`). Он ставит Node 20 (Homebrew, иначе архив с nodejs.org), делает `npm ci` и `npm run ios:sync` (tsc, vite build, `cap sync ios`), то есть то же, что `npm run ios` на Mac. Если секрета `IOS_GOOGLE_SERVICE_INFO_PLIST_B64` в окружении workflow нет, скрипт предупредит в логе, сборка продолжится. Документация Apple: https://developer.apple.com/documentation/xcode/writing-custom-build-scripts
 5. Переменные окружения workflow нужны только для нестандартных значений (`BOOKSER_NODE_VERSION`, `VITE_PILOT_FREE_UNTIL`, `VITE_SUBSCRIPTION_PRICE_KZT`). Ключи Firebase и RevenueCat публичные и лежат в `.env.production`, секретов в сборке нет.
 6. Первый запуск: Start Build вручную. Логи во вкладке Xcode Cloud; типичные причины падения: не принят License Agreement (ошибка подписи), нет Paid Apps Agreement (сборка проходит, но товаров нет), не хватает версии Xcode для Swift 6.1 (поставить Xcode 16.3+ в настройках workflow).
 
@@ -126,13 +128,13 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 
 Что настроить (Firebase Console → проект `readai-4f87b`):
 
-1. **iOS-приложение в Firebase.** Project settings → Your apps → Add app → iOS. Bundle ID `kz.bookser.app`, App Store ID можно добавить позже. Скачать **GoogleService-Info.plist** и положить в `ios/App/App/` (закоммитить можно: как и веб-конфиг, файл не секретный; доступ к данным защищают правила и сервер). Для Xcode Cloud файл должен быть в репозитории.
+1. **iOS-приложение в Firebase.** Project settings → Your apps → Add app → iOS. Bundle ID `kz.bookser.app`, App Store ID можно добавить позже. Скачать **GoogleService-Info.plist**. В git его не коммитить (репозиторий публичный): GitHub Actions берёт его из секрета `IOS_GOOGLE_SERVICE_INFO_PLIST_B64`, на Mac `GOOGLE_SERVICE_INFO=путь sh scripts/ios-archive.sh`, Xcode Cloud из секретной переменной окружения с тем же именем. Фаза сборки «Firebase config (optional)» кладёт файл в приложение и сама добавляет URL scheme `REVERSED_CLIENT_ID` (пункт 3 ниже делать вручную не нужно). Подробно: `docs/appstore/RELEASE-2.1.0.md`.
 2. **Sign in with Apple.** Authentication → Sign-in method → Apple → Enable. Для нативного входа из iOS-приложения больше ничего не нужно. Для входа через Apple **на сайте** (переменная репозитория `VITE_APPLE_WEB_SIGNIN=1`, прежнее имя `VITE_APPLE_SIGN_IN`) дополнительно, по шагам в `docs/AUTH_DOMAIN.md`:
    - developer.apple.com → Identifiers → «+» → **Services ID**, например `kz.bookser.web`, включить Sign in with Apple, Configure: Primary App ID `kz.bookser.app`, Domains `readai-4f87b.firebaseapp.com`, `bookser.airl.kz`, Return URLs `https://readai-4f87b.firebaseapp.com/__/auth/handler` и `https://bookser.airl.kz/__/auth/handler`;
    - Keys → «+» → ключ с Sign in with Apple, скачать `.p8` один раз, записать Key ID и Team ID;
    - в Firebase в настройках провайдера Apple вписать Services ID, Team ID, Key ID и содержимое `.p8` (OAuth code flow). Инструкция Firebase: https://firebase.google.com/docs/auth/web/apple
    - Authentication → Settings → Authorized domains: `bookser.airl.kz`, `readai-4f87b.web.app`.
-3. **Google в приложении.** После добавления iOS-приложения Firebase создаёт iOS OAuth client. В `GoogleService-Info.plist` есть `REVERSED_CLIENT_ID`; его нужно добавить в `Info.plist` как URL Scheme (Xcode → Target App → Info → URL Types → «+» → URL Schemes = значение `REVERSED_CLIENT_ID`). Без этого окно Google не вернётся в приложение. Инструкция плагина: https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/authentication/README.md
+3. **Google в приложении.** После добавления iOS-приложения Firebase создаёт iOS OAuth client. В `GoogleService-Info.plist` есть `REVERSED_CLIENT_ID`; его как URL Scheme добавляет фаза сборки `ios/App/build-phases/firebase-config.sh` в собранный `Info.plist` (в git значение не хранится). Без него окно Google не откроется. Инструкция плагина: https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/authentication/README.md
 4. Проверка на устройстве: стартовый экран приложения показывает «Войти через Apple» (первой, чёрной), «Войти через Google», «Открыть библиотеку» (гость). После входа через Apple сервер создаёт семью с тем же `uid`, что и на сайте, книги и отчёты общие.
 
 Сервер Bookser (`server/`) проверяет ID-токены Firebase; провайдер (Apple или Google) ему безразличен, менять ничего не нужно.
@@ -166,7 +168,7 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 | iPhone 6.9" (16 Pro Max и новее) | **1320 × 2868** (принимаются также 1290 × 2796 и 1260 × 2736) | да, покрывает все iPhone; остальные размеры Apple масштабирует |
 | iPad 13" | **2064 × 2752** (или 2048 × 2732) | да, приложение поддерживает iPad (`TARGETED_DEVICE_FAMILY = 1,2`) |
 
-Подготовить 5–6 экранов: стартовый экран с Шырақом, библиотека, чтение с подсвеченным словом, пересказ, кабинет родителя с отчётом, карточка подписки. На каждом короткая подпись сверху (RU для русской локализации, EN и KK для своих). Снимать на симуляторе iPhone 16 Pro Max и iPad Pro 13" или на устройствах; не рисовать то, чего нет в приложении (правило 2.3). Все скриншоты должны соответствовать рейтингу 4+.
+Подготовить 5–6 экранов: стартовый экран с огоньком Bookser у костра, библиотека, чтение с подсвеченным словом, пересказ, кабинет родителя с отчётом, карточка подписки. На каждом короткая подпись сверху (RU для русской локализации, EN и KK для своих). Снимать на симуляторе iPhone 16 Pro Max и iPad Pro 13" или на устройствах; не рисовать то, чего нет в приложении (правило 2.3). Все скриншоты должны соответствовать рейтингу 4+.
 
 ### Тексты (три локализации: Russian (основная), English, Kazakh)
 
@@ -175,41 +177,41 @@ Xcode Cloud собирает в облаке Apple, Mac не нужен. Нас�
 - **Name** (30): `Bookser`.
 - **Subtitle** (30): RU «Полюбить чтение, играя» (22) · EN «Fall in love with reading» (25) · KK «Ойнай отырып оқуды сүю» (22).
 - **Promotional Text** (170, меняется без релиза):
-  - RU: «Bookser помогает детям 6–14 лет полюбить чтение. Ребёнок читает вслух, Шырақ слушает, а монеты, герои и награды превращают чтение в полезную игру.»
-  - EN: «Bookser helps children aged 6 to 14 love reading. Your child reads aloud, Shyraq listens, and coins, heroes and rewards turn reading into a game worth playing.»
-  - KK: «Bookser 6–14 жастағы балаларға оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, Шырақ тыңдайды, ал монета, кейіпкер мен сыйлық оқуды пайдалы ойынға айналдырады.»
+  - RU: «Bookser помогает детям 6–14 лет полюбить чтение. Ребёнок читает вслух, огонёк Bookser слушает, а монеты, герои и награды превращают чтение в полезную игру.»
+  - EN: «Bookser helps children aged 6 to 14 love reading. Your child reads aloud, Bookser the flame listens, and coins, heroes and rewards turn reading into a game worth playing.»
+  - KK: «Bookser 6–14 жастағы балаларға оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, Bookser оты тыңдайды, ал монета, кейіпкер мен сыйлық оқуды пайдалы ойынға айналдырады.»
 - **Description** (4000). Абзац о подписке обязателен по правилу 3.1.2: перед отправкой подставить точное название тарифа и цену из App Store Connect. Не упоминать Android, сайт как способ оплаты и цены в других валютах.
 
   RU:
-  > Bookser помогает детям полюбить чтение. Ребёнок читает вслух, а Шырақ, добрый огонёк, слушает и подсвечивает каждое прочитанное слово. Чтение становится игрой: за каждую новую страницу ребёнок получает монеты, собирает героев и копит на награды, о которых вы договорились вместе. Это время, проведённое с пользой.
+  > Bookser помогает детям полюбить чтение. Ребёнок читает вслух, а Bookser, добрый огонёк у костра, слушает и подсвечивает каждое прочитанное слово. Чтение становится игрой: за каждую новую страницу ребёнок получает монеты, собирает героев и копит на награды, о которых вы договорились вместе. Это время, проведённое с пользой.
   >
   > Книги по возрасту. Сказки, басни и классика на русском, казахском и английском разделены на группы 6–7, 8–9, 10–11 и 12–14 лет. Для самых младших короткие сказки крупным шрифтом, а у старших есть повести и рассказы подлиннее. Трудные слова объяснены прямо в тексте.
   >
-  > Понимать, а не только читать. После книги Шырақ просит пересказать её своими словами и задаёт вопросы по смыслу.
+  > Понимать, а не только читать. Книгу можно послушать в исполнении Bookser или прочитать самому. После книги Bookser просит пересказать её своими словами и задаёт вопросы по смыслу.
   >
-  > Для родителей. Отчёт показывает минуты чтения, книги, скорость и слова, на которых ребёнок запнулся. Родительский раздел, награды и покупки закрыты кодом. Можно добавить свою книгу: вставить текст или загрузить файл.
+  > Для родителей. Отчёт показывает минуты чтения, книги, скорость и слова, на которых ребёнок запнулся. Родительский раздел, награды и покупки закрыты кодом. Можно добавить свою книгу: сфотографировать страницы, загрузить файл или вставить текст.
   >
   > Подписка Bookser Pro. Ежемесячная подписка открывает все книги и возможности приложения. Цена указана в App Store до оплаты. Подписка продлевается автоматически, если не отменить её в настройках Apple ID не позже чем за 24 часа до конца периода. Условия: https://bookser-app-2026.web.app/terms. Политика конфиденциальности: https://bookser-app-2026.web.app/privacy.
 
   EN:
-  > Bookser helps children fall in love with reading. Your child reads aloud while Shyraq, a friendly little flame, listens and lights up every word that is read. Reading becomes a game: every new page brings coins, heroes to collect and rewards you agree on together. It is time well spent.
+  > Bookser helps children fall in love with reading. Your child reads aloud while Bookser, a friendly little flame by the campfire, listens and lights up every word that is read. Reading becomes a game: every new page brings coins, heroes to collect and rewards you agree on together. It is time well spent.
   >
   > Books for every age. Fairy tales, fables and classics in Russian, Kazakh and English are sorted into ages 6–7, 8–9, 10–11 and 12–14. For the youngest, short tales in large type; older readers get longer stories. Tricky words are explained right in the text.
   >
-  > Understanding, not just reading. After a book Shyraq asks your child to retell it and asks questions about its meaning.
+  > Understanding, not just reading. Your child can listen to Bookser read the book or read it alone. After a book Bookser asks your child to retell it and asks questions about its meaning.
   >
-  > For parents. The report shows reading minutes, books, pace and the words your child stumbled on. The parent area, rewards and purchases are protected by a code. You can add your own book by pasting text or uploading a file.
+  > For parents. The report shows reading minutes, books, pace and the words your child stumbled on. The parent area, rewards and purchases are protected by a code. You can add your own book by photographing its pages, uploading a file or pasting text.
   >
   > Bookser Pro subscription. A monthly subscription unlocks all books and features. The price is shown in the App Store before you pay. The subscription renews automatically unless you cancel it in your Apple ID settings at least 24 hours before the end of the period. Terms: https://bookser-app-2026.web.app/terms. Privacy Policy: https://bookser-app-2026.web.app/privacy.
 
   KK:
-  > Bookser балаға кітап оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, ал мейірімді Шырақ тыңдап, оқылған әр сөзді жарқыратады. Оқу ойынға айналады: әр жаңа бет үшін бала монета алады, кейіпкер жинайды және сіздермен келісілген сыйлыққа жинақтайды. Бұл пайдалы өткен уақыт.
+  > Bookser балаға кітап оқуды ұнатуға көмектеседі. Бала дауыстап оқиды, ал мейірімді Bookser оты тыңдап, оқылған әр сөзді жарқыратады. Оқу ойынға айналады: әр жаңа бет үшін бала монета алады, кейіпкер жинайды және сіздермен келісілген сыйлыққа жинақтайды. Бұл пайдалы өткен уақыт.
   >
   > Жасына сай кітаптар. Орыс, қазақ және ағылшын тіліндегі ертегілер, мысалдар мен классика 6–7, 8–9, 10–11 және 12–14 жасқа бөлінген. Ең кішкентайларға ірі әріппен жазылған қысқа ертегілер, ал үлкендерге ұзағырақ әңгімелер бар. Қиын сөздердің мағынасы мәтіннің ішінде түсіндіріледі.
   >
-  > Тек оқу емес, түсіну. Кітаптан кейін Шырақ баладан оны өз сөзімен айтып беруді сұрайды және мағынасы бойынша сұрақтар қояды.
+  > Тек оқу емес, түсіну. Кітапты Bookser-ден тыңдауға немесе өзі оқуға болады. Кітаптан кейін Bookser баладан оны өз сөзімен айтып беруді сұрайды және мағынасы бойынша сұрақтар қояды.
   >
-  > Ата-анаға. Есепте оқу минуттары, кітаптар, жылдамдық және бала мүдірген сөздер көрсетіледі. Ата-ана бөлімі, сыйлықтар мен сатып алу кодпен қорғалған. Өз кітабыңызды қосуға болады: мәтінді қойыңыз немесе файл жүктеңіз.
+  > Ата-анаға. Есепте оқу минуттары, кітаптар, жылдамдық және бала мүдірген сөздер көрсетіледі. Ата-ана бөлімі, сыйлықтар мен сатып алу кодпен қорғалған. Өз кітабыңызды қосуға болады: беттерін суретке түсіріңіз, файл жүктеңіз немесе мәтінді қойыңыз.
   >
   > Bookser Pro жазылымы. Ай сайынғы жазылым барлық кітаптар мен мүмкіндіктерді ашады. Бағасы төлемес бұрын App Store-да көрсетіледі. Жазылым кезең аяқталғанға дейін кемінде 24 сағат бұрын Apple ID баптауларында тоқтатылмаса, автоматты түрде жаңарады. Шарттар: https://bookser-app-2026.web.app/terms. Құпиялылық саясаты: https://bookser-app-2026.web.app/privacy.
 - **Keywords** (100 символов, через запятую, без пробелов после запятых, слова из названия не повторять): RU `чтение,вслух,дети,сказки,слоги,книги,казахский,школа,учимся читать,игра,награды`; EN `reading,read aloud,kids,stories,phonics,kazakh,russian,literacy,learn to read,game,rewards`; KK `оқу,дауыстап,балалар,ертегі,қазақша,кітап,мектеп,буын,ойын,сыйлық`.
@@ -343,4 +345,4 @@ Contact: <name>, <phone with country code>, <email>
 | Admin (Азамат) | Bundle ID и capabilities; приложение в App Store Connect; товары подписки; TestFlight группы и публичная ссылка; метаданные, скриншоты, App Privacy, Age Rating; Xcode Cloud workflow; отправка на проверку и релиз |
 | Владелец Firebase | iOS-приложение в проекте и `GoogleService-Info.plist`; провайдер Apple (и Services ID, ключ `.p8` для сайта); Authorized domains |
 | Владелец RevenueCat | App Store app с In-App Purchase Key и Shared Secret; products, entitlement `bookser_pro`, offering `default`, опубликованный Paywall; webhook на `bookser.airl.kz`; секретный ключ на сервер |
-| Владелец репозитория | подключить GitHub к Xcode Cloud; закоммитить `GoogleService-Info.plist`; задать `VITE_PILOT_FREE_UNTIL`, при необходимости `VITE_SUBSCRIPTION_PRICE_KZT`; обновить `website/config.json` и опубликовать сайт |
+| Владелец репозитория | подключить GitHub к Xcode Cloud; секрет `IOS_GOOGLE_SERVICE_INFO_PLIST_B64` (не коммитить `GoogleService-Info.plist`); задать `VITE_PILOT_FREE_UNTIL`, при необходимости `VITE_SUBSCRIPTION_PRICE_KZT`; обновить `website/config.json` и опубликовать сайт |

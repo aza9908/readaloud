@@ -16,3 +16,5 @@ build-artifacts/
 /dist-dqa/
 /test-results/
 /dist-127/
+/build/ios-release/
+ios/App/App/GoogleService-Info.plist

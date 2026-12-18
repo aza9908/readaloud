@@ -14,6 +14,8 @@ const config: CapacitorConfig = {
   ios: {
     // Отступы под вырез и полоску «домой» уже считает CSS (env(safe-area-inset-*)).
     contentInset: "never",
+    // Тёмный фон костра под WebView, пока страница грузится (без белой вспышки после заставки).
+    backgroundColor: "#0d0a08",
   },
   plugins: {
     // Вход родителя в приложении: системные окна Apple и Google. Плагин отдаёт только

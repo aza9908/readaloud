@@ -30,12 +30,14 @@ import "./shyrak/sheets.css";
 import { installTapSounds } from "./lib/tapSound";
 import { installAudioSession } from "@/lib/audioSession";
 import { installTapOrigin } from "@/lib/motion";
+import { installNativeChrome } from "@/lib/nativeChrome";
 
 document.documentElement.dataset.shell = SHELL;
 applyAppearance();
 installAudioSession();
 installTapSounds();
 installTapOrigin();
+installNativeChrome();
 appearance.addEventListener("change", applyAppearance);
 window.addEventListener("storage", event => {
   if (event.key === "theme" || event.key === null) applyAppearance();

@@ -31,9 +31,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Доступ к фото нужен, чтобы выбрать фото страниц своей книги или картинку для награды.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Bookser слушает, как ребёнок читает вслух, и подсвечивает прочитанные слова.</string>
+	<string>Bookser слушает, как ребёнок читает вслух, и подсвечивает прочитанные слова. Звук нужен только для этого и не сохраняется.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Распознавание речи нужно, чтобы понимать, какое слово ребёнок читает прямо сейчас.</string>
+	<string>Распознавание речи нужно, чтобы понимать, какое слово ребёнок читает прямо сейчас. Звук не сохраняется.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -59,7 +59,7 @@
 	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
-		<string>armv7</string>
+		<string>arm64</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

@@ -43,8 +43,12 @@ log "node $(node -v), npm $(npm -v)"
 
 cd "$REPO"
 
-if [ ! -f ios/App/App/GoogleService-Info.plist ]; then
-  log "ВНИМАНИЕ: нет ios/App/App/GoogleService-Info.plist. Вход через Apple и Google в приложении работать не будет (гостевой вход останется). См. docs/APP_STORE.md."
+# Firebase iOS config is not in git (public repo): Xcode Cloud secret env IOS_GOOGLE_SERVICE_INFO_PLIST_B64.
+if [ -n "${IOS_GOOGLE_SERVICE_INFO_PLIST_B64:-}" ]; then
+  printf '%s' "$IOS_GOOGLE_SERVICE_INFO_PLIST_B64" | base64 --decode > ios/App/App/GoogleService-Info.plist
+  log "Firebase config: present (from IOS_GOOGLE_SERVICE_INFO_PLIST_B64)"
+elif [ ! -f ios/App/App/GoogleService-Info.plist ]; then
+  log "ВНИМАНИЕ: нет ios/App/App/GoogleService-Info.plist (секрет IOS_GOOGLE_SERVICE_INFO_PLIST_B64). Вход через Apple и Google в приложении работать не будет (гостевой вход останется). См. docs/appstore/RELEASE-2.1.0.md."
 fi
 
 log "npm ci"
