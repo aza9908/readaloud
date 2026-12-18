@@ -94,9 +94,9 @@ try {
     await page.screenshot({ path: join(shots, `${name}.png`) });
   };
 
-  // 0. Home: «Сканировать книгу» beside the microphone, on the first screen, opens the photo step in one tap.
+  // 0. Home: «Добавить» in the dock, on the first screen, opens the photo step in one tap.
   await page.goto(base + "/home?profile=reader");
-  const scan = page.getByRole("button", { name: "Сканировать книгу", exact: true });
+  const scan = page.getByRole("button", { name: "Добавить", exact: true });
   await scan.waitFor({ timeout: 60000 });
   await page.waitForTimeout(400);
   const scanBox = await scan.boundingBox();
@@ -110,17 +110,14 @@ try {
   await page.keyboard.press("Escape");
   await homeSheet.waitFor({ state: "hidden" });
 
-  // 1. The shelf: «Добавить свою книгу» is the first card of «Мои книги», on the first screen, no parent code.
+  // 1. The shelf: «Добавить» is always in the dock, on the first screen, no parent code.
   await page.goto(base + "/library?profile=reader");
-  const add = page.getByRole("button", { name: "Добавить свою книгу", exact: true });
+  const add = page.getByRole("button", { name: "Добавить", exact: true });
   await add.waitFor();
   const addBox = await add.boundingBox();
   assert.ok(addBox && addBox.y < 844 - 48 && addBox.x >= 0 && addBox.x + addBox.width <= 390, "the add card is on the first screen of the shelf");
-  // No own books yet: Bookser invites the child, the add action is in his bubble.
-  await page.getByText("Есть любимая книжка? Сфотографируй её страницы, и я помогу тебе её прочитать!", { exact: true }).waitFor();
-  assert.equal(await page.locator(".my-books .add-book").count(), 1, "one add action in «Мои книги»");
+  assert.equal(await add.count(), 1, "one add action in the library");
   assert.equal(await page.getByText("Чужая книга").count(), 0, "another family's book is never shown");
-  await page.locator(".my-books").scrollIntoViewIfNeeded();
   await shot("1-shelf-add");
   await add.click();
   const sheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
@@ -177,11 +174,10 @@ try {
   await shot("5-modes");
   await page.keyboard.press("Escape");
   await modes.waitFor({ state: "hidden" });
-  const card = page.locator(`.my-books [data-book-id="${bookId}"]`).first();
+  const card = page.locator(`[aria-labelledby="shelf-family"] [data-book-id="${bookId}"]`).first();
   await card.waitFor();
-  // With a book in the row the add action becomes its first card, the new book next to it.
-  assert.equal(await page.locator(".my-books .feed-card").first().getAttribute("class").then(c => c.includes("add-card")), true, "the add card leads «Мои книги»");
-  assert.equal(await page.locator(".my-books .add-card + [data-book-id]").first().getAttribute("data-book-id"), bookId, "the new book follows the add card");
+  assert.equal(await page.locator('[aria-labelledby="shelf-family"] [data-book-id]').first().getAttribute("data-book-id"), bookId, "new book leads the family shelf");
+  assert.equal(await add.count(), 1, "the dock still offers Add");
   await card.click();
   await modes.getByRole("button", { name: /Читаю вслух/ }).waitFor();
 

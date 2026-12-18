@@ -5,7 +5,8 @@
  * is present (see assets.ts). Under prefers-reduced-motion everything stands still.
  */
 import { memo, useEffect, useState, type ReactNode } from "react";
-import { SHYRAK_ASSETS, afterFirstPaint, pickVideo, type SceneMedia } from "./assets";
+import { isIOSApp } from "@/lib/platform";
+import { SHYRAK_ASSETS, afterFirstPaint, videoSources, type SceneMedia } from "./assets";
 
 const FIRE_X = 495;
 
@@ -113,15 +114,36 @@ function Fireflies() {
  * missing. `mascot` is the canvas Shyraq for the drawn scene; the tap target over him is the same
  * button in both cases, placed over the recorded Shyraq when the recording shows.
  */
-export function ForestScene({ mascot, label, onMascot, media = SHYRAK_ASSETS.forest }: {
+type ForestProps = {
   mascot?: ReactNode; label?: string; onMascot?: () => void; media?: SceneMedia | null;
-}) {
-  const [poster, setPoster] = useState(!!media);
-  const [video, setVideo] = useState<string | null>(null);
+};
+
+export function ForestScene({ media = SHYRAK_ASSETS.forest, ...props }: ForestProps) {
+  // A change of skin must not inherit playback or loading errors from the previous one.
+  return <ForestStage key={media?.poster ?? "drawn"} media={media} {...props} />;
+}
+
+function ForestStage({ mascot, label, onMascot, media }: ForestProps) {
+  const [poster, setPoster] = useState<"responsive" | "standard" | null>(media?.posterSet ? "responsive" : "standard");
+  const [sources, setSources] = useState<string[]>([]);
+  const [video] = sources;
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
-    if (!media || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    return afterFirstPaint(() => setVideo(pickVideo(media)));
+    if (!media) return;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let cancel: (() => void) | undefined;
+    const update = () => {
+      cancel?.();
+      if (motion.matches) {
+        setSources([]);
+        setPlaying(false);
+      } else {
+        cancel = afterFirstPaint(() => setSources(videoSources(media)));
+      }
+    };
+    update();
+    motion.addEventListener?.("change", update);
+    return () => { cancel?.(); motion.removeEventListener?.("change", update); };
   }, [media]);
   const [portrait, setPortrait] = useState(() => matchMedia(PORTRAIT).matches);
   useEffect(() => {
@@ -133,9 +155,13 @@ export function ForestScene({ mascot, label, onMascot, media = SHYRAK_ASSETS.for
   const recorded = !!media && (poster || playing);
   return <div className="sh-scene" data-recorded={recorded || undefined}>
     {!recorded && <><Backdrop align={portrait ? "xMinYMax" : "xMidYMax"} /><Campfire /><Fireflies /></>}
-    {media && poster && <img className="sh-scene-media" src={media.poster} srcSet={media.posterSet} sizes="100vw" alt="" decoding="async" onError={() => setPoster(false)} />}
-    {media && video && <video className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
-      disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)} onError={() => { setVideo(null); setPlaying(false); }} />}
+    {media && poster && <img className="sh-scene-media" hidden={playing} src={media.poster}
+      srcSet={poster === "responsive" ? media.posterSet : undefined}
+      sizes={isIOSApp ? "3840px" : "(orientation: portrait) max(100vw, 70svh), max(100vw, 184svh)"}
+      alt="" decoding="async" onError={e => setPoster(poster === "responsive" && !e.currentTarget.currentSrc.endsWith(media.poster) ? "standard" : null)} />}
+    {media && video && <video key={video} className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
+      disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)}
+      onError={() => { setPlaying(false); setSources(rest => rest.slice(1)); }} />}
     {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>{!recorded && mascot}</button>}
   </div>;
 }
