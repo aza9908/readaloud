@@ -73,10 +73,13 @@ html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-curren
     background-size: auto; border-radius: .18em .18em 0 0;
   }
 }
-/* Verified and heard words: cream, no fill; the voice trail is a thin warm line. */
-html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
+/* Verified and heard words: cream, no fill; the voice trail is a thin warm line. `:is(.dark, :not(.dark))` lifts
+   these over warm-remap.css's `.dark` copies of the classic reader, which painted a brown box behind every read
+   word in the night look (owner's crops, 2026-12-18). */
+html[data-shell="shyrak"][data-child]:is(.dark, :not(.dark)) .reader-shell .reading-canvas .word-read.word-verified:not(.word-current, .word-error, .word-skipped) {
   color: var(--sh-cream); background: transparent; box-shadow: none;
 }
+html[data-shell="shyrak"][data-child].dark .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified),
 html[data-shell="shyrak"][data-child] .reader-shell .reading-canvas .word-heard:not(.word-current, .word-error, .word-skipped, .word-verified) {
   color: #e9dcc5; background: transparent; box-shadow: inset 0 -.06em #ffad5c80;
 }

@@ -36,7 +36,9 @@ function warm(c) {
   const [R, G, B] = rgb(l > .7 ? 38 : 26, Math.min(.62, s * .85 + .1), l);
   return a < 1 ? `rgb(${R} ${G} ${B} / ${+a.toFixed(3)})` : "#" + [R, G, B].map(v => v.toString(16).padStart(2, "0")).join("");
 }
-const scoped = sel => sel.split(",").map(s => {
+// postcss splits the list at top-level commas only: a naive split(",") cut `:not(.a, .b)` apart and scoped the
+// pieces, which made the read-word boxes outrank the campfire theme (2026-12-18).
+const scoped = selectors => selectors.map(s => {
   s = s.trim();
   if (/^(:root|html)$/.test(s)) return SCOPE;
   if (/^(:root|html)\.dark$/.test(s)) return SCOPE + ".dark";
@@ -60,7 +62,7 @@ for (const file of files) {
       if (changed) decls.push(`  ${d.prop}: ${v}${d.important ? " !important" : ""};`);
     });
     if (!decls.length) return;
-    const sel = scoped(rule.selector); if (!sel) return;
+    const sel = scoped(rule.selectors); if (!sel) return;
     let block = `${sel} {\n${decls.join("\n")}\n}\n`;
     for (let p = rule.parent; p && p.type === "atrule"; p = p.parent) block = `@${p.name} ${p.params} {\n${block}}\n`;
     out += block; rules++;

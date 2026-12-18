@@ -186,3 +186,65 @@ export async function contrastIssues(page, selectors, { min = 4.5, limit = 40, c
     return out;
   }, { shot, boxes, min });
 }
+
+/**
+ * Covered text anywhere on the screen: for every visible text run (an element with its own text), the topmost
+ * element at a few points of the run must be that element, one of its ancestors' descendants that holds the text,
+ * or something transparent to the eye (pointer-events: none overlays are checked too, by elementsFromPoint order).
+ * Reports text that another element is drawn over, and text cut by the screen's edge.
+ * @param {import("playwright-core").Page} page
+ */
+export async function coveredText(page, { scope = "body", ignore = "" } = {}) {
+  return page.evaluate(({ scope, ignore }) => {
+    const out = [];
+    const root = document.querySelector(scope) || document.body;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    const decorative = el => { const s = getComputedStyle(el); return +s.opacity < .05 || s.visibility === "hidden"; };
+    for (let node = walker.nextNode(); node && out.length < 15; node = walker.nextNode()) {
+      const text = node.textContent.replace(/\s+/g, " ").trim();
+      const el = node.parentElement;
+      if (!text || !el || seen.has(el) || (ignore && el.closest(ignore))) continue;
+      if (el.closest('[aria-hidden="true"] .sr-only, .sr-only, [hidden], script, style, noscript, dialog:not([open])')) continue;
+      if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+      seen.add(el);
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const r of range.getClientRects()) {
+        if (r.width < 4 || r.height < 6) continue;
+        const vis = { left: Math.max(r.left, 0), right: Math.min(r.right, innerWidth), top: Math.max(r.top, 0), bottom: Math.min(r.bottom, innerHeight) };
+        // Boxes that clip their content (a scrolling column, a one-line caption with an ellipsis): only what they show.
+        let clipped = false;
+        for (let a = el; a && a !== document.body; a = a.parentElement) {
+          const s = getComputedStyle(a);
+          if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+          const b = a.getBoundingClientRect();
+          if (s.overflowX !== "visible") { if (r.right > b.right + 1 || r.left < b.left - 1) clipped = true; vis.left = Math.max(vis.left, b.left); vis.right = Math.min(vis.right, b.right); }
+          if (s.overflowY !== "visible") { vis.top = Math.max(vis.top, b.top); vis.bottom = Math.min(vis.bottom, b.bottom); }
+        }
+        if (vis.right - vis.left < 4 || vis.bottom - vis.top < 6) continue;
+        // A row that scrolls sideways (chips, carousels) shows the rest on a swipe.
+        let scroller = el.parentElement;
+        while (scroller && scroller !== document.body) { const o = getComputedStyle(scroller).overflowX; if ((o === "auto" || o === "scroll") && scroller.scrollWidth > scroller.clientWidth + 1) break; scroller = scroller.parentElement; }
+        const inScroller = scroller && scroller !== document.body;
+        if (!inScroller && !clipped && (r.left < -1 || r.right > innerWidth + 1)) { out.push(`«${text.slice(0, 30)}» runs off the screen (${Math.round(r.left)}–${Math.round(r.right)})`); break; }
+        const y = (vis.top + vis.bottom) / 2;
+        for (const x of [vis.left + 2, (vis.left + vis.right) / 2, vis.right - 2]) {
+          const stack = document.elementsFromPoint(x, y);
+          const top = stack.find(e => !decorative(e) && getComputedStyle(e).pointerEvents !== "none" || e === el || el.contains(e) || e.contains(el));
+          if (!top || top === el || el.contains(top) || top.contains(el)) continue;
+          // A sibling inside the same control (an icon in the button) is not a cover.
+          if (top.closest("button, a, [role=button]") && top.closest("button, a, [role=button]") === el.closest("button, a, [role=button]")) continue;
+          // A bar pinned to the bottom (fixed / sticky) over text the page can still scroll up from under it.
+          let pin = top; while (pin && pin !== document.body && !/fixed|sticky/.test(getComputedStyle(pin).position)) pin = pin.parentElement;
+          const room = document.scrollingElement.scrollHeight - innerHeight - scrollY;
+          if (pin && pin !== document.body && pin.getBoundingClientRect().top > innerHeight / 2 && room >= vis.bottom - pin.getBoundingClientRect().top) continue;
+          const cls = typeof top.className === "string" ? top.className.split(/\s+/).slice(0, 2).join(".") : top.tagName;
+          out.push(`«${text.slice(0, 30)}» under ${top.tagName.toLowerCase()}.${cls}`);
+          break;
+        }
+        break;
+      }
+    }
+    return out;
+  }, { scope, ignore });
+}
