@@ -21,11 +21,9 @@ html[data-shell="shyrak"][data-child]:not(.dark) body { background: var(--sh-bg)
   html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene { inset: 10px auto 10px 10px; width: 56vw; border-radius: 28px; border: 3px solid #a8703f; box-shadow: 0 12px 30px #5a3a2055; }
   html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene::after { background: none; }
 }
-html[data-shell="shyrak"][data-child]:not(.dark) .sh-stats { background: #2a1a10d9; border-radius: 16px; padding: 6px 12px; }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Short landscape phones have no room for a framed scene: home keeps the night look there. */
   html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --sh-bg: #0d0a08; --sh-cream: #f6ecd9; --sh-grey: #a99b88; --sh-orange: #ffad5c; }
-  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-stats { background: none; padding: 0; }
   html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home :is(.sh-caption, .sh-mic-hint) { color: #e5d9c6; }
 }
 

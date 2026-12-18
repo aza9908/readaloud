@@ -106,14 +106,51 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 .sh-hud-row { display: flex; align-items: center; gap: 10px; }
 
 
-.sh-stats { display: flex; align-items: center; gap: 14px; padding: 6px 4px; }
-.sh-stat { display: flex; align-items: center; gap: 8px; }
-.sh-stat + .sh-stat { padding-left: 14px; border-left: 1px solid #ffffff2e; }
-.sh-stat > span { display: grid; gap: 2px; }
-.sh-stat small { font: 800 12px var(--sh-ui); letter-spacing: .06em; text-transform: uppercase; color: #e6dccb; }
-.sh-stat b { font: 800 22px/1 var(--sh-ui); text-transform: uppercase; color: #fff; text-shadow: 0 2px 4px #000a; }
-.sh-stat b.sh-stat-pill { font-size: 14px; padding: 3px 10px; border-radius: 10px; background: #1a110b; border: 1px solid #7d5a34; }
-.sh-flame-icon:not([data-lit]) { filter: grayscale(.6) brightness(.8); }
+/* Goal and streak share a baseline, glyph size and symmetric gutters. */
+.sh-stats {
+  --stat-gap: clamp(9px, 1.05vw, 16px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+  align-items: center;
+  gap: 0;
+  background: #291a12eb;
+  border: 1px solid #e8b97659;
+  border-radius: 16px;
+  padding-block: clamp(7px, .65vw, 11px);
+  box-shadow: inset 0 1px #fff1, 0 3px 10px #120a0640;
+}
+.sh-stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, .55vw, 10px);
+  padding-inline: var(--stat-gap);
+  white-space: nowrap;
+}
+.sh-stat + .sh-stat { border-inline-start: 1px solid #ffe4ac42; }
+.sh-stat > span:not(.sh-emoji) { display: grid; gap: 3px; }
+.sh-stat .sh-emoji {
+  flex: none;
+  font-size: clamp(24px, 2.25vw, 36px);
+  line-height: 1.15;
+}
+.sh-stat small {
+  font: 750 clamp(11px, .94vw, 14px)/1.15 var(--sh-ui);
+  letter-spacing: .035em;
+  text-transform: uppercase;
+  color: #f3d9b5;
+}
+.sh-stat b {
+  font: 800 clamp(15px, 1.28vw, 20px)/1.16 var(--sh-ui);
+  font-variant-numeric: tabular-nums;
+  color: #fffaf0;
+}
+@media (max-width: 359px), (orientation: landscape) and (max-height: 500px) {
+  .sh-stats { --stat-gap: 7px; padding-block: 6px; }
+  .sh-stat .sh-emoji { font-size: 21px; }
+  .sh-stat small { font-size: 10px; }
+  .sh-stat b { font-size: 14px; }
+}
 
 .sh-coin-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 14px 4px 6px; border-radius: 999px; background: #1a110bdd; border: 2px solid #8a5e30; font: 800 20px var(--sh-ui); color: #fff3dc; }
 
@@ -219,14 +256,10 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   .sh-back { grid-area: back; }
   .sh-level { grid-area: level; min-width: 0; }
   .sh-hud .sh-coin-pill { grid-area: coin; }
-  .sh-stats { grid-area: stats; padding: 0; gap: 10px; min-width: 0; }
+  .sh-stats { grid-area: stats; width: 100%; min-width: 0; }
   /* Market stands on the scene's top-left corner, Read / talk / sound on its top-right. */
   .sh-market-button { position: absolute; z-index: 3; right: var(--pad-r); top: calc(100% + 10px); font-size: 19px; min-width: 0; min-height: 44px; padding: 6px 14px; }
   .sh-modes { position: absolute; z-index: 3; right: var(--pad-r); top: calc(100% + 66px); flex-direction: column; gap: 8px; }
-  .sh-stat b { font-size: 17px; }
-  .sh-stat b, .sh-stat small { white-space: nowrap; }
-  .sh-stat b.sh-stat-pill { font-size: 13px; padding: 2px 8px; }
-  .sh-stat + .sh-stat { padding-left: 10px; }
   .sh-hud .sh-coin-pill { padding: 2px 10px 2px 4px; font-size: 18px; gap: 4px; }
   .sh-round { width: 48px; height: 48px; }
   .sh-side { position: relative; order: 3; inset: auto; width: auto; padding: 14px var(--pad-r) 8px var(--pad-l); flex: 1 0 auto; justify-content: flex-start; }
@@ -250,16 +283,11 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   .sh-actions .sh-mic-hint { max-width: 7em; }
   .sh-scan-label { font-size: 12px; padding-inline: 6px; }
 }
-@media (max-width: 359px) {
-  .sh-stat small { font-size: 10px; }
-  .sh-stat b { font-size: 15px; }
-}
 /* Short landscape phones (844×390): a slimmer HUD and controls. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 799px) {
   .shyrak-home { --mt: 56px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .sh-stat b { font-size: 17px; }
   .sh-market-button { font-size: 20px; min-width: 0; min-height: 44px; padding: 6px 16px; }
   .sh-round { width: 46px; height: 46px; }
   .sh-hud-row { gap: 6px; }
@@ -409,7 +437,12 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   box-shadow: 0 8px 20px #0009, inset 0 1px 0 #ffffff1f;
   animation: sh-says-in .5s cubic-bezier(.34, 1.56, .64, 1) both;
 }
-.sh-says svg { flex: none; width: 26px; height: 30px; }
+.sh-says > .sh-flame-icon {
+  flex: none;
+  font-size: clamp(23px, 2.15vw, 32px);
+  line-height: 1.16;
+  overflow: visible;
+}
 @keyframes sh-says-in { from { transform: translateY(12px) scale(.96); opacity: 0; } }
 @media (orientation: portrait), (max-width: 559px) {
   .sh-says { position: relative; order: 2; left: auto; bottom: auto; margin: -58px var(--pad-r) 0 var(--pad-l); max-width: none; font-size: 15px; z-index: 3; }
@@ -444,11 +477,6 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-grid .add-card-hint { color
 
 /* Large screens: the HUD at the prototype's size (measured on the 1470×801 recording). */
 @media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) {
-  .sh-stats { gap: 22px; padding-top: 18px; margin-left: 26px; }
-  .sh-stat svg { transform: scale(1.35); }
-  .sh-stat small { font-size: 16px; }
-  .sh-stat b { font-size: 30px; }
-  .sh-stat b.sh-stat-pill { font-size: 16px; }
   .sh-coin-pill { min-height: 64px; font-size: 26px; padding-inline: 8px 18px; }
   .sh-coin-pill .sh-coin { width: 40px; height: 40px; }
   .sh-market-button { font-size: 44px; min-width: 240px; min-height: 74px; }

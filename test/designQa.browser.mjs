@@ -45,6 +45,27 @@ try {
     await s.page.locator("[data-book-id]").first().waitFor({ timeout: 60000 });
     await s.page.evaluate(() => document.fonts.ready); await s.page.waitForTimeout(250);
     const shelf = await designIssues(s.page, { root: ".library-shell" });
+    // Library filters keep their positions even for long genre names. The full button opens the native picker.
+    const picker = s.page.locator(".sh-topic-picker");
+    const checkPicker = () => picker.evaluate(el => {
+      const rect = sel => el.querySelector(sel).getBoundingClientRect();
+      const r = el.getBoundingClientRect(), icon = rect("svg"), label = rect("span"), select = rect("select");
+      const left = label.left - r.left, right = r.right - icon.right;
+      const issues = [];
+      if (Math.min(left, right) < 6 || Math.abs(left - right) > 2 || icon.left - label.right < 3 ||
+          Math.abs(icon.top + icon.bottom - r.top - r.bottom) > 2 || el.querySelector("span").scrollWidth > label.width + 1)
+        issues.push("topic label and arrow are not centred with clear edges");
+      if (r.height < 44 || select.width < r.width - 5 || select.height < r.height - 5)
+        issues.push("topic picker has a small touch target");
+      return { issues, width: r.width, x: r.x };
+    });
+    const before = await checkPicker();
+    await picker.locator("select").selectOption("adventure");
+    const after = await checkPicker();
+    shelf.overflow.push(...before.issues, ...after.issues);
+    if (Math.abs(before.x - after.x) > 1 || Math.abs(before.width - after.width) > 1)
+      shelf.overflow.push("topic picker shifts after choosing a genre");
+    await s.page.locator(".sh-shelf-switch button").first().click();
     // On a phone held upright the first cover starts in the top 45 % of the screen (coordinator review 2026-12-17).
     if (height > width && width <= 430 && height >= 700) {
       const top = await s.page.locator(".library-shell .book-jacket").first().evaluate(el => el.getBoundingClientRect().top);

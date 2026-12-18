@@ -1,9 +1,6 @@
 /* Real art cut from the owner's screenshot 06 (public/shyrak/ui/): star, ribbon, XP plate, coin medallion,
    «Маркет» plank (RU), round stone/wood buttons, wooden mic, quest scroll. Numbers and words stay live text. */
 .sh-emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; line-height: 1; }
-.sh-stat-icon { font-size: 34px; }
-.sh-flame-icon { font-size: 30px; }
-.sh-flame-icon:not([data-lit]) { filter: none; }
 
 /* Level badge (ui.tsx LevelBadge): one coordinate system, 1 unit (--u) = 1 pixel of the owner's screenshot 06.
    Box: x 6…, y 28…306 of the screenshot. Ribbon rows 88–212 from x 200 (under the star), plate rows 216–306 from
@@ -37,12 +34,17 @@
     0 calc(var(--u) * 5) 0 #2a150a, 0 0 calc(var(--u) * 6) #0008; }
 .sh-lv-rank .sh-lv-text { display: flex; align-items: center; gap: calc(var(--u) * 12); font: 800 max(15px, calc(var(--u) * 64))/1 var(--sh-ui); color: #fff3dc; }
 .sh-lv-rank .sh-emoji { font-size: .8em; }
-/* Plate: from x 180; the number is right-aligned to x 605 and never runs under the hex (x 268). */
-.sh-lv-xp { justify-content: flex-end; min-width: calc(var(--u) * 492); padding: calc(var(--u) * 3) calc(var(--u) * 67) 0 calc(var(--u) * 88);
+/* The plate's dark area is y 21–67 of 90. Centre the value between the XP hex and the bevel. */
+.sh-lv-xp { justify-content: center; min-width: calc(var(--u) * 492); padding: 0 calc(var(--u) * 72) calc(var(--u) * 3) calc(var(--u) * 104);
   background-image: image-set(url(/shyrak/ui/plate-end.webp) 1x, url(/shyrak/ui/plate-end@2x.webp) 2x), image-set(url(/shyrak/ui/plate-start.webp) 1x, url(/shyrak/ui/plate-start@2x.webp) 2x), image-set(url(/shyrak/ui/plate-mid.webp) 1x, url(/shyrak/ui/plate-mid@2x.webp) 2x);
   background-position: right 0 top 0, left 0 top 0, left calc(var(--u) * 118) top 0;
   background-size: calc(var(--u) * 62) 100%, calc(var(--u) * 120) 100%, calc(100% - var(--u) * 178) 100%; }
-.sh-lv-xp .sh-lv-text { font: 800 max(12px, calc(var(--u) * 47))/1 var(--sh-ui); color: #fff3dc; font-variant-numeric: tabular-nums; }
+.sh-lv-xp .sh-lv-text {
+  font: 800 max(11px, calc(var(--u) * 39))/1 var(--sh-ui);
+  color: #fff3dc;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #210e06;
+}
 
 /* Coin medallion: the count on its own dark plate across the lower lip, cream on brown in both looks, never
    wider than the text needs; ≥ 10 000 is shortened in ui.tsx (coinShort). */
@@ -95,7 +97,6 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-g
   .sh-scroll img { width: 140px; }
   .sh-round { width: 86px; height: 86px; }
   .sh-mic { width: 100px; height: 100px; }
-  .sh-stat-icon { font-size: 46px; }
   .sh-flame-icon { font-size: 40px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -103,27 +104,18 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-g
   .sh-coin-medallion { width: 52px; }
   .sh-market-art { width: 128px; }
   .sh-scroll img { width: 72px; }
-  .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
 }
 @media (orientation: portrait), (max-width: 559px) {
   .sh-level { --u: calc(62px / 254); }
   .sh-coin-medallion { width: 52px; }
   .sh-market-art { width: 124px; }
   .sh-scroll img { width: 64px; }
-  .sh-stat-icon { font-size: 26px; } .sh-flame-icon { font-size: 24px; }
 }
-@media (orientation: landscape) and (min-width: 1024px) and (min-height: 600px) { .sh-stats { margin-left: 8px; padding-top: 4px; } }
 /* The left cluster never runs under the coin and «Маркет»: it takes the room that is left and wraps the day's
    stats under the badge when even the compact stats do not fit (1024 px tablets). */
 .sh-hud-left { flex: 1 1 0; min-width: 0; }
 .sh-hud-right { flex: none; }
 @media (orientation: landscape) and (min-width: 1024px) and (max-width: 1365px) and (min-height: 600px) {
-  .sh-stats { gap: 12px; margin-left: 0; }
-  .sh-stat + .sh-stat { padding-left: 12px; }
-  .sh-stat small { font-size: 13px; }
-  .sh-stat b { font-size: 22px; }
-  .sh-stat b.sh-stat-pill { font-size: 14px; }
-  .sh-stat-icon { font-size: 36px; } .sh-flame-icon { font-size: 32px; }
   .sh-hud-row { gap: 12px; }
   .sh-market-button.sh-market-art { width: 180px; min-width: 0; min-height: 44px; }
   .sh-market-button:not(.sh-market-art) { font-size: 34px; min-width: 180px; min-height: 64px; }
