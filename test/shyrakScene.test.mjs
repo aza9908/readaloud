@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { createGaze, pupilOffset } from "../src/shyrak/bookserGaze.ts";
 import { SHYRAK_ASSETS, videoSources } from "../src/shyrak/assets.ts";
 
@@ -64,5 +65,22 @@ test("touch focus is temporary, with safe pupil margins across mood changes", ()
       const p = pupilOffset(x, y, right);
       assert.ok(Math.hypot(p.x, p.y) < .551);
     }
+  }
+});
+
+test("all forest clips have one 8.2 second turn, with matching poster revisions", () => {
+  const clips = [...forest.uhd, ...forest.hq, ...forest.lite];
+  const revision = forest.poster.split("?")[1];
+  assert.ok(revision);
+  assert.equal(forest.posterSet.split(revision).length, 3);
+  for (const url of clips) {
+    const [filename, version] = url.split("?");
+    assert.equal(version, revision);
+    const file = readFileSync(new URL("../public" + filename, import.meta.url));
+    const mvhd = file.indexOf("mvhd"), stsz = file.indexOf("stsz");
+    assert.ok(mvhd > 0 && stsz > 0);
+    assert.equal(file[mvhd + 4], 0);
+    assert.equal(file.readUInt32BE(mvhd + 20) / file.readUInt32BE(mvhd + 16), 8.2);
+    assert.equal(file.readUInt32BE(stsz + 12), 246);
   }
 });
