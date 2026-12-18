@@ -31,7 +31,7 @@ import { readerTypeSize, saveReaderTypeSize, TYPE_MAX, TYPE_MIN } from "@/lib/re
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import type { Book, ChildProfile, QuizScore } from "@/lib/types";
-import { librarySrcSet, SCENE_SIZES } from "@/lib/libraryHd";
+import { librarySrcSet, SCENE_SIZES, useLibraryHd } from "@/lib/libraryHd";
 
 /** Shyraq reads at most this many words of one book aloud (ElevenLabs cost); the rest is read alone. */
 export const LISTEN_WORDS = 2500;
@@ -41,6 +41,12 @@ export const isBookMode = (value: string | undefined): value is BookMode => valu
 
 function store(): Storage | undefined {
   try { return localStorage; } catch { return undefined; }
+}
+
+/** The page picture of the mode scene: srcset on the web, the 1600 px version swapped in by the app. */
+function ScenePicture({ url }: { url: string }) {
+  const shown = useLibraryHd(url);
+  return <img src={shown ?? url} srcSet={librarySrcSet(url)} sizes={SCENE_SIZES} alt="" decoding="async" />;
 }
 
 export default function BookModePage() {
@@ -167,7 +173,7 @@ export default function BookModePage() {
 
   return (
     <main className={"world-shell child-shell mode-shell" + (shyrakShell ? " sh-mode-shell" : "")} lang={language} data-mode={mode}>
-      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><img key={scenePicture} src={scenePicture} srcSet={librarySrcSet(scenePicture)} sizes={SCENE_SIZES} alt="" decoding="async" /></div>}
+      {shyrakShell && <div className="sh-mode-scene" aria-hidden="true"><ScenePicture key={scenePicture} url={scenePicture} /></div>}
       <header className="mode-top">
         <button type="button" className="round-control" aria-label={m.back} onClick={() => { stop(); navigate(shelf); }}>
           <ChevronLeft size={22} strokeWidth={2.6} aria-hidden="true" />
