@@ -19,5 +19,7 @@ build-artifacts/
 /build/ios-release/
 ios/App/App/GoogleService-Info.plist
 
-# Verified from the six source parts at build time
+# Verified from source parts at build time
+/public/shyrak/intro-story-720.mp4
+/public/shyrak/intro-story-1080.mp4
 /public/shyrak/intro-story-2160-hevc.mp4

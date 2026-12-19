@@ -296,6 +296,10 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       if (session.state === "speaking") return listen();
       return same;
     case "replay":
+      if (session.state === "listening" && !session.practice && !session.turn && !session.silences &&
+          session.heard === undefined && session.history.length === 1 && session.history[0].role === "shyraq") {
+        return speak({ history: [] }, session.history[0].text, "greeting", "cheerful");
+      }
       if (session.state !== "retryGreeting" && session.state !== "retryAnswer") return same;
       return speak({}, session.saying.join(" "), session.state === "retryGreeting" ? "greeting" : "speaking", session.delivery);
     case "tap":

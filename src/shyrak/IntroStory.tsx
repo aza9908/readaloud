@@ -96,9 +96,19 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   useEffect(() => {
     const track = audio.current!;
     const video = film.current;
-    const background = () => { if (document.hidden && !track.paused) pause(); };
+    // WKWebView can mount behind the native launch screen. Begin once the
+    // app first becomes visible. A later interruption still needs Resume.
+    let awaitingFirstView = document.hidden;
+    const background = () => {
+      if (document.hidden) {
+        if (!track.paused) pause();
+      } else if (awaitingFirstView) {
+        awaitingFirstView = false;
+        play();
+      }
+    };
     document.addEventListener("visibilitychange", background);
-    if (document.hidden) setMode("paused"); else play();
+    if (!awaitingFirstView) play();
     return () => {
       document.removeEventListener("visibilitychange", background);
       ++generation.current;

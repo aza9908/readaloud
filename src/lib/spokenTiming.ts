@@ -23,6 +23,19 @@ const ONSET_MS = 350;
 /** Quiet added after every spoken part, so its last sound is never lost (see useGuideVoice). */
 export const TAIL_PAD_MS = 250;
 
+/** Render silence *in the same source* before the recorded hello. A future
+ * start time alone lets a sleeping output route wake up on the first vowel.
+ * Keep the cached clip and its mouth/caption timeline in original samples. */
+export function warmGreeting(audio: AudioContext, clip: AudioBuffer) {
+  const latency = Number.isFinite(audio.outputLatency) ? audio.outputLatency : 0;
+  const frames = Math.ceil(clip.sampleRate * Math.min(.56, Math.max(.32, latency + .20)));
+  const padded = audio.createBuffer(clip.numberOfChannels, frames + clip.length, clip.sampleRate);
+  for (let ch = 0; ch < clip.numberOfChannels; ch++) {
+    padded.getChannelData(ch).set(clip.getChannelData(ch), frames);
+  }
+  return { padded, lead: frames / clip.sampleRate };
+}
+
 /** Only the artificial silence between sentences in a single reply.
  * Always keep the full iPhone audio-route guard before the microphone opens. */
 export function dialoguePadMs(text: string, mood?: string) {
