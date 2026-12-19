@@ -408,17 +408,34 @@ test("tickles fade in and out on the page, even if the voice stops or restarts m
   }
 });
 
-test("the Kazakh take breathes between its two chuckles and Қойшы", () => {
-  const tickle = tickleAt(undefined, 1, .3, "kk");
-  const step = createMotion(() => .2);
-  const frame = laughTime => step(1 + laughTime, { ...poseInput, tickle, laughTime }).tickleFace;
-  assert.equal(frame(.29).beat, 1);
-  assert.equal(frame(.44).beat, .72);
-  assert.equal(frame(.65).beat, .23);
-  assert.equal(frame(1.04).beat, 0);
-  assert.equal(laughDuration("kk"), .89);
-  assert.equal(laughDuration("ru"), 1.2);
-  assert.equal(laughDuration("en"), 1.2);
+test("a single laugh settles before the spoken reply in all three languages", () => {
+  for (const language of ["kk", "ru", "en"]) {
+    const tickle = tickleAt(undefined, 1, .3, language);
+    const step = createMotion(() => .2);
+    const frame = laughTime => step(1 + laughTime, { ...poseInput, tickle, laughTime }).tickleFace;
+    assert.equal(frame(.22).beat, 1);
+    assert.equal(frame(.46).beat, .7);
+    assert.equal(frame(.65).beat, 0);
+    assert.equal(frame(.82).beat, 0);
+    assert.equal(laughDuration(language), .72);
+  }
+});
+
+test("two mounted Bookser avatars cannot play over one another", () => {
+  let starts = 0;
+  const audio = () => ({ play() { starts++; this.onplaying(); return Promise.resolve(); }, pause() {} });
+  const first = audio(), second = audio();
+  const events = [];
+  const stop = playTickle(first, played => events.push(played));
+  playTickle(second, played => events.push(played))();
+  assert.equal(starts, 1);
+  stop();
+  const release = playTickle(second, played => events.push(played));
+  stop();
+  playTickle(audio(), played => events.push(played))();
+  assert.equal(starts, 2);
+  release();
+  assert.deepEqual(events, [false, true, false, true]);
 });
 
 test("a giggle releases the listening turn exactly once, including interruption and denied autoplay", async () => {

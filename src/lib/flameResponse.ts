@@ -142,7 +142,7 @@ export class ConversationFlame {
 
 // A gesture is local to the mounted avatar. It never writes to the conversation,
 // changes the turn or feeds sound into the voice meter.
-export const laughDuration = (language?: Language) => language === "kk" ? .89 : 1.2;
+export const laughDuration = (language?: Language) => language ? .72 : 1.2;
 export interface Tickle { at: number; side: number; language?: Language }
 export function tickleAt(previous: Tickle | undefined, seconds: number, x: number, language?: Language): Tickle {
   if (previous && seconds - previous.at < 1.65) return previous;
@@ -152,11 +152,11 @@ export function tickleAt(previous: Tickle | undefined, seconds: number, x: numbe
 // Measured vocal peaks in the selected recording. Decay into a smile
 // between the breaths. Never use the microphone level to animate laughter.
 const chuckles = [[.11, .16, .65], [.45, .14, .85], [.64, .17, 1], [.82, .11, .53], [.94, .095, .34]];
-// Azhar laughs twice, then takes a breath before saying «Қойшы!» in the same take.
-const kazakhChuckles = [[.29, .12, 1], [.44, .078, .72], [.65, .2, .23]];
+// The two syllables of a single take, followed by silence before speech.
+const touchChuckles = [[.22, .16, 1], [.46, .12, .7]];
 function laughBeat(seconds: number, language?: Language) {
   let value = 0;
-  for (const [centre, radius, strength] of language === "kk" ? kazakhChuckles : chuckles) {
+  for (const [centre, radius, strength] of language ? touchChuckles : chuckles) {
     const d = (seconds - centre) / radius;
     if (Math.abs(d) < 1) value = Math.max(value, strength * (.5 + .5 * Math.cos(Math.PI * d)));
   }
