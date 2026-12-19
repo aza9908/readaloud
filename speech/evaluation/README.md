@@ -603,3 +603,55 @@ them; the word sample went from 228 to 241 words, the false-acceptance sample fr
   same run (run 49880344568, release as control): Kazakh word by word 79.4 → 83.9 %, pages 62.5 → 66.7 %,
   fluent 94.4 = 94.4 %, stalls 1.63 = 1.63, false credit 0 / 0 / 0. For all languages it was +0.6 (RU) and
   -1.1 (EN) points word by word, so Russian and English keep the 1.1 s limit.
+
+## Streaming recognition instead of re-decoded windows (19 Dec 2026)
+
+Owner: apply a streaming model. Bench first (`streaming-bench.yml`, run 50483816785; `stream-bench.mjs`,
+`stream-wer.cjs`, `stream-load.cjs`): same runner per language, same Piper book pages as `cursor-latency.yml`
+(run 50477243747), production offline GigaAM ML-v2 as the control. Credit = the decoder's text of each page fed
+word by word into the app's `VerifiedReadingCursor` (one pass, no windows: a text-level comparison, the same
+procedure for every decoder). Candidates: GigaAM v4 (RU/EN) and GigaAM Multilingual v2 (RU/KK/EN) native
+streaming graphs (MIT, int8, exported by `gigaam-streaming-export.yml` run 48953580048, runtime
+`speech/gigaam-stream.js` from the `codex/gigaam-streaming` branch, greedy: no hotwords). Other candidates were
+not benched because they fail on licence or language before accuracy: sherpa-onnx streaming Zipformer RU
+(Apache-2.0, measured earlier as WER 14.3 % against 4.2 %), no commercially licensed streaming Kazakh model
+exists (nur-dev/nemo-fast is CC BY-NC), NVIDIA Nemotron streaming 0.6B (OpenMDW) has no Kazakh and targets GPUs.
+
+| Language | decoder | credit fluent / joined | pages fluent / joined | false credit sub / skip | FLEURS WER (KSC) | emission after word end p50 / p95 | core per stream |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| KK | offline + hotwords (production) | 84.4 / 82.8 % | 75 / 58 % | 0 / 0 % | 4.57 % (5.04 %) | windows, see cursor-latency | 0.28 |
+| KK | ML-v2 stream 160 ms | 77.3 / 52.1 % | 58 / 29 % | 0 / 0 % | 6.23 % (5.19 %) | 343 / 599 ms | 0.56 |
+| KK | ML-v2 stream 320 ms | 71.3 / 52.8 % | 54 / 25 % | 0 / 0 % | 6.48 % (4.59 %) | 415 / 723 ms | 0.33 |
+| KK | ML-v2 stream 640 ms | 82.0 / 50.4 % | 63 / 17 % | 0 / 0 % | 6.23 % (5.04 %) | 531 / 975 ms | 0.21 |
+| RU | offline + hotwords (production) | 97.1 / 78.6 % | 96 / 67 % | 0 / 0 % | 4.84 % | | 0.15 |
+| RU | v4 stream 160 / 320 / 640 ms | 83.8 / 88.6 / 89.4 %; joined 52.3 / 56.6 / 57.7 % | | 0 / 0 % | 7.01 / 6.34 / 5.50 % | 249 / 280 / 489 ms (p95 388 / 548 / 808) | 0.14 / 0.09 / 0.06 |
+| RU | ML-v2 stream 640 ms | 93.1 / 60.5 % | 92 / 54 % | 0 / 0 % | 5.84 % | 579 / 1019 ms | 0.15 |
+| EN | offline + hotwords (production) | 77.2 / 70.5 % | 67 / 42 % | 4.2 / 4.2 % | 4.43 % | | 0.28 |
+| EN | v4 stream 320 / 640 ms | 60.6 / 56.3 %; joined 24.2 / 29.3 % | | 0 / 0 % | 7.41 / 6.75 % | 269 / 435 ms (p95 565 / 759) | 0.12 / 0.08 |
+| EN | ML-v2 stream 640 ms | 48.2 / 29.1 % | 25 / 13 % | 0 / 0 % | 5.59 % | 548 / 932 ms | 0.21 |
+
+Concurrent readers on the 4-core runner (each a real-time 20 ms stream): v4 320 ms 0.10-0.15 core per reader,
+real time held at 8 readers; ML-v2 320/640 ms 0.34/0.22 core per reader alone, 8 readers fell 6.3 / 2.4 s behind
+real time (3.8 / 2.5 cores).
+
+**Verdict: no streaming candidate passes the accuracy gate in any language**, so none goes into the server: as
+the source of credit every one loses 2-46 points of credit of correctly read words (Kazakh 640 ms: -2.4 fluent,
+-32 joined) and 0.7-3 points of WER, and the streaming runtime has no page-text biasing (greedy). The one
+place a stream can be used without touching credit is display only (the anchor of the purple focus), which
+production already does with the Vosk streams (`speech/reading-stream.js`); the GigaAM v4 320 ms stream would
+write a word ~0.28 s after its end in RU/EN instead of the windows' ~0.4-0.5 s, but the `codex/gigaam-streaming`
+run 48968234545 showed that with the predictive focus on, the visible focus did not move (RU 47 → 50 ms,
+EN -4 → -1 ms p50). What a streaming credit path would need: a streaming model fine-tuned on Kazakh (and children)
+with text biasing, e.g. NVIDIA kk-ru FastConformer (CC-BY-4.0) trained cache-aware on KSC2 (weeks of GPU work,
+see `reports/Курсор и точность ASR 2026.md`, plan step 6).
+
+## Decoder threads and the hotword cost (19 Dec 2026)
+
+`load-test.yml` (run 50475068945, `decode-profile.cjs`, `hotword-cost.cjs`): two decoder threads cut one idle
+decode from 0.46 to 0.34 s but cost 4x the CPU (spinning threads, 1.85 s CPU per answer), and under the VPS
+quota (systemd CPUQuota 250 %) they are slower at every load (1 reader 0.52 s, 4 readers 1.59 s against 1.01 s,
+16 readers 6.2 s against 4.1 s). One thread per decode stays. The page-word hotwords cost +40 % of a decode
+(4 s window 592 against 423 ms), the same for one hotword as for 72: sherpa-onnx 2.0.3 turns the NeMo beam
+search's same-frame early stop off whenever a context graph exists. `speech/sherpa/patch-context-early-stop.py`
+keeps it with bounds on the context score, behind `BOOKSER_CONTEXT_EARLY_STOP=1` (default off; needs the patched
+library built by `sherpa-context-stop.yml`; the stock library ignores the switch).
