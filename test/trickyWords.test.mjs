@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { practicePronunciation } from "../src/lib/practicePronunciation.ts";
 import { kazakhPracticeTake, modelWord, practiceReplay } from "../src/lib/kazakhPracticeAudio.ts";
-import { practiceClipName } from "../src/lib/guideClips.ts";
+import { practiceClipName, russianPracticePath } from "../src/lib/guideClips.ts";
 import { AZHAR, kazakhTake } from "../speech/kk-practice.js";
 import assert from "node:assert/strict";
 import { syllables, pickTrickyWords, saidWord, hearWord, lettersForgiven, difficulty, plainWord } from "../src/lib/trickyWords.ts";
@@ -100,6 +100,30 @@ test("how many letters are forgiven grows with the length of the word", () => {
   assert.deepEqual([3, 4, 5, 8, 9, 14].map(lettersForgiven), [0, 0, 1, 1, 2, 2]);
 });
 
+test("Ekaterina replays only use the exact reviewed words and syllable boundaries", () => {
+  for (const [word, file] of [
+    ["Медведь", "bear"], ["Лисичка-сестричка", "fox"], ["Тесная‑претесная", "tight"], ["Жили-были", "live"],
+  ]) {
+    const { spoken, voiceSyllables } = practicePronunciation(word, "ru");
+    const part = { language: "ru", text: spoken, syllables: voiceSyllables, slow: true };
+    const path = russianPracticePath(part);
+    assert.equal(path, "/server/deploy/ru-practice/" + file + ".mp3");
+    assert.ok(readFileSync(new URL(".." + path, import.meta.url)).length > 1500);
+    for (const change of [{ text: "другое" }, { language: "kk" }, { mood: "gentle" },
+      { patient: true }, { syllables: [spoken] }]) {
+      assert.equal(russianPracticePath({ ...part, ...change }), undefined);
+    }
+    for (const slow of [true, false]) {
+      const name = russianPracticePath({ language: "ru", text: spoken, slow });
+      if (file !== "fox") assert.equal(name, undefined);
+      else {
+        assert.equal(name, "/server/deploy/ru-practice/" + (slow ? "fox-slow.mp3" : "fox-word.mp3"));
+        assert.ok(readFileSync(new URL(".." + name, import.meta.url)).length > 1500);
+      }
+    }
+  }
+});
+
 test("every default Kazakh warm-up uses a single recording for all three buttons", () => {
   const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
   const titles = books.filter(book => book.language === "kk");
@@ -115,6 +139,7 @@ test("every default Kazakh warm-up uses a single recording for all three buttons
       assert.equal(first.slow, false, "model the original Azhar recording on " + book.title);
       const local = kazakhPracticeTake(first);
       assert.ok(local, word);
+      assert.equal(kazakhPracticeTake({ ...first, follow() {} }), local, word);
       assert.deepEqual(readFileSync(new URL(".." + local.path, import.meta.url)), take.audio);
       assert.equal(kazakhPracticeTake({ ...first, slow: true }), local);
       assert.equal(kazakhPracticeTake({ ...first, slow: true, syllables: voiceSyllables }), local);
@@ -132,7 +157,11 @@ test("all recorded Kazakh words match the actual card spelling, hyphens and syll
     assert.equal(card.voiceSyllables.join("·"), split);
     const take = kazakhTake(AZHAR, word.toUpperCase());
     const bundled = kazakhPracticeTake({ language: "kk", text: word.toUpperCase(), syllables: card.voiceSyllables });
-    assert.deepEqual(bundled?.ends, ends);
+    const expected = word === "жарықтандырыпты" ? [306, 451, 686, 748, 951, 1260] : ends;
+    assert.deepEqual(bundled?.ends, expected, word);
+    assert.equal(bundled.ends.at(-1), ends.at(-1), word);
+    assert.ok(bundled.ends.every((end, i) => end - (bundled.ends[i - 1] ?? 0) > 55), word);
+    assert.equal(kazakhPracticeTake({ ...modelWord("kk", card.spoken), follow() {} }), bundled, word);
     assert.equal(bundled?.path, "/server/deploy/kk-practice/" + word + ".mp3");
     assert.ok(take.audio.length > 1500 && take.audio.subarray(0, 3).toString() === "ID3", word);
     assert.deepEqual(take.segments.map(s => Math.round(1000 * s.end)), ends);

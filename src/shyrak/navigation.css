@@ -55,17 +55,18 @@ html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
 
 .sh-shelf-switch {
   display: grid;
-  grid-template-columns: minmax(max-content, 1.25fr) minmax(max-content, 1fr) minmax(0, 1fr);
-  width: min(100%, 30rem);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .95fr);
+  width: 100%;
   gap: 8px;
-  margin-block: 8px 18px;
+  margin-block: 8px 16px;
 }
 .sh-shelf-switch > * {
   min-width: 0;
   min-height: 44px;
   border: 1.5px solid var(--sh-copper);
   border-radius: 16px;
-  padding: 6px clamp(6px, 1.8vw, 12px);
+  padding: 6px clamp(3px, 1vw, 12px);
+  overflow-wrap: anywhere;
   background: var(--sh-panel);
   color: var(--sh-cream);
   font: 750 clamp(14px, 3.7vw, 17px)/1.12 var(--sh-ui);
