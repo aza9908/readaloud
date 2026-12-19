@@ -965,6 +965,15 @@ function ReadingSessionPage() {
     lastRetellPageRef.current = chunkStart;
     positions.current.set(page, index);
     readerRef.current.seek(index, confirmedPages.current[page]);
+    // The microphone is still off on resume. Bring the bookmark into this
+    // page's scrollport once the resume dialog has released its focus.
+    if (shyrakShell && index > 0 && index < wordsLenRef.current) {
+      requestAnimationFrame(() => {
+        if (page !== pageIndexRef.current) return;
+        const word = document.querySelector<HTMLElement>(`.sh-reader-text [data-word-index="${index}"].word-current`);
+        if (word) revealWord(word);
+      });
+    }
     if (wordsLenRef.current && index >= wordsLenRef.current) handlePageComplete(false);
   }, [handlePageComplete]);
 

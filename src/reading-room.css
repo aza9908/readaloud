@@ -179,7 +179,7 @@
   content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   box-shadow: inset 1px 0 #ffffff77, inset 4px 0 #332a2226, inset 0 0 0 1px #413b3420;
 }
-.jacket-picture { display: block; width: 100%; height: 100%; object-fit: cover; }
+.book-jacket .jacket-picture { display: block; width: 100%; height: 100%; object-fit: contain; }
 [data-kind="model"] { background: radial-gradient(ellipse at 55% 80%, #e5cb9f, transparent 60%), linear-gradient(138deg,#e3eee4,#aec9c6); }
 .dark [data-kind="model"] { background: radial-gradient(ellipse at 55% 80%,#705f50,transparent 60%),linear-gradient(138deg,#334b53,#2a394a); }
 .book-jacket[data-kind="model"] .jacket-picture { object-fit: contain; padding: .35rem; }
@@ -389,7 +389,7 @@
   background: var(--surface); box-shadow: 0 9px 26px -19px #24193170;
 }
 .reader-picture { position: relative; aspect-ratio: var(--reader-picture-ratio); overflow: hidden; }
-.reader-illustration img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.reader-illustration img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .reader-illustration[data-kind="model"] img, .reader-illustration[data-kind="photo"] img { object-fit: contain; }
 .reader-illustration[data-kind="photo"] { background: var(--surface); }
 .original-mount { box-sizing: border-box; width: 100%; height: 100%; padding: .65rem;

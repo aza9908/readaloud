@@ -94,6 +94,14 @@ export async function auditReaderScenes(vite) {
     assert.deepEqual(installed.map(p => p.art.id), order.map(n => pictures[n - 1].art.id), book.title);
   }
   const { libraryKey, librarySrcSet } = await vite.ssrLoadModule("/src/lib/libraryHd.ts");
+  // The remote HD name is stable and may still resolve to the previous illustration.
+  const replaced = JSON.parse(await readFile(new URL("../scripts/library-hd-exclude.json", import.meta.url), "utf8"));
+  for (const { key } of replaced) {
+    assert.equal(libraryKey(`/assets/${key}-AaBb_Cd3.webp`), null, key);
+    const url = `/src/assets/library/${key}.webp`;
+    const detail = `/src/assets/library-detail/${key}-detail.webp`;
+    assert.equal(librarySrcSet(url), `${url} 768w, ${detail} 1536w`, key);
+  }
   assert.equal(libraryKey("https://example.org/assets/rybak-11.webp"), null);
   assert.equal(libraryKey("/assets/rybak-11-AaBb_Cd3.webp"), "rybak-11");
   assert.match(librarySrcSet("/src/assets/library/rybak-11.webp"), / 864w, /);

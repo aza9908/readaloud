@@ -174,7 +174,26 @@ test("a fused Russian preposition at a window cut requires a unique final anchor
 });
 
 import { revealDistance } from "../src/lib/readerViewport.ts";
-import { releaseFromHtml, releasePages, releaseUrl } from "../src/lib/webRelease.ts";
+import { releaseFromHtml, releasePages, releaseUrl, safeUpdate } from "../src/lib/webRelease.ts";
+
+test("only the silent decorative campfire may keep playing during a home update", () => {
+  const nav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true } });
+  try {
+    const fire = { paused: false, muted: true, loop: true, matches: s => s === 'video.sh-scene-media[aria-hidden="true"]' };
+    const playing = [fire];
+    const page = { querySelector: () => null, querySelectorAll: s => s === "audio,video" ? playing : [] };
+    assert.equal(safeUpdate(page, "/home"), true);
+    assert.equal(safeUpdate(page, "/read/book"), false);
+    for (const change of [{ muted: false }, { loop: false }, { matches: () => false }]) {
+      playing[1] = { ...fire, ...change };
+      assert.equal(safeUpdate(page, "/home"), false);
+    }
+  } finally {
+    if (nav) Object.defineProperty(globalThis, "navigator", nav);
+    else delete globalThis.navigator;
+  }
+});
 
 test("a side panel cannot scroll a visible line of verse; a phone dock reveals covered lines", () => {
   const title = {left:0,right:1300,top:0,bottom:90};

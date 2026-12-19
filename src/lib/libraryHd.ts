@@ -3,7 +3,7 @@
  * base; Real-ESRGAN x4plus masters give 1600 and 2400 px wide WebPs in public/library-hd/ (workflow
  * bookser-sr, scripts/shyrak-media/library_hd.py). `librarySrcSet` turns a bundled picture URL into a
  * srcset, so phones keep downloading 960 or 1600 and only large screens take 2400.
- * The native app bundles only the base pictures (scripts/build-ios.mjs drops public/library-hd): on a wide
+ * For the original upscaled collection the native app bundles only the base pictures (scripts/build-ios.mjs drops public/library-hd): on a wide
  * screen (over 700 CSS px, or more than 1200 device px across) `useLibraryHd` loads the 1600 px version from
  * bookser.airl.kz, decodes it off the main thread and only then swaps it in (same box, no flash; the HTTP
  * cache keeps it). The swap is a src change of an already decoded picture, so it costs no reader frames.
@@ -28,8 +28,14 @@ export function libraryKey(url: string | null | undefined): string | null {
   return key && HD.has(key) ? key : null;
 }
 
-/** Web: 960 (bundled) / 1600 / 2400 by the drawn width. The app: none (see useLibraryHd). */
+// Redrawn pages ship with their own full-size artwork, including offline on iOS.
+// Each width has a content hash. An older cached enlargement cannot replace it.
+const details = import.meta.glob<string>("../assets/library-detail/*-detail.webp", { eager: true, import: "default" });
+
 export function librarySrcSet(url: string | null | undefined): string | undefined {
+  const name = url?.match(NAME)?.[1];
+  const detail = name && details[`../assets/library-detail/${name}-detail.webp`];
+  if (detail) return `${url} 768w, ${detail} 1536w`;
   const key = libraryKey(url);
   if (!key || isNativeApp) return undefined;
   const baseWidth = key === "turgenev-prose-cover" ? 720 : medium.has(key) ? 864 : 960;

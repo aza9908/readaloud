@@ -56,9 +56,8 @@ export const StoryScene = memo(function StoryScene({ picture, guideLanguage, onE
   const preferred = art.kind === "initial" ? undefined : agePicture(art, band);
   const src = art.kind === "initial" ? undefined : [preferred, art.page].find(url => url && !failed.includes(url));
   const onError = (url: string) => setFailed(previous => previous.includes(url) ? previous : [...previous, url]);
-  const variants = !original && art.kind !== "initial" && src === art.page && art.cover !== src
-    ? art.cover + " 360w, " + src + " 840w" : undefined;
-  const image = useLibraryHd(original ?? src, onError, variants);
+  // A narrow reader still needs the full scene. A jacket may be cropped differently.
+  const image = useLibraryHd(original ?? src, onError);
   const sizes = shyrakShell ? SCENE_SIZES : "(min-width: 58rem) 500px, (min-width: 45rem) 680px, 100vw";
   const isScene = !original && src && art.kind !== "initial";
   const activity = isScene && art.language === language ? sceneActivity(art.id, language, guideLanguage, art.alt) : undefined;
