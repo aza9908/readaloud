@@ -1,5 +1,6 @@
 // Reading aids from the philologist review (2026-12-09): whole words on the page, the glossary
 // bubble's data, narration stress and the per-band type size.
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
@@ -85,6 +86,21 @@ test("a book's own definition wins; shared entries and common words work offline
   for (const token of ["«Жи́ли-бы́ли!»", "лисичка‑сестричка,", "тесная-претесная."]) {
     assert.ok(localMeaning(lookupWord(token), "ru", new Map())?.meaning, token);
   }
+});
+
+test("every word in the three built-in libraries has a local explanation or an eligible lookup", () => {
+  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
+  const languages = new Set();
+  for (const book of books) {
+    languages.add(book.language);
+    const entries = glossaryIndex(glossaryFor({ ...book, id: "bookser-library-" + book.id, isCustom: false }));
+    const vocabulary = new Set(book.pages.join(" ").split(/\s+/u).filter(token => /\p{L}/u.test(token)).map(lookupWord));
+    for (const word of vocabulary) {
+      const entry = localMeaning(word, book.language, entries);
+      assert.ok(entry?.meaning.trim() || meaningRequest(word, book.language), book.id + " — " + word);
+    }
+  }
+  assert.deepEqual([...languages].sort(), ["en", "kk", "ru"]);
 });
 
 test("a tap on an unfamiliar word asks Bookser only about that word in the book's language", async () => {
