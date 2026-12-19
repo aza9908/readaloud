@@ -1,3 +1,4 @@
+import { PracticeLine } from "./PracticeLine";
 import { useEffect, useState } from "react";
 import { Ear, Mic } from "lucide-react";
 import { savePronunciationAttempt } from "@/lib/firestore";
@@ -35,7 +36,7 @@ export function PronunciationSheet({word,language,guideLanguage,uid,profileId,se
       <h2 className="text-xl font-bold">{c.heading}</h2>
       <CloseButton onClick={onClose} label={READER_COPY[guideLanguage].close} />
     </div>
-    <p className="text-3xl font-bold" lang={language}>{word}</p>
+    <p className="text-3xl font-bold overflow-x-auto" lang={language}><PracticeLine word={word}>{word}</PracticeLine></p>
     {voice && <button className="bar-link" disabled={!idle} onClick={() => {
       const sample = new SpeechSynthesisUtterance(word); sample.voice=voice; sample.lang=SPEECH_LANG_TAGS[language]; sample.rate=0.82;
       speechSynthesis.cancel(); speechSynthesis.speak(sample);
