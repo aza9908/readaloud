@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { talkGreetingClip } from "../src/lib/guideClips.ts";
+import { warmGreeting } from "../src/lib/spokenTiming.ts";
 import { VoiceCapture } from "../src/lib/voiceCapture.ts";
 import { HISTORY_TURNS, capHistory, reduceTalk, splitReply, startSession, talkLines } from "../src/lib/talkSession.ts";
 
@@ -479,6 +480,29 @@ test("each greeting selects a complete recording in the right language, includin
   }
 });
 
+test("a single warm source preserves every greeting sample and never pads the cached recording twice", () => {
+  for (const outputLatency of [undefined, 0, .21, .8]) for (const rate of [44100, 48000]) {
+    const audio = { outputLatency, createBuffer(numberOfChannels, length, sampleRate) {
+      const data = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+      return { numberOfChannels, length, sampleRate, getChannelData: i => data[i] };
+    } };
+    const clip = audio.createBuffer(2, 3, rate);
+    clip.getChannelData(0).set([1, 0, -.5]);
+    clip.getChannelData(1).set([-.5, 0, 1]);
+    for (let i = 0; i < 2; i++) {
+      const { padded, lead } = warmGreeting(audio, clip);
+      assert.ok(lead >= .32 && lead <= .561);
+      const start = Math.round(lead * rate);
+      assert.equal(padded.length, start + 3);
+      for (const ch of [0, 1]) {
+        const data = padded.getChannelData(ch);
+        assert.ok(data.subarray(0, start).every(s => s === 0));
+        assert.deepEqual(data.subarray(start), clip.getChannelData(ch));
+      }
+    }
+  }
+});
+
 test("only a completed one-piece greeting supplies the first question, in and outside a book", () => {
   for (const language of ["ru", "kk", "en"]) for (const title of [undefined, "Bookser"]) {
     const context = { language, title };
@@ -492,6 +516,10 @@ test("only a completed one-piece greeting supplies the first question, in and ou
     assert.deepEqual(failed.session.history, []);
     const replay = reduceTalk(failed.session, { type: "replay" }, context);
     assert.deepEqual(replay.effects, effects);
+    const first = reduceTalk(replay.session, { type: "spoken", played: true }, context);
+    const again = reduceTalk(first.session, { type: "replay" }, context);
+    assert.deepEqual(again.effects, effects);
+    assert.deepEqual(reduceTalk(again.session, { type: "spoken", played: true }, context), first);
     assert.deepEqual(reduceTalk(failed.session, { type: "tap" }, context).effects, [{ kind: "listen" }]);
     assert.equal(reduceTalk(failed.session, { type: "stop" }, context).session.state, "ended");
     for (const event of [{ type: "spoken" }, { type: "tap" }]) {
@@ -548,6 +576,14 @@ test("closing during permission or listening releases the track once and leaves 
       let heard;
       if (!duringPermission) {
         assert.ok(mic.isOpen);
+        let inputReady = false;
+        const ready = mic.waitForInput().then(() => { inputReady = true; });
+        await Promise.resolve();
+        assert.equal(inputReady, false);
+        node.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(2048) } });
+        await ready;
+        assert.equal(inputReady, true);
+        assert.equal(mic.waitingQuietly, false);
         heard = mic.listen({ endSilence: .8, waitForSpeech: 8, maxSeconds: 8 });
       }
       mic.close();

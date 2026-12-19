@@ -213,6 +213,10 @@ test("the narrated movie opens once at launch, including after the old silent in
   }
   const web = new URL("https://bookser.airl.kz/");
   const ios = new URL("capacitor://localhost/");
+  const localIndex = new URL("/index.html", ios);
+  assert.equal(startWithIntro(localIndex), true);
+  assert.equal(startWithIntro(new URL("/index.html", web)), false);
+  assert.equal(startWithIntro(new URL("/index.html?code=123", ios)), false);
   assert.equal(startWithIntro(ios), true);
   assert.equal(startWithIntro(web), true);
   assert.equal(startWithIntro(new URL("?lang=kk&utm_source=share", web)), true);
@@ -229,6 +233,7 @@ test("the narrated movie opens once at launch, including after the old silent in
   assert.equal(startWithIntro(ios), true);
   markIntroSeen();
   session.clear();
+  assert.equal(startWithIntro(localIndex), false);
   assert.equal(startWithIntro(ios), false);
   assert.equal(startWithIntro(web), false);
   markIntroSeen();

@@ -4,7 +4,7 @@ import { useForPlayback } from "@/lib/audioSession";
 import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, nextCaptionWord, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
-import { dialoguePadMs, synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
+import { dialoguePadMs, synthesisTimeoutMs, TAIL_PAD_MS, warmGreeting } from "@/lib/spokenTiming";
 import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
@@ -155,12 +155,14 @@ export function useGuideVoice() {
    */
   const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false): Promise<AudioBuffer> => {
     if ("text" in part) {
-      const clip = talkGreetingClip(part) ?? practiceClipName(part) ?? russianPracticePath(part);
+      const greeting = talkGreetingClip(part);
+      const clip = greeting ?? practiceClipName(part) ?? russianPracticePath(part);
       if (clip) {
         try { return await loadClip(audio, clip, signal); }
         catch (error) {
-          if (signal.aborted) throw error;
-          // A missing recording falls through to synthesis in the same language.
+          // Retry the exact greeting once via loadBuffer. Do not replace a
+          // reviewed recording with a newly synthesised opening mid-session.
+          if (signal.aborted || greeting) throw error;
         }
       }
       const take = kazakhPracticeTake(part);
@@ -301,7 +303,9 @@ export function useGuideVoice() {
         nextBuffer = next ? loadBuffer(next, true) : undefined;
         const completed = await new Promise<boolean>(resolve => {
           const source = audio.createBufferSource();
-          source.buffer = buffer;
+          const warm = options.introduction && index === 0 && "text" in part && talkGreetingClip(part)
+            ? warmGreeting(audio, buffer) : undefined;
+          source.buffer = warm?.padded ?? buffer;
           let startsAt = 0;
           let frame = 0;
           let karaoke = 0;
@@ -374,7 +378,7 @@ export function useGuideVoice() {
           // chance to continue from the interruption, still bounded by wall time.
           let settled = false, resuming = false;
           const finish = () => { if (settled) return; done(false); try { source.stop(); } catch { /* already ended */ } };
-          const watchdog = window.setTimeout(finish, Math.ceil(buffer.duration * 1000) + 1500);
+          const watchdog = window.setTimeout(finish, Math.ceil(source.buffer.duration * 1000) + 1500);
           const onState = () => {
             if (audio.state === "running" || resuming || settled) return;
             if (!recoverSpeech) { finish(); return; }
@@ -399,16 +403,16 @@ export function useGuideVoice() {
             if (active.current === job) publishLevel(0);
             resolve(played);
           };
-          source.onended = () => done(true);
-          // Give the audio route time to open before the very first syllable.
-          startsAt = audio.currentTime + (options.introduction && !index ? 0.08 : 0);
+          source.onended = () => done(!warm || audio.currentTime + .08 >= startsAt + buffer.duration);
+          const renderAt = audio.currentTime + (options.introduction && !index && !warm ? .08 : 0);
+          startsAt = renderAt + (warm?.lead ?? 0);
           // Only remove a portion of the silence added by withTail, never the
           // recording. The final sentence keeps all of it before we listen.
-          if (options.conversation && next && "text" in part && !part.slow && !part.syllables) {
+          if (!warm && options.conversation && next && "text" in part && !part.slow && !part.syllables) {
             const skipMs = TAIL_PAD_MS - dialoguePadMs(part.text, part.mood);
             const skippedFrames = Math.floor(skipMs * buffer.sampleRate / 1000);
             source.start(startsAt, 0, (buffer.length - skippedFrames) / buffer.sampleRate);
-          } else source.start(startsAt);
+          } else source.start(renderAt);
         });
         if (!completed && recoverSpeech) return signal.aborted ? "stopped" : "unavailable";
       }

@@ -69,7 +69,8 @@ export default function App() {
     }} />;
   return <GuidePreferences><WebUpdate /><ShellTheme />{path === "/intro"
     ? story
-    : <AppContent launchStory={launch && path === "/" ? story : null} replay={() => navigate("/intro")} />}</GuidePreferences>;
+    : <AppContent launchStory={launch && (path === "/" || (isIOSApp && path === "/index.html")) ? story : null}
+        replay={() => navigate("/intro")} />}</GuidePreferences>;
 }
 
 /** Child screens get the campfire look in the default shell; the landing and parent area keep theirs. */

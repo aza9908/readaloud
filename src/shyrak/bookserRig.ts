@@ -239,11 +239,17 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
         // The arcs share one seam as the blink closes. Both lids extend
         // well past the clip, including during the steepest inward tilt.
         const top = e.cy - e.ry * 1.05, bottom = e.cy + e.ry * 1.05;
-        const meet = e.cy + e.ry * .1;
+        // A laugh lifts both lids to one crescent. The cheeks rise
+        // a little higher on the louder syllable.
+        const { squint } = expression;
+        const meet = e.cy + e.ry * (.1 - (.18 + .08 * (f.tickleFace?.beat ?? 0)) * squint);
         const edge = top + upper * (meet - top), low = bottom - lower * (bottom - meet);
         const left = e.cx - e.rx * 2, right = e.cx + e.rx * 2;
-        const curve = e.ry * (.35 + .35 * lid);
-        const lift = curve * lid - .48 * e.ry * (1 - lid);
+        const blinkCurve = e.ry * (.35 + .35 * lid);
+        const relax = (1 - squint) ** 2;
+        const arch = -.94 * e.ry * (1 - relax);
+        const curve = blinkCurve * relax + arch;
+        const lift = (blinkCurve * lid - .48 * e.ry * (1 - lid)) * relax + arch;
         const [r, g, bl] = e.lid;
         const ice = f.frost, red = f.heat;
         const shade = fctx.createLinearGradient(0, top, 0, bottom);
@@ -263,7 +269,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
         fctx.lineTo(left, bottom + e.ry);
         fctx.fill();
         fctx.strokeStyle = `rgba(${r - 208 * ice},${g * .85 - 53 * red},${bl * .8 + 183 * ice},${Math.min(1, upper * 3)})`;
-        fctx.lineWidth = Math.max(2, e.rx * .13);
+        fctx.lineWidth = Math.max(2, e.rx * .13 + e.ry * .06 * squint);
         fctx.beginPath();
         fctx.moveTo(left, edge - curve);
         fctx.quadraticCurveTo(e.cx, edge + curve, right, edge - curve);
@@ -277,6 +283,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     levelS = smooth(levelS, Math.min(1, level), level > levelS ? 1 / 0.08 : 1 / 0.2, dt);
     const tickle = f.tickleFace?.amount ?? 0;
     const speakingNow = weight.speaking > 0.5 || !!f.reply;
+    const grin = speakingNow ? 0 : f.tickleFace?.smile ?? 0;
     if (f.reply) mouthPose(f.reply.shape, f.reply.level, target);
     else if (speakingNow && voiceShape && level > 0.035) mouthPose(voiceShape, level, target);
     else if (speakingNow && !voiceShape && level > 0.05) mouthPose(LOUDNESS, level, target);
@@ -285,15 +292,17 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
       target.height = blend("mouth") * (1 - .24 * f.pride - .23 * f.wonder) + .28 * f.beat;
       target.width = 1 - .33 * f.wonder + .12 * f.pride + .1 * f.joy + .06 * f.laugh;
       target.round = f.wonder;
-      if (f.tickleFace) {
-        target.height += (1.06 + .32 * f.tickleFace.beat - target.height) * tickle;
-        target.width += (1.12 - target.width) * tickle;
-        target.round *= 1 - tickle;
+      if (grin && f.tickleFace) {
+        // Keep the original painted smile. The corners spread first,
+        // then the jaw drops in time with each audible chuckle.
+        target.height += (.69 + .76 * f.tickleFace.beat - target.height) * grin;
+        target.width += (1.26 + .08 * f.tickleFace.beat - target.width) * grin;
+        target.round *= 1 - grin;
       }
     }
-    stepPose(pose, target, dt, speakingNow);
+    stepPose(pose, target, dt, speakingNow || grin > 0);
     const m = geo.mouth;
-    const w = m.w * pose.width, h = m.h * pose.height, x = m.x + (m.w - w) / 2, y = m.y + 2;
+    const w = m.w * pose.width, h = m.h * pose.height, x = m.x + (m.w - w) / 2, y = m.y + 2 - 10 * grin;
     // Let the smile relax between words. Never mask an audible vowel.
     const concern = Math.min(1, f.frost + f.heat) * (1 - tickle) * (speakingNow ? Math.max(0, 1 - levelS * 7) : 1);
     if (concern > .01) {

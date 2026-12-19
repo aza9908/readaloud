@@ -15,8 +15,9 @@ export function markIntroSeen() {
 
 /** Only a fresh launch at the app's front door. Do not cover an auth return,
  * a shared book, a migration from the old site or an explicit navigation. */
-export function startWithIntro({ hostname, pathname, search, hash }: Pick<Location, "hostname" | "pathname" | "search" | "hash">) {
-  if (pathname !== "/" || hash || hostname === oldBookserHost) return false;
+export function startWithIntro({ protocol, hostname, pathname, search, hash }: Pick<Location, "protocol" | "hostname" | "pathname" | "search" | "hash">) {
+  const localIndex = protocol === "capacitor:" && hostname === "localhost" && pathname === "/index.html";
+  if ((pathname !== "/" && !localIndex) || hash || hostname === oldBookserHost) return false;
   for (const key of new URLSearchParams(search).keys()) {
     if (!["lang", "__bookser", "gclid", "fbclid"].includes(key) && !key.startsWith("utm_")) return false;
   }
