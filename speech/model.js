@@ -26,6 +26,10 @@ const textAwareLanguages = new Set((process.env.BOOKSER_TEXT_AWARE_LANGUAGES || 
 const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
 // Two paths: four cost twice the decoder work for the same credit (speech/evaluation/README.md).
 const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 2;
+// BOOKSER_CONTEXT_EARLY_STOP=1: the beam search keeps its same-frame early stop with hotwords. Needs the
+// patched libsherpa-onnx-c-api.so (speech/sherpa/patch-context-early-stop.py, built by
+// .github/workflows/sherpa-context-stop.yml); the stock library ignores the switch. Default off.
+if (process.env.BOOKSER_CONTEXT_EARLY_STOP === "1") process.env.SHERPA_ONNX_CONTEXT_EARLY_STOP = "1";
 
 function openRecognizer(directory = modelDir, { beam = textAware, numThreads, paths = beamPaths } = {}) {
   const { OfflineRecognizer } = require("sherpa-onnx-node");
