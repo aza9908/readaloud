@@ -647,35 +647,36 @@
 .reading-canvas .word-tricky { text-decoration: underline dotted color-mix(in srgb, var(--guide-plum), transparent 35%); text-decoration-thickness: .1em; text-underline-offset: .24em; }
 .reading-canvas .word-tricky.word-current { text-decoration: none; }
 .tricky-sheet { width: min(34rem, calc(100% - 2rem)); }
-.tricky-body { display: grid; gap: .8rem; }
+.tricky-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .tricky-guide { display: flex; align-items: center; gap: .6rem; min-height: 4.6rem; padding: .2rem .7rem .2rem .2rem;
   border-radius: 1rem; background: radial-gradient(ellipse at 8% 100%, var(--guide-peach), transparent 75%), var(--surface); border: 1px solid var(--edge); }
 .tricky-guide .shyraq-avatar { width: 4.8rem; margin-block: -.5rem -.2rem; }
 .tricky-guide p { flex: 1; font-size: .95rem; line-height: 1.35; color: var(--ink); }
-.tricky-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: .55rem; padding: 1.6rem 1rem 1.3rem;
+.tricky-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: .55rem; padding: 1.6rem clamp(.5rem, 2.5vw, 1rem) 1.3rem;
   border: 3px solid var(--ink); border-radius: 1.2rem; background: #fffdf6; color: #222e34; box-shadow: 0 6px 0 -1px #2b2f3a22;
   transition: border-color .25s ease, background .25s ease; }
 .dark .tricky-card { background: #202d37; color: #f3eee1; border-color: #f3eee1; }
 .tricky-card[data-done="true"] { border-color: #2f9a5c; background: #e9f8ee; }
 .dark .tricky-card[data-done="true"] { background: #1f3b2c; }
-.tricky-word { display: flex; flex-wrap: wrap; max-width: 100%; justify-content: center; row-gap: .1em;
-  font: 750 clamp(1.85rem, 8vw, 3.2rem)/1.12 var(--page-type); letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center;
-  color: inherit; background: none; border: 0; padding: .1rem .4rem; border-radius: .6rem; cursor: pointer; }
-.tricky-unit { max-width: 100%; text-wrap: balance; }
+.practice-line { display: flex; align-items: center; width: max-content; margin-inline: auto; line-height: 1.25; white-space: nowrap; hyphens: none; }
+.tricky-word, .tricky-syllables, .shyraq-practice-word { display: block; width: 100%; min-width: 0; overflow-x: auto; }
+.tricky-word { min-height: 48px; padding: .1rem 0; border-radius: .6rem; cursor: pointer;
+  font: 750 clamp(1.85rem, 8vw, 3.2rem)/1.2 var(--page-type); letter-spacing: -.01em; color: inherit; background: none; border: 0; }
 .tricky-word:focus-visible { outline: 3px solid var(--guide-focus); outline-offset: 2px; }
 /* The stressed vowel, in colour on the word and on its syllable. */
 .tricky-stress { color: #c8452f; }
 .dark .tricky-stress { color: #ff9b7a; }
 .tricky-tile[data-stressed] { box-shadow: inset 0 -3px 0 #c8452f; }
-.tricky-syllables, .tricky-group { display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; justify-content: center; gap: .3rem; }
-.tricky-group .word-hyphen { font: 750 1.2rem var(--page-type); }
-.tricky-tile { padding: .12rem .5rem; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); font: 700 1.05rem/1.3 var(--page-type); }
+.tricky-syllables { font: 700 1.05rem/1.3 var(--page-type); }
+.tricky-syllables .practice-line, .tricky-group { display: flex; align-items: center; gap: .18em; }
+.tricky-group .word-hyphen { font-weight: 750; }
+.tricky-tile { padding: .12em .25em; border-radius: .55rem; background: var(--guide-lilac); color: var(--guide-plum); }
 .tricky-tile:nth-child(even) { background: var(--guide-peach); color: #8a4b1c; }
 .dark .tricky-tile { background: #48366b; color: #f5ecff; }
 .dark .tricky-tile:nth-child(even) { background: #563a2b; color: #ffdaa9; }
 .dark .tricky-tile[data-stressed] { box-shadow: inset 0 -3px 0 #ff9b7a; }
 .tricky-practised { color: var(--guide-error); font-weight: 650; }
-.tricky-check { position: absolute; top: .55rem; right: .55rem; display: grid; place-items: center; width: 2.4rem; height: 2.4rem;
+.tricky-check { position: absolute; top: -.5rem; right: .55rem; display: grid; place-items: center; width: 2rem; height: 2rem;
   border-radius: 50%; color: #fff; background: #2f9a5c; animation: bookser-reward-stamp .5s cubic-bezier(.19,.74,.25,1.22) both; }
 .tricky-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: .45rem; }
 /* "By syllables" is the big teaching button: its own full-width row. */
@@ -686,7 +687,7 @@
 .tricky-actions .tricky-say[data-stage="recording"] { background: #c8452f; border-color: #c8452f; animation: bookser-rec 1.2s ease-in-out infinite; }
 .tricky-actions button:disabled { opacity: .55; }
 .tricky-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
-.tricky-nav > button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); }
+.tricky-nav > button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--edge); border-radius: 50%; background: var(--surface); }
 .tricky-nav > button:disabled { opacity: .35; }
 .tricky-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; }
 /* A 48 px target (sheets give every button min-height 48, which stretched the dots into ovals);
@@ -698,8 +699,11 @@
 .tricky-dots button[data-done="true"]::before { background: #2f9a5c; border-color: #2f9a5c; }
 @media (max-width: 39.99rem) {
   .tricky-sheet { width: 100%; }
+  .tricky-sheet .sheet-heading h2 { font-size: clamp(1.125rem, 5vw, 1.4rem); text-wrap: balance; }
+  .tricky-sheet .sheet-heading .tricky-skip { flex: none; white-space: nowrap; padding-inline: .7rem; }
   /* By syllables on its own row, then Listen and Say side by side. */
-  .tricky-actions { grid-template-columns: 1fr 1.3fr; }
+  .tricky-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tricky-actions button:not(.tricky-syllables-play) { padding-inline: .25rem; font-size: clamp(.875rem, 4.2vw, 1rem); }
 }
 @media (prefers-reduced-motion: reduce) { .tricky-check, .tricky-actions .tricky-say { animation: none !important; } }
 .warmup-offer {
@@ -911,14 +915,14 @@
 .shyraq-talk-chat { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: var(--tap); font-size: 1.1rem; }
 .shyraq-talk[data-mode="practice"] { --shyraq: clamp(7rem, 19dvh, 10rem); }
 .shyraq-practice-card {
-  display: grid; justify-items: center; gap: .5rem; width: 100%; padding: .8rem 1rem 1rem; border-radius: var(--radius-l, 1.25rem);
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: .5rem; width: 100%; padding: .8rem 1rem 1rem; border-radius: var(--radius-l, 1.25rem);
   background: var(--surface, #fff); border: 1px solid var(--edge, #e7dccb); box-shadow: 0 10px 24px -18px rgb(44 29 82 / .5);
 }
 .shyraq-practice-progress { margin: 0; font: 700 .9375rem/1.2 var(--font-display); color: var(--text-soft); }
-.shyraq-practice-word { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem; margin: 0; }
-.shyraq-practice-word span {
-  padding: .2rem .65rem; border-radius: .7rem; background: var(--guide-lilac, #ece6ff); color: var(--guide-plum, #2c1d52);
-  font: 800 2.1rem/1.2 var(--page-type, var(--font-display));
+.shyraq-practice-word { margin: 0; font: 800 2.1rem/1.2 var(--page-type, var(--font-display)); }
+.shyraq-practice-word .practice-line { gap: .15em; }
+.shyraq-practice-word .practice-line > span {
+  padding: .1em .22em; border-radius: .7rem; background: var(--guide-lilac, #ece6ff); color: var(--guide-plum, #2c1d52);
 }
 .shyraq-practice-word span:nth-child(even) { background: var(--guide-peach, #ffe3cc); color: #8a4b1c; }
 .shyraq-practice-word span[data-stressed] { box-shadow: inset 0 -4px 0 #c8452f; }

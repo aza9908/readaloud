@@ -1,0 +1,122 @@
+/* Three destinations within thumb reach. Leave room for the iOS home indicator. */
+.sh-navigation {
+  position: fixed;
+  z-index: 18;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  margin-inline: auto;
+  max-width: 28rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 5px;
+  border: 1px solid #86613d;
+  border-radius: 26px;
+  background: linear-gradient(#483124, #2b1a11);
+  box-shadow: inset 0 1px #fff3, 0 5px 0 #1b100a, 0 9px 20px #1a0c0640;
+  font: 800 14px/1.16 var(--sh-ui);
+}
+.sh-navigation .sh-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 20px;
+  color: #fff6e5;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  padding: 6px 2px;
+  min-height: 56px;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.sh-navigation .sh-nav-item[aria-current] {
+  background: linear-gradient(#ffdf85,#ffb638);
+  box-shadow: inset 0 2px #ffefb0, 0 2px 4px #1b0f0a80;
+  color: #361c08;
+}
+.sh-navigation .sh-nav-item[data-tab="add"] svg {
+  background: #fff0c9;
+  color: #462910;
+  border-radius: 50%;
+  padding: 2px;
+}
+.sh-navigation .sh-nav-item:active { transform: translateY(1px); }
+.sh-navigation .sh-nav-item:focus-visible { outline: 3px solid #fff4c1; outline-offset: 1px; }
+html[data-shell="shyrak"][data-child] .child-shell:has(> .sh-navigation) {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom));
+}
+html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
+  scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.sh-shelf-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .95fr);
+  width: 100%;
+  gap: 8px;
+  margin-block: 8px 16px;
+}
+.sh-shelf-switch > * {
+  min-width: 0;
+  min-height: 44px;
+  border: 1.5px solid var(--sh-copper);
+  border-radius: 16px;
+  padding: 6px clamp(3px, 1vw, 12px);
+  overflow-wrap: anywhere;
+  background: var(--sh-panel);
+  color: var(--sh-cream);
+  font: 750 clamp(14px, 3.7vw, 17px)/1.12 var(--sh-ui);
+  cursor: pointer;
+}
+/* Keep the platform picker, with the same centred label and chevron on Safari and Chrome. */
+.sh-topic-picker {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(4px, 1.5vw, 8px);
+  text-align: center;
+  overflow: hidden;
+}
+.sh-topic-picker svg { flex: none; }
+.sh-topic-picker > span { min-width: 0; }
+.sh-topic-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.sh-topic-picker:focus-within, .sh-shelf-switch button:focus-visible {
+  outline: 3px solid var(--guide-focus, var(--sh-copper));
+  outline-offset: 2px;
+}
+@media (max-width: 430px) {
+  .sh-topic-picker svg { width: 16px; }
+}
+.sh-shelf-switch :is([aria-pressed="true"], [data-filtered]) {
+  background: linear-gradient(#ffe495, #f2b348);
+  color: #3a210b;
+  border-color: #bf822a;
+  box-shadow: inset 0 2px #ffefc2;
+}
+.sh-shelf-switch option { color: var(--sh-cream); background: var(--sh-panel); }
+@media (orientation: landscape) and (min-width: 560px) {
+  .shyrak-home .sh-navigation { left: 59vw; right: max(16px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .sh-navigation { font-size: 12px; padding: 3px; bottom: max(8px, env(safe-area-inset-bottom)); }
+  .sh-navigation .sh-nav-item { min-height: 44px; gap: 1px; padding: 3px 0; }
+  .sh-navigation .sh-nav-item svg { width: 20px; height: 20px; }
+  .shyrak-home .sh-navigation { left: 52vw; bottom: max(10px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 359px) {
+  .sh-shelf-switch { gap: 6px; }
+  .sh-navigation { font-size: 13px; }
+}
