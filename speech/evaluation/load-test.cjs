@@ -32,8 +32,15 @@ header.write("data", 36); header.writeUInt32LE(window.length, 40);
 const body = JSON.stringify({ language: "kk", mimeType: "audio/wav", audioBase64: Buffer.concat([header, window]).toString("base64") });
 const text = process.env.LOAD_TEXT;
 const cursorWord = text === "near" ? "қазақстанда" : "қазақстан";
-const sessionBody = child => JSON.stringify({ language: "kk", session: (child + 1).toString(16).padStart(24, "0"), prevLength: 0, keep: 0,
-  pcm: window.toString("base64"), expect: ["біздің", cursorWord, "елі", "үлкен", "және", "әдемі"], at: 1, lead: 0 });
+// LOAD_LANGUAGES=kk,ru,en: readers take the languages in turn (RU and EN read their own fixture sentence).
+const languages = (process.env.LOAD_LANGUAGES || "kk").split(",").filter(Boolean);
+const clip = file => { const raw = readFileSync(join(__dirname, "../../test/fixtures/device-speech", file)); return raw.subarray(0, Math.min(raw.length, 2 * Math.round(2.4 * 16000))); };
+const windows = { kk: window, ru: clip("fluent-ru.s16"), en: clip("fluent-en.s16") };
+const expects = { kk: ["біздің", cursorWord, "елі", "үлкен", "және", "әдемі"], ru: ["мама", "мыла", "раму", "книга", "лес", "дом"],
+  en: ["the", "little", "fox", "ran", "into", "forest"] };
+const sessionBody = child => { const language = languages[child % languages.length];
+  return JSON.stringify({ language, session: (child + 1).toString(16).padStart(24, "0"), prevLength: 0, keep: 0,
+    pcm: windows[language].toString("base64"), expect: expects[language], at: 1, lead: 0 }); };
 
 const usageFile = join(mkdtempSync(join(tmpdir(), "load-")), "usage.sqlite");
 const server = createSpeechServer({ verifyToken: async token => token, usageFile });
@@ -44,6 +51,7 @@ server.listen(0, "127.0.0.1", async () => {
   // Warm the model once.
   await fetch(url, { method: "POST", headers: { authorization: "Bearer warm", "content-type": "application/json" }, body });
   const times = [], statuses = {};
+  const cpuBefore = process.cpuUsage();
   const until = Date.now() + seconds * 1000;
   await Promise.all(Array.from({ length: readers }, async (_, child) => {
     await new Promise(r => setTimeout(r, Math.random() * 500));
@@ -61,9 +69,11 @@ server.listen(0, "127.0.0.1", async () => {
   times.sort((a, b) => a - b);
   const q = p => times[Math.min(times.length - 1, Math.floor(times.length * p))]?.toFixed(2);
   console.log("LOAD " + JSON.stringify({
-    readers, text: text ?? "", concurrency: process.env.BOOKSER_DECODE_CONCURRENCY ?? "2", threads: process.env.BOOKSER_DECODE_THREADS ?? "auto",
+    readers, text: text ?? "", languages: languages.join(","), concurrency: process.env.BOOKSER_DECODE_CONCURRENCY ?? "2", threads: process.env.BOOKSER_DECODE_THREADS ?? "auto",
     answers: times.length, perReaderPerSecond: +(times.length / readers / seconds).toFixed(2),
-    answerMedianS: +q(.5), answerP95S: +q(.95), statuses, rssMb: Math.round(process.memoryUsage().rss / 1048576),
+    answerMedianS: +q(.5), answerP95S: +q(.95), statuses,
+    // CPU seconds of the whole speech process per answer (all decoder threads, spinning included).
+    cpuPerAnswerS: +((({ user, system }) => (user + system) / 1e6)(process.cpuUsage(cpuBefore)) / Math.max(1, times.length)).toFixed(3), rssMb: Math.round(process.memoryUsage().rss / 1048576),
   }));
   server.close();
   process.exit(0);

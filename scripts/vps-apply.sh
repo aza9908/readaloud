@@ -99,6 +99,24 @@ cp "$DATA/deploy/bookser-data.service" /etc/systemd/system/bookser-data.service
 # Speech: code files only; node_modules, models and voices stay as installed.
 for f in "$WORK"/speech/*.js "$WORK"/speech/*.mjs "$WORK"/speech/*.d.mts; do install -m 0644 "$f" "$SPEECH/$(basename "$f")"; done
 
+# Optional patched sherpa-onnx library, next to the stock package (never over it). speech/sherpa-addon.js
+# loads it only when BOOKSER_CONTEXT_EARLY_STOP is set, and falls back to the stock library if it is missing
+# or does not load. A failure here never stops the deploy.
+if [ -f "$WORK/speech-patched/libsherpa-onnx-c-api.so" ] && [ -f "$WORK/speech-patched/SHA256" ]; then
+  bash "$WORK/speech-patched/assemble-patched.sh" "$SPEECH/node_modules/sherpa-onnx-linux-x64" \
+    "$WORK/speech-patched/libsherpa-onnx-c-api.so" "$(cut -d' ' -f1 "$WORK/speech-patched/SHA256")" "$SPEECH/sherpa-patched" ||
+    echo "Patched sherpa library not installed; the stock library stays in use" >&2
+fi
+# The switch itself: a drop-in only while the repository variable lists languages; unset removes it.
+if printf '%s' "${BOOKSER_CONTEXT_EARLY_STOP:-}" | grep -Eqx '(ru|kk|en)(,(ru|kk|en))*'; then
+  mkdir -p /etc/systemd/system/bookser-speech.service.d
+  printf '[Service]\nEnvironment=BOOKSER_CONTEXT_EARLY_STOP=%s\n' "$BOOKSER_CONTEXT_EARLY_STOP" \
+    > /etc/systemd/system/bookser-speech.service.d/context-early-stop.conf
+  echo "BOOKSER_CONTEXT_EARLY_STOP=$BOOKSER_CONTEXT_EARLY_STOP"
+else
+  rm -f /etc/systemd/system/bookser-speech.service.d/context-early-stop.conf
+fi
+
 # Install the same word catalogue used in development, including its syllable timings.
 install -d -m 0755 "$SPEECH/kk-practice"
 install -m 0644 "$WORK/server/deploy/kk-practice/"*.mp3 "$WORK/server/deploy/kk-practice/timings.json" "$SPEECH/kk-practice/"

@@ -34,6 +34,9 @@ on:
       words:
         description: Book words per language in the word benchmark
         default: "120"
+      sherpa_lib_run:
+        description: Run id of sherpa-context-stop.yml whose patched libsherpa-onnx-c-api.so control and candidate both use (empty = the stock library); installed next to the stock one; switch it with candidate_env BOOKSER_CONTEXT_EARLY_STOP=ru,en
+        default: ""
       fail_on_gate:
         description: Mark the run as failed when the gate says FAIL (default false; FAIL is a result, not an error)
         type: boolean
@@ -90,6 +93,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: selftest
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -119,6 +125,14 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
           npm ci --no-audit --no-fund --prefix speech
+      - name: Patched sherpa-onnx library (sherpa_lib_run)
+        if: github.event.inputs.sherpa_lib_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: sherpa-onnx-c-api-context-stop
+          path: /tmp/patched
+          run-id: ${{ github.event.inputs.sherpa_lib_run }}
+          github-token: ${{ github.token }}
       - name: Install Piper and voices
         run: |
           curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
@@ -177,6 +191,15 @@ jobs:
         run: |
           rm -rf controlref/speech/evaluation && cp -r speech/evaluation controlref/speech/evaluation
           (cd controlref && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
+      - name: Patched library next to the stock one (control and candidate; loaded only with BOOKSER_CONTEXT_EARLY_STOP)
+        if: github.event.inputs.sherpa_lib_run != ''
+        run: |
+          for d in . candidate controlref; do
+            if [ -d "$d/speech/node_modules/sherpa-onnx-linux-x64" ]; then
+              bash speech/sherpa/assemble-patched.sh "$d/speech/node_modules/sherpa-onnx-linux-x64" /tmp/patched/libsherpa-onnx-c-api.so \
+                "$(cut -d' ' -f1 /tmp/patched/SHA256)" "$d/speech/sherpa-patched"
+            fi
+          done
       - name: Control (production configuration)
         run: |
           set -e

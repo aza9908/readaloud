@@ -65,6 +65,19 @@ jobs:
           esac
           npm ci --no-audit --no-fund
           npm run build
+      # Optional: the patched sherpa-onnx library (speech/sherpa). It is used only when the repository variable
+      # BOOKSER_CONTEXT_EARLY_STOP lists languages (e.g. "ru,en"); a failed build never blocks the deploy.
+      - name: Patched sherpa-onnx library (cache)
+        id: sherpa-cache
+        if: ${{ vars.BOOKSER_CONTEXT_EARLY_STOP != '' }}
+        uses: actions/cache@v4
+        with:
+          path: /tmp/sherpa-patched
+          key: sherpa-patched-${{ hashFiles('speech/sherpa/**') }}
+      - name: Patched sherpa-onnx library (build)
+        if: ${{ vars.BOOKSER_CONTEXT_EARLY_STOP != '' && steps.sherpa-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: bash speech/sherpa/build.sh /tmp/sherpa-patched
       - name: Pack the release
         run: |
           mkdir -p release/speech
@@ -73,6 +86,10 @@ jobs:
           rsync -a --exclude test server release/
           cp speech/*.js speech/*.mjs speech/*.d.mts release/speech/
           cp scripts/vps-apply.sh release/
+          if [ -f /tmp/sherpa-patched/libsherpa-onnx-c-api.so ] && [ -f /tmp/sherpa-patched/SHA256 ]; then
+            mkdir -p release/speech-patched
+            cp /tmp/sherpa-patched/libsherpa-onnx-c-api.so /tmp/sherpa-patched/SHA256 speech/sherpa/assemble-patched.sh release/speech-patched/
+          fi
           mkdir -p release/deploy && cp deploy/bookser-security-headers.conf deploy/bookser-firebase-auth.conf release/deploy/
           tar -czf bookser-release.tar.gz -C release .
       - name: Prepare SSH
@@ -109,7 +126,12 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           REVENUECAT_SECRET_API_KEY: ${{ secrets.REVENUECAT_SECRET_API_KEY }}
           REVENUECAT_WEBHOOK_AUTH: ${{ secrets.REVENUECAT_WEBHOOK_AUTH }}
+          # Languages whose reading decodes use the patched library (empty = off, today's behaviour).
+          BOOKSER_CONTEXT_EARLY_STOP: ${{ vars.BOOKSER_CONTEXT_EARLY_STOP }}
         run: |
+          if ! printf '%s' "$BOOKSER_CONTEXT_EARLY_STOP" | grep -Eqx '((ru|kk|en)(,(ru|kk|en))*)?'; then
+            echo "::error::BOOKSER_CONTEXT_EARLY_STOP must be empty or a list of ru, kk, en (e.g. ru,en)"; exit 1
+          fi
           $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
           # Pass values only through the SSH stream. Keep secrets out of argv,
           # shared temporary files and the web build.
@@ -118,7 +140,8 @@ jobs:
               GEMINI_API_KEY "$GEMINI_API_KEY" TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN" \
               ELEVENLABS_API_KEY "$ELEVENLABS_API_KEY" \
               REVENUECAT_SECRET_API_KEY "$REVENUECAT_SECRET_API_KEY" \
-              REVENUECAT_WEBHOOK_AUTH "$REVENUECAT_WEBHOOK_AUTH"
+              REVENUECAT_WEBHOOK_AUTH "$REVENUECAT_WEBHOOK_AUTH" \
+              BOOKSER_CONTEXT_EARLY_STOP "$BOOKSER_CONTEXT_EARLY_STOP"
             cat <<'DEPLOY'
           umask 077
           D=$(mktemp -d)

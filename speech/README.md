@@ -130,3 +130,13 @@ node --import tsx speech/evaluation/focus-stability.mjs --backend --motion --ste
 ```
 
 Use `--clips` with ffmpeg for the recorded guide controls. The motion check exercises the visible marker with 8 ms audio blocks, including a rewritten tail, a long vowel, silence and delayed verification. Without `--motion` the report measures revisable internal hypotheses. The 60 ms minimum spacing applies to successive visible steps in a burst. It is not a measurement of microphone-to-screen latency. Neither display mode awards reading credit.
+
+## Hotword decode speed-up (optional, off by default)
+
+`BOOKSER_CONTEXT_EARLY_STOP=ru,en` makes those languages' reading decodes keep the beam search's same-frame
+early stop with page-word hotwords (`speech/sherpa/`, measurements in `speech/evaluation/README.md`). It needs the
+patched `libsherpa-onnx-c-api.so` in `sherpa-patched/` next to the stock package (`speech/sherpa/build.sh`,
+`assemble-patched.sh`; the VPS deploy builds and installs it when the repository variable
+`BOOKSER_CONTEXT_EARLY_STOP` is set). Unset or empty: only the stock library is loaded, exactly as before. If the
+patched library is missing or does not load, the server uses the stock one and logs `speech.sherpa` with the reason.
+A language not listed (Kazakh) never gets the option and decodes on the stock code path.
