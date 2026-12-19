@@ -196,7 +196,7 @@ jobs:
         run: |
           for d in . candidate controlref; do
             lib=$d/speech/node_modules/sherpa-onnx-linux-x64/libsherpa-onnx-c-api.so
-            [ -f "$lib" ] && cp /tmp/patched/libsherpa-onnx-c-api.so "$lib" && sha256sum "$lib"
+            if [ -f "$lib" ]; then cp /tmp/patched/libsherpa-onnx-c-api.so "$lib"; sha256sum "$lib"; fi
           done
       - name: Control (production configuration)
         run: |
