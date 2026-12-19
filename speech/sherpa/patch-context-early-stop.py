@@ -1,6 +1,7 @@
 """Bookser patch for sherpa-onnx v2.0.3: the NeMo modified beam search keeps its same-frame
-early stop when a context graph (page-word hotwords) is present, behind the environment switch
-SHERPA_ONNX_CONTEXT_EARLY_STOP=1 (default off: the decoder is unchanged).
+early stop when a context graph (page-word hotwords) is present, for a stream that sets the option
+"context_early_stop" to 1 (stream.setOption; speech/model.js does it per language). A stream without the
+option decodes exactly as the stock library: the same code path, the same conditions.
 
 Why: with hotwords, sherpa-onnx 2.0.3 turns the early stop off (`can_gain`), so every 40 ms frame
 expands up to max_symbols_per_frame (10) rounds of decoder + joiner calls. That is about +40 % of
@@ -26,21 +27,13 @@ def replace(old, new):
     text = text.replace(old, new)
 
 replace("#include <algorithm>\n#include <cmath>\n", "#include <algorithm>\n#include <cmath>\n#include <cstdlib>\n")
-replace("static void MergeAndPrune(", '''// Bookser patch (default off, SHERPA_ONNX_CONTEXT_EARLY_STOP=1): keep the same-frame
-// early stop when a context graph (hotwords) is present. A token extension can then
+replace("static void MergeAndPrune(", '''// Bookser patch (per stream, option "context_early_stop" = 1; default off): keep the
+// same-frame early stop when a context graph (hotwords) is present. A token extension can then
 // raise a hypothesis by at most the context score it has not yet collected (the
 // largest node score of the graph minus the score of its current state), and a
 // hypothesis beyond this frame can still lose the context score it holds. The early
 // stop compares those bounds instead of switching off. Without a context graph the
 // decoder is unchanged.
-static bool ContextEarlyStop() {
-  static const bool on = [] {
-    const char *value = std::getenv("SHERPA_ONNX_CONTEXT_EARLY_STOP");
-    return value != nullptr && value[0] == '1';
-  }();
-  return on;
-}
-
 static float MaxNodeScore(const ContextState *state, int32_t depth = 0) {
   float best = state->node_score;
   if (depth > 256) return best;
@@ -55,7 +48,8 @@ static float HeldContext(const ContextState *state) {
 }
 
 static void MergeAndPrune(''')
-replace("    int32_t this_num_frames = utterance_lengths[b];", '''    const bool context_stop = context_graphs[b] != nullptr && ContextEarlyStop();
+replace("    int32_t this_num_frames = utterance_lengths[b];", '''    const bool context_stop = context_graphs[b] != nullptr && ss != nullptr &&
+                              ss[b]->GetOptionFloat("context_early_stop", 0.0f) > 0.5f;
     const float context_gain =
         context_stop ? MaxNodeScore(context_graphs[b]->Root()) : 0.0f;
 

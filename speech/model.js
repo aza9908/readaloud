@@ -2,6 +2,8 @@ const path = require("node:path");
 const { accessSync, existsSync } = require("node:fs");
 const { setImmediate: yieldToServer } = require("node:timers/promises");
 const { HotwordSpeller } = require("./hotwords");
+// Before any sherpa-onnx-node require: picks the native library (stock unless BOOKSER_CONTEXT_EARLY_STOP is set).
+const sherpaLibrary = require("./sherpa-addon");
 
 const revision = "d6293841e698179f1a714584d3c6690f230a6fe3";
 const baseUrl = "https://huggingface.co/mercxry/sherpa-onnx-gigaam-multilingual-v2-raw-int8/resolve/" + revision;
@@ -26,12 +28,17 @@ const textAwareLanguages = new Set((process.env.BOOKSER_TEXT_AWARE_LANGUAGES || 
 const hotwordScore = process.env.BOOKSER_HOTWORD_SCORE === undefined ? 3 : Number(process.env.BOOKSER_HOTWORD_SCORE) || 0;
 // Two paths: four cost twice the decoder work for the same credit (speech/evaluation/README.md).
 const beamPaths = Number(process.env.BOOKSER_BEAM_PATHS) || 2;
-// BOOKSER_CONTEXT_EARLY_STOP=1: the beam search keeps its same-frame early stop with hotwords. Needs the
-// patched libsherpa-onnx-c-api.so (speech/sherpa/patch-context-early-stop.py, built by
-// .github/workflows/sherpa-context-stop.yml); the stock library ignores the switch. Default off.
-if (process.env.BOOKSER_CONTEXT_EARLY_STOP === "1") process.env.SHERPA_ONNX_CONTEXT_EARLY_STOP = "1";
+// BOOKSER_CONTEXT_EARLY_STOP=ru,en: those languages' reading decodes keep the beam search's early stop with
+// hotwords (patched library, speech/sherpa-addon.js). Unset or empty: the stock library, as before.
 
+let reported = false;
 function openRecognizer(directory = modelDir, { beam = textAware, numThreads, paths = beamPaths } = {}) {
+  if (!reported && sherpaLibrary.requested.size) {
+    reported = true;
+    // Which library and why (no audio, no text).
+    console.log(JSON.stringify({ event: "speech.sherpa", library: sherpaLibrary.library(), fallback: sherpaLibrary.fallback() || undefined,
+      languages: [...sherpaLibrary.requested] }));
+  }
   const { OfflineRecognizer } = require("sherpa-onnx-node");
   const file = name => path.join(directory, name);
   for (const name of Object.keys(files)) accessSync(file(name));
@@ -134,6 +141,8 @@ async function recognizeReading(samples, language, expect = []) {
   recognizer ??= openRecognizer();
   const hotwords = textAwareLanguages.has(language) ? readingHotwords(expect) : "";
   const stream = hotwords ? recognizer.createStream(hotwords) : recognizer.createStream();
+  // Only a listed language with the patched library gets an option; every other stream is decoded as before.
+  if (hotwords) for (const [key, value] of Object.entries(sherpaLibrary.streamOptions(language))) stream.setOption(key, value);
   stream.acceptWaveform({ sampleRate: 16000, samples });
   const { text, tokens, timestamps } = await recognizer.decodeAsync(stream);
   return { text: text.trim(), tokens, timestamps };
@@ -150,4 +159,4 @@ async function recognize(samples, language) {
   return (await recognizer.decodeAsync(stream)).text.trim();
 }
 
-module.exports = { baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };
+module.exports = { sherpaLibrary, baseUrl, files, modelDir, hasRussianModel, textAware, textAwareLanguages, hotwordScore, openRecognizer, readingHotwords, recognize, recognizeReading };

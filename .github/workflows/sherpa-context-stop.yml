@@ -2,8 +2,8 @@ name: Hotword decode speed (sherpa-onnx context early stop)
 # The page-word hotwords make every reading decode about 40 % slower: sherpa-onnx 2.0.3 switches the
 # NeMo beam search's same-frame early stop off whenever a context graph exists, the same for one
 # hotword as for 72 (speech/evaluation/hotword-cost.cjs). speech/sherpa/patch-context-early-stop.py
-# keeps the stop with bounds on the context score, behind SHERPA_ONNX_CONTEXT_EARLY_STOP=1 (default
-# off: the patched library decodes exactly as the stock one). This workflow builds the patched
+# keeps the stop with bounds on the context score for a stream with the option context_early_stop
+# (speech/model.js sets it for the languages in BOOKSER_CONTEXT_EARLY_STOP; others decode exactly as stock). This workflow builds the patched
 # libsherpa-onnx-c-api.so from the v2.0.3 sources (as sherpa-onnx's own npm-addon-linux-x64 job,
 # manylinux2014), then per language on the same runner and the same recordings:
 #   1. decode profile: stock library, patched with the switch off, patched with it on (time, tokens)
@@ -32,39 +32,15 @@ permissions:
   contents: read
 env:
   SHERPA_REF: v2.0.3
+  SHERPA_COMMIT: 38016c6e0622e90bf417c35e8b47e0eb805af417
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: bookser
-      - uses: actions/checkout@v4
-        with:
-          repository: k2-fsa/sherpa-onnx
-          ref: ${{ env.SHERPA_REF }}
-          path: sherpa
-      - name: Patch
-        run: python3 -I bookser/speech/sherpa/patch-context-early-stop.py sherpa
-      - name: Build the C API library (manylinux2014, as the npm addon)
-        run: |
-          docker run --rm --volume "$PWD/sherpa:/shared" -w /shared --platform linux/amd64 quay.io/pypa/manylinux2014_x86_64 bash -c '
-            set -e
-            gcc --version | head -1; cmake --version | head -1
-            mkdir -p build && cd build
-            cmake -DCMAKE_INSTALL_PREFIX=./install -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
-              -DSHERPA_ONNX_ENABLE_WEBSOCKET=OFF -DSHERPA_ONNX_ENABLE_PORTAUDIO=OFF -DSHERPA_ONNX_ENABLE_BINARY=OFF ..
-            make -j4
-            make install
-            ls -l install/lib'
-      - name: Pack
-        run: |
-          mkdir -p out
-          cp sherpa/build/install/lib/libsherpa-onnx-c-api.so out/
-          sha256sum out/libsherpa-onnx-c-api.so | tee out/SHA256
-          (cd sherpa && git rev-parse HEAD) > out/SOURCE
-          cp bookser/speech/sherpa/patch-context-early-stop.py out/
+      - name: Build (speech/sherpa/build.sh, the same script as the VPS deploy)
+        run: bash speech/sherpa/build.sh out
       - uses: actions/upload-artifact@v4
         with:
           name: sherpa-onnx-c-api-context-stop
@@ -160,42 +136,45 @@ jobs:
         with:
           name: fast-${{ matrix.language }}
           path: /tmp/fast
-      - name: Decode profile (stock, patched off, patched on)
+      - name: Patched library next to the stock one (speech/sherpa/assemble-patched.sh)
+        run: |
+          bash speech/sherpa/assemble-patched.sh speech/node_modules/sherpa-onnx-linux-x64 /tmp/patched/libsherpa-onnx-c-api.so \
+            "$(cut -d' ' -f1 /tmp/patched/SHA256)" speech/sherpa-patched
+          ls -l speech/sherpa-patched
+      - name: Decode profile (stock; patched loaded, no option; patched with the option)
         run: |
           nproc; lscpu | grep 'Model name'
-          lib=speech/node_modules/sherpa-onnx-linux-x64/libsherpa-onnx-c-api.so
-          cp $lib /tmp/stock.so
           HOT_PATHS=2 node speech/evaluation/hotword-cost.cjs 5 | sed 's/^/stock /' | tee /tmp/profile.log
-          cp /tmp/patched/libsherpa-onnx-c-api.so $lib
-          HOT_PATHS=2 node speech/evaluation/hotword-cost.cjs 5 | sed 's/^/patched-off /' | tee -a /tmp/profile.log
-          SHERPA_ONNX_CONTEXT_EARLY_STOP=1 HOT_PATHS=2 node speech/evaluation/hotword-cost.cjs 5 | sed 's/^/patched-on /' | tee -a /tmp/profile.log
-      - name: VPS decode model, switch off || on (identical answers, accuracy effect alone)
+          BOOKSER_CONTEXT_EARLY_STOP=ru,en HOT_PATHS=2 node speech/evaluation/hotword-cost.cjs 5 | sed 's/^/patched-no-option /' | tee -a /tmp/profile.log
+          BOOKSER_CONTEXT_EARLY_STOP=ru,en HOT_OPTION=1 HOT_PATHS=2 node speech/evaluation/hotword-cost.cjs 5 | sed 's/^/patched-option /' | tee -a /tmp/profile.log
+          grep -h speech.sherpa /dev/null || true
+      - name: VPS decode model, off || ru,en (identical answers, accuracy effect alone)
         run: |
           l=${{ matrix.language }}
           LAT_LABEL=fixed-off LAT_RECORD=/tmp/rec-off.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/fixed-off.log 2>&1 &
-          SHERPA_ONNX_CONTEXT_EARLY_STOP=1 LAT_LABEL=fixed-on LAT_RECORD=/tmp/rec-on.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/fixed-on.log 2>&1 &
+          BOOKSER_CONTEXT_EARLY_STOP=ru,en LAT_LABEL=fixed-on LAT_RECORD=/tmp/rec-on.json node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/fixed-on.log 2>&1 &
           wait
+          grep -h speech.sherpa /tmp/fixed-on.log | head -n 1
           grep -h 'LATENCY ' /tmp/fixed-*.log > /tmp/lat-$l.jsonl
           node -e '
             const a = JSON.parse(require("fs").readFileSync("/tmp/rec-off.json", "utf8")), b = JSON.parse(require("fs").readFileSync("/tmp/rec-on.json", "utf8"));
-            const keys = Object.keys(a).filter(k => k in b); let same = 0, text = 0;
-            for (const k of keys) { const x = JSON.stringify(a[k]), y = JSON.stringify(b[k]); if (x === y) same++; if (JSON.stringify(a[k]?.text) === JSON.stringify(b[k]?.text)) text++; }
-            console.log("IDENTICAL " + JSON.stringify({ language: process.argv[1], requests: keys.length, onlyOff: Object.keys(a).length - keys.length, onlyOn: Object.keys(b).length - keys.length, identicalAnswers: same, identicalText: text }));
+            const keys = Object.keys(a).filter(k => k in b); let same = 0;
+            for (const k of keys) if (JSON.stringify(a[k]) === JSON.stringify(b[k])) same++;
+            console.log("IDENTICAL " + JSON.stringify({ language: process.argv[1], requests: keys.length, onlyOff: Object.keys(a).length - keys.length, onlyOn: Object.keys(b).length - keys.length, identicalAnswers: same }));
           ' $l | tee /tmp/identical.log
           GUARD_CANDIDATE=fixed-on GUARD_CONTROL=fixed-off node speech/evaluation/cursor-guard.mjs /tmp/lat-$l.jsonl | tail -n 1 | sed 's/^/fixed decode model: /'
-      - name: Measured decode time (scaled to the VPS), switch off || on, twice
+      - name: Measured decode time (scaled to the VPS), off || ru,en, twice
         run: |
           l=${{ matrix.language }}
-          # VPS model for a 3.2 s window: 0.10 + 0.11 x 3.2 = 0.452 s; scale this runner's stock-equivalent decode to it.
           scale=$(node -e '
-            const lines = require("fs").readFileSync("/tmp/profile.log", "utf8").split("\n").filter(l => l.startsWith("patched-off HOTWORD-COST"));
+            const lines = require("fs").readFileSync("/tmp/profile.log", "utf8").split("\n").filter(l => l.startsWith("stock HOTWORD-COST"));
             const rows = lines.map(l => JSON.parse(l.slice(l.indexOf("{"))));
             const two = rows.find(r => r.seconds === 2)["12x6"], four = rows.find(r => r.seconds === 4)["12x6"];
-            const at = two + (four - two) * 0.6; console.log((452 / at).toFixed(3));')
+            console.log((452 / (two + (four - two) * 0.6)).toFixed(3));')
           echo "decode scale $scale"
           for round in 1 2; do
             LAT_DECODE=measured:$scale LAT_LABEL=off-$round node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/m-off-$round.log 2>&1 &
-            SHERPA_ONNX_CONTEXT_EARLY_STOP=1 LAT_DECODE=measured:$scale LAT_LABEL=on-$round node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/m-on-$round.log 2>&1 &
+            BOOKSER_CONTEXT_EARLY_STOP=ru,en LAT_DECODE=measured:$scale LAT_LABEL=on-$round node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/m-on-$round.log 2>&1 &
             wait
           done
           grep -h 'LATENCY ' /tmp/m-*.log >> /tmp/lat-$l.jsonl
@@ -203,6 +182,16 @@ jobs:
             GUARD_CANDIDATE=on-$round GUARD_CONTROL=off-$round node speech/evaluation/cursor-guard.mjs /tmp/lat-$l.jsonl | tail -n 1 | sed "s/^/measured round $round: /"
           done
           GUARD_CANDIDATE=off-2 GUARD_CONTROL=off-1 node speech/evaluation/cursor-guard.mjs /tmp/lat-$l.jsonl | tail -n 1 | sed 's/^/noise (off-2 vs off-1): /'
+      - name: 16 readers, mixed languages (kk, ru, en in turn), off and ru,en, twice
+        if: matrix.language == 'kk'
+        run: |
+          for round in 1 2; do
+            for v in off on; do
+              e=""; [ $v = on ] && e="BOOKSER_CONTEXT_EARLY_STOP=ru,en"
+              env $e BOOKSER_DECODE_CONCURRENCY=4 BOOKSER_DECODE_THREADS=1 BOOKSER_DECODE_WAITING=40 LOAD_TEXT=1 LOAD_LANGUAGES=kk,ru,en \
+                node speech/evaluation/load-test.cjs 16 40 | grep LOAD | sed "s/^/$v-$round /" | tee -a /tmp/profile.log
+            done
+          done
       - name: Every result line
         run: cat /tmp/profile.log /tmp/identical.log /tmp/lat-${{ matrix.language }}.jsonl
       - uses: actions/upload-artifact@v4

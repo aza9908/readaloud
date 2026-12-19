@@ -27,6 +27,8 @@ const cases = { none: "", "1x1": graph(1, 1), "12x1": graph(12, 1), "12x2": grap
       let text = "";
       for (let k = 0; k <= repeats; k++) {
         const stream = hot ? r.createStream(hot) : r.createStream();
+        // HOT_OPTION=1: the per-stream switch of the patched library (ignored by the stock one).
+        if (hot && process.env.HOT_OPTION === "1") stream.setOption("context_early_stop", "1");
         const t0 = performance.now();
         stream.acceptWaveform({ sampleRate: 16000, samples });
         text = (await r.decodeAsync(stream)).text;

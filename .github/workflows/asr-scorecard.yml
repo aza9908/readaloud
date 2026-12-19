@@ -35,7 +35,7 @@ on:
         description: Book words per language in the word benchmark
         default: "120"
       sherpa_lib_run:
-        description: Run id of sherpa-context-stop.yml whose patched libsherpa-onnx-c-api.so control and candidate both use (empty = the stock library); switch it with candidate_env SHERPA_ONNX_CONTEXT_EARLY_STOP=1
+        description: Run id of sherpa-context-stop.yml whose patched libsherpa-onnx-c-api.so control and candidate both use (empty = the stock library); installed next to the stock one; switch it with candidate_env BOOKSER_CONTEXT_EARLY_STOP=ru,en
         default: ""
       fail_on_gate:
         description: Mark the run as failed when the gate says FAIL (default false; FAIL is a result, not an error)
@@ -191,12 +191,14 @@ jobs:
         run: |
           rm -rf controlref/speech/evaluation && cp -r speech/evaluation controlref/speech/evaluation
           (cd controlref && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
-      - name: Use the patched library everywhere (control and candidate)
+      - name: Patched library next to the stock one (control and candidate; loaded only with BOOKSER_CONTEXT_EARLY_STOP)
         if: github.event.inputs.sherpa_lib_run != ''
         run: |
           for d in . candidate controlref; do
-            lib=$d/speech/node_modules/sherpa-onnx-linux-x64/libsherpa-onnx-c-api.so
-            if [ -f "$lib" ]; then cp /tmp/patched/libsherpa-onnx-c-api.so "$lib"; sha256sum "$lib"; fi
+            if [ -d "$d/speech/node_modules/sherpa-onnx-linux-x64" ]; then
+              bash speech/sherpa/assemble-patched.sh "$d/speech/node_modules/sherpa-onnx-linux-x64" /tmp/patched/libsherpa-onnx-c-api.so \
+                "$(cut -d' ' -f1 /tmp/patched/SHA256)" "$d/speech/sherpa-patched"
+            fi
           done
       - name: Control (production configuration)
         run: |
