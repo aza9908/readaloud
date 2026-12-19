@@ -47,6 +47,13 @@ try {
       assert.equal(await movie.locator("video").count(), 0, "reduced motion uses stills");
       await movie.locator(".sh-intro-skip").click();
       await landing.locator('#start[data-step="sign-in"]').waitFor();
+      await landing.evaluate(() => document.fonts.ready);
+      const actions = landing.locator("#start .sign-in-stack");
+      const replay = await actions.locator(":scope > .guide-replay:first-child").boundingBox();
+      const provider = await actions.locator(":scope > [data-primary]").boundingBox();
+      assert.ok(replay && provider && replay.height >= 48 && replay.width >= 160, "intro has a full-sized button " + label);
+      assert.ok(replay.y + replay.height + 8 <= provider.y && Math.abs(replay.width - provider.width) < 1 &&
+        Math.abs(replay.x - provider.x) < 1, "intro and first sign-in are stacked with the same edges " + label);
       if (width === 390) {
         await landing.reload();
         await landing.locator("#start .guide-replay").click();

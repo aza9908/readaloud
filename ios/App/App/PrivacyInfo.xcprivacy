@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Bookser privacy manifest. Keep in step with docs/appstore/RELEASE-*.md (App Privacy answers).
-     No tracking, no tracking domains. Email/name come only with Apple or Google sign-in; audio and page
-     photos are processed for the request and not stored (declared conservatively, not linked). -->
+<!-- Bookser privacy manifest. Keep App Privacy answers in sync with this file.
+     Families may save a page photo as a book cover and a picture with a reward.
+     Speech requests can carry an authenticated family session. Linked does not imply
+     that Bookser keeps recordings. No advertising or cross-app tracking. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -75,7 +76,7 @@
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeAudioData</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
+			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>
@@ -87,7 +88,7 @@
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypePhotosorVideos</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<false/>
+			<true/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypePurposes</key>

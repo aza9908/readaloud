@@ -180,17 +180,23 @@ export async function preferredPaywall(uid: string, language: Language): Promise
 
 export type PaywallOutcome = "purchased" | "restored" | "cancelled" | "failed";
 
+// Loading an offering or the native UI can outlive the parent screen.
+// Recheck the same approval immediately before handing off to the store.
+type StoreApproval = () => boolean;
+
 /**
  * Нативный пейвол RevenueCat на весь экран. Крестик оставляем: закрыть его
  * можно только обратно на наш экран подписки, в приложение без подписки
  * не попасть. "failed" — пейвол не открылся, показываем свой экран.
  */
-export async function presentNativePaywall(uid: string, language: Language): Promise<PaywallOutcome> {
+export async function presentNativePaywall(uid: string, language: Language, approved: StoreApproval): Promise<PaywallOutcome> {
+  if (!approved()) return "cancelled";
   try {
     const cached = currentOffering?.uid === uid && currentOffering.language === language ? currentOffering.offering : null;
     if (cached) await localizeShop(uid, language);
     const offering = cached ?? await loadOffering(uid, language);
     const { RevenueCatUI, PaywallPresentationConfiguration, PAYWALL_RESULT } = await loadUi();
+    if (current?.uid !== uid || !approved()) return "cancelled";
     const { result } = await RevenueCatUI.presentPaywall({
       offering,
       displayCloseButton: true,
@@ -282,10 +288,12 @@ export function billingMessage(error: unknown, language: Language, fallback: str
 }
 
 /** Покупка из нашего экрана: то же системное окно оплаты Apple. */
-export async function purchasePlan(uid: string, planId: string): Promise<PurchaseOutcome> {
+export async function purchasePlan(uid: string, planId: string, approved: StoreApproval): Promise<PurchaseOutcome> {
+  if (!approved()) return { kind: "cancelled" };
   const pkg = packagesById.get(planId);
   if (!pkg || currentOffering?.uid !== uid) throw new BillingError("Тарифы обновились. Закройте экран и попробуйте ещё раз.");
   const { Purchases } = await purchasesFor(uid);
+  if (current?.uid !== uid || !approved()) return { kind: "cancelled" };
   try {
     const { customerInfo } = await Purchases.purchasePackage({ aPackage: pkg });
     void syncServerRecord();
@@ -306,8 +314,10 @@ export async function purchasePlan(uid: string, planId: string): Promise<Purchas
  * «Восстановить покупки» — обязательная кнопка для App Review. Подписка живёт
  * на Apple ID, поэтому после переустановки приложения она возвращается так.
  */
-export async function restorePurchases(uid: string): Promise<SubscriptionStatus> {
+export async function restorePurchases(uid: string, approved: StoreApproval): Promise<SubscriptionStatus | null> {
+  if (!approved()) return null;
   const { Purchases } = await purchasesFor(uid);
+  if (current?.uid !== uid || !approved()) return null;
   try {
     const { customerInfo } = await Purchases.restorePurchases();
     void syncServerRecord();
@@ -320,14 +330,15 @@ export async function restorePurchases(uid: string): Promise<SubscriptionStatus>
 }
 
 /** Нативный экран RevenueCat «Управление подпиской»; не открылся — настройки Apple. */
-export async function openManageSubscription(uid: string, language: Language): Promise<void> {
-  if (!billingEnabled) return;
+export async function openManageSubscription(uid: string, language: Language, approved: StoreApproval): Promise<void> {
+  if (!billingEnabled || !approved()) return;
   try {
     await localizeShop(uid, language);
     const { RevenueCatUI } = await loadUi();
+    if (current?.uid !== uid || !approved()) return;
     await RevenueCatUI.presentCustomerCenter();
   } catch {
-    window.open(APPLE_SUBSCRIPTIONS_URL, "_blank");
+    if (approved()) window.open(APPLE_SUBSCRIPTIONS_URL, "_blank", "noopener,noreferrer");
   }
 }
 

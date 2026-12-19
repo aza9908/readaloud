@@ -25,6 +25,8 @@
  *    the device.
  */
 import type { Language } from "./types";
+import { talkGreetings } from "./guideClips";
+import { parentHandoff } from "./bookserConversation";
 import { nextQuestion, sentences, type VoiceMood } from "../../server/shyraq-talk.mjs";
 import { rememberTurn, type ChildFact } from "./aboutMe";
 import { maskProfanity } from "../../server/profanity.mjs";
@@ -32,7 +34,7 @@ import { hearWord } from "./trickyWords";
 import { practiceIntro, practiceLines, practiceReply, practiceStep, startPractice, wantsMore, wantsPractice, wantsToStop,
   type PracticeState, type PracticeWord, type SpeechPart } from "./wordPractice";
 
-export type TalkState = "idle" | "greeting" | "listening" | "thinking" | "speaking" | "goodbye" | "ended";
+export type TalkState = "idle" | "greeting" | "listening" | "thinking" | "speaking" | "retryGreeting" | "retryAnswer" | "goodbye" | "ended";
 export type TalkReason = "stopped" | "silence" | "microphone" | "trouble";
 /**
  * What went wrong with the last turn, for the screen's own copy (never spoken twice):
@@ -75,6 +77,8 @@ export type TalkEvent =
   | { type: "start" }
   /** Shyraq finished (or could not play) what he was saying. */
   | { type: "spoken"; played?: boolean }
+  /** Replay the same text after an output failure, without requesting another answer. */
+  | { type: "replay" }
   /** A listen ended: the transcript, or "" when nothing was heard. */
   | { type: "heard"; text: string }
   /** The speech server failed or did not answer in time: not the child's silence. */
@@ -111,7 +115,7 @@ export const TRANSCRIBE_TIMEOUT_MS = 15000;
 export const CHAT_TIMEOUT_MS = 15000;
 
 export const talkLines: Record<Language, {
-  title: string; start: string; stop: string; listening: string; thinking: string; speaking: string; tapHint: string;
+  title: string; start: string; stop: string; listening: string; thinking: string; speaking: string; tapHint: string; replay: string;
   greeting: string; greetingBook: (title: string) => string; unheard: string; goodbye: string; goodbyeSilent: string; noMicrophone: string;
   /** Spoken when the microphone gives no sound at all. */
   noInput: string;
@@ -122,10 +126,10 @@ export const talkLines: Record<Language, {
   troubleCopy: Record<TalkTrouble, string>;
 }> = {
   ru: {
-    title: "Поговорить с Bookser", start: "Поговорить", stop: "Хватит",
+    title: "Поговорить с Bookser", start: "Поговорить", stop: "Хватит", replay: "Послушать ещё раз",
     listening: "Слушаю", thinking: "Думаю", speaking: "Говорю", tapHint: "Нажми на Bookser, чтобы перебить",
-    greeting: "Привет! Я Bookser. Как у тебя дела?",
-    greetingBook: title => `Привет! Мы читаем «${title}». Как тебе книжка?`,
+    greeting: talkGreetings.ru.hello,
+    greetingBook: () => talkGreetings.ru.book,
     unheard: "Я тебя не расслышал. Скажи ещё раз, погромче.",
     goodbye: "Пока! Было здорово поговорить. Возвращайся!",
     goodbyeSilent: "Кажется, ты задумался. Я рядом, позови, когда захочешь. Пока!",
@@ -142,10 +146,10 @@ export const talkLines: Record<Language, {
     },
   },
   kk: {
-    title: "Bookser-мен сөйлесу", start: "Сөйлесу", stop: "Болды",
+    title: "Bookser-мен сөйлесу", start: "Сөйлесу", stop: "Болды", replay: "Қайта тыңдау",
     listening: "Тыңдап тұрмын", thinking: "Ойланып тұрмын", speaking: "Айтып тұрмын", tapHint: "Сөзін бөлу үшін Bookser-ді бас",
-    greeting: "Сәлем! Менің атым Bookser. Қалың қалай?",
-    greetingBook: title => `Сәлем! Біз «${title}» оқып жатырмыз. Кітап саған ұнай ма?`,
+    greeting: talkGreetings.kk.hello,
+    greetingBook: () => talkGreetings.kk.book,
     unheard: "Естімей қалдым. Қаттырақ қайта айтшы.",
     goodbye: "Сау бол! Сөйлескеніміз керемет болды. Қайта кел!",
     goodbyeSilent: "Ойланып қалдың білем. Мен осындамын, қалаған кезде шақыр. Сау бол!",
@@ -162,10 +166,10 @@ export const talkLines: Record<Language, {
     },
   },
   en: {
-    title: "Talk to Bookser", start: "Talk", stop: "Stop",
+    title: "Talk to Bookser", start: "Talk", stop: "Stop", replay: "Listen again",
     listening: "Listening", thinking: "Thinking", speaking: "Speaking", tapHint: "Tap Bookser to interrupt",
-    greeting: "Hi! I'm Bookser. How are you today?",
-    greetingBook: title => `Hi! We're reading "${title}". How do you like it?`,
+    greeting: talkGreetings.en.hello,
+    greetingBook: () => talkGreetings.en.book,
     unheard: "I didn't catch that. Say it again, a little louder.",
     goodbye: "Bye! That was a lovely chat. Come back soon!",
     goodbyeSilent: "Looks like you're thinking. I'm right here, call me when you like. Bye!",
@@ -262,6 +266,8 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
     }
     case "start":
       if (session.state !== "idle") return same;
+      // The title still goes to chat separately, so a long or mixed-language
+      // title cannot break up the single recorded opening.
       return speak({ facts: context.facts ?? [] }, context.title ? lines.greetingBook(context.title) : lines.greeting, "greeting", "cheerful");
     case "stop":
       return end("stopped");
@@ -279,18 +285,30 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
         : speak({ reason: "microphone", trouble: "denied" }, lines.noMicrophone, "goodbye", "calm");
     case "spoken":
       if (session.state === "goodbye") return end(session.reason ?? "stopped");
-      if (session.state === "greeting" && event.played !== false) {
+      // A failed audio route must not clear the question or start timing the
+      // child's silence. Only an explicit tap can skip the unheard line.
+      if (event.played === false && (session.state === "greeting" || (session.state === "speaking" && !session.practice && !session.offerMore))) {
+        return { session: { ...session, state: session.state === "greeting" ? "retryGreeting" : "retryAnswer" }, effects: [] };
+      }
+      if (session.state === "greeting") {
         return listen({ history: [{ role: "shyraq", text: session.saying.join(" ") }] });
       }
-      if (session.state === "greeting" || session.state === "speaking") return listen();
+      if (session.state === "speaking") return listen();
       return same;
+    case "replay":
+      if (session.state !== "retryGreeting" && session.state !== "retryAnswer") return same;
+      return speak({}, session.saying.join(" "), session.state === "retryGreeting" ? "greeting" : "speaking", session.delivery);
     case "tap":
       // Barge-in: the child wants to talk now. While he already listens, a tap changes nothing.
-      if (session.state === "greeting" || session.state === "speaking" || session.state === "goodbye") return listen({ silences: 0, reason: undefined });
+      if (["greeting", "speaking", "retryGreeting", "retryAnswer", "goodbye"].includes(session.state)) return listen({ silences: 0, reason: undefined });
       return same;
     case "heard": {
       if (session.state !== "listening") return same;
       const question = talkQuestion(event.text);
+      // Do this before saving facts or showing a transcript in the speech bubble.
+      const handoff = parentHandoff(context.language, question);
+      if (handoff) return speak({ heard: undefined, retryQuestion: undefined, trouble: undefined, silences: 0,
+        offerMore: false, practice: undefined }, handoff.text, "speaking", handoff.mood);
       if (session.practice) {
         const practice = session.practice;
         if (question && wantsToStop(question, context.language)) return leavePractice({ silences: 0, heard: question, trouble: undefined });

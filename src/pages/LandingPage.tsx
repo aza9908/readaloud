@@ -26,7 +26,7 @@ const labels = {
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     parentCopyApple: "Войди через Apple или Google, затем создай профиль читателя с именем и возрастом.",
     appCopy: "Войдите через Apple или Google. Можно читать и без аккаунта.", appStart: "Читать без входа",
-    or: "или", guest: "Попробовать без входа", replay: "Смотреть историю Bookser", help: "Как читать с Bookser?",
+    or: "или", guest: "Попробовать без входа", replay: "Послушать интро", help: "Как читать с Bookser?",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
     signingIn: "Входим…",
   },
@@ -36,7 +36,7 @@ const labels = {
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     parentCopyApple: "Apple немесе Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     appCopy: "Apple немесе Google арқылы кіріңіз. Аккаунтсыз да оқуға болады.", appStart: "Кірмей оқу",
-    or: "немесе", guest: "Кірмей байқап көру", replay: "Bookser хикаясын көру", help: "Bookser-мен қалай оқимыз?",
+    or: "немесе", guest: "Кірмей байқап көру", replay: "Кіріспені тыңдау", help: "Bookser-мен қалай оқимыз?",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
     signingIn: "Кіріп жатырмыз…",
   },
@@ -46,20 +46,11 @@ const labels = {
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     parentCopyApple: "Sign in with Apple or Google, then create a reader profile with a name and age.",
     appCopy: "Sign in with Apple or Google, or read as a guest.", appStart: "Read as a guest",
-    or: "or", guest: "Try without signing in", replay: "Watch Bookser’s story", help: "How do I read with Bookser?",
+    or: "or", guest: "Try without signing in", replay: "Listen to the intro", help: "How do I read with Bookser?",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
     signingIn: "Signing you in…",
   },
 };
-
-// Little sparks around Shyraq: flat, original, decorative.
-function Sparks() {
-  return <svg className="guide-sparks" viewBox="0 0 200 160" aria-hidden="true" focusable="false">
-    <path d="M26 44c2 8 4 10 12 12-8 2-10 4-12 12-2-8-4-10-12-12 8-2 10-4 12-12Z" />
-    <path d="M176 22c1.5 6 3 7.5 9 9-6 1.5-7.5 3-9 9-1.5-6-3-7.5-9-9 6-1.5 7.5-3 9-9Z" />
-    <circle cx="168" cy="104" r="4.5" /><circle cx="40" cy="112" r="3" />
-  </svg>;
-}
 
 export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
@@ -69,7 +60,7 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
   const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
   // The short, interactive reading tutorial is now opt-in under Settings.
-  // After the movie (including Skip) the sign-in buttons are always first.
+  // The narrated movie can be replayed above the sign-in options.
   const [intro, setIntro] = useState(false);
   useEffect(() => { if (!intro) prepareWebSignIn(); }, [intro]);
   const [unavailable, setUnavailable] = useState(false);
@@ -170,7 +161,6 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
         {/* Bookser and his name tag: one block, so the caption always sits right under him. */}
         <figure className="guide-landing-art">
           <div className="guide-landing-stage" aria-hidden="true">
-            <Sparks />
             <ShyraqAvatar tickleSound={effects && spoken && language} subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={voice.playing} mood={asked ? "encourage" : "hello"} />
           </div>
           {!isNativeApp && <figcaption className="pill-tag landing-meet">{LANDING[language].meet}</figcaption>}
@@ -208,8 +198,10 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
               <p>{lines[language].intro}</p>
             </details>
           </> : <>
-            {/* Native sign-in comes first, even when a web Services ID is unavailable. */}
             <div className="guide-welcome-buttons sign-in-stack" aria-busy={busy}>
+              <button type="button" className="sign-in-provider guide-replay" disabled={busy} onClick={replay}>
+                <span aria-hidden="true"><Play size={16} fill="currentColor" /></span>{c.replay}
+              </button>
               {isNativeApp
                 ? <>
                   <ProviderButtons apple language={language} busy={busy} login={login} primary />
@@ -226,12 +218,9 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
                   <button className="sign-in-provider sign-in-guest" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
                 </>}
             </div>
-            <div className="sign-in-links">
-              <button type="button" className="bar-link guide-replay" disabled={busy} onClick={replay}>
-                <Play size={18} aria-hidden="true" />{c.replay}
-              </button>
-              {window.location.origin === bookserOrigin && <a className="bar-link" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>}
-            </div>
+            {window.location.origin === bookserOrigin && <div className="sign-in-links">
+              <a className="bar-link" href={transferLink(location.pathname + location.search)}>{PROFILE_COPY[language].transfer}</a>
+            </div>}
             {error && <p className="welcome-error" role="alert">{error}</p>}
           </>}
         </section>

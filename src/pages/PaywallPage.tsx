@@ -49,13 +49,21 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
     { icon: "🏆", title: c.rewards, text: c.rewardsText },
     { icon: "📊", title: c.report, text: c.reportText },
   ];
-  const [stage, setStage] = useState<"intro" | "gate" | "busy" | "plans">("intro");
+  const [stage, setStage] = useState<"intro" | "subscribe" | "restore" | "busy" | "plans">("intro");
   /** Удаление аккаунта: без подписки в дашборд не попасть, поэтому оно и здесь. */
   const [deletion, setDeletion] = useState<"closed" | "gate" | "open">("closed");
-  const { unlocked } = useParentAccess();
+  const { unlocked, captureApproval, lock } = useParentAccess();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [restoring, setRestoring] = useState(false);
+
+  // Forget a previous selection on expiry. A new approval must not bring
+  // back the last plan or an unfinished account deletion.
+  useEffect(() => {
+    if (unlocked) return;
+    setStage(previous => previous === "plans" ? "intro" : previous);
+    setDeletion(previous => previous === "open" ? "closed" : previous);
+  }, [unlocked]);
 
   /** После покупки ещё раз спрашиваем RevenueCat: пускаем только по его ответу. */
   const finish = async (status?: SubscriptionStatus) => {
@@ -69,17 +77,21 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
   };
 
   const openPaywall = async () => {
+    const approved = captureApproval();
+    if (!approved()) { setStage("subscribe"); return; }
     setError("");
     setNotice("");
     setStage("busy");
     try {
-      if ((await preferredPaywall(user.uid, language)) === "custom") {
+      const mode = await preferredPaywall(user.uid, language);
+      if (!approved()) { setStage("intro"); return; }
+      if (mode === "custom") {
         setStage("plans");
         return;
       }
-      const outcome = await presentNativePaywall(user.uid, language);
+      const outcome = await presentNativePaywall(user.uid, language, approved);
       if (outcome === "purchased" || outcome === "restored") await finish();
-      else if (outcome === "cancelled") setStage("intro");
+      else if (outcome === "cancelled" || !approved()) setStage("intro");
       else setStage("plans"); // нативный пейвол не открылся — наш экран
     } catch (e) {
       setStage("intro");
@@ -87,17 +99,16 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
     }
   };
 
-  const start = () => {
-    if (unlocked) void openPaywall();
-    else setStage("gate");
-  };
-
   const restore = async () => {
+    const approved = captureApproval();
+    if (!approved()) { setStage("restore"); return; }
+    if (stage === "restore") setStage("intro");
     setError("");
     setNotice("");
     setRestoring(true);
     try {
-      const s = await restorePurchases(user.uid);
+      const s = await restorePurchases(user.uid, approved);
+      if (!s) return;
       if (s.active) onSubscribed(s);
       else setNotice(c.none);
     } catch (e) {
@@ -107,11 +118,11 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
     }
   };
 
-  if (stage === "plans") {
+  if (stage === "plans" && unlocked) {
     return (
       <PlanPicker
         uid={user.uid}
-        onBack={() => setStage("intro")}
+        onBack={() => { lock(); setStage("intro"); }}
         onPurchased={(s) => void finish(s)}
         onRestore={() => void restore()}
         restoring={restoring}
@@ -175,7 +186,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
           )}
 
           <div className="mt-7 space-y-3">
-            <button className="btn-primary w-full" disabled={stage === "busy" || restoring} onClick={start}>
+            <button className="btn-primary w-full" disabled={stage === "busy" || restoring} onClick={() => void openPaywall()}>
               {stage === "busy" ? c.open : c.select}
             </button>
             <button className="btn-ghost w-full" disabled={restoring || stage === "busy"} onClick={() => void restore()}>
@@ -186,11 +197,12 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
           <p className="mt-5 text-xs text-ink-faint leading-relaxed text-center">
             {c.parent}
           </p>
-          {deletion === "open" ? (
+          {deletion === "open" && unlocked ? (
             <DeleteAccountCard user={user} />
           ) : (
             <button
               className="mt-2 w-full py-2 text-xs text-ink-faint underline"
+              disabled={stage === "busy" || restoring}
               onClick={() => setDeletion(unlocked ? "open" : "gate")}
             >
               {parent.deleteAccount}
@@ -207,10 +219,10 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
         />
       )}
 
-      {stage === "gate" && (
+      {(stage === "subscribe" || stage === "restore") && (
         <ParentGate
-          purpose="subscribe"
-          onUnlocked={() => void openPaywall()}
+          purpose={stage}
+          onUnlocked={() => void (stage === "restore" ? restore() : openPaywall())}
           onCancel={() => setStage("intro")}
         />
       )}
@@ -242,6 +254,7 @@ function PlanPicker({
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [buying, setBuying] = useState(false);
+  const approved = useParentAccess().captureApproval();
 
   useEffect(() => {
     let cancelled = false;
@@ -261,11 +274,11 @@ function PlanPicker({
   const offer = plan && data ? describeOffer(plan, data.trialEligibleIds.includes(plan.id), language) : null;
 
   const buy = async () => {
-    if (!plan) return;
+    if (!plan || buying || restoring || !approved()) return;
     setError("");
     setBuying(true);
     try {
-      const result = await purchasePlan(uid, plan.id);
+      const result = await purchasePlan(uid, plan.id, approved);
       if (result.kind === "purchased") onPurchased(result.status);
     } catch (e) {
       setError(billingMessage(e, language, c.buyFailed));
@@ -337,7 +350,8 @@ function PlanPicker({
         >
           {restoring ? c.checking : c.restore}
         </button>
-        <p className="mt-1 text-[11px] text-center text-ink-faint space-x-3">
+        <p className="mt-1 text-[11px] text-center text-ink-faint space-x-3"
+          onClickCapture={event => { if (!approved()) event.preventDefault(); }}>
           <a className="underline" href={TERMS_URL} target="_blank" rel="noreferrer">
             {parent.terms}
           </a>

@@ -12,6 +12,7 @@ export function WordTooltip() {
     const show = (event: MouseEvent) => {
       const word = (event.target as Element | null)?.closest?.(".reading-canvas [data-word-index]");
       if (!(word instanceof HTMLElement)) return;
+      if (word.hasAttribute("data-gloss")) { setTip(null); return; }
       const text = (word.textContent ?? "").replace(/[^\p{L}\p{M}\p{N}'’-]+/gu, " ").trim();
       if (!text) return;
       const r = word.getBoundingClientRect();

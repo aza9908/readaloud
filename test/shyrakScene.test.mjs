@@ -162,7 +162,7 @@ function movieClock(file) {
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const url = SHYRAK_ASSETS.narration(lang);
-    assert.match(url, /\.m4a\?v=voice14$/);
+    assert.match(url, /\.m4a\?v=voice14b$/);
     assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
     const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);

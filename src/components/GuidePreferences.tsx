@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Moon, Settings2, Volume2 } from "lucide-react";
+import { isIOSApp } from "@/lib/platform";
+import { reviewSession, stopReviewLabel } from "@/lib/reviewSession";
 import { LANGUAGES } from "@/lib/types";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { setDarkAppearance, useDarkAppearance } from "./ThemeToggle";
@@ -84,6 +86,8 @@ export function GuideSettingsButton({ allowFast, practice, inMenu }: { inMenu?: 
       </label>
       {practice && <button type="button" className="btn-ghost w-full study-mode"
         onClick={() => { setOpen(false); practice.open(); }}>{practice.label}</button>}
+      {isIOSApp && reviewSession() && <button type="button" className="btn-ghost w-full mt-3"
+        onClick={() => window.dispatchEvent(new Event("bookser:end-review"))}>{stopReviewLabel[preferences.language]}</button>}
     </RoomSheet>}
   </>;
 }

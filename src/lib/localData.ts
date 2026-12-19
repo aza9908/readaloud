@@ -1,6 +1,7 @@
 import { saveSessionKey, sessionKey } from "./appSession";
 import { bookserOrigin, oldBookserHost } from "./appAddress";
-import { isNativeApp, serverOrigin } from "./platform";
+import { isIOSApp, isNativeApp, serverOrigin } from "./platform";
+import { reviewPermits, reviewSession } from "./reviewSession";
 
 export const LOCAL_DATA = import.meta.env.VITE_BOOKSER_LOCAL_DATA === "1";
 export const LEGACY_HOST = typeof window !== "undefined" && window.location.hostname === oldBookserHost;
@@ -10,7 +11,9 @@ export class LocalDataError extends Error {
 }
 
 export async function localRequest<T>(route: string, data?: unknown, signal?: AbortSignal, keepalive = false): Promise<T> {
+  const review = reviewSession();
   const key = await sessionKey();
+  if (!reviewPermits(isIOSApp, route, review)) throw new LocalDataError(403, "review-required");
   const response = await fetch(serverOrigin + "/api/bookser/" + route, {
     credentials: isNativeApp ? "omit" : "same-origin", cache: "no-store", redirect: "error", signal, keepalive,
     headers: { ...(key && { Authorization: "Bearer " + key }), ...(data !== undefined && { "Content-Type": "application/json" }) },

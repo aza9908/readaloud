@@ -3,7 +3,8 @@ import { WebUpdate } from "./components/WebUpdate";
 import { Route, Switch, Redirect, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { useSubscription } from "@/hooks/useSubscription";
-import { isNativeApp } from "@/lib/platform";
+import { isIOSApp, isNativeApp } from "@/lib/platform";
+import { InternalSession } from "@/components/InternalSession";
 import { bookserRedirect } from "@/lib/appAddress";
 import { ToastProvider } from "@/components/Toast";
 import { FamilyReaders, useFamilyReaders } from "@/components/FamilyReaders";
@@ -43,9 +44,10 @@ const BookModePage = lazy(() => import("@/pages/BookModePage"));
  * Apple или Telegram, до экрана читателей: иначе ребёнок получает телефон уже
  * с доступом родителя. Окно не закрывается, пока код не задан.
  */
-function SignInParentStep({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+function SignInParentStep({ signedIn, children, replay }: { signedIn: boolean; children: ReactNode; replay: () => void }) {
   const { profiles } = useFamilyReaders();
   const { access } = useParentAccess();
+  if (isIOSApp) return <InternalSession replay={replay}>{children}</InternalSession>;
   if (signedIn && access === null) return <ParentGate purpose="setup" />;
   if (signedIn && (access === undefined || profiles === null)) return <ReaderWelcome />;
   if (needsSetupAtSignIn({ signedIn, pinHash: access?.pinHash, profileCount: profiles?.length ?? null })) {
@@ -110,7 +112,7 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
       ) : user ? (
         <ParentAccessProvider key={user.uid} uid={user.uid}>
         <FamilyReaders uid={user.uid}>
-          <SignInParentStep signedIn={!user.isAnonymous}>
+          <SignInParentStep signedIn={!user.isAnonymous} replay={replay}>
           <Switch>
             <Route path="/profiles" component={ProfileSelectPage} />
             <Route path="/home"><Suspense fallback={<ChildSkeleton cards={3} />}><HomePage /></Suspense></Route>

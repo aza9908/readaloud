@@ -2,9 +2,11 @@ import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useState } from "react";
 import { prepareParentProof } from "@/lib/parentSignIn";
-import { accountDeletionAvailable, deleteAccount } from "@/lib/accountDeletion";
+import { accountDeletionAvailable, deleteAccount, IncompleteAccountDeletion } from "@/lib/accountDeletion";
+import { useToast } from "./Toast";
 import type { LocalUser } from "@/hooks/useLocalAuth";
 import { billingEnabled, openManageSubscription } from "@/lib/purchases";
+import { useParentAccess } from "./ParentAccess";
 
 /**
  * Удаление аккаунта (App Store Guideline 5.1.1(v)). Показывать только за
@@ -13,18 +15,26 @@ import { billingEnabled, openManageSubscription } from "@/lib/purchases";
  */
 export function DeleteAccountCard({ user }: { user: LocalUser }) {
   const { language } = useGuidePreferences();
+  const approved = useParentAccess().captureApproval();
+  const toast = useToast();
   const c = PARENT_COPY[language];
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const remove = async () => {
+    if (busy || !approved()) return;
     setError("");
     setBusy(true);
     try {
       await deleteAccount(user);
       // Дальше сменится семья в useLocalAuth и откроется стартовый экран.
-    } catch {
+    } catch (cause) {
+      // The family switch unmounts this card before Firebase finishes.
+      if (cause instanceof IncompleteAccountDeletion) {
+        toast({ title: c.deletePartial });
+        return;
+      }
       setError(c.deleteError);
       setBusy(false);
     }
@@ -41,7 +51,7 @@ export function DeleteAccountCard({ user }: { user: LocalUser }) {
       {billingEnabled && (
         <p className="text-sm text-ink-soft dark:text-ink-faint mt-2">
           {c.deleteWarn}{" "}
-          <button className="font-bold text-brand-500" onClick={() => void openManageSubscription(user.uid, language)}>
+          <button className="font-bold text-brand-500" onClick={() => void openManageSubscription(user.uid, language, approved)}>
             {c.manage}
           </button>
         </p>

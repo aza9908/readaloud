@@ -18,19 +18,19 @@ const soft = { round: .1, wide: .18, opening: .23, seal: 0 };
 const closed = { ...restingMouth, seal: 1 };
 const tracks = {
   ru: [ // Перестань!
-    { start: 1.25, end: 1.30, shape: closed }, { start: 1.30, end: 1.37, shape: wide },
-    { start: 1.37, end: 1.4, shape: soft }, { start: 1.4, end: 1.48, shape: wide },
-    { start: 1.48, end: 1.60, shape: soft }, { start: 1.60, end: 1.77, shape: open },
-    { start: 1.77, end: 1.86, shape: soft },
+    { start: 0.77, end: 0.82, shape: closed }, { start: 0.82, end: 0.89, shape: wide },
+    { start: 0.89, end: 0.92, shape: soft }, { start: 0.92, end: 1.00, shape: wide },
+    { start: 1.00, end: 1.12, shape: soft }, { start: 1.12, end: 1.29, shape: open },
+    { start: 1.29, end: 1.38, shape: soft },
   ],
   kk: [ // Қойшы!
-    { start: .94, end: 1.01, shape: soft }, { start: 1.01, end: 1.19, shape: round },
-    { start: 1.19, end: 1.31, shape: soft }, { start: 1.31, end: 1.49, shape: wide },
+    { start: 0.77, end: 0.84, shape: soft }, { start: 0.84, end: 1.02, shape: round },
+    { start: 1.02, end: 1.14, shape: soft }, { start: 1.14, end: 1.32, shape: wide },
   ],
   en: [ // Stop it!
-    { start: 1.30, end: 1.55, shape: soft }, { start: 1.55, end: 1.75, shape: open },
-    { start: 1.75, end: 1.81, shape: closed }, { start: 1.81, end: 2.11, shape: wide },
-    { start: 2.11, end: 2.31, shape: soft },
+    { start: 0.82, end: 1.07, shape: soft }, { start: 1.07, end: 1.27, shape: open },
+    { start: 1.27, end: 1.33, shape: closed }, { start: 1.33, end: 1.63, shape: wide },
+    { start: 1.63, end: 1.83, shape: soft },
   ],
 };
 
