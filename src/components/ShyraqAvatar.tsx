@@ -28,12 +28,17 @@ type AvatarProps = Parameters<typeof DrawnShyraqAvatar>[0];
 
 function RealBookser(props: AvatarProps) {
   const { subscribeVoiceLevel, playing, mood = "hello", paused, conversation, listeningLevel, readingLight } = props;
-  const { rig, touch, laughing } = useTickle(props);
-  const cue = laughing ? "laugh" : conversation?.cue;
-  return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood} data-expression={cue}>
+  const { rig, touch, laughing, tickle, laugh } = useTickle(props);
+  const tickleFrame = () => {
+    const touch = tickle.current, clip = laugh.current;
+    if (!touch?.language || !clip) return;
+    const elapsed = clip.currentTime;
+    return { touch, elapsed, reply: tickleReply(touch.language, elapsed) };
+  };
+  return <span className="shyraq-avatar shyraq-real" aria-hidden="true" data-speaking={playing} data-mood={mood} data-expression={conversation?.cue}>
     <span className="shyraq-rig" ref={rig}>
       <Bookser mood={mood} playing={playing} paused={paused} subscribeVoiceLevel={subscribeVoiceLevel}
-        conversation={conversation} listeningLevel={listeningLevel} readingLight={readingLight} cue={laughing ? "laugh" : undefined} />
+        conversation={conversation} listeningLevel={listeningLevel} readingLight={readingLight} tickle={laughing ? tickleFrame : undefined} />
     </span>
     {props.tickleSound && <span className="shyraq-tickle"
       onPointerEnter={event => { if (event.pointerType === "mouse") touch(event); }}
@@ -180,10 +185,12 @@ function DrawnShyraqAvatar({ subscribeVoiceLevel, playing, mood = "hello", subsc
       lastReduced = reduce;
       lastMood = shown;
       const pose = step(now / 1000, {
-        mood: reply ? "cheerful" : shown, level: playing ? level : reply?.level ?? 0, shape: reply?.shape ?? shape, listening: listeningLevel?.current ?? 0,
+        mood: shown, level: playing ? level : 0, shape, listening: listeningLevel?.current ?? 0,
         hit: beats.current.hit, miss: beats.current.miss, reduce, conversation, tickle: tickle.current, laughTime,
       });
-      drawShyraq(ctx, steadyBody && pose.flame ? { ...pose, flame: undefined } : pose);
+      if (steadyBody) pose.flame = undefined;
+      // The spoken tail is a mouth pose only, never an input to body or voice energy.
+      drawShyraq(ctx, reply ? { ...pose, jaw: reply.level, shape: reply.shape } : pose);
       const expression = touched ? "laugh" : reply ? "cheerful" : conversation && conversation.cue !== "gold" ? conversation.cue : shown;
       if (element.dataset.expression !== expression) element.dataset.expression = expression;
       if (!element.dataset.ready) element.dataset.ready = "true";

@@ -3,7 +3,7 @@ import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { shyrakShell } from "@/lib/shell";
-import { entryPassed } from "@/shyrak/state";
+import { entryPassed, passEntry } from "@/shyrak/state";
 import { useLocation } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, BookOpen, ChevronRight, Coins, LockKeyhole, LogOut, Plus, X } from "lucide-react";
@@ -13,8 +13,9 @@ import { bookserOrigin, oldBookserHost, transferLink } from "@/lib/appAddress";
 import { app, familySlots, prepareWebSignIn, selectFamily } from "@/lib/firebase";
 import { LOCAL_DATA } from "@/lib/localData";
 import { useAppleSignIn } from "@/hooks/useAppleSignIn";
-import { AppleAppHint, ProviderButtons } from "@/components/ProviderButtons";
-import { isNativeApp } from "@/lib/platform";
+import { GuestSignIn } from "@/components/ProviderButtons";
+import { TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
+import { isIOSApp, isNativeApp } from "@/lib/platform";
 import { createProfile } from "@/lib/firestore";
 import { LANGUAGES } from "@/lib/types";
 import { READER_AGES } from "@/lib/readingLevel";
@@ -116,7 +117,15 @@ export default function ProfileSelectPage() {
   if (!user) return null;
   if (profiles === null) return <ReaderWelcome />;
   if (entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
-    <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }} />
+    <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }}>
+      {(isIOSApp || (!isNativeApp && TELEGRAM_BOT_ID > 0)) && user.isAnonymous && "families" in authView && (
+        <>
+          <GuestSignIn entry apple={isIOSApp || apple} language={language} busy={busy}
+            login={provider => authView.login(provider, () => { passEntry(); setEntry(false); })} />
+          {authView.error && <p role="alert">{authView.error}</p>}
+        </>
+      )}
+    </EntryScreen>
   </Suspense>;
 
   const transferAvailable = window.location.origin === bookserOrigin || (user.isAnonymous && window.location.hostname === oldBookserHost);
@@ -170,10 +179,7 @@ export default function ProfileSelectPage() {
             ))}
           </div>
         )}
-        {LOCAL_DATA && user.isAnonymous && <div className="sign-in-stack guest-sign-in" role="group" aria-label={c.signIn} aria-busy={busy}>
-          <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
-          {!apple && <AppleAppHint language={language} />}
-        </div>}
+        {LOCAL_DATA && user.isAnonymous && <GuestSignIn apple={apple} language={language} busy={busy} login={login} />}
         {authView.signingIn && <p role="status" className="sr-only">{c.signInHint}</p>}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
         <ShyraqSays id="profiles-title" title={c.title} voice={voice}>

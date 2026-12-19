@@ -7,17 +7,20 @@
  * pictures (`pdfPagePictures`) for the same reading path as phone photos.
  */
 
-/**
- * pdf.js is ~380 KB, so it is loaded only when someone actually picks a PDF.
- * Everyone else never downloads it.
- */
-async function loadPdfjs() {
-  const [pdfjsLib, worker] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdfjsLib.GlobalWorkerOptions.workerSrc = worker.default;
-  return pdfjsLib;
+/** Load matching iOS-compatible builds only after picking a PDF. Older Safari
+ * lacks Promise.withResolvers and Promise.try in both the page and its worker. */
+async function withPdf<T>(file: File, read: (doc: import("pdfjs-dist").PDFDocumentProxy) => Promise<T>) {
+  const pdf = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  if (typeof window !== "undefined") {
+    pdf.GlobalWorkerOptions.workerSrc = (await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url")).default;
+  }
+  const task = pdf.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false });
+  try {
+    return await read(await task.promise);
+  } finally {
+    // Each import owns a worker, including an invalid or password-protected file.
+    await task.destroy();
+  }
 }
 
 export interface ImportedFile {
@@ -26,6 +29,8 @@ export interface ImportedFile {
   pageCount?: number;
   /** A PDF whose pages are pictures (a scan or photos): there is no text to take. */
   noTextLayer?: boolean;
+  /** Text indexed by the original PDF page, so mixed books need OCR only on missing pages. */
+  pdfPages?: string[];
 }
 
 const MAX_PDF_PAGES = 60;
@@ -42,42 +47,40 @@ function tidyExtractedText(raw: string): string {
 }
 
 async function importPdf(file: File): Promise<ImportedFile> {
-  const pdfjsLib = await loadPdfjs();
-  const buf = await file.arrayBuffer();
-  const doc = await pdfjsLib.getDocument({ data: buf }).promise;
-  const pageCount = Math.min(doc.numPages, MAX_PDF_PAGES);
-  const chunks: string[] = [];
-
-  for (let i = 1; i <= pageCount; i++) {
-    const page = await doc.getPage(i);
-    const content = await page.getTextContent();
-    // Rebuild lines using the y-coordinate so sentences don't run together.
-    let lastY: number | null = null;
-    let line = "";
-    const lines: string[] = [];
-    for (const item of content.items as { str: string; transform: number[] }[]) {
-      const y = item.transform?.[5];
-      if (lastY !== null && Math.abs(y - lastY) > 2) {
-        lines.push(line.trim());
-        line = "";
+  return withPdf(file, async doc => {
+    const chunks: string[] = [];
+    for (let i = 1; i <= Math.min(doc.numPages, MAX_PDF_PAGES); i++) {
+      const page = await doc.getPage(i);
+      try {
+        const content = await page.getTextContent();
+        let lastY: number | null = null;
+        let text = "";
+        for (const item of content.items) {
+          if (!("str" in item)) continue;
+          const y = item.transform[5];
+          if (lastY !== null && Math.abs(y - lastY) > 2) text += "\n";
+          // PDF.js emits real and inferred spaces. Inserting more between
+          // runs splits words at every font change, sometimes every letter.
+          text += item.str;
+          if (item.hasEOL) text += "\n";
+          lastY = item.hasEOL ? null : y;
+        }
+        // A short picture book may have just one word per page. Keep it.
+        // A page number or undecodable glyphs alone still need OCR.
+        chunks.push(/\p{L}/u.test(text) ? tidyExtractedText(text) : "");
+      } finally {
+        page.cleanup();
       }
-      line += item.str + " ";
-      lastY = y;
     }
-    if (line.trim()) lines.push(line.trim());
-    chunks.push(lines.join("\n"));
-    page.cleanup();
-  }
-
-  const text = tidyExtractedText(chunks.join("\n\n"));
-  // A few stray characters per page (page numbers, a running head) still mean a scan.
-  const letters = text.match(/\p{L}/gu)?.length ?? 0;
-  return {
-    text: letters < 25 * pageCount ? "" : text,
-    suggestedTitle: file.name.replace(/\.pdf$/i, ""),
-    pageCount: doc.numPages,
-    noTextLayer: letters < 25 * pageCount,
-  };
+    const text = chunks.filter(Boolean).join("\n\n");
+    return {
+      text,
+      suggestedTitle: file.name.trim().replace(/\.pdf$/i, ""),
+      pageCount: doc.numPages,
+      noTextLayer: !text,
+      pdfPages: chunks,
+    };
+  });
 }
 
 /** Minimal EPUB reader: unzip, read XHTML in spine order, strip tags. */
@@ -154,23 +157,28 @@ async function importFb2(file: File): Promise<ImportedFile> {
  * the photo reading path. Each canvas is handed over one at a time and can be dropped after use.
  */
 export async function pdfPagePictures(file: File, max: number, each: (canvas: HTMLCanvasElement, index: number, total: number) => Promise<void>) {
-  const pdfjsLib = await loadPdfjs();
-  const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-  const total = Math.min(doc.numPages, max);
-  for (let i = 1; i <= total; i++) {
-    const page = await doc.getPage(i);
-    const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(3, 1600 / Math.max(base.width, base.height)) });
+  return withPdf(file, async doc => {
+    const total = Math.min(doc.numPages, max);
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const context = canvas.getContext("2d");
-    if (!context) break;
-    await page.render({ canvasContext: context, viewport }).promise;
-    page.cleanup();
-    await each(canvas, i - 1, doc.numPages);
-  }
-  return doc.numPages;
+    for (let i = 1; i <= total; i++) {
+      const page = await doc.getPage(i);
+      try {
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(3, 1600 / Math.max(base.width, base.height)) });
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("no-canvas");
+        await page.render({ canvasContext: context, viewport }).promise;
+        await each(canvas, i - 1, doc.numPages);
+      } finally {
+        page.cleanup();
+        // WebKit enforces a per-view canvas memory budget, even before GC.
+        canvas.width = canvas.height = 0;
+      }
+    }
+    return doc.numPages;
+  });
 }
 
 async function importDocx(file: File): Promise<ImportedFile> {
@@ -182,8 +190,12 @@ async function importDocx(file: File): Promise<ImportedFile> {
 }
 
 export async function importFile(file: File): Promise<ImportedFile> {
-  const name = file.name.toLowerCase();
-  if (name.endsWith(".pdf")) return importPdf(file);
+  const name = file.name.trim().toLowerCase();
+  // Files/iCloud and Android providers can lose either (or both) hints.
+  // Check the signature before treating a mislabeled PDF as plain text.
+  const mime = file.type.split(";")[0].trim().toLowerCase();
+  if (name.endsWith(".pdf") || mime === "application/pdf" || mime === "application/x-pdf"
+    || /%PDF-\d\.\d/.test(await file.slice(0, 1024).text())) return importPdf(file);
   if (name.endsWith(".epub")) return importEpub(file);
   if (name.endsWith(".docx")) return importDocx(file);
   if (name.endsWith(".fb2")) return importFb2(file);
@@ -197,4 +209,4 @@ export async function importFile(file: File): Promise<ImportedFile> {
   throw new Error("UNSUPPORTED");
 }
 
-export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.fb2,.txt,.md,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.fb2,.txt,.md,text/plain,application/pdf,application/x-pdf,application/octet-stream,application/vnd.openxmlformats-officedocument.wordprocessingml.document";

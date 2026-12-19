@@ -405,7 +405,7 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   transition: filter .6s ease;
 }
 .sh-intro-film video:not([data-visible]) { opacity: 0; }
-.sh-intro[data-scene="5"] .sh-intro-film video { filter: saturate(1.92) brightness(1.085) contrast(.97); }
+.sh-intro[data-scene="5"] .sh-intro-film video { filter: saturate(1.24) brightness(1.045); }
 .sh-intro::after {
   content: ""; pointer-events: none;
   background: linear-gradient(180deg, #01071580, transparent 21%, transparent 48%, #02071338 62%, #030715ed 100%);

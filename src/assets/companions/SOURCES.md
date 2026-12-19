@@ -1,19 +1,12 @@
-## Shyraq’s tickle sounds
+## Bookser’s tickle sounds
 
-The laughter at the start of the Russian and English clips comes from
-[female giggles - laughter by mvVoiceActing](https://freesound.org/people/mvVoiceActing/sounds/855464/),
-released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-The excerpt runs from 2.443 to 3.643 seconds.
-It is a continuous take with EQ, fades and level adjustment.
+The laughter in all three clips uses recordings by mvVoiceActing on Freesound, both released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The replies use Bookser’s existing female guide voices from its speech
-service. Russian «Перестань!» is taken from a longer Russian sentence at
-88% tempo without a pitch change. English “Stop it!” uses gentle delivery.
+* [Girl Giggling Cutely](https://freesound.org/people/mvVoiceActing/sounds/219769/) provides the opening laugh (3.734–4.269 s) and the end of the shorter Kazakh laugh (4.655–4.991 s).
+* [female giggles - laughter](https://freesound.org/people/mvVoiceActing/sounds/855464/) provides the end of the Russian and English laughs (0.663–1.254 s).
 
-The Kazakh clip is one continuous take from Azhar. The chuckles, breath
-and «Қойшы!» are all part of that take. Only the levels, low frequency
-rumble and silent edges were adjusted. The animation uses its own
-timings for this language.
+These are short excerpts of human laughter, edited with fades, equalization and a small speed adjustment. The independent intake of breath was removed. The three clips retain Bookser’s original spoken replies in the same positions. The first 1.2 seconds in Russian and English and 0.89 seconds in Kazakh are reserved for the laugh.
 
-The separate practice recording in `../guide/kk-zhiberedi.mp3` is a
-continuous extract of «жібереді» from Azhar saying «Ол жібереді.»
+Russian «Перестань!» is taken from a longer Russian sentence at 88% tempo without a pitch change. English “Stop it!” uses gentle delivery. Kazakh «Қойшы!» keeps the original take by Azhar. The final files use mono MP3 at 44.1 kHz and 160 kbps.
+
+The separate practice recording in `../guide/kk-zhiberedi.mp3` is a continuous extract of «жібереді» from Azhar saying «Ол жібереді.»

@@ -1,9 +1,58 @@
 // «Мои книги»: FB2 import, the copy in three languages, the mode routes and the listening cap.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fb2Text } from "../src/lib/fileImport.ts";
+import { fb2Text, importFile } from "../src/lib/fileImport.ts";
 import { myBooksCopy } from "../src/lib/myBooksCopy.ts";
 import { readModePath, isOwnBook } from "../src/lib/myBooks.ts";
+
+// Small real PDFs exercise both PDF.js modules, without network or customer files.
+function pdfFixture(...pages) {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  for (const content of pages) {
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 240] /Resources << /Font << /F1 3 0 R >> >> /Contents ${objects.length + 2} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  }
+  let pdf = "%PDF-1.4\n";
+  let xref = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  objects.forEach((object, i) => {
+    xref += String(pdf.length).padStart(10, "0") + " 00000 n \n";
+    pdf += `${i + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  return pdf + xref + `trailer\n<< /Root 1 0 R /Size ${objects.length + 1} >>\nstartxref\n${pdf.length}\n%%EOF\n`;
+}
+
+test("PDF: short pages and split font runs survive missing or misleading file metadata", async () => {
+  const pdf = pdfFixture("BT /F1 12 Tf 16 200 Td (Book) Tj (ser reads.) Tj ET");
+  for (const [name, type] of [["Book.PDF", ""], ["Book", "application/pdf"], ["Book", ""],
+    ["Book.bin", "application/octet-stream"], ["Book.txt", "text/plain"]]) {
+    const result = await importFile(new File([pdf], name, { type }));
+    assert.equal(result.text, "Bookser reads.");
+    assert.equal(result.noTextLayer, false);
+    assert.equal(result.pageCount, 1);
+  }
+});
+
+test("PDF: image-only and mixed pages retain OCR positions without losing selectable text", async () => {
+  const image = "q 100 0 0 100 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /RGB /F /AHx ID 123456> EI Q";
+  const scan = await importFile(new File([pdfFixture(image, image + " BT /F1 12 Tf 16 20 Td (2) Tj ET")], "Scan.pdf"));
+  assert.equal(scan.noTextLayer, true);
+  assert.equal(scan.text, "");
+  const mixed = await importFile(new File([pdfFixture("BT /F1 12 Tf 16 200 Td (Title) Tj ET", image,
+    "BT /F1 12 Tf 16 200 Td (The end.) Tj ET")], "Tale.pdf"));
+  assert.deepEqual(mixed.pdfPages, ["Title", "", "The end."]);
+  assert.equal(mixed.text, "Title\n\nThe end.");
+  assert.equal(mixed.noTextLayer, false);
+});
+
+test("a damaged PDF reports a file error and does not block a second import", async () => {
+  await assert.rejects(importFile(new File(["%PDF-1.5\nbroken"], "Bad.pdf")), { name: "InvalidPDFException" });
+  const result = await importFile(new File(["A plain text book."], "Book.txt", { type: "text/plain" }));
+  assert.equal(result.text, "A plain text book.");
+});
 
 test("FB2: title, paragraphs and verse of the story bodies; notes and pictures left out", () => {
   const xml = `<?xml version="1.0" encoding="utf-8"?><FictionBook><description><title-info><book-title>Колобок &amp; друзья</book-title></title-info></description>

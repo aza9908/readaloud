@@ -28,13 +28,13 @@ interface KaraokeTextProps {
   spokenIndex: number | null;
   /** Comparison keys (glossaryKey) of the words that have a meaning in the book's glossary. */
   glossary?: ReadonlySet<string>;
-  /** A glossary word was tapped: open its meaning. */
+  /** Open any word's meaning. Only the book's selected words get an underline. */
   onGloss?: (index: number, element: HTMLElement) => void;
 }
 
 function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, guideLanguage, onWord, onHoverWord, spokenIndex, glossary, onGloss }: KaraokeTextProps) {
   const sizes = paragraphSizes?.length ? paragraphSizes : [words.length];
-  const firstWord = words.findIndex(word => /[\p{L}\p{N}]/u.test(word));
+  const firstWord = words.findIndex(word => onWord ? /[\p{L}\p{N}]/u.test(word) : /\p{L}/u.test(word));
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const passage = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number>();
@@ -80,9 +80,9 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, g
                 ref: (element: HTMLElement | null) => registerWordEl(wordIndex, element),
                 "data-word-index": wordIndex,
               };
-              const gloss = glossed[wordIndex] && !!onGloss;
-              const playable = (onWord || gloss) && /[\p{L}\p{N}]/u.test(word);
-              const classes = "karaoke-word word-pending" + (gloss ? " word-gloss" : "");
+              const gloss = !!onGloss && /\p{L}/u.test(word);
+              const playable = gloss || (onWord && /[\p{L}\p{N}]/u.test(word));
+              const classes = "karaoke-word word-pending" + (gloss && glossed[wordIndex] ? " word-gloss" : "");
               return (
                 <span key={wordIndex}>
                   {playable ? <button {...props} type="button" className={classes + " word-play"}
@@ -97,7 +97,7 @@ function KaraokeTextInner({ words, paragraphSizes, registerWordEl, fontSizePx, g
                     onClick={event => {
                       window.clearTimeout(hoverTimer.current);
                       if (gloss) onGloss!(wordIndex, event.currentTarget);
-                      else onWord?.(wordIndex);
+                      onWord?.(wordIndex);
                     }}>
                     {word}
                   </button> : <span {...props} className={classes}>{word}</span>}{" "}

@@ -130,7 +130,7 @@ const failure: Record<AccountProvider, AuthProblem> = isNativeApp
   ? { google: "nativeGoogle", apple: "nativeApple", telegram: "telegramWeb" }
   : { google: "google", apple: "apple", telegram: "telegram" };
 
-async function login(provider: AccountProvider = "google") {
+async function login(provider: AccountProvider = "google", onAccountOpened?: () => void) {
   if (state.loading || state.busy) return;
   manualAction = true;
   update({ error: null, busy: true });
@@ -140,6 +140,7 @@ async function login(provider: AccountProvider = "google") {
       if (!proof) return;
       const session = await changeSession("auth/telegram", { telegram: proof });
       update(session);
+      if (session.user && !session.user.isAnonymous) onAccountOpened?.();
     } catch { update({ error: failure.telegram }); }
     finally { update({ busy: false }); }
     return;
@@ -167,6 +168,8 @@ async function login(provider: AccountProvider = "google") {
       const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
       if (session.user) rememberProvider(session.user.uid, provider);
       update(session);
+      // Return to the reader picker only once the new family session is active.
+      if (session.user && !session.user.isAnonymous) onAccountOpened?.();
     } finally { void signOut(providerAuth).catch(() => {}); }
   } catch (error) {
     const code = String((error as { code?: unknown })?.code ?? "");

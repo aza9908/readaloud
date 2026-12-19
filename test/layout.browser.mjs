@@ -105,7 +105,20 @@ try {
             en: ["App language", "Listen to the page", "Page coins", "More"],
           };
           const more = page.locator(".sh-more-toggle");
-          if (await more.count()) await more.click();
+          const campfire = await more.count() > 0;
+          if (campfire) {
+            await more.click();
+            const panel = page.locator("#sh-more-menu");
+            await panel.locator(".sh-type output").waitFor();
+            assert.equal(await panel.locator(".reader-page-arrow:visible").count(), 0);
+            assert.equal(await page.locator(".sh-page-turns button:visible").count(), 2);
+            assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+            assert.ok(await panel.locator(".sh-type button, .sh-more-modes button").evaluateAll(buttons =>
+              buttons.length >= 5 && buttons.every(button => button.offsetWidth >= 44 && button.offsetHeight >= 44)));
+            await panel.locator(".sh-more-close").click();
+            assert.ok(await more.evaluate(el => el === document.activeElement));
+            await more.click();
+          }
           await page.locator("#reader-tools .guide-settings-button").click();
           const settings = page.locator(".guide-settings");
           for (const selected of [...Object.keys(expected).filter(l => l !== language), language]) {
@@ -114,7 +127,8 @@ try {
             await settings.getByRole("group", { name: label, exact: true }).waitFor();
             assert.equal(await page.locator(".reader-listen-page").textContent(), listen);
             assert.equal(await page.locator(".reader-reward-line strong").textContent(), rewards);
-            assert.equal(await page.locator("#reader-tools .guide-settings-label").textContent(), menu);
+            const panelLabel = { ru: "Настройки", kk: "Баптаулар", en: "Settings" }[selected];
+            assert.equal(await page.locator("#reader-tools .guide-settings-label").textContent(), campfire ? panelLabel : menu);
             for (const selector of [".reader-toolbar, .sh-reader-hud", ".reader-guide", ".reader-page-rewards"]) {
               assert.equal(await page.locator(selector).getAttribute("lang"), selected);
             }

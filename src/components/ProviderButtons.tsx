@@ -1,5 +1,6 @@
 import { directWebSignIn } from "@/lib/webIdentity";
-import { providerOrder } from "@/lib/parentSignIn";
+import { isNativeApp } from "@/lib/platform";
+import { prepareTelegram, providerOrder, TELEGRAM_BOT_ID, type AccountProvider } from "@/lib/parentSignIn";
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import type { Language } from "@/lib/types";
 
@@ -15,6 +16,44 @@ export function AppleAppHint({ language }: { language: Language }) {
     kk: "iPhone-дағы Bookser қолданбасына Apple арқылы кіре аласыз.",
     en: "Sign in with Apple is available in the Bookser app on iPhone.",
   }[language]}</span></p>;
+}
+
+function TelegramMark() {
+  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="12" fill="#2AABEE"/>
+    <path fill="#fff" d="M5.4 11.8l10.9-4.2c.5-.2 1 .1.8.9l-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2-.1-.3-.4-.1l-6.5 4.1-2.8-.9c-.6-.2-.6-.6.2-.9z"/>
+  </svg>;
+}
+
+export function TelegramButton({ language, busy, login }: {
+  language: Language;
+  busy: boolean;
+  login: (provider: "telegram") => Promise<void>;
+}) {
+  if (isNativeApp || !TELEGRAM_BOT_ID) return null;
+  return <button type="button" className="sign-in-provider sign-in-telegram"
+    onFocus={prepareTelegram} onPointerEnter={prepareTelegram} onPointerDown={prepareTelegram}
+    disabled={busy} onClick={() => void login("telegram")}>
+    <TelegramMark />{{
+      ru: "Войти через Telegram",
+      kk: "Telegram арқылы кіру",
+      en: "Sign in with Telegram",
+    }[language]}
+  </button>;
+}
+
+export function GuestSignIn({ language, busy, login, apple, entry = false }: {
+  language: Language;
+  busy: boolean;
+  login: (provider: AccountProvider) => Promise<void>;
+  apple: boolean;
+  entry?: boolean;
+}) {
+  return <div className="sign-in-stack guest-sign-in" role="group" aria-label={PROFILE_COPY[language].signIn} aria-busy={busy}>
+    <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
+    <TelegramButton language={language} busy={busy} login={login} />
+    {!entry && !apple && <AppleAppHint language={language} />}
+  </div>;
 }
 
 function GoogleMark() {

@@ -320,3 +320,15 @@ test("bookmark restoration paints explicit verified indices only, preserving gap
     assert.ok(words[4].classes.has("word-current"));
   }
 });
+
+test("reading follows a new line before it is covered, without scrolling on each word or on pause", () => {
+  const box = { left: 18, right: 98, top: 397, bottom: 435 };
+  // A 400px-high book between the header at y=100 and the controls at y=500.
+  const delta = revealDistance(box, 400, undefined, undefined, 100, true);
+  assert.ok(delta > 30 && delta < 200);
+  assert.equal(revealDistance(box, 400, undefined, undefined, 100), 0);
+  const next = { ...box, left: 100, right: 190, top: box.top - delta, bottom: box.bottom - delta };
+  assert.equal(revealDistance(next, 400, undefined, undefined, 100, true), 0);
+  assert.equal(revealDistance({ ...box, top: 105, bottom: 599 }, 400, undefined, undefined, 100, true), 0);
+  assert.equal(revealDistance({ ...box, top: 133, bottom: 175 }, 400, undefined, undefined, 100, true), 0);
+});

@@ -54,10 +54,27 @@ export function glossaryIndex(entries: GlossaryEntry[]): ReadonlyMap<string, Glo
   return index;
 }
 
-export const GLOSSARY_COPY: Record<Language, { similar: string; listen: string; close: string; title: string }> = {
-  ru: { similar: "Похожие слова", listen: "Послушать", close: "Закрыть", title: "Что значит это слово" },
-  kk: { similar: "Мағынасы жақын сөздер", listen: "Тыңдау", close: "Жабу", title: "Бұл сөздің мағынасы" },
-  en: { similar: "Similar words", listen: "Listen", close: "Close", title: "What this word means" },
+/** Reuse the other books' definitions only within the same language. A
+ * book's own entry always wins when a word has a special sense there. */
+const shared = new Map<Language, ReadonlyMap<string, GlossaryEntry>>();
+export function sharedGlossary(language: Language) {
+  let entries = shared.get(language);
+  if (!entries) {
+    entries = glossaryIndex(Object.entries(byBook)
+      .filter(([id]) => id.split("-").includes(language))
+      .flatMap(([, book]) => book.glossary ?? []));
+    shared.set(language, entries);
+  }
+  return entries;
+}
+
+export const GLOSSARY_COPY = {
+  ru: { similar: "Похожие слова", listen: "Послушать", close: "Закрыть", title: "Что значит это слово",
+    loading: "Ищу значение…", failed: "Не получилось найти значение.", retry: "Попробовать ещё раз", limited: "Сегодня закончились подсказки. Попробуй завтра." },
+  kk: { similar: "Мағынасы жақын сөздер", listen: "Тыңдау", close: "Жабу", title: "Бұл сөздің мағынасы",
+    loading: "Мағынасын іздеп жатырмын…", failed: "Сөздің мағынасын таба алмадым.", retry: "Қайталап көру", limited: "Бүгінгі кеңестер таусылды. Ертең қайталап көр." },
+  en: { similar: "Similar words", listen: "Listen", close: "Close", title: "What this word means",
+    loading: "Looking up this word…", failed: "I couldn’t find a meaning.", retry: "Try again", limited: "We’re out of hints for today. Try again tomorrow." },
 };
 
 /** What Shyraq says for a bubble: the word as written on the page, its meaning, the synonyms. */

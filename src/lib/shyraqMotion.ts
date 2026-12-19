@@ -1,4 +1,4 @@
-import { createFlameMotion, laughDuration, type ConversationFlame, type FlameFrame, type Tickle } from "./flameResponse";
+import { createFlameMotion, createTickleFace, type ConversationFlame, type FlameFrame, type Tickle } from "./flameResponse";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import { restingMouth, type VoiceShape } from "./guideArticulation";
 
@@ -131,6 +131,7 @@ function express(p: Pose, flame: FlameFrame & { amount: number }) {
 export function createMotion(random = Math.random) {
   const pose = { ...rest };
   const animateFlame = createFlameMotion();
+  const reactToTouch = createTickleFace();
   const shape = { ...restingMouth };
   let previous: ShyraqMood | undefined;
   let contour = 0;
@@ -142,7 +143,8 @@ export function createMotion(random = Math.random) {
     const { mood, reduce } = input;
     const level = clamp(input.level);
     const reset = last < 0 || now - last > .5 || reduce;
-    const dt = Math.max(0, Math.min(.065, now - last));
+    const elapsed = Math.max(0, now - last);
+    const dt = Math.min(.065, elapsed);
     last = now;
     if (previous !== mood || reset) {
       entered = now;
@@ -178,26 +180,30 @@ export function createMotion(random = Math.random) {
     }
     const p = { ...pose };
     const ageOfTouch = input.laughTime ?? (input.tickle ? now - input.tickle.at : Infinity);
-    const duration = laughDuration(input.tickle?.language);
-    const tickled = ageOfTouch >= 0 && ageOfTouch < duration;
+    const tickleFace = reactToTouch(input.tickle, ageOfTouch, input.laughTime !== undefined, elapsed, reduce, reset);
     const reaction = mood === "proud" || mood === "surprised" ? mood : undefined;
-    // The audio clock disappears on ended/stop, often well after the chuckle.
-    // Keep one continuous visual envelope for the laugh AND its spoken reply.
-    // Reversing during release picks up from the current amount.
-    const replying = input.laughTime !== undefined && !tickled;
-    const animated = !!reaction || tickled || replying;
+    const animated = !!reaction;
     contour = reset ? Number(animated)
       : clamp(contour + (animated ? dt / .22 : -dt / .48));
     const amount = input.conversation ? 1 : contour * contour * (3 - 2 * contour);
     const signal = input.conversation;
-    const cue = replying ? "happy" : signal && signal.cue !== "gold" ? signal.cue : reaction ?? "gold";
+    const cue = signal && signal.cue !== "gold" ? signal.cue : reaction ?? "gold";
     const flame = amount > 0 ? { ...animateFlame({
       cue, energy: signal?.energy ?? 0, pitch: signal?.pitch ?? 0,
-    }, jaw, dt, reduce, reset, tickled ? input.tickle : undefined, ageOfTouch), amount } : undefined;
-    if (reduce) {
+    }, jaw, dt, reduce, reset), amount } : undefined;
+    const finish = (blink: number, time: number) => {
       if (flame) express(p, flame);
-      return { p, jaw, shape, blink: 0, time: 0, sleep: mood === "sleep" && !tickled, flame };
-    }
+      if (tickleFace) {
+        const { amount, beat } = tickleFace;
+        p.lids += (1 - p.lids) * amount;
+        p.curve += (1.3 - p.curve) * amount;
+        p.grin += (.56 + 1.04 * beat - p.grin) * amount;
+        p.smile += (1.34 - p.smile) * amount;
+        p.round *= 1 - amount;
+      }
+      return { p, jaw, shape, blink, time, sleep: mood === "sleep", flame, tickleFace };
+    };
+    if (reduce) return finish(0, 0);
 
     // Glance away briefly, then return to eye contact. Listening stays focused.
     if (now >= nextLook) {
@@ -267,8 +273,7 @@ export function createMotion(random = Math.random) {
       p.ry -= 8 * bounce;
       if (mood === "excited") p.lids = Math.max(p.lids, pulse(age - .47, .58));
     }
-    if (flame) express(p, flame);
-    return { p, jaw, shape, blink, time: now, sleep: mood === "sleep" && !tickled, flame };
+    return finish(blink, now);
   };
 }
 export type ShyraqFrame = ReturnType<ReturnType<typeof createMotion>>;

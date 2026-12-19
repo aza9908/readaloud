@@ -14,9 +14,8 @@ import { BookserWordmark } from "@/components/ReadingWorld";
 import { LANGUAGES } from "@/lib/types";
 import lines from "@/lib/guideLines.json";
 import { bubblePhrases } from "@/lib/shyraqLines";
-import { AppleAppHint, AppleMark, ProviderButtons } from "@/components/ProviderButtons";
+import { AppleAppHint, AppleMark, ProviderButtons, TelegramButton } from "@/components/ProviderButtons";
 import { useAppleSignIn } from "@/hooks/useAppleSignIn";
-import { TELEGRAM_BOT_ID } from "@/lib/parentSignIn";
 import { LandingHero, LandingMore } from "@/components/LandingHero";
 import { LANDING } from "@/lib/landingCopy";
 
@@ -26,8 +25,8 @@ const labels = {
     transcript: "Прочитать вступление",
     parent: "Начнём с родителя", parentCopy: "Войди через Google, затем создай профиль читателя с именем и возрастом.",
     parentCopyApple: "Войди через Apple или Google, затем создай профиль читателя с именем и возрастом.",
-    appCopy: "Войдите в аккаунт или откройте библиотеку без входа.", appStart: "Открыть библиотеку",
-    or: "или", telegram: "Войти через Telegram", guest: "Попробовать без входа", replay: "Смотреть историю Bookser", help: "Как читать с Bookser?",
+    appCopy: "Войдите через Apple или Google. Можно читать и без аккаунта.", appStart: "Читать без входа",
+    or: "или", guest: "Попробовать без входа", replay: "Смотреть историю Bookser", help: "Как читать с Bookser?",
     unavailable: "Озвучка пока недоступна. Вступление можно прочитать здесь.",
     signingIn: "Входим…",
   },
@@ -36,8 +35,8 @@ const labels = {
     transcript: "Кіріспені оқу",
     parent: "Алдымен ата-ана кіреді", parentCopy: "Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
     parentCopyApple: "Apple немесе Google арқылы кіріп, оқырманның аты мен жасын көрсет.",
-    appCopy: "Аккаунтыңызға кіріңіз немесе кітапхананы қонақ ретінде ашыңыз.", appStart: "Кітапхананы ашу",
-    or: "немесе", telegram: "Telegram арқылы кіру", guest: "Кірмей байқап көру", replay: "Bookser хикаясын көру", help: "Bookser-мен қалай оқимыз?",
+    appCopy: "Apple немесе Google арқылы кіріңіз. Аккаунтсыз да оқуға болады.", appStart: "Кірмей оқу",
+    or: "немесе", guest: "Кірмей байқап көру", replay: "Bookser хикаясын көру", help: "Bookser-мен қалай оқимыз?",
     unavailable: "Дыбыс әзірге қолжетімсіз. Кіріспені осы жерден оқи аласың.",
     signingIn: "Кіріп жатырмыз…",
   },
@@ -46,8 +45,8 @@ const labels = {
     transcript: "Read the introduction",
     parent: "Start with a parent", parentCopy: "Sign in with Google, then create a reader profile with a name and age.",
     parentCopyApple: "Sign in with Apple or Google, then create a reader profile with a name and age.",
-    appCopy: "Sign in or open your library as a guest.", appStart: "Open the library",
-    or: "or", telegram: "Sign in with Telegram", guest: "Try without signing in", replay: "Watch Bookser’s story", help: "How do I read with Bookser?",
+    appCopy: "Sign in with Apple or Google, or read as a guest.", appStart: "Read as a guest",
+    or: "or", guest: "Try without signing in", replay: "Watch Bookser’s story", help: "How do I read with Bookser?",
     unavailable: "Audio is temporarily unavailable. You can read the introduction here.",
     signingIn: "Signing you in…",
   },
@@ -59,13 +58,6 @@ function Sparks() {
     <path d="M26 44c2 8 4 10 12 12-8 2-10 4-12 12-2-8-4-10-12-12 8-2 10-4 12-12Z" />
     <path d="M176 22c1.5 6 3 7.5 9 9-6 1.5-7.5 3-9 9-1.5-6-3-7.5-9-9 6-1.5 7.5-3 9-9Z" />
     <circle cx="168" cy="104" r="4.5" /><circle cx="40" cy="112" r="3" />
-  </svg>;
-}
-
-function TelegramMark() {
-  return <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="12" fill="#2AABEE"/>
-    <path fill="#fff" d="M5.4 11.8l10.9-4.2c.5-.2 1 .1.8.9l-1.9 8.8c-.1.6-.5.8-1 .5l-2.8-2.1-1.4 1.3c-.2.2-.3.3-.6.3l.2-2.9 5.3-4.8c.2-.2-.1-.3-.4-.1l-6.5 4.1-2.8-.9c-.6-.2-.6-.6.2-.9z"/>
   </svg>;
 }
 
@@ -216,23 +208,20 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
               <p>{lines[language].intro}</p>
             </details>
           </> : <>
-            {/* Three tiers (design QA 2026-12-17): one gold primary, equal-width secondary buttons, quiet links.
-                In the app the family library opens without an account (local data), so it is the primary;
-                the sign-in buttons follow, Apple first, as large as Google (App Store 4.8, Apple HIG).
-                On the web the primary is Google, and the guest path sits under «или» as a full button. */}
+            {/* Native sign-in comes first, even when a web Services ID is unavailable. */}
             <div className="guide-welcome-buttons sign-in-stack" aria-busy={busy}>
               {isNativeApp
                 ? <>
-                  <button className="world-primary" data-primary disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
+                  <ProviderButtons apple language={language} busy={busy} login={login} primary />
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
-                  <ProviderButtons apple={apple} language={language} busy={busy} login={login} />
+                  <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
                 </>
                 : <>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}
                   {apple ? <ProviderButtons apple={apple} language={language} busy={busy} login={login} primary />
                     : <button className="world-primary" data-primary disabled={busy} onClick={() => void login("google")}>{PROFILE_COPY[language].google}</button>}
+                  <TelegramButton language={language} busy={busy} login={login} />
                   {!apple && <AppleAppHint language={language} />}
-                  {TELEGRAM_BOT_ID > 0 && <button className="sign-in-provider sign-in-telegram" disabled={busy} onClick={() => void login("telegram")}><TelegramMark />{c.telegram}</button>}
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
                   <button className="sign-in-provider sign-in-guest" disabled={busy} onClick={() => void loginAsGuest()}>{c.guest}</button>
                 </>}

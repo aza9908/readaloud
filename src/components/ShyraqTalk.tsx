@@ -407,7 +407,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   const canPractise = !practice && pool.length > 0 && ["greeting", "listening", "thinking", "speaking"].includes(session.state);
 
   return <div ref={root} className="shyraq-talk" role="dialog" aria-modal="true" aria-label={lines.title} lang={language}
-    data-state={showLaugh ? "speaking" : state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
+    data-state={state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
       <button type="button" className="shyraq-talk-art" aria-label={showLaugh ? lines.tapHint : playful ? tickleCopy[language].action : state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>

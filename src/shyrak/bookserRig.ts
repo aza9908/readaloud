@@ -67,6 +67,18 @@ export const RIG_W = geo.width, RIG_H = geo.height;
 /** Margin around the rig in the canvas (glow, hop, sway), as a fraction of the rig height. */
 export const RIG_PAD = 0.12;
 
+/** Render at Retina density without enlarging the original 1280-pixel body.
+ * An even face width keeps both offscreen blits centred on whole pixels. */
+export function rigPixels(height: number, dpr: number) {
+  const ratio = Math.min(dpr || 1, 3, RIG_H * (1 + 2 * RIG_PAD) / Math.max(1, height));
+  const canvasHeight = Math.max(32, Math.round(height * ratio));
+  const scale = Math.min(1, canvasHeight / (1 + 2 * RIG_PAD) / RIG_H);
+  const faceHeight = Math.ceil(RIG_H * scale);
+  const faceWidth = Math.ceil(RIG_W * scale / 2) * 2;
+  const variant: RigSize = faceHeight <= RIG_H * .375 ? "small" : "full";
+  return { ratio, canvasHeight, scale, faceHeight, faceWidth, variant };
+}
+
 const smooth = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -99,12 +111,12 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
 
   function size() {
     const r = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const h = Math.max(32, Math.round(r.height * dpr));
-    const w = Math.max(32, Math.round(r.width * dpr));
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; pick(); }
-    scale = (h / (1 + 2 * RIG_PAD)) / RIG_H;
-    const fw = Math.ceil(RIG_W * scale), fh = Math.ceil(RIG_H * scale);
+    const pixels = rigPixels(r.height, window.devicePixelRatio);
+    const w = Math.max(32, Math.round(r.width * pixels.ratio));
+    const { canvasHeight: h, faceWidth: fw, faceHeight: fh } = pixels;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    pick(pixels.variant);
+    scale = pixels.scale;
     if (face.width !== fw || face.height !== fh) {
       face.width = fw; face.height = fh;
       warp.width = fw + 2 * Math.ceil(fw * 0.06); warp.height = fh;
@@ -184,7 +196,7 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     fctx.globalCompositeOperation = "source-over";
   }
 
-  function drawFace(now: number, dt: number, f: FlameFrame) {
+  function drawFace(now: number, dt: number, f: BookserFrame) {
     if (!L) return;
     const s = scale;
     fctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -263,20 +275,27 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     // audio's formants), blended over ~65 ms (lips close in ~35 ms; at most ~12 shapes a second); between words it
     // settles into a gentle closed smile; otherwise the mood's resting smile from the picture.
     levelS = smooth(levelS, Math.min(1, level), level > levelS ? 1 / 0.08 : 1 / 0.2, dt);
-    const speakingNow = weight.speaking > 0.5;
-    if (speakingNow && voiceShape && level > 0.035) mouthPose(voiceShape, level, target);
+    const tickle = f.tickleFace?.amount ?? 0;
+    const speakingNow = weight.speaking > 0.5 || !!f.reply;
+    if (f.reply) mouthPose(f.reply.shape, f.reply.level, target);
+    else if (speakingNow && voiceShape && level > 0.035) mouthPose(voiceShape, level, target);
     else if (speakingNow && !voiceShape && level > 0.05) mouthPose(LOUDNESS, level, target);
     else if (speakingNow) { target.height = QUIET_MOUTH.height; target.width = QUIET_MOUTH.width; target.round = 0; }
     else {
       target.height = blend("mouth") * (1 - .24 * f.pride - .23 * f.wonder) + .28 * f.beat;
       target.width = 1 - .33 * f.wonder + .12 * f.pride + .1 * f.joy + .06 * f.laugh;
       target.round = f.wonder;
+      if (f.tickleFace) {
+        target.height += (1.06 + .32 * f.tickleFace.beat - target.height) * tickle;
+        target.width += (1.12 - target.width) * tickle;
+        target.round *= 1 - tickle;
+      }
     }
     stepPose(pose, target, dt, speakingNow);
     const m = geo.mouth;
     const w = m.w * pose.width, h = m.h * pose.height, x = m.x + (m.w - w) / 2, y = m.y + 2;
     // Let the smile relax between words. Never mask an audible vowel.
-    const concern = Math.min(1, f.frost + f.heat) * (speakingNow ? Math.max(0, 1 - levelS * 7) : 1);
+    const concern = Math.min(1, f.frost + f.heat) * (1 - tickle) * (speakingNow ? Math.max(0, 1 - levelS * 7) : 1);
     if (concern > .01) {
       fctx.lineCap = "round";
       fctx.strokeStyle = `rgba(97,48,45,${concern})`;
@@ -378,14 +397,12 @@ export function createRig(canvas: HTMLCanvasElement, opts: { small?: boolean; on
     if (!painted) { painted = true; opts.onPaint?.(); }
   }
 
-  // The small layers while his face is at most 384 device px tall, the full ones above.
-  function pick() {
-    const want: RigSize = canvas.getBoundingClientRect().height * Math.min(window.devicePixelRatio || 1, 2.5) / (1 + 2 * RIG_PAD) <= RIG_H * 0.375 ? "small" : "full";
+  function pick(want: RigSize) {
     if (want === variant) return;
     variant = want;
     void loadRig(want).then(l => { if (destroyed || variant !== want) return; L = l; size(); makeGlow(); if (!running) draw(performance.now(), 0); }).catch(() => {});
   }
-  pick();
+  size();
 
   return {
     lookAt(x, y) { gaze.target(x, y); },
