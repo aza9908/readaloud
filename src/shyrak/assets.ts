@@ -21,7 +21,7 @@ export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poste
 const revision = (name: string) => isNativeApp ? ""
   : name === "scene-forest" ? "?v=glow8"
   : name === "intro-story" ? "?v=story14"
-  : name === "narration" ? "?v=voice14b" : "";
+  : name === "narration" ? "?v=voice14" : "";
 const scene = (name: string, still = name): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
   hq: [BASE + name + "-1080.mp4" + revision(name)],

@@ -9,7 +9,6 @@ import { SHYRAK_ASSETS, resumePicture, saveSceneData, storySources } from "./ass
 import { WoodButton } from "./ui";
 import { captionAt, durationMs, boundaries, introFocus } from "./introTimeline";
 import "./shyrak.css";
-import "./introOpening.css";
 
 const ui = {
   ru: { title: "История Bookser", play: "Смотреть со звуком", silent: "Смотреть без звука", language: "Язык истории", resume: "Продолжить", pause: "Пауза", sound: "Включить голос", mute: "Выключить голос", again: "Сначала", retry: "Повторить", error: "Не удалось загрузить голос" },
@@ -39,6 +38,10 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const src = sources[index];
+  const showPicture = () => {
+    const video = film.current;
+    if (video && !video.seeking && !video.error && video.readyState >= 2) setVisible(true);
+  };
 
   const pause = useCallback(() => {
     ++generation.current;
@@ -73,9 +76,7 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const follow = useCallback(() => {
     const video = film.current, track = audio.current;
     if (!video || !track || track.paused || track.ended || video.error) return;
-    // Seeking while the decoder still has only metadata can discard its
-    // first pending frame on slow connections. Wait for actual picture data.
-    if (video.readyState >= 2 && !video.seeking) {
+    if (video.readyState >= 1 && !video.seeking) {
       // Rejoin after a stall. For small drift, nudge the silent picture, never the voice.
       const drift = track.currentTime - video.currentTime;
       if (Math.abs(drift) > .36) video.currentTime = track.currentTime;
@@ -86,13 +87,6 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
       if (error.name !== "AbortError" && film.current === video) setVisible(false);
     });
   }, []);
-  const showPicture = () => {
-    const video = film.current;
-    if (!video || video.error || video.readyState < 2) return;
-    // Catch up behind the still first, then reveal the synchronized frame.
-    follow();
-    if (!video.seeking) setVisible(true);
-  };
   useEffect(() => {
     const track = audio.current!;
     const video = film.current;
@@ -141,14 +135,11 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   };
   const chapter = caption.scene;
   const still = [...SHYRAK_ASSETS.intro, SHYRAK_ASSETS.introWindow, SHYRAK_ASSETS.forest][chapter];
-  const poster = <img src={still.poster} srcSet={saveData ? undefined : still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />;
   const showStart = mode === "blocked" || mode === "error" || mode === "paused";
   return <div className="sh-intro" role="dialog" aria-modal="true" aria-label={labels.title} lang={language}
     data-scene={chapter} onKeyDown={e => { if (e.key === "Escape") finish(); }}>
     <div className="sh-intro-film" aria-hidden="true">
-      {chapter === 0 && src
-        ? <div className="story-opening">{poster}</div>
-        : (!src || !visible) && poster}
+      {(!src || !visible) && <img src={still.poster} srcSet={saveData ? undefined : still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />}
       {src && <video key={src} ref={film} src={src} playsInline muted disablePictureInPicture preload="auto"
         data-visible={visible || undefined}
         onLoadedMetadata={e => { if (index > 0) resumePicture(e.currentTarget, audio.current?.currentTime ?? 0); }}
