@@ -72,7 +72,7 @@ jobs:
               json.dump(config, open(name, "w", encoding="utf-8"), ensure_ascii=False)
           PY
       - name: Fast reading benchmark
-        run: node speech/evaluation/fast-reading.mjs ${{ matrix.language }} /tmp/fast 72 | tee /tmp/built.log; grep BUILT /tmp/built.log | sed 's/%/%25/g; s/^/::notice title=audio ${{ matrix.language }}::/'
+        run: FAST_PACES=fast,faster,word,alone node speech/evaluation/fast-reading.mjs ${{ matrix.language }} /tmp/fast 72 | tee /tmp/built.log; grep BUILT /tmp/built.log | sed 's/%/%25/g; s/^/::notice title=audio ${{ matrix.language }}::/'
       - uses: actions/upload-artifact@v4
         with:
           name: fast-${{ matrix.language }}
@@ -167,7 +167,7 @@ jobs:
   same-runner:
     needs: audio
     runs-on: ubuntu-24.04
-    timeout-minutes: 170
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
@@ -199,7 +199,8 @@ jobs:
         env:
           LAT_LIMIT: 24
           LAT_CHUNK: 341
-          LAT_SETS: fluent-fast,fluent-faster,joined-fast,substitute,skip
+          # joined-word / joined-alone: beginners reading one word at a time (pauses 0.6-1.5 s / 2.5-3.5 s).
+          LAT_SETS: fluent-fast,fluent-faster,joined-fast,joined-word,joined-alone,substitute,skip
         run: |
           nproc
           l=${{ matrix.language }}

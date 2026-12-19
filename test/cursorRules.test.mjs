@@ -241,7 +241,7 @@ test("server engine: a word read right on the third phrase moves the cursor on",
 // ── Russian stuck-cursor patterns (owner, 2026-12-12: «русский опять курсор застревает») ──
 // Each case below comes from speech/evaluation/stuck-words.mjs on the scorecard's Russian pages
 // read word by word (Piper, GigaAM answers as the cursor received them).
-const off = { readOn: 0, ruReadOn: 0, functionWords: 0, ruSounds: 0, tinyMiss: 0, misreadOn: 0, phraseRetry: 0, partialMiss: 0 };
+const off = { passOn: 0, wordRun: 0, enReadOn: 0, emptyTiny: 0, readOn: 0, ruReadOn: 0, functionWords: 0, ruSounds: 0, tinyMiss: 0, misreadOn: 0, phraseRetry: 0, partialMiss: 0 };
 
 test("a word the server misheard, then the next word: the cursor follows instead of falling a word behind", () => {
   // «Перед ним был брод»: «ним» came back as «нет»; the reader went on to «был», then «брод».
