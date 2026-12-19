@@ -2,7 +2,7 @@ import { readingLight } from "@/shyrak/progress";
 import { shyrakShell } from "@/lib/shell";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 import { ShyrakReaderLayout, type ShyrakReaderProps } from "@/shyrak/ReaderLayout";
-import { revealWord } from "@/lib/readerViewport";
+import { respectManualScroll, revealWord } from "@/lib/readerViewport";
 import { resumeWord } from "@/lib/readingEdition";
 import { readerIllustrationBand } from "@/lib/ageIllustrations";
 import { IllustrationAgeProvider } from "@/components/IllustrationAge";
@@ -67,10 +67,11 @@ import { ShyraqQuestions, type ChapterResult } from "@/components/ShyraqQuestion
 import type { RetellGrade } from "@/lib/retell";
 import { bookSource, LICENSE_NAME } from "@/lib/bookCredits";
 import { readerTypeSize, saveReaderTypeSize } from "@/lib/readerSettings";
-import { bookStressFor, glossaryFor, glossaryIndex, glossaryKey, glossarySpeech } from "@/lib/glossary";
+import { bookStressFor, glossarySpeech } from "@/lib/glossary";
+import { useWordMeaning } from "@/hooks/useWordMeaning";
 import { tappedPronunciation } from "@/lib/practicePronunciation";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
-import { GlossaryBubble, type GlossaryTarget } from "@/components/GlossaryBubble";
+import { GlossaryBubble } from "@/components/GlossaryBubble";
 import { LOAD_COPY, READER_COPY, engineText } from "@/lib/readerCopy";
 import { BADGE_COPY } from "@/lib/childCopy";
 
@@ -128,6 +129,7 @@ function ReadingSessionPage() {
   const bookId = params?.bookId ?? "";
   const profileId = new URLSearchParams(search).get("profile") ?? "";
 
+  useEffect(respectManualScroll, [bookId, profileId]);
   useEffect(() => { window.scrollTo(0, 0); }, [bookId, profileId]);
 
   const [loadError, setLoadError] = useState<"" | "link" | "missing" | "network">("");
@@ -152,10 +154,6 @@ function ReadingSessionPage() {
   function adjustType(delta: number) {
     setFontSizePx(saveReaderTypeSize(deviceStore(), profileId, band ?? "8-9", fontSizePx + delta));
   }
-  // Words a child may not know: dotted underline, a tap opens the meaning.
-  const glossIndex = useMemo(() => glossaryIndex(book ? glossaryFor(book) : []), [book]);
-  const glossKeys = useMemo(() => new Set(glossIndex.keys()), [glossIndex]);
-  const [gloss, setGloss] = useState<GlossaryTarget | null>(null);
   // Russian stress marks for the voice only (never shown): homographs, rare words, names.
   const narrationStress = useMemo(() => bookStressTable(book ? bookStressFor(book) : undefined), [book]);
   const [resumePrompt, setResumePrompt] = useState<{
@@ -321,6 +319,7 @@ function ReadingSessionPage() {
     const perPara = paras.map((p) => p.split(/\s+/).filter(Boolean));
     return { words: perPara.flat(), paragraphSizes: perPara.map((w) => w.length) };
   }, [pageContent, pageIndex]);
+  const { gloss, glossKeys, openGloss, closeGloss } = useWordMeaning(book, pageIndex, words);
 
   // ── Persistence: throttled autosave + incremental aggregates ──
   const pageIndexRef = useRef(pageIndex);
@@ -723,7 +722,7 @@ function ReadingSessionPage() {
   useEffect(() => { if (guidePlaying && pageDone) spokeAfterDone.current = true; }, [guidePlaying, pageDone]);
   useEffect(() => {
     // Not while a dialog is open (retelling, Shyraq's chat, a scene, the word sheet).
-    if (!pageDone || finished || practice || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || guidePlaying) return;
+    if (!pageDone || finished || practice || retellFor || finishStep || sceneOpen || shyraqOpen || talk || tricky || wallet || heroShop || gloss || guidePlaying) return;
     const page = pageIndexRef.current;
     const since = Date.now();
     // Never sooner than AUTO_TURN_MS after the page was done (as before), and when Shyraq spoke,
@@ -742,7 +741,7 @@ function ReadingSessionPage() {
     };
     timer = window.setTimeout(turn, wait);
     return () => clearTimeout(timer);
-  }, [pageDone, finished, practice, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying]);
+  }, [pageDone, finished, practice, retellFor, finishStep, sceneOpen, shyraqOpen, talk, tricky, wallet, heroShop, guidePlaying, gloss]);
   useEffect(() => {
     if (!autoResume.current) return;
     autoResume.current = false;
@@ -755,6 +754,7 @@ function ReadingSessionPage() {
   useEffect(() => { if (reader.isListening) micGranted.current = true; }, [reader.isListening]);
 
   function startReading() {
+    closeGloss();
     activateGuide();
     stopGuide();
     setGuideMessage(null);
@@ -777,14 +777,13 @@ function ReadingSessionPage() {
     if (status === "unavailable") setGuideError(true);
   }, [activateGuide, book, playGuide, speechServiceEnabled, words, narrationStress]);
 
-  const openGloss = useCallback((index: number, element: HTMLElement) => {
-    const entry = glossIndex.get(glossaryKey(words[index] ?? ""));
-    if (!entry) return;
-    const { top, bottom, left, width } = element.getBoundingClientRect();
-    setGloss({ index, word: words[index], entry, rect: { top, bottom, left, width } });
-  }, [glossIndex, words]);
-  const closeGloss = useCallback(() => setGloss(null), []);
-  useEffect(() => setGloss(null), [pageIndex]);
+  const explainWord = useCallback((index: number, element: HTMLElement) => {
+    // A lookup is not reading practice. Stop listening before the spoken
+    // word starts, without seeking or awarding anything for the tap.
+    const live = readerRef.current;
+    if (live.isListening || live.isStarting) live.pause();
+    openGloss(index, element);
+  }, [openGloss]);
 
   const hoverWord = useCallback((index: number) => {
     // The pointer can stay over a word while the microphone opens or the text
@@ -850,7 +849,7 @@ function ReadingSessionPage() {
     const el = index === null ? null : document.querySelector<HTMLElement>(`.reading-canvas [data-word-index="${index}"]`);
     el?.classList.add("word-narrated");
     narrated.current = el;
-    if (el) revealWord(el);
+    if (el) revealWord(el, true);
   }, []);
 
   async function listenToPage() {
@@ -1074,10 +1073,11 @@ function ReadingSessionPage() {
   const surfaceEl = <ReadingSurface key={`text-${pageIndex}`} language={book.language} guideLanguage={guideLanguage} words={words} paragraphSizes={paragraphSizes}
           registerWordEl={reader.registerWordEl} fontSizePx={shownFontPx} spokenIndex={spokenWord?.index ?? null}
           onWord={speechServiceEnabled && !finished ? pronounceWord : undefined}
-          glossary={glossKeys} onGloss={glossKeys.size ? openGloss : undefined} band={band}
-          onHoverWord={speechServiceEnabled && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />;
-  const glossEl = gloss && <GlossaryBubble target={gloss} language={book.language} guideLanguage={guideLanguage} playing={guidePlaying} close={closeGloss}
-          listen={speechServiceEnabled ? () => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, gloss.entry, book.language), book.language, narrationStress) }]); } : undefined} />;
+          glossary={glossKeys} onGloss={explainWord} band={band}
+          onHoverWord={speechServiceEnabled && !gloss && !reader.isListening && !reader.isStarting && !finished && !sceneOpen && !shyraqOpen && !talk && !retellFor && !finishStep && !resumePrompt && practiceIndex === null ? hoverWord : undefined} />;
+  const glossEl = gloss && <GlossaryBubble target={gloss} language={book.language} playing={guidePlaying} close={closeGloss}
+          retry={() => openGloss(gloss.index, gloss.anchor)}
+          listen={speechServiceEnabled ? entry => { reader.pause(); void playShyraq([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, entry, book.language), book.language, narrationStress) }]); } : undefined} />;
   const sceneEl = illustrations[pageIndex] && <StoryScene key={`art-${pageIndex}`} picture={illustrations[pageIndex]} guideLanguage={guideLanguage}
           onExplore={changeScene} playing={guidePlaying} subscribeVoiceLevel={subscribeVoiceLevel}
           narrate={speechServiceEnabled ? narrateScene : undefined} stop={stopGuide} />;
@@ -1173,7 +1173,7 @@ function ReadingSessionPage() {
           <button className="reader-bookmark reader-tile" aria-label={ui.stopTitle} title={ui.stopTitle} onClick={stopAndExit} disabled={savingExit}>
             <Bookmark size={24} aria-hidden="true" /><span>{ui.stop}</span>
           </button>
-          <GuideSettingsButton
+          <GuideSettingsButton inMenu={shyrakShell}
             practice={profile.id === profileId && canUseGradeFour(profile.age) ? {
               label: skillsCopy[guideLanguage].practice + " · " + skillsCopy[guideLanguage].duration,
               open: () => { reader.pause(); stopGuide(); setPractice(true); },

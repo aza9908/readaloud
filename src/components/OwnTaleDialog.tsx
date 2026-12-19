@@ -106,6 +106,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const rightsFromWiki = useRef(false);
   const [note, setNote] = useState<Note>(null);
   const [reading, setReading] = useState(false);
+  const [mixedPdf, setMixedPdf] = useState<{ file: File; pages: string[] } | null>(null);
   const [blocked, setBlocked] = useState(false);
 
   const [query, setQuery] = useState("");
@@ -145,6 +146,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }, [raw, languageAuto]);
 
   const takeText = (text: string, suggestedTitle: string, message: Note) => {
+    setMixedPdf(null);
     setRaw(text);
     setLanguageAuto(true);
     setBlocked(false);
@@ -154,6 +156,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   };
 
   async function readFile(file: File) {
+    if (reading || ocrBusy) return;
+    setMixedPdf(null);
     if (file.size > MAX_FILE_MB * 1024 * 1024) { setNote({ tone: "bad", text: m.fileTooBig(MAX_FILE_MB) }); return; }
     setReading(true);
     setNote({ tone: "info", text: c.fileReading });
@@ -162,9 +166,20 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       if (result.noTextLayer && ownTaleServer) { await scannedPdf(file); return; }
       if (result.noTextLayer) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
       if (!result.text.trim()) { setNote({ tone: "bad", text: c.fileFailed }); return; }
-      takeText(result.text, result.suggestedTitle, { tone: "good", text: c.fileRead(countWords(result.text)) });
-    } catch {
-      setNote({ tone: "bad", text: c.fileFailed });
+      const pages = result.pdfPages;
+      const partial = pages && result.pageCount && result.pageCount > pages.length;
+      takeText(result.text, result.suggestedTitle, partial
+        ? { tone: "info", text: m.pdfPartial(pages.length, result.pageCount!) }
+        : { tone: "good", text: c.fileRead(countWords(result.text)) });
+      // A scanned chapter can follow a perfectly readable title page.
+      // Let the reader choose whether to send only the missing pages for OCR.
+      if (ownTaleServer && pages?.includes("") && !partial && pages.length <= MAX_PHOTO_PAGES - shots.length) {
+        setMixedPdf({ file, pages });
+      }
+    } catch (error) {
+      const reason = (error as { name?: string })?.name;
+      setNote({ tone: "bad", text: reason === "PasswordException" ? m.pdfLocked
+        : reason === "InvalidPDFException" ? m.pdfBroken : c.fileFailed });
     } finally {
       setReading(false);
     }
@@ -186,16 +201,24 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   /** A PDF of page pictures goes the photo way: its pages rendered, shrunk and read like photos. */
-  async function scannedPdf(file: File) {
+  async function scannedPdf(file: File, pages?: string[]) {
     const added: Shot[] = [];
     const room = MAX_PHOTO_PAGES - shots.length;
-    const total = await pdfPagePictures(file, room, async canvas => { added.push(newShot(await shrinkPhoto(canvas))); });
+    if (room <= 0) { setNote({ tone: "bad", text: m.tooManyPhotos(MAX_PHOTO_PAGES) }); return; }
+    const total = await pdfPagePictures(file, room, async (canvas, index) => {
+      if (!top.current) throw new Error("closed");
+      const shot = newShot(await shrinkPhoto(canvas));
+      const text = pages?.[index];
+      added.push(text ? { ...shot, state: "done", text } : shot);
+    });
+    if (!top.current) return;
     if (!added.length) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
     setShots(current => [...current, ...added]);
     setSource("photo");
+    setMixedPdf(null);
     setNote(null);
-    setPhotoNote({ tone: total > room ? "bad" : "info", text: m.scanned(added.length) + (total > room ? " " + m.tooManyPhotos(MAX_PHOTO_PAGES) : "") });
-    if (!title.trim()) setTitle(file.name.replace(/\.pdf$/i, "").replace(/[_]+/g, " ").slice(0, 120));
+    setPhotoNote({ tone: total > room ? "bad" : "info", text: m.scanned(added.filter(shot => shot.state === "waiting").length) + (total > room ? " " + m.tooManyPhotos(MAX_PHOTO_PAGES) : "") });
+    if (!title.trim()) setTitle(file.name.trim().replace(/\.pdf$/i, "").replace(/[_]+/g, " ").slice(0, 120));
     void readShots([...shots, ...added]);
   }
 
@@ -214,7 +237,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     if (ocrBusy) return;
     const todo = list.filter(shot => shot.state === "waiting" || shot.state === "failed");
     let stop: string | null = null;
-    for (let i = 0; i < todo.length && !stop; i++) {
+    for (let i = 0; i < todo.length && !stop && top.current; i++) {
       const shot = todo[i];
       setOcrBusy({ at: i + 1, of: todo.length });
       setShots(current => current.map(item => item.id === shot.id ? { ...item, state: "reading" } : item));
@@ -433,7 +456,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
 
         <div className="language-choices tale-sources" role="group" aria-label={c.sources}>
           {([...(ownTaleServer ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>
-            <button key={id} type="button" aria-pressed={source === id} onClick={() => setSource(id)}>
+            <button key={id} type="button" disabled={reading || !!ocrBusy} aria-pressed={source === id} onClick={() => setSource(id)}>
               <Icon size={18} strokeWidth={2.4} aria-hidden="true" />{label}
             </button>)}
         </div>
@@ -484,7 +507,11 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
           </button>
           <p className="tale-hint">{ownTaleServer ? m.fileHint : c.fileHint}</p>
           <input ref={fileInput} type="file" accept={ACCEPTED_FILE_TYPES} className="hidden" aria-label={c.fileTitle}
-            onChange={event => { const file = event.target.files?.[0]; if (file) void readFile(file); event.target.value = ""; }} />
+            onChange={event => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              if (file) void readFile(file).finally(() => { input.value = ""; });
+            }} />
         </div>}
 
         {source === "wiki" && <form className="tale-wiki" onSubmit={event => { event.preventDefault(); void searchWiki(); }}>
@@ -506,9 +533,19 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         {note && <p className="tale-note" data-tone={note.tone} role={note.tone === "bad" ? "alert" : "status"}>{note.text}</p>}
 
         {source === "text" && <div className="tale-field">
+          {mixedPdf && mixedPdf.pages.length <= MAX_PHOTO_PAGES - shots.length && <button type="button" className="btn-ghost w-full" disabled={reading}
+            onClick={() => {
+              setReading(true);
+              void scannedPdf(mixedPdf.file, mixedPdf.pages)
+                .catch(() => setNote({ tone: "bad", text: c.fileFailed }))
+                .finally(() => setReading(false));
+            }}>
+            {reading ? c.fileReading : m.pdfMissing(mixedPdf.pages.filter(page => !page).length)}
+          </button>}
           <label className="tale-label" htmlFor="tale-text">{c.textLabel}</label>
-          <textarea id="tale-text" className="input tale-textarea" placeholder={c.textPlaceholder} value={raw}
+          <textarea id="tale-text" className="input tale-textarea" placeholder={c.textPlaceholder} value={raw} readOnly={reading}
             onChange={event => {
+              setMixedPdf(null);
               setRaw(event.target.value);
               setBlocked(false);
               setNote(null);
@@ -543,7 +580,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <p className="tale-privacy"><ShieldCheck size={18} strokeWidth={2.4} aria-hidden="true" />{c.privacy}</p>
 
         <div className="tale-actions">
-          <button type="button" className="btn-primary w-full" disabled={!textReady} onClick={toPages}>
+          <button type="button" className="btn-primary w-full" disabled={!textReady || reading} onClick={toPages}>
             {c.next}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
           </button>
         </div>

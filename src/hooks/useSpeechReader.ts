@@ -167,7 +167,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       if (!listeningRef.current) return;
       const current = currentElRef.current;
       if (!current || !current.isConnected) return;
-      revealWord(current);
+      revealWord(current, true);
     });
   }, []);
   const pageDoneRef = useRef(false);

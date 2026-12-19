@@ -10,6 +10,9 @@ import { BookserIcon, LanguageMark } from "@/components/BookserIcon";
 import { ReadingMetrics, AchievementBadge } from "@/components/ReadingMetrics";
 import { SectionHeader } from "@/components/RoomControls";
 import { useAuth } from "@/hooks/useAuth";
+import { ProviderButtons } from "@/components/ProviderButtons";
+import { isIOSApp } from "@/lib/platform";
+import { passEntry } from "@/shyrak/state";
 import { getAchievements, watchReadingSessions } from "@/lib/firestore";
 import { badgeById } from "@/lib/achievements";
 import {
@@ -37,7 +40,8 @@ export default function DashboardPage() {
   const c = PARENT_COPY[language];
   const languages = LIBRARY_COPY[language].languages;
   const fmtDuration = (ms: number) => ms < 1000 ? "—" : durationText(language, ms);
-  const { user } = useAuth();
+  const auth = useAuth();
+  const { user } = auth;
   const [, navigate] = useLocation();
   const { profiles: family } = useFamilyReaders();
   const profiles = family ?? [];
@@ -56,7 +60,7 @@ export default function DashboardPage() {
    * кода, снимается после минуты в фоне и при открытии профиля ребёнка.
    * Держим в памяти, а не в localStorage: закрыл вкладку, и код нужен снова.
    */
-  const { unlocked } = useParentAccess();
+  const { unlocked, lock } = useParentAccess();
 
   useEffect(() => {
     if (!unlocked || !user || !selected) return;
@@ -98,6 +102,23 @@ export default function DashboardPage() {
         </button>
       </div>
       {billingOpen && <SubscriptionCard uid={user.uid} />}
+
+      {isIOSApp && !billingOpen && "families" in auth && (
+        <section className="ios-family-login" aria-labelledby="family-account-title">
+          <h2 id="family-account-title">{user.isAnonymous
+            ? { ru: "Войти в семейный аккаунт", kk: "Отбасылық аккаунтқа кіру", en: "Sign in to your family account" }[language]
+            : { ru: "Сменить аккаунт", kk: "Аккаунтты ауыстыру", en: "Switch accounts" }[language]}</h2>
+          <div className="sign-in-stack guest-sign-in" aria-busy={auth.busy}>
+            <ProviderButtons apple language={language} busy={auth.busy}
+              login={provider => auth.login(provider, () => {
+                lock();
+                passEntry();
+                navigate("/profiles", { replace: true });
+              })} />
+          </div>
+          {auth.error && <p role="alert">{auth.error}</p>}
+        </section>
+      )}
 
       {!billingOpen && profiles.length > 1 && (
         <div className="reader-tabs" role="group" aria-label={c.readers}>

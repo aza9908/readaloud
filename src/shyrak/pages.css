@@ -6,6 +6,7 @@
 
 html[data-shell="shyrak"][data-child] {
   --sh-page-pad: clamp(16px, 4vw, 32px);
+  --sh-nav-width: 28rem;
   --sh-line: #4a3020;
   --sh-card: #1b120c;
   --sh-card-edge: #3e2817;
@@ -132,8 +133,10 @@ html[data-shell="shyrak"][data-child] .library-dock > :is(a, button)::after { co
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); column-gap: 24px;
   }
   .library-shelf > :not(.library-tools, .sh-shelf-switch) { grid-column: 1 / -1; }
-  html[data-shell="shyrak"][data-child] .library-shelf > .library-tools { align-self: start; margin-bottom: 20px; }
+  html[data-shell="shyrak"][data-child] .library-shelf > .library-tools { margin-bottom: 20px; }
   .library-shelf > .sh-shelf-switch { margin: 0 0 20px; }
+  /* Both button groups share a baseline even if a translated topic wraps. */
+  html[data-shell="shyrak"][data-child] .library-tools .language-choices button { height: auto; }
 }
 html[data-shell="shyrak"][data-child] .library-shell .book-feed {
   --feed-gutter: var(--sh-page-pad);
@@ -257,6 +260,10 @@ html[data-shell="shyrak"][data-child] .book-grid .shelf-read-cue { margin-top: a
   flex: none; gap: 4px; padding-inline: 6px; white-space: nowrap; line-height: 1.2;
 }
 .profile-shell .reader-collection { padding-inline: 0; }
+.profile-shell .profile-grid { --portrait-size: 4.75rem; gap: 12px; }
+.profile-shell .reader-portrait { width: var(--portrait-size); height: var(--portrait-size); }
+/* The plus stays compact but its centre and the label line up with each reader. */
+.profile-shell .add-portrait { margin-inline: calc((var(--portrait-size) - 3.25rem) / 2); }
 .profile-shell .reader-ticket { gap: 12px; padding: 12px; }
 .profile-shell .ticket-meta { font-size: .875rem; line-height: 1.25; gap: 4px 10px; }
 .profile-shell .ticket-meta > span { white-space: nowrap; gap: 4px; }
@@ -271,7 +278,7 @@ html[data-shell="shyrak"][data-child] .book-grid .shelf-read-cue { margin-top: a
 @media (max-width: 359px) {
   .profile-shell .bar-actions .bar-link svg { display: none; }
   .profile-shell .reader-ticket { gap: 8px; padding-inline: 8px; }
-  .profile-shell .reader-portrait { width: 60px; height: 60px; }
+  .profile-shell .profile-grid { --portrait-size: 60px; }
   .profile-shell .reader-portrait > * { max-width: 100%; max-height: 60px; }
   .profile-shell .ticket-meta { gap: 4px 8px; font-size: .8125rem; }
 }

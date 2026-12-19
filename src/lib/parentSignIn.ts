@@ -138,32 +138,56 @@ export async function firebaseProof(provider: "google" | "apple"): Promise<{ use
   catch (error) { done(); throw error; }
 }
 
-type TelegramWidget = { Login: { auth: (options: { bot_id: number; request_access?: string; lang?: string }, callback: (user: TelegramProof | false) => void) => void } };
+type TelegramWidget = { Login: { auth: (options: { bot_id: number; lang?: string }, callback: (user: TelegramProof | false) => void) => void } };
 let widget: Promise<TelegramWidget> | undefined;
 
+function telegramWidget() {
+  const api = (window as unknown as { Telegram?: TelegramWidget }).Telegram;
+  return api?.Login?.auth ? api : undefined;
+}
+
 function loadTelegram(): Promise<TelegramWidget> {
-  const ready = (window as unknown as { Telegram?: TelegramWidget }).Telegram;
-  if (ready?.Login) return Promise.resolve(ready);
-  widget ??= new Promise((resolve, reject) => {
+  const ready = telegramWidget();
+  if (ready) return Promise.resolve(ready);
+  widget ??= new Promise<TelegramWidget>((resolve, reject) => {
     const script = document.createElement("script");
     script.src = "https://telegram.org/js/telegram-widget.js?22";
     script.async = true;
-    script.onload = () => {
-      const loaded = (window as unknown as { Telegram?: TelegramWidget }).Telegram;
-      if (loaded?.Login) resolve(loaded); else reject(new Error("telegram-unavailable"));
+    const fail = () => {
+      clearTimeout(timer);
+      script.remove();
+      reject(new Error("telegram-unavailable"));
     };
-    script.onerror = () => { widget = undefined; reject(new Error("telegram-unavailable")); };
+    const timer = setTimeout(fail, 12000);
+    script.onload = () => {
+      clearTimeout(timer);
+      const loaded = telegramWidget();
+      if (loaded) resolve(loaded); else fail();
+    };
+    script.onerror = fail;
     document.head.append(script);
+  }).catch(error => {
+    widget = undefined;
+    throw error;
   });
   return widget;
 }
 
+/** Start loading on intent, so the tap can open Telegram synchronously on Safari. */
+export function prepareTelegram() {
+  if (!isNativeApp && TELEGRAM_BOT_ID) void loadTelegram().catch(() => {});
+}
+
 /** Opens Telegram's own confirmation window. Resolves null if the parent closes it. */
 export async function telegramProof(): Promise<TelegramProof | null> {
-  if (!TELEGRAM_BOT_ID) throw new Error("telegram-unavailable");
-  const telegram = await loadTelegram();
-  return new Promise(resolve => telegram.Login.auth(
-    { bot_id: TELEGRAM_BOT_ID, request_access: "write", lang: document.documentElement.lang || "ru" },
-    user => resolve(user || null),
-  ));
+  if (!TELEGRAM_BOT_ID || isNativeApp) throw new Error("telegram-unavailable");
+  const telegram = telegramWidget() ?? await loadTelegram();
+  let timer: ReturnType<typeof setTimeout>;
+  return new Promise<TelegramProof | null>((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("telegram-timeout")), 120000);
+    telegram.Login.auth(
+      { bot_id: TELEGRAM_BOT_ID, lang: document.documentElement.lang || "ru" },
+      user => resolve(user || null),
+    );
+  }).finally(() => clearTimeout(timer));
 }

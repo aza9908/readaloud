@@ -1,9 +1,11 @@
-import { createFlameMotion, type ConversationFlame, type FlameCue, type FlameFrame } from "../lib/flameResponse";
+import { createFlameMotion, createTickleFace, type ConversationFlame, type FlameCue, type Tickle } from "../lib/flameResponse";
+import type { VoiceShape } from "../lib/guideArticulation";
 import type { ShyraqMood } from "../lib/shyraqMotion";
 
 export type ExpressionInput = {
   mood?: ShyraqMood;
   cue?: FlameCue;
+  tickle?: () => { touch: Tickle; elapsed: number; reply?: { level: number; shape: VoiceShape } } | undefined;
   conversation?: ConversationFlame;
   listeningLevel?: { readonly current: number };
   /** A steady reward for reading, independent of microphone loudness. */
@@ -12,7 +14,7 @@ export type ExpressionInput = {
 
 export const unitLight = (value = 0) => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 
-// An explicit reaction (including a tickle) wins over a sentence's delivery.
+// Only an explicit emotional reaction can override the conversation palette.
 // A calm voice can accompany a red flame, a gentle one an icy flame.
 export function expressionCue({ cue, conversation, mood }: ExpressionInput, tone?: ShyraqMood): FlameCue {
   if (cue) return cue;
@@ -30,6 +32,7 @@ export type BookserFrame = ReturnType<ReturnType<typeof createExpression>>;
 /** A voice in the room changes the gaze and tips. Only the guide drives lip sync. */
 export function createExpression() {
   const motion = createFlameMotion(false); // Volume alone cannot signal anger or disappointment.
+  const reactToTouch = createTickleFace();
   let light = 0;
   return (input: ExpressionInput, tone: ShyraqMood | undefined, speaking: number, dt: number) => {
     const cue = expressionCue(input, tone);
@@ -37,17 +40,20 @@ export function createExpression() {
     const pitch = input.conversation?.pitch ?? 0;
     const frame = motion({ cue, energy, pitch }, unitLight(speaking), dt, false, false);
     light += (unitLight(input.readingLight) - light) * (1 - Math.exp(-dt * 2.5));
-    return { ...frame, light };
+    const touch = input.tickle?.();
+    const tickleFace = reactToTouch(touch?.touch, touch?.elapsed ?? 0, !!touch, dt);
+    return { ...frame, light, tickleFace, reply: touch?.reply };
   };
 }
 
 /** Per-eye controls in eye radii. The renderer mirrors the tilt for the right eye. */
-export function expressionEyes(f: FlameFrame) {
+export function expressionEyes(f: BookserFrame) {
+  const tickle = f.tickleFace?.amount ?? 0;
   const smile = f.laugh * (.5 + .36 * f.beat);
   return {
-    tilt: f.heat * .52 - f.frost * .42,
-    upper: Math.min(.68, f.heat * .39 + f.frost * .32 + f.laugh * (.2 + .36 * f.beat)),
-    lower: Math.min(.91, smile + f.heat * .04),
+    tilt: (f.heat * .52 - f.frost * .42) * (1 - tickle),
+    upper: Math.min(.68, f.heat * .39 + f.frost * .32 + f.laugh * (.2 + .36 * f.beat) + tickle * (.2 + .36 * (f.tickleFace?.beat ?? 0))),
+    lower: Math.min(.91, smile + f.heat * .04 + tickle * (.5 + .36 * (f.tickleFace?.beat ?? 0))),
     pupil: 1 + f.wonder * .22 + f.joy * .12 + f.frost * .09 - f.heat * .08,
     // The eyes of a proud Bookser lift together. Sad eyes look down.
     gazeY: f.frost * .59 - f.pride * .42 - f.wonder * .22 - f.tilt * .26,

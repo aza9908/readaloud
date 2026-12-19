@@ -2,13 +2,62 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createGaze, pupilOffset } from "../src/shyrak/bookserGaze.ts";
-import { SHYRAK_ASSETS, videoSources, storyProfile } from "../src/shyrak/assets.ts";
+import { SHYRAK_ASSETS, videoSources, storyProfile, resumePicture, saveSceneData } from "../src/shyrak/assets.ts";
+import { rigPixels, RIG_H, RIG_W } from "../src/shyrak/bookserRig.ts";
 
 const { forest, intro, introWindow } = SHYRAK_ASSETS;
 const supported = (...codecs) => ({
   canPlayType: type => codecs.some(codec => type === `video/mp4; codecs="${codec}"`) ? "probably" : "",
 });
 const all = supported("hvc1.2.4.L150.90", "avc1.640032", "avc1.640028", "avc1.64001F");
+
+test("both HEVC tiers and a generic WebKit probe retain a single bundled AVC fallback", () => {
+  for (const codec of ["hvc1.2.4.H150.90", "hvc1.2.4.L150.90", "hvc1"]) {
+    for (const scene of [forest, SHYRAK_ASSETS.story]) {
+      assert.deepEqual(videoSources(scene, "ios", supported(codec)), [...scene.uhd, ...scene.hq]);
+    }
+  }
+  assert.equal(storyProfile(350, 3, undefined, false, 800), "uhd");
+  assert.equal(storyProfile(350, 3, { saveData: true }, false, 800), "lite");
+});
+
+test("data saving blocks heavier web retries and large posters even after a failed decoder", t => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { connection: { saveData: true } } });
+  t.after(() => old ? Object.defineProperty(globalThis, "navigator", old) : delete globalThis.navigator);
+  assert.equal(saveSceneData(), true);
+  for (const scene of [forest, SHYRAK_ASSETS.story]) {
+    assert.deepEqual(videoSources(scene, "uhd", all), scene.lite);
+    assert.deepEqual(videoSources(scene, "lite", supported("avc1.640028", "avc1.640032")), []);
+    assert.deepEqual(videoSources(scene, "ios", all), [...scene.uhd, ...scene.hq]);
+  }
+});
+
+test("a replacement stream picks up the current loop or narration position", () => {
+  for (const time of [4.2, 22.5]) {
+    const video = { duration: time + 1, currentTime: 0 };
+    resumePicture(video, time);
+    assert.equal(video.currentTime, time);
+    for (const invalid of [NaN, Infinity, -1, video.duration, video.duration + 1]) {
+      resumePicture(video, invalid);
+      assert.equal(video.currentTime, time);
+    }
+  }
+});
+
+test("Retina avatars use one pixel grid for texture choice, body and eyes", () => {
+  assert.equal(rigPixels(210, 2).variant, "small");
+  assert.equal(rigPixels(210, 3).variant, "full");
+  assert.equal(rigPixels(210, 3).canvasHeight, 630);
+  for (const height of [32, 110.5, 211, 257, 600, 960]) {
+    for (const dpr of [1, 1.5, 2, 3, 4]) {
+      const pixels = rigPixels(height, dpr);
+      assert.equal(pixels.faceWidth % 2, 0);
+      assert.ok(pixels.faceWidth <= RIG_W && pixels.faceHeight <= RIG_H);
+      assert.ok(pixels.ratio <= 3);
+    }
+  }
+});
 
 test("iOS tries the full forest and retains the bundled H.264 fallback, never the web-only 720p file", () => {
   for (const scene of [forest, ...intro]) {
@@ -113,7 +162,7 @@ function movieClock(file) {
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const url = SHYRAK_ASSETS.narration(lang);
-    assert.match(url, /\.m4a\?v=voice13$/);
+    assert.match(url, /\.m4a\?v=voice14$/);
     assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
     const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);

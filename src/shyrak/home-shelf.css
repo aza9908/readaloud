@@ -65,14 +65,18 @@
   .shyrak-home .sh-modes { flex-direction: row; }
 }
 @media (orientation: landscape) and (min-width: 560px) {
+  .shyrak-home {
+    --home-panel-start: 59vw;
+    --home-panel-end: 16px;
+  }
   .shyrak-home .sh-side {
-    inset: max(156px, 22svh) max(16px, env(safe-area-inset-right)) calc(110px + env(safe-area-inset-bottom)) 59vw;
+    inset: max(156px, 22svh) var(--home-panel-end) calc(110px + env(safe-area-inset-bottom)) var(--home-panel-start);
     justify-content: center;
-    max-width: 28rem;
+    max-width: var(--sh-nav-width);
     margin-inline: auto;
   }
   .shyrak-home .sh-side > .sh-read-next { flex-grow: 0; }
-  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-side { left: 59vw; }
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-side { left: var(--home-panel-start); }
   .shyrak-home .sh-says { bottom: max(var(--home-gutter), var(--pad-b)); left: max(var(--home-gutter), var(--pad-l)); }
 }
 @media (orientation: landscape) and (max-height: 720px) {
@@ -83,10 +87,10 @@
   .shyrak-home .sh-book { gap: 10px; }
 }
 @media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  .shyrak-home { --home-panel-start: 52vw; }
   html[data-shell="shyrak"][data-child] .shyrak-home .sh-side {
     top: 124px;
     bottom: calc(72px + env(safe-area-inset-bottom));
-    left: 52vw;
     gap: 8px;
   }
   .shyrak-home .sh-book { grid-template-columns: 22% 1fr; }
@@ -98,16 +102,22 @@
 @media (orientation: portrait), (max-width: 559px) {
   .shyrak-home {
     --scene-h: min(38svh, max(162px, calc(100svh - 400px - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+    --pad-l: var(--sh-page-pad);
+    --pad-r: var(--sh-page-pad);
+  }
+  /* The book, its actions and the three tabs follow one column below the scene. */
+  .shyrak-home :is(.sh-side, .sh-navigation) {
+    width: min(var(--sh-nav-width), 100% - var(--pad-l) - var(--pad-r));
+    margin-inline: auto;
   }
   .shyrak-home .sh-navigation {
     position: relative;
     order: 4;
     inset: auto;
-    width: calc(100% - 24px);
     margin-block: 10px max(12px, env(safe-area-inset-bottom));
   }
   .shyrak-home .sh-modes { top: calc(100% + 68px); }
-  .shyrak-home .sh-side { justify-content: center; margin-inline: auto; width: min(100%, 30rem); flex: 1 0 auto; }
+  .shyrak-home .sh-side { justify-content: center; padding-inline: 0; flex: 1 0 auto; }
   .shyrak-home .sh-side > .sh-read-next { flex-grow: 0; }
   .shyrak-home .sh-preview { -webkit-line-clamp: 2; }
   .shyrak-home .sh-book { gap: 12px; }

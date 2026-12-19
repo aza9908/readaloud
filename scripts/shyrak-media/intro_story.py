@@ -6,7 +6,8 @@ FFmpeg with libx265 (10 bit) and libx264. Run from the repository root:
     python3 scripts/shyrak-media/intro_story.py /tmp/bookser-intro /tmp/compact --compact-1080
     python3 scripts/shyrak-media/intro_story.py /tmp/bookser-intro /tmp/compact --compact-720
 
-The last two commands produce smaller fallbacks from the AVC masters.
+The first command produces all three playback files in a single pass.
+The last two commands are optional for an extra, smaller delivery budget.
 
 Durations are the *visible* lengths in frames, with cuts centred on the
 narration boundaries. Audio stays separate so all locales share one movie.
@@ -85,8 +86,8 @@ def capture(folder, scene, width):
             masks.append((start, stop, np.float32(
                 ease(xx / (155 * ratio)) * ease((stop - yy) / (112 * ratio)))))
     # Correct for the old subtitle vignette on the fire and warm the spark.
-    sat = {1: 1.12, 2: 1.10, 3: 1.05, 4: 1.31, 6: 1.45}[scene]
-    lift = {1: .23, 2: .13, 3: .05, 4: .21, 6: .19}[scene]
+    sat = {1: 1.12, 2: 1.10, 3: 1.05, 4: 1.31, 6: 1.35}[scene]
+    lift = {1: .23, 2: .13, 3: .05, 4: .19, 6: .13}[scene]
     # Smoothly roll off at display white, preserving flame detail.
     lut = np.arange(65536, dtype=np.float32)
     normalized = np.clip((lut - 64) / 876, 0, 1)
@@ -127,8 +128,8 @@ def repaired(folder, scene, width):
     yield from frames
 
 
-def interpolate(a, b, t):
-    """Move the two exposures toward each other before blending the fast fire."""
+def interpolate(a, b, t, cubic=False):
+    """Align motion before blending. Use cubic resampling around Bookser's eyes."""
     if min(t, 1 - t) < .05:
         return mix(a, b, t)
     w = 704
@@ -145,7 +146,8 @@ def interpolate(a, b, t):
             vectors = cv.resize(delta, x.shape[::-1]) * factor
         def warp(plane, offset):
             return cv.remap(plane, cv.addWeighted(coords, 1, vectors, offset, 0),
-                            None, cv.INTER_LINEAR, borderMode=cv.BORDER_REPLICATE)
+                            None, cv.INTER_CUBIC if cubic else cv.INTER_LINEAR,
+                            borderMode=cv.BORDER_REPLICATE)
         result.append(cv.addWeighted(warp(x, -t), 1 - t, warp(y, 1 - t), t, 0))
     return result
 
@@ -153,6 +155,14 @@ def interpolate(a, b, t):
 def retimed(folder, scene, width, count):
     frames = repaired(folder, scene, width)
     length = END[scene] - len(SKIP[scene]) - (FIRE_BLEND if scene == 3 else 0)
+    if scene == 6 and count <= length:
+        # The forest already runs at 30 fps. Keep one exposure per frame:
+        # 18..198 contains both turns (42, 134) and the return to centre (195).
+        start = min(18, length - count)
+        for i, frame in enumerate(frames):
+            if start <= i < start + count:
+                yield frame
+        return
     last = length - 1
     a, b = next(frames), next(frames)
     k = 0
@@ -161,7 +171,10 @@ def retimed(folder, scene, width, count):
         while pos > k + 1 and k + 1 < last:
             a, b = b, next(frames)
             k += 1
-        yield (interpolate if scene == 3 else mix)(a, b, pos - k)
+        if scene in (3, 4, 6):
+            yield interpolate(a, b, pos - k, cubic=scene != 3)
+        else:
+            yield mix(a, b, pos - k)
     assert next(frames, None) is None
 
 
@@ -172,15 +185,19 @@ def moon_window(folder, width, count):
     # The screenshot predates the open-eye artwork. Sample the actual iris
     # from the end of the preceding scene and project it on both eyes.
     sample = sp.check_output([
-        FF, "-v", "error", "-ss", "8.8", "-i", str(folder / "intro-4-1080.mp4"),
-        "-vf", "crop=84:84:390:446", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"
+        FF, "-v", "error", "-ss", "8.8", "-i", str(folder / "intro-4-2160-hevc.mp4"),
+        "-vf", "crop=168:168:780:892", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"
     ])
-    iris = np.frombuffer(sample, np.uint8).reshape(84, 84, 3)
+    iris = np.frombuffer(sample, np.uint8).reshape(168, 168, 3)
     y, x = np.indices(photo.shape[:2], dtype="f")
     mask = np.exp(-((x - 683) / 405) ** 2 - ((y - 600) / 430) ** 2)
     color = photo.astype("f")
     color += mask[:, :, None] * (255 - color) * np.float32([.03, .32, .65])
     color += (color - color.mean(axis=2, keepdims=True)) * .20
+    # Recover mid-scale edges in the original window plate only around
+    # Bookser. Keep the mountains out of focus and limit halos on bright tips.
+    detail = color - cv.GaussianBlur(color, (0, 0), 2.3)
+    color += mask[:, :, None] * np.clip(.8 * detail, -10, 10)
     plate = np.clip(color, 0, 255).astype(np.uint8)
     rng = np.random.default_rng(8)
     sparks = [(rng.uniform(0, 1), rng.uniform(2.5, 5), rng.uniform(350, 1040),
@@ -190,20 +207,6 @@ def moon_window(folder, width, count):
         t = n / 30
         progress = ease(n / (count - 1))
         paint = plate.copy()
-        # A deliberate glance at the moon, a return toward the child, then
-        # a smaller glance. The foreshortened far eye has a narrower iris.
-        look = ease((t - .8) / .7) - ease((t - 3.2) / 1.0) + .83 * ease((t - 5.75) / .9)
-        pitch = 18 * look + 4 * math.sin(t * 2.2)
-        for cx, cy, radius, slope in [(706, 614, 41, .16), (900, 607, 24, -.40)]:
-            region = np.s_[cy-86:cy+86, cx-80:cx+80]
-            py = y[region] - cy + pitch
-            px = x[region] - cx - radius * (.03 + look * .43) + slope * py
-            u = px * (32.0 / radius)
-            v = py * .76
-            alpha = ease((1.05 - (u / 32) ** 2 - (v / 35) ** 2) / .18)[:, :, None]
-            eye = cv.remap(iris, np.float32(u + 41), np.float32(v + 42), cv.INTER_CUBIC)
-            patch = paint[region]
-            patch[:] = patch + (eye.astype("f") - patch) * alpha
         for phase, life, x0, radius in sparks:
             age = (phase + t / life) % 1
             xc = x0 + 165 * age + 22 * math.sin(phase * 9 + t * 2)
@@ -221,6 +224,22 @@ def moon_window(folder, width, count):
                            [0, scale, -scale * (74 * (1 - progress))]])
         result = cv.warpAffine(paint, matrix, (width, width * 9 // 16),
                                flags=cv.INTER_CUBIC, borderMode=cv.BORDER_REPLICATE)
+        # Project the UHD irises directly into the final coordinate system.
+        # The gaze leads the camera towards the moon, looks back, then up.
+        look = ease((t - .8) / .7) - ease((t - 3.2) / 1.0) + .83 * ease((t - 5.75) / .9)
+        pitch = 18 * look + 4 * math.sin(t * 2.2)
+        for cx, cy, radius, slope in [(706, 614, 41, .16), (900, 607, 24, -.40)]:
+            ox, oy = scale * cx + matrix[0, 2], scale * cy + matrix[1, 2]
+            margin = math.ceil(80 * scale)
+            x0, y0 = round(ox) - margin, round(oy) - margin
+            patch = result[y0:y0 + 2 * margin, x0:x0 + 2 * margin]
+            py, px = np.indices(patch.shape[:2], dtype="f")
+            py = (py - float(oy - y0)) / scale + pitch
+            px = (px - float(ox - x0)) / scale - radius * (.03 + look * .43) + slope * py
+            u, v = px * (64.0 / radius), py * 1.52
+            alpha = ease((1.05 - (u / 64) ** 2 - (v / 70) ** 2) / .18)[:, :, None]
+            eye = cv.remap(iris, np.float32(u + 82.5), np.float32(v + 84.5), cv.INTER_CUBIC)
+            patch[:] = patch + (eye.astype("f") - patch) * alpha
         yuv = cv.cvtColor(result, cv.COLOR_BGR2YUV_I420)
         yield planes(np.uint16(yuv.ravel()) * 4, width, width * 9 // 16)
 
@@ -270,13 +289,13 @@ def render(args):
         name = "preview" if args.preview else ("2160-hevc" if height == 2160 else str(height))
         if height == 2160:
             options = ["-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-tag:v", "hvc1",
-                       "-preset", "fast", "-crf", "19.5", "-x265-params",
-                       "log-level=error:pools=4:frame-threads=2:level-idc=5.0:keyint=60"]
+                       "-preset", "fast", "-crf", "18.5", "-x265-params",
+                       "log-level=error:pools=4:frame-threads=2:high-tier=0:level-idc=5.0:keyint=60"]
         else:
             options = ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "medium",
                        "-threads", "3", "-profile:v", "high", "-g", "60",
                        "-level", "4.0" if height == 1080 else "3.1",
-                       "-crf", "17" if height == 1080 else "21"]
+                       "-crf", "19.5" if height == 1080 else "20"]
         filters = [f"scale=-2:{height}:flags=lanczos", "unsharp=5:5:0.48"]
         command.extend(["-an", "-vf", ",".join(filters), *options, "-movflags", "+faststart",
                         str(args.output / f"intro-story-{name}.mp4")])

@@ -104,18 +104,18 @@ function loadPicture(source: string): Promise<HTMLImageElement> {
 export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<string> {
   let width: number, height: number, draw: (context: CanvasRenderingContext2D, w: number, h: number) => void;
   let url: string | null = null;
-  if (source instanceof Blob) {
-    url = URL.createObjectURL(source);
-    const img = await loadPicture(url);
-    width = img.naturalWidth; height = img.naturalHeight;
-    draw = (context, w, h) => context.drawImage(img, 0, 0, w, h);
-  } else {
-    width = source.width; height = source.height;
-    draw = (context, w, h) => context.drawImage(source, 0, 0, w, h);
-  }
+  const canvas = document.createElement("canvas");
   try {
+    if (source instanceof Blob) {
+      url = URL.createObjectURL(source);
+      const img = await loadPicture(url);
+      width = img.naturalWidth; height = img.naturalHeight;
+      draw = (context, w, h) => context.drawImage(img, 0, 0, w, h);
+    } else {
+      width = source.width; height = source.height;
+      draw = (context, w, h) => context.drawImage(source, 0, 0, w, h);
+    }
     const scale = Math.min(1, PHOTO_SIDE / Math.max(width, height, 1));
-    const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext("2d");
@@ -125,10 +125,12 @@ export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<str
     draw(context, canvas.width, canvas.height);
     for (const quality of [0.82, 0.7, 0.58, 0.45]) {
       const jpeg = canvas.toDataURL("image/jpeg", quality);
+      if (!jpeg.startsWith("data:image/jpeg;base64,")) throw new Error("no-canvas");
       if (jpeg.length * 0.75 < PHOTO_BYTES) return jpeg;
     }
     throw new Error("too-big");
   } finally {
+    canvas.width = canvas.height = 0;
     if (url) URL.revokeObjectURL(url);
   }
 }
@@ -137,8 +139,11 @@ export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<str
 export async function readPagePhoto(image: string, draftId: string): Promise<PageReading> {
   const empty = { text: "", language: null, hasText: false, mature: false };
   if (!LOCAL_DATA) return { ...empty, offline: true, reason: "unavailable" };
+  // AbortSignal.timeout isn't present on all supported iOS 15 versions.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
   try {
-    const value = await localRequest<PageReading>("books/ocr", { image, draftId }, AbortSignal.timeout(60000));
+    const value = await localRequest<PageReading>("books/ocr", { image, draftId }, controller.signal);
     if (!value || typeof value.offline !== "boolean") throw new Error("malformed");
     if (value.offline) return { ...empty, offline: true, reason: value.reason ?? "failed" };
     const language = value.language === "ru" || value.language === "kk" || value.language === "en" ? value.language : null;
@@ -146,5 +151,7 @@ export async function readPagePhoto(image: string, draftId: string): Promise<Pag
       unsafe: !!value.unsafe, offline: false };
   } catch {
     return { ...empty, offline: true, reason: "failed" };
+  } finally {
+    clearTimeout(timer);
   }
 }

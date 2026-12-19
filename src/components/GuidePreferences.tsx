@@ -39,14 +39,14 @@ export function GuidePreferences({ children }: { children: ReactNode }) {
 
 const copy = GUIDE_SETTINGS_COPY;
 
-export function GuideSettingsButton({ allowFast, practice }: { allowFast?: boolean; practice?: { label: string; open: () => void } } = {}) {
+export function GuideSettingsButton({ allowFast, practice, inMenu }: { inMenu?: boolean; allowFast?: boolean; practice?: { label: string; open: () => void } } = {}) {
   const preferences = useGuidePreferences();
   const [open, setOpen] = useState(false);
   const dark = useDarkAppearance();
   const labels = copy[preferences.language];
   return <>
     <button type="button" className="round-control guide-settings-button" aria-label={labels.title} title={labels.title} onClick={() => setOpen(true)}>
-      <Settings2 size={22} aria-hidden="true" /><span className="guide-settings-label">{labels.short}</span>
+      <Settings2 size={22} aria-hidden="true" /><span className="guide-settings-label">{inMenu ? labels.settings : labels.short}</span>
     </button>
     {open && <RoomSheet title={labels.title} onClose={() => setOpen(false)} className="small-sheet guide-settings">
       <div className="sheet-heading">

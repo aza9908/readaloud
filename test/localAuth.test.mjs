@@ -16,7 +16,7 @@ const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(asy
     }) },
   })).code));
 
-function fixture({ active = null, result, signIn, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, direct = false, redirectFails } = {}) {
+function fixture({ active = null, result, signIn, telegramProof, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, direct = false, redirectFails } = {}) {
   const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
   if (migrated) values.set(migration, "1");
   if (returning) values.set(redirect, returning === true ? "1" : returning);
@@ -65,7 +65,7 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
         appleDisabled: { ru: "apple is not switched on" }, disabled: { ru: "disabled" }, guest: { ru: "guest error" } },
       providerProblem: (code, provider) => code === "auth/popup-blocked" ? "popup" : code === "auth/operation-not-allowed" ? (provider === "apple" ? "appleDisabled" : "disabled") : code === "auth/popup-closed-by-user" ? null : provider,
     },
-    "@/lib/parentSignIn": { firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name),
+    "@/lib/parentSignIn": { telegramProof, firebaseSignIn: signIn, rememberProvider: (uid,name) => calls.push(uid + ":" + name),
       sameSiteAuth: () => sameSite, firebaseProvider: name => ({ id: name + ".com" }) },
     "@/lib/localData": {
       async localRequest(route, data) {
@@ -74,6 +74,13 @@ function fixture({ active = null, result, signIn, accounts = {}, slots = [], nat
           calls.push("guest");
           const guest = { uid: "guest", isAnonymous: true };
           return { user: guest, families: [guest] };
+        }
+        if (route === "auth/telegram") {
+          calls.push(route);
+          assert.equal(data.telegram.id, 42);
+          live.user = { uid: "telegram-42", isAnonymous: false };
+          live.families.push(live.user);
+          return { ...live };
         }
         assert.equal(route, "auth/exchange");
         assert.equal(writing, false, "an exchange rotates the cookie");
@@ -294,6 +301,28 @@ test("native Apple and Google exchange exactly one Firebase proof and preserve t
 });
 
 
+test("a restored iPhone family can open Apple without logging out or leaving on cancel", async () => {
+  const active = { uid: "current", isAnonymous: false };
+  let attempts = 0;
+  const f = fixture({ active, native: true, signIn: async (_auth, provider) => {
+    assert.equal(provider, "apple");
+    if (++attempts === 1) throw { code: 1001 };
+    return { user: user("apple-family") };
+  } });
+  f.view(); f.session.resolve(); await tick();
+  const visits = [];
+  const open = () => visits.push(f.view().user.uid);
+  await f.view().login("apple", open);
+  assert.equal(f.view().user.uid, "current");
+  assert.deepEqual(visits, []);
+  const pending = f.view().login("apple", open);
+  await f.view().login("apple", open);
+  await pending;
+  assert.equal(attempts, 2);
+  assert.deepEqual(visits, ["apple-family"]);
+  assert.deepEqual(f.view().families.map(f => f.uid), ["current", "apple-family"]);
+});
+
 test("production uses direct Google and Apple credentials without a Firebase popup, redirect or helper iframe", async () => {
   for (const provider of ["apple", "google"]) {
     const guest = { uid: "guest", isAnonymous: true };
@@ -353,4 +382,22 @@ test("native cancel and failed verification preserve the guest and unlock retry"
     assert.equal(f.view().user.uid, "parent");
     assert.equal(f.view().error, null);
   }
+});
+
+test("Telegram cancellation leaves the guest library active and confirmation opens the family only once", async () => {
+  const active = { uid: "guest", isAnonymous: true };
+  let proof = null;
+  const f = fixture({ active, direct: true, migrated: true, telegramProof: async () => proof });
+  f.view(); f.session.resolve(); await tick();
+  const opened = [];
+  const open = () => opened.push(f.view().user.uid);
+  await f.view().login("telegram", open);
+  assert.equal(f.view().user.uid, "guest");
+  assert.deepEqual(opened, []);
+  proof = { id: 42 };
+  await Promise.all([f.view().login("telegram", open), f.view().login("telegram", open)]);
+  assert.deepEqual(opened, ["telegram-42"]);
+  assert.deepEqual(f.view().families.map(f => f.uid), ["guest", "telegram-42"]);
+  assert.equal(f.view().busy, false);
+  assert.equal(f.calls.filter(route => route === "auth/telegram").length, 1);
 });
