@@ -50,8 +50,9 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-page-bar .sh-coin-pill { ba
 .sh-shelf-mascot > .bookser { width: 68px; }
 .sh-shelf-titles { display: grid; gap: 4px; min-width: 0; }
 .sh-shelf-head h1 { margin: 0; font: 800 clamp(22px, 4.2vw, 34px)/1.15 var(--sh-ui); color: var(--sh-cream); letter-spacing: -.01em; text-wrap: balance; }
-.sh-shelf-line { margin: 0; font: 700 15px/1.3 var(--sh-ui); color: var(--sh-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-shelf-line { margin: 0; font: 700 15px/1.3 var(--sh-ui); color: var(--sh-soft); white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 .sh-shelf-line .guide-phrase { display: inline; }
+.sh-shelf-line [data-k] { padding-inline: 0; }
 .sh-shelf-talk {
   width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
   background: var(--sh-card); color: #ffad5c; border: 2px solid #c8923a;
@@ -59,6 +60,22 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-page-bar .sh-coin-pill { ba
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-shelf-talk { color: #b4470c; }
 .sh-shelf-talk:active { transform: translateY(2px); }
 .sh-shelf-talk:focus-visible { outline: 3px solid #ffe6a8; outline-offset: 3px; }
+/* Give the complete book suggestion a row of its own on a phone. The
+   heading shares the same centre and edge columns as the controls above. */
+@media (max-width: 639px) {
+  .library-shell .sh-page-bar { gap: 8px; margin-bottom: 4px; }
+  .library-shell .sh-page-actions .sh-coin-pill { padding-inline: 6px 10px; gap: 4px; font-size: 16px; }
+  .library-shell .sh-shelf-head {
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    gap: 8px; margin-block: 4px 12px; text-align: center;
+  }
+  .sh-shelf-mascot { width: 48px; height: auto; }
+  .sh-shelf-mascot > .bookser { width: 48px; }
+  .sh-shelf-titles { display: contents; }
+  .sh-shelf-head h1 { font-size: clamp(1rem, 5.25vw, 1.75rem); overflow-wrap: anywhere; }
+  .sh-shelf-talk { grid-column: 3; grid-row: 1; }
+  .sh-shelf-line { grid-column: 1 / -1; grid-row: 2; text-wrap: balance; }
+}
 /* Heroes and progress: the same title row, without the mascot slot and the talk button. */
 .sh-page-title { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .sh-page-title > p { margin: 0; font: 700 15px/1.35 var(--sh-ui); color: var(--sh-soft); }
@@ -82,25 +99,46 @@ html[data-shell="shyrak"][data-child] :is(.library-dock, .shelf-topics, .shelf-m
 html[data-shell="shyrak"][data-child]:not(.dark) .sh-talk-pill > svg { color: #b4470c; }
 
 /* ── Tools: one row, the language as a compact three-part control, «Занятия и награды» beside it ── */
-html[data-shell="shyrak"][data-child] .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; }
+html[data-shell="shyrak"][data-child] .library-shelf { padding-inline: 0; }
+html[data-shell="shyrak"][data-child] .library-tools {
+  display: grid; grid-template-columns: minmax(140px, 1.2fr) minmax(0, 1fr);
+  align-items: stretch; gap: 8px; margin: 0;
+}
 html[data-shell="shyrak"][data-child] .child-shell .library-dock {
   position: static; transform: none; display: flex; flex-wrap: nowrap; gap: 8px; width: auto; max-width: 100%; margin: 0; padding: 0;
   background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 html[data-shell="shyrak"][data-child] .library-tools .language-choices {
-  order: -1; display: flex; flex-wrap: nowrap; gap: 0; width: auto; max-width: none; margin: 0; padding: 2px;
+  order: -1; display: grid; grid-template-columns: repeat(3, minmax(44px, 1fr));
+  gap: 0; width: auto; max-width: none; margin: 0; padding: 2px;
   border-radius: 999px; background: var(--sh-card); border: 2px solid var(--sh-line); box-shadow: none;
 }
 html[data-shell="shyrak"][data-child] .library-tools .language-choices button {
-  height: 44px; min-height: 44px; min-width: 48px; padding: 0 10px; border: 0; background: none;
+  height: 44px; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none;
 }
-html[data-shell="shyrak"][data-child] .library-tools { flex-wrap: nowrap; }
-html[data-shell="shyrak"][data-child] .child-shell .library-dock > :is(a, button) { padding: 0 16px; }
-@media (max-width: 340px) { html[data-shell="shyrak"][data-child] .library-tools { flex-wrap: wrap; } }
-/* «К полке» pointed at the shelf the child is on: the campfire bar already says where they are. */
 html[data-shell="shyrak"][data-child] .child-shell .library-dock > .dock-current { display: none; }
-html[data-shell="shyrak"][data-child] .child-shell .library-dock > :is(a, button) { flex-direction: row; min-width: 0; }
+html[data-shell="shyrak"][data-child] .child-shell .library-dock > :is(a, button) {
+  flex-direction: row; min-width: 0; padding-inline: 6px; width: 100%; height: auto; min-height: 52px;
+}
 html[data-shell="shyrak"][data-child] .library-dock > :is(a, button)::after { content: none; }
+@media (max-width: 374px) {
+  html[data-shell="shyrak"][data-child] .library-tools :is(.language-choices, .library-dock) > button {
+    gap: 4px; font-size: 14px;
+  }
+}
+/* Keep the two related groups together, with common outer edges. */
+@media (min-width: 768px) {
+  html[data-shell="shyrak"][data-child] .library-shelf {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); column-gap: 24px;
+  }
+  .library-shelf > :not(.library-tools, .sh-shelf-switch) { grid-column: 1 / -1; }
+  html[data-shell="shyrak"][data-child] .library-shelf > .library-tools { align-self: start; margin-bottom: 20px; }
+  .library-shelf > .sh-shelf-switch { margin: 0 0 20px; }
+}
+html[data-shell="shyrak"][data-child] .library-shell .book-feed {
+  --feed-gutter: var(--sh-page-pad);
+  --feed-card: min(34rem, var(--feed-width) - 2 * var(--feed-gutter));
+}
 
 /* ── Topics: one scrolling row of equal pills, no colour per topic ────────────── */
 html[data-shell="shyrak"][data-child] .library-shell .shelf-topics {
@@ -153,7 +191,7 @@ html[data-shell="shyrak"][data-child]:not(.dark) .sh-panel-head .sh-theme .theme
 @media (orientation: landscape) and (max-height: 30rem) {
   .sh-page-bar { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 4px; margin-bottom: 0; }
   .sh-shelf-head { margin: 4px 0 8px; }
-  .sh-shelf-head h1 { font-size: 24px; }
+  .sh-shelf-head h1 { font-size: clamp(1rem, 5.25vw, 1.5rem); }
   html[data-shell="shyrak"][data-child] .library-tools { margin-bottom: 8px; }
   html[data-shell="shyrak"][data-child] .library-shell .shelf-topics { margin-bottom: 16px; }
 }
@@ -207,3 +245,33 @@ html[data-shell="shyrak"][data-child] .ticket-go {
 /* Book cards in a grid row: «Читать / Продолжить» on one line even when a title wraps (same cards, only aligned). */
 html[data-shell="shyrak"][data-child] .book-grid .shelf-caption { display: flex; flex-direction: column; align-items: stretch; }
 html[data-shell="shyrak"][data-child] .book-grid .shelf-read-cue { margin-top: auto; }
+
+/* Profile header and rows use the same readable column on wide screens.
+   Leave the translated action at its natural width, even with a short logo. */
+.profile-shell > .world-bar {
+  width: min(100%, 46rem); margin-inline: auto; gap: 8px;
+  min-height: calc(64px + env(safe-area-inset-top));
+}
+.profile-shell .bar-actions { flex: none; gap: 8px; }
+.profile-shell .bar-actions .bar-link {
+  flex: none; gap: 4px; padding-inline: 6px; white-space: nowrap; line-height: 1.2;
+}
+.profile-shell .reader-collection { padding-inline: 0; }
+.profile-shell .reader-ticket { gap: 12px; padding: 12px; }
+.profile-shell .ticket-meta { font-size: .875rem; line-height: 1.25; gap: 4px 10px; }
+.profile-shell .ticket-meta > span { white-space: nowrap; gap: 4px; }
+.profile-shell .ticket-meta > span:first-child { flex-basis: 100%; white-space: normal; }
+@media (max-width: 479px) {
+  .profile-shell .bookser-wordmark { gap: 6px; font-size: clamp(18px, 5.6vw, 24px); }
+  .profile-shell .bookser-wordmark img { width: clamp(24px, 7.5vw, 31px); height: auto; }
+  .profile-shell .bar-actions { gap: 6px; }
+  .profile-shell .bar-actions :is(.round-control, .theme-switch) { width: 44px; height: 44px; }
+  .profile-shell .bar-actions .bar-link { font-size: 14px; padding-inline: 4px; }
+}
+@media (max-width: 359px) {
+  .profile-shell .bar-actions .bar-link svg { display: none; }
+  .profile-shell .reader-ticket { gap: 8px; padding-inline: 8px; }
+  .profile-shell .reader-portrait { width: 60px; height: 60px; }
+  .profile-shell .reader-portrait > * { max-width: 100%; max-height: 60px; }
+  .profile-shell .ticket-meta { gap: 4px 8px; font-size: .8125rem; }
+}

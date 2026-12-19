@@ -23,7 +23,9 @@ import numpy as np
 
 FF = os.environ.get("FFMPEG", "ffmpeg")
 LENGTHS = [216, 225, 222, 276, 255, 174]
-DISSOLVE = 14
+# Enter the warm room slowly enough for the eye to follow the change in light.
+# A half-length on each side keeps the scene centres locked to the narration.
+DISSOLVES = (0, 40, 14, 14, 14, 14, 0)
 # (left, top, width, height) in the 3840 masters. Keep the window, the
 # children's silhouettes, and the sleeping children behind the new flame.
 CROPS = {
@@ -226,15 +228,15 @@ def moon_window(folder, width, count):
 def movie(folder, width, lengths):
     tail = []
     for scene, duration in enumerate(lengths, 1):
-        incoming = DISSOLVE // 2 if scene > 1 else 0
-        outgoing = DISSOLVE // 2 if scene < 6 else 0
+        incoming = DISSOLVES[scene - 1] // 2
+        outgoing = DISSOLVES[scene] // 2
         count = incoming + duration + outgoing
         print("scene", scene, duration, "frames", flush=True)
         frames = (moon_window(folder, width, count) if scene == 5
                   else retimed(folder, scene, width, count))
         for i, frame in enumerate(frames):
             if i < incoming * 2:
-                yield mix(tail.pop(0), frame, ease((i + 1) / (DISSOLVE + 1)))
+                yield mix(tail.pop(0), frame, ease((i + 1) / (incoming * 2 + 1)))
             elif i >= count - outgoing * 2:
                 tail.append(frame)
             else:

@@ -88,9 +88,20 @@ test("all forest clips have one 8.2 second turn, with matching poster revisions"
 // Media clocks are in milliseconds. Assert that what we ship still matches all
 // six captions, even if one language's copy changes independently of the film.
 import { SHYRAK_COPY } from "../src/shyrak/copy.ts";
-import { boundaries, durationMs, captionAt } from "../src/shyrak/introTimeline.ts";
+import { boundaries, durationMs, captionAt, introFocus } from "../src/shyrak/introTimeline.ts";
 import { prepareIntro } from "../scripts/shyrak-media/prepare-intro.mjs";
 import { fileURLToPath } from "node:url";
+test("portrait framing eases through the grandmother dissolve without jumping at caption changes", () => {
+  assert.equal(introFocus(0), 64);
+  assert.ok(introFocus(6700) > 64);
+  assert.equal(introFocus(7200), 71);
+  assert.ok(introFocus(7700) < 78);
+  assert.equal(introFocus(7900), 78);
+  assert.equal(introFocus(durationMs), 39);
+  for (let ms = 0; ms < durationMs; ms += 16) {
+    assert.ok(Math.abs(introFocus(ms) - introFocus(ms + 16)) < 0.6);
+  }
+});
 const timeline = JSON.parse(readFileSync(new URL("../src/shyrak/introTiming.json", import.meta.url)));
 const asset = url => readFileSync(new URL("../public"+url.split("?")[0], import.meta.url));
 function movieClock(file) {
@@ -102,7 +113,7 @@ function movieClock(file) {
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const url = SHYRAK_ASSETS.narration(lang);
-    assert.match(url, /\.m4a\?v=voice11$/);
+    assert.match(url, /\.m4a\?v=voice13$/);
     assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
     const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);

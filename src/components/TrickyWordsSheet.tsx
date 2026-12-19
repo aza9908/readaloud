@@ -1,3 +1,4 @@
+import { PracticeLine } from "./PracticeLine";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Mic, Rows3, Square, Volume2 } from "lucide-react";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
@@ -129,17 +130,21 @@ export function TrickyWordsSheet({ language, guideLanguage, bookStress, words, c
       <div className="tricky-card" data-done={done.has(index)} lang={language}>
         <button type="button" className="tricky-word" aria-label={sayCopy[guideLanguage].tapWord(current.word)}
           onClick={() => { setNeedsTap(false); void playSlow(); }}>
-          {groups.map(group => <span key={group.start} className="tricky-unit">
-            {[...group.text].map((letter, i) => stress.letters.includes(group.start + i) && plan.length > 1
-              ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
-            {group.hyphen && <span className="word-hyphen">{group.hyphen}</span>}
-          </span>)}
+          <PracticeLine word={current.word}>
+            {groups.map(group => <span key={group.start} className="tricky-unit">
+              {[...group.text].map((letter, i) => stress.letters.includes(group.start + i) && plan.length > 1
+                ? <span key={i} className="tricky-stress">{letter}</span> : letter)}
+              {group.hyphen && <span className="word-hyphen">{group.hyphen}</span>}
+            </span>)}
+          </PracticeLine>
         </button>
         <span className="tricky-syllables" aria-label={plan.map(part => part.text).join(" ")}>
-          {groups.map(group => <span key={group.start} className="tricky-group">
-            {group.tiles.map((part, i) => <span key={i} className="tricky-tile" data-stressed={part.stressed || undefined}>{part.text}</span>)}
-            {group.hyphen && <span className="word-hyphen" aria-hidden="true">{group.hyphen}</span>}
-          </span>)}
+          <PracticeLine word={current.word}>
+            {groups.map(group => <span key={group.start} className="tricky-group">
+              {group.tiles.map((part, i) => <span key={i} className="tricky-tile" data-stressed={part.stressed || undefined}>{part.text}</span>)}
+              {group.hyphen && <span className="word-hyphen" aria-hidden="true">{group.hyphen}</span>}
+            </span>)}
+          </PracticeLine>
         </span>
         {current.practised && <small className="tricky-practised" lang={guideLanguage}>{c.practised}</small>}
         {done.has(index) && <span className="tricky-check" aria-hidden="true"><Check size={26} strokeWidth={3} /></span>}

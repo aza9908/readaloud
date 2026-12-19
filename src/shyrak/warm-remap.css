@@ -277,7 +277,7 @@ html[data-shell="shyrak"][data-child] .shyraq-talk-practice {
 html[data-shell="shyrak"][data-child] .shyraq-practice-card {
   box-shadow: 0 10px 24px -18px rgb(84 52 27 / 0.5);
 }
-html[data-shell="shyrak"][data-child] .shyraq-practice-word span {
+html[data-shell="shyrak"][data-child] .shyraq-practice-word .practice-line > span {
   background: var(--guide-lilac, #faf5eb);
   color: var(--guide-plum, #54341b);
 }

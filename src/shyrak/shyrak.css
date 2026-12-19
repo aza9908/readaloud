@@ -401,8 +401,8 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 .sh-intro-film, .sh-intro-film :is(video,img), .sh-intro::after { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sh-intro-film { background: #060a11; }
 .sh-intro-film :is(video,img) {
-  pointer-events: none; object-position: var(--focus) center; object-fit: cover;
-  transition: object-position .42s ease-in-out, filter .6s ease;
+  pointer-events: none; object-position: var(--pan, var(--focus)) center; object-fit: cover;
+  transition: filter .6s ease;
 }
 .sh-intro-film video:not([data-visible]) { opacity: 0; }
 .sh-intro[data-scene="5"] .sh-intro-film video { filter: saturate(1.92) brightness(1.085) contrast(.97); }

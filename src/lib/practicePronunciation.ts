@@ -35,7 +35,11 @@ function practiceStress(word: string, language: Language, overrides?: Overrides)
 }
 
 export function practicePronunciation(word: string, language: Language, overrides?: Overrides) {
-  const text = language !== "en" ? word.replace(/[‐‑]/gu, "-") : word;
+  // Keep the stored text intact: saved editions use its exact spelling to find
+  // illustrations. The voice and syllables need ё in «с развёрнутой картой».
+  const normalized = language !== "en" ? word.replace(/[‐‑]/gu, "-") : word;
+  const text = language === "ru" && /^развернутой$/iu.test(normalized)
+    ? normalized.replace(/[еЕ]/u, ch => ch === "е" ? "ё" : "Ё") : normalized;
   const stress = practiceStress(text, language, overrides);
   const spoken = spokenWord(text, language, stress);
   const plan = syllablePlan(text, language, stress);
