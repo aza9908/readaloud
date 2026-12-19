@@ -5,15 +5,22 @@ import type { Language } from "./types";
 // similar letters (і/и/ы, ң/н), transliterate, or accept a partial word.
 const takes = new Map(Object.entries(boundaries).map(([split, ends]) => {
   const word = split.replace(/·/gu, "");
-  return [word, { path: "/server/deploy/kk-practice/" + word + ".mp3", split, ends }];
+  // In this 1.26 s take the old card split the first а and the н in тан.
+  // Keep both before their pauses and give the second р to рып. Apply the
+  // correction only to this exact timing revision, never to a replacement.
+  const cuts = split === "жа·рық·тан·ды·рып·ты" && ends.join() === "241,451,632,755,951,1260"
+    ? [306, 451, 686, 748, 951, 1260] : ends;
+  return [word, { path: "/server/deploy/kk-practice/" + word + ".mp3", split, ends: cuts }];
 }));
 type Part = {
-  language: Language; text: string; slow?: boolean; patient?: boolean; mood?: string;
+  language: Language; text: string; slow?: boolean; practice?: boolean; patient?: boolean; mood?: string;
   syllables?: string[]; follow?: (word: number) => void;
 };
 
 export function kazakhPracticeTake(part: Part) {
-  if (part.language !== "kk" || part.patient || part.mood || (part.follow && !part.slow)) return;
+  // The reading screen attaches a caption callback even to the first example.
+  // Only a marked practice card can bypass the normal narration guard.
+  if (part.language !== "kk" || part.patient || part.mood || (part.follow && !part.slow && !part.practice)) return;
   const word = part.text.normalize("NFC").replace(/[‐‑]/gu, "-").toLowerCase();
   const take = takes.get(word);
   if (!take || (part.syllables?.length && part.syllables.join("·") !== take.split)) return;
@@ -22,7 +29,7 @@ export function kazakhPracticeTake(part: Part) {
 
 /** First model the intact word. The word button still requests a slower replay. */
 export function modelWord(language: Language, text: string) {
-  return { language, text, slow: !kazakhPracticeTake({ language, text }) };
+  return { language, text, practice: true, slow: !kazakhPracticeTake({ language, text }) };
 }
 
 /**
