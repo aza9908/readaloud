@@ -129,7 +129,7 @@ jobs:
           # Languages whose reading decodes use the patched library (empty = off, today's behaviour).
           BOOKSER_CONTEXT_EARLY_STOP: ${{ vars.BOOKSER_CONTEXT_EARLY_STOP }}
         run: |
-          if ! printf '%s' "$BOOKSER_CONTEXT_EARLY_STOP" | grep -Eqx '((ru|kk|en)(,(ru|kk|en))*)?'; then
+          if ! printf '%s\n' "$BOOKSER_CONTEXT_EARLY_STOP" | grep -Eqx '((ru|kk|en)(,(ru|kk|en))*)?'; then
             echo "::error::BOOKSER_CONTEXT_EARLY_STOP must be empty or a list of ru, kk, en (e.g. ru,en)"; exit 1
           fi
           $SCP -o StrictHostKeyChecking=yes bookser-release.tar.gz "$VPS:/tmp/bookser-release.tar.gz"
