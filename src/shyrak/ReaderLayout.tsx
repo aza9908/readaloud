@@ -1,7 +1,7 @@
 /** The book scrolls between the toolbar and the reading controls. All commands,
  * guide feedback and credit still come from ReadingPage, as in the classic reader. */
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Ellipsis, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, X } from "lucide-react";
 import "./shyrak.css";
 import "./reader.css";
 import "./art.css";
@@ -10,9 +10,9 @@ import { useGuidePreferences } from "@/components/GuidePreferences";
 import { getSessions } from "@/lib/firestore";
 import { dailyGoalMinutes, dayKey, liveStreak, readToday } from "@/lib/childHome";
 import { dayCount } from "@/lib/childCopy";
-import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { ReaderMore } from "./ReaderMore";
 import { revealWord } from "@/lib/readerViewport";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { useDarkAppearance, setDarkAppearance } from "@/components/ThemeToggle";
 import "./light.css";
 import type { ReaderCopy } from "@/lib/readerCopy";
 import type { Book, ChildProfile, Language, ReadingSession } from "@/lib/types";
@@ -42,6 +42,7 @@ export interface ShyrakReaderProps {
 export function ShyrakReaderLayout(p: ShyrakReaderProps) {
   const { user } = useAuth();
   const prefs = useGuidePreferences();
+  const dark = useDarkAppearance();
   const c = SHYRAK_COPY[p.guideLanguage] ?? SHYRAK_COPY.ru;
   const [more, setMore] = useState(false);
   const [quest, setQuest] = useState(false);
@@ -69,7 +70,8 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
       page.style.setProperty("--line-space", Math.ceil(p.fontSize * 1.75) + "px");
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const current = page.querySelector<HTMLElement>(".reading-canvas .word-current");
+        const current = page.querySelector<HTMLElement>(".reading-canvas .word-narrated")
+          ?? page.querySelector<HTMLElement>(".reading-canvas .word-current");
         if (current) revealWord(current);
       });
     };
@@ -89,6 +91,10 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
     void getSessions(user.uid, p.profile.id).then(rows => { if (alive) setSessions(rows); }).catch(() => { if (alive) setSessions([]); });
     return () => { alive = false; };
   }, [user, p.profile.id]);
+  const closeMore = () => {
+    setMore(false);
+    toggleRef.current?.focus({ preventScroll: true });
+  };
   // «Ещё» closes when reading starts and on a tap outside it.
   useEffect(() => { if (p.listening) setMore(false); }, [p.listening]);
   useEffect(() => {
@@ -99,8 +105,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-      setMore(false);
-      toggleRef.current?.focus();
+      closeMore();
     };
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", escape);
@@ -185,28 +190,12 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
           <button type="button" ref={toggleRef} className="sh-more-toggle" aria-expanded={more} aria-controls="sh-more-menu" onClick={() => setMore(open => !open)}>
             {more ? <X size={22} aria-hidden="true" /> : <Ellipsis size={22} aria-hidden="true" />}{c.more}
           </button>
-          <div className="sh-more-menu" id="sh-more-menu" role="group" aria-label={c.more} hidden={!more}
-            onClick={event => {
-              if ((event.target as Element).closest(".reader-listen-page:enabled")) setMore(false);
-            }}>
-            <strong className="sh-more-title" lang={p.book.language}>{p.book.title}</strong>
-            {p.els.pageNav}
-            <div className="type-controls sh-type" role="group" aria-label={p.ui.typeSize}>
-              <button type="button" disabled={p.fontSize <= TYPE_MIN} onClick={() => p.adjustType(-2)}
-                aria-label={p.ui.smallerTitle} title={p.ui.smallerTitle} aria-controls="reader-passage"><ZoomOut size={22} aria-hidden="true" /></button>
-              <output aria-label={p.ui.fontSize} aria-live="polite">{p.fontSize}<span className="sr-only"> {p.ui.pixels}</span></output>
-              <button type="button" disabled={p.fontSize >= TYPE_MAX} onClick={() => p.adjustType(2)}
-                aria-label={p.ui.largerTitle} title={p.ui.largerTitle} aria-controls="reader-passage"><ZoomIn size={22} aria-hidden="true" /></button>
-            </div>
-            {!p.listening && p.els.tools}
-            <div className="sh-more-row sh-modes">
-              <RoundButton icon="book" tone="wood" label={c.readMode} active pressed onClick={() => { setMore(false); pageRef.current?.focus(); }} />
-              {p.talk && <RoundButton icon="talk" label={c.talkMode} onClick={() => { setMore(false); p.talk?.(); }} />}
-              <RoundButton icon={prefs.spoken ? "music" : "music-off"} label={prefs.spoken ? c.voiceOff : c.voiceOn} pressed={prefs.spoken}
-                onClick={() => prefs.setSpoken(!prefs.spoken)} />
-              <ThemeToggle />
-            </div>
-            {p.showSource && <button type="button" className="reader-credit sh-more-link" aria-haspopup="dialog" onClick={p.showSource}>{p.ui.source}</button>}
+          <ReaderMore open={more} close={closeMore} language={p.guideLanguage} ui={p.ui}
+            title={p.book.title} bookLanguage={p.book.language} fontSize={p.fontSize} adjustType={p.adjustType}
+            pageNav={p.els.pageNav} tools={!p.listening && p.els.tools} dark={dark} toggleTheme={() => setDarkAppearance(!dark)}
+            read={() => { setMore(false); pageRef.current?.focus({ preventScroll: true }); }}
+            talk={p.talk && (() => { setMore(false); p.talk?.(); })} spoken={prefs.spoken}
+            toggleVoice={() => prefs.setSpoken(!prefs.spoken)} showSource={p.showSource}>
             <div className="sh-more-row">
               <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to}
                 levelLabel={c.level(level.level)} xpLabel={c.xp} />
@@ -220,7 +209,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
                 <FlameIcon lit={streak > 0} /><span aria-hidden="true"><small>{c.streak}</small><b>{dayCount(p.guideLanguage, streak)}</b></span>
               </div>
             </div>
-          </div>
+          </ReaderMore>
         </div>
         <div className="sh-reader-mic">
           {p.listening ? <div className="reader-live-actions">{p.els.pause}</div> : <div className="reader-command-group">{p.els.go}</div>}

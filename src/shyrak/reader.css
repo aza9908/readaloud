@@ -229,21 +229,38 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
 
 /* Secondary actions share a scrollable menu that opens above the three buttons. */
 .sh-more-menu {
-  position: absolute; z-index: 1; left: 0; bottom: calc(100% + 8px); width: min(410px, 100%);
+  position: absolute; z-index: 1; left: 0; bottom: calc(100% + 8px); width: min(440px, 100%);
   max-height: calc(90vh - var(--pad-t) - var(--pad-b) - 80px);
   max-height: calc(90dvh - var(--pad-t) - var(--pad-b) - 80px); overflow-y: auto; overscroll-behavior: contain;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px;
-  border-radius: 20px; border: 1px solid var(--sh-copper); color: var(--sh-cream);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-rows: max-content; gap: 10px;
+  --menu-pad: clamp(10px, 3vw, 16px);
+  padding: 0 var(--menu-pad) var(--menu-pad); scroll-padding: 68px 0 12px;
+  border-radius: 22px; border: 1px solid var(--sh-copper); color: var(--sh-cream);
   background: linear-gradient(180deg, var(--sh-panel), var(--sh-panel-2)); box-shadow: 0 9px 38px #180b0166;
 }
 .sh-more-menu[hidden] { display: none; }
-.sh-more-title { text-align: center; font-size: 16px; overflow-wrap: anywhere; }
+#sh-more-menu .sh-more-heading {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 44px; align-items: center; gap: 10px;
+  position: sticky; top: 0; z-index: 2; padding-block: 7px;
+  background: var(--sh-panel); border-bottom: 1px solid var(--page-rule);
+}
+.sh-more-heading > svg { color: var(--sh-orange); }
+.sh-more-heading strong {
+  font: 780 17px/1.22 var(--sh-ui); text-align: left; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+#sh-more-menu .sh-more-close {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; padding: 0;
+  color: inherit; background: var(--sh-bg); border: 1px solid var(--page-rule);
+}
 #sh-more-menu.sh-more-menu > * { grid-column: 1 / -1; min-width: 0; }
 #sh-more-menu :is(.reader-page-nav, .reader-paused-actions) {
   display: grid; grid-auto-flow: row; position: static; width: 100%; opacity: 1; gap: 8px; padding: 0; margin: 0;
   grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; box-shadow: none; background: none;
 }
-#sh-more-menu .reader-page-nav { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+/* Page arrows already sit above the passage. Keep the narration action here. */
+#sh-more-menu .reader-page-nav { grid-template-columns: minmax(0, 1fr); }
+#sh-more-menu .reader-page-nav .reader-page-arrow { display: none; }
 #sh-more-menu :is(.reader-page-nav button, .sh-type button, .sh-more-link)::after { display: none; }
 #sh-more-menu .reader-bookmark, #sh-more-menu .guide-settings-button {
   display: flex; justify-self: stretch; flex-direction: row; align-items: center; justify-content: center;
@@ -255,15 +272,83 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
   white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; font-size: inherit; color: inherit;
 }
 #sh-more-menu .reader-paused-actions > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Keep the targets fixed while the sample grows. */
 #sh-more-menu .sh-type {
-  grid-row: auto; justify-self: stretch; margin: 0;
-  display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px;
-  border-radius: 14px; background: var(--sh-bg); border: 1px solid var(--page-rule); opacity: 1;
+  grid-row: auto; justify-self: stretch; margin: 0; min-width: 0;
+  display: grid; grid-template-columns: clamp(54px, 16vw, 76px) minmax(0, 1fr) clamp(54px, 16vw, 76px);
+  align-items: center; gap: 6px; padding: 8px; border-radius: 17px;
+  background: var(--sh-bg); border: 1px solid var(--page-rule); opacity: 1;
 }
-.sh-type button { width: 44px; height: 44px; display: grid; place-items: center; color: var(--sh-cream); border-radius: 12px; }
-.sh-type button:disabled { opacity: .4; }
+#sh-more-menu .sh-type button {
+  width: 100%; height: 54px; display: flex; align-items: center; justify-content: center; gap: 1px; padding: 0;
+  border-radius: 13px; color: var(--sh-gold-ink); border: 1px solid #b77c22;
+  font: 780 18px/1 var(--sh-ui); background: linear-gradient(#ffe6a1, #f3bc55);
+  box-shadow: inset 0 2px #fff6, 0 2px 0 #a26a20;
+}
+#sh-more-menu .sh-type button:last-child { font-size: 25px; }
+#sh-more-menu .sh-type button:disabled { opacity: .48; box-shadow: none; }
+#sh-more-menu .sh-type button:focus-visible { outline-offset: 2px; }
+.sh-type-preview { display: grid; gap: 2px; text-align: center; color: var(--sh-cream); font: 700 14px/1.15 var(--sh-ui); }
 #sh-more-menu .sh-type output {
-  position: static; width: auto; height: auto; clip-path: none; overflow: visible; color: var(--sh-cream); font: 800 16px var(--sh-ui);
+  display: flex; align-items: center; justify-content: center; gap: 8px; position: static;
+  width: auto; height: 38px; clip-path: none; overflow: visible; color: var(--sh-grey);
+  font: 780 16px/1 var(--sh-ui); font-variant-numeric: tabular-nums;
+}
+#sh-more-menu .sh-type output > [aria-hidden] { font-family: var(--page-type); color: var(--sh-cream); }
+#sh-more-menu .reader-paused-actions .guide-settings-button:last-child:nth-child(odd) { flex-direction: row; }
+#sh-more-menu .reader-tile svg, #sh-more-menu .guide-settings-button svg { color: var(--sh-orange); flex: none; }
+#sh-more-menu .reader-page-nav .reader-listen-page { font: 750 15px/1.2 var(--sh-ui); text-wrap: balance; }
+#sh-more-menu .reader-page-nav svg { flex: none; color: var(--sh-orange); }
+#sh-more-menu .sh-more-modes {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 5px;
+  margin-top: 2px; padding-top: 9px; border-top: 1px solid var(--page-rule);
+}
+#sh-more-menu .sh-more-modes button {
+  display: grid; justify-items: center; gap: 5px; padding: 2px 0 0; min-width: 0;
+  color: var(--sh-cream); font: 700 13px/1.25 var(--sh-ui); background: none;
+  border: 0; border-radius: 14px; cursor: pointer; text-align: center;
+}
+#sh-more-menu .sh-more-modes svg {
+  width: 44px; height: 44px; box-sizing: border-box; padding: 10px; border-radius: 15px;
+  color: var(--mode-ink); background: var(--mode-paper); stroke-width: 2.3;
+  box-shadow: inset 0 0 0 1px #45250014, 0 2px 0 #45250017;
+}
+.sh-more-modes [data-icon=book] { --mode-ink: #20624a; --mode-paper: #d5f1dd; }
+.sh-more-modes [data-icon=talk] { --mode-ink: #673798; --mode-paper: #efdeff; }
+.sh-more-modes [data-icon=voice] { --mode-ink: #904409; --mode-paper: #ffe1b3; }
+.sh-more-modes [data-icon=voice][aria-pressed=false] { --mode-ink: #674e41; --mode-paper: #f1e4d8; }
+.sh-more-modes [data-icon=theme] { --mode-ink: #2a4a99; --mode-paper: #dce8ff; }
+.dark .sh-more-modes [data-icon=theme] { --mode-ink: #804501; --mode-paper: #ffec9f; }
+.sh-more-progress { border-top: 1px solid var(--page-rule); }
+.sh-more-progress summary {
+  display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 0 4px;
+  color: var(--sh-cream); font: 730 15px/1.25 var(--sh-ui); cursor: pointer; list-style: none;
+}
+.sh-more-progress summary::-webkit-details-marker { display: none; }
+.sh-more-progress summary svg:first-child { color: var(--sh-orange); }
+.sh-more-progress summary svg:last-child { margin-inline-start: auto; }
+.sh-more-progress[open] summary svg:last-child { transform: rotate(180deg); }
+.sh-more-progress .sh-stats { margin-top: 10px; }
+/* Source stays reachable alongside the folded stats. The opened section can use the full width. */
+#sh-more-menu.sh-more-menu > .sh-more-progress:not([open]) { grid-column: 1; min-width: 0; }
+#sh-more-menu.sh-more-menu > .sh-more-progress:not([open]) + .sh-more-link {
+  grid-column: 2; border-top: 1px solid var(--page-rule); padding-inline: 5px; font-size: 14px;
+}
+#sh-more-menu .sh-more-progress summary svg { flex: none; }
+@media (max-height: 690px) and (orientation: portrait) {
+  #sh-more-menu { gap: 6px 8px; padding-bottom: 6px; }
+  #sh-more-menu .sh-more-heading { padding-block: 3px; }
+  #sh-more-menu .sh-type { padding-block: 4px; }
+  #sh-more-menu .sh-more-modes { padding-top: 5px; margin-top: 0; }
+  #sh-more-menu .reader-paused-actions { row-gap: 6px; }
+  #sh-more-menu .reader-paused-actions .reader-tile { min-height: 48px; flex-direction: row; }
+}
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 960px) {
+  .sh-reader-actions .sh-more-menu { left: auto; right: 0; width: min(410px, calc(100vw - var(--pad-l) - var(--pad-r))); }
+}
+@media (max-height: 480px) {
+  #sh-more-menu .sh-more-heading { position: static; }
+  .sh-more-menu { scroll-padding-top: 8px; }
 }
 #sh-more-menu .sh-more-link {
   position: relative; inset: auto; transform: none; justify-self: center; min-height: 44px; color: #ffd98a;

@@ -3,9 +3,9 @@
   position: fixed;
   z-index: 18;
   bottom: max(10px, env(safe-area-inset-bottom));
-  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  inset-inline: calc(var(--sh-page-pad) + env(safe-area-inset-left)) calc(var(--sh-page-pad) + env(safe-area-inset-right));
   margin-inline: auto;
-  max-width: 28rem;
+  max-width: var(--sh-nav-width);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   padding: 5px;
@@ -29,6 +29,8 @@
   text-decoration: none;
   cursor: pointer;
   padding: 6px 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: 56px;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -108,13 +110,18 @@ html[data-shell="shyrak"][data-child] .child-shell :is(button, a, select) {
 }
 .sh-shelf-switch option { color: var(--sh-cream); background: var(--sh-panel); }
 @media (orientation: landscape) and (min-width: 560px) {
-  .shyrak-home .sh-navigation { left: 59vw; right: max(16px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); }
+  /* Fixed tabs sit outside the safe-area padding of the home panel. */
+  .shyrak-home .sh-navigation {
+    left: calc(var(--home-panel-start) + env(safe-area-inset-left));
+    right: calc(var(--home-panel-end) + env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .sh-navigation { font-size: 12px; padding: 3px; bottom: max(8px, env(safe-area-inset-bottom)); }
   .sh-navigation .sh-nav-item { min-height: 44px; gap: 1px; padding: 3px 0; }
   .sh-navigation .sh-nav-item svg { width: 20px; height: 20px; }
-  .shyrak-home .sh-navigation { left: 52vw; bottom: max(10px, env(safe-area-inset-bottom)); }
+  .shyrak-home .sh-navigation { bottom: max(10px, env(safe-area-inset-bottom)); }
 }
 @media (max-width: 359px) {
   .sh-shelf-switch { gap: 6px; }
