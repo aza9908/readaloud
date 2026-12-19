@@ -244,6 +244,52 @@ def moon_window(folder, width, count):
         yield planes(np.uint16(yuv.ravel()) * 4, width, width * 9 // 16)
 
 
+# Bounds of the moving flame only, in a 768 × 432 reference frame.
+FOCUS = {4: (95, 24, 390, 421), 5: (60, 0, 548, 432), 6: (182, 0, 504, 308)}
+
+
+def sharpen(a, scene, channel, scale):
+    # Use the local range to steepen transitions without adding a bright
+    # outline against the dark room. Leave smooth glow and grain alone.
+    near = max(.55, (1.9 if scene == 5 else 1.16) * scale)
+    soft = cv.GaussianBlur(a, (0, 0), near)
+    r = max(2, round((6 if scene == 5 else 4) * scale))
+    box = cv.boxFilter(soft, -1, (r * 4 + 1,) * 2)
+    kernel = np.ones((2 * r + 1,) * 2, np.uint8)
+    floor = cv.erode(soft, kernel)
+    ceiling = cv.dilate(soft, kernel)
+    gain = 1.43 if scene == 5 else 1.15
+    detail = cv.addWeighted(soft, gain, box, -gain, 0, dtype=cv.CV_16S)
+    limit = 57 if channel == 0 else 40
+    detail = cv.max(cv.min(detail, limit), -limit)
+    detail = cv.max(cv.subtract(detail, 4), 0) + cv.min(cv.add(detail, 4), 0)
+    candidate = cv.add(a, detail, dtype=cv.CV_16U)
+    clipped = cv.max(floor, cv.min(candidate, ceiling))
+    return cv.GaussianBlur(cv.subtract(clipped, a, dtype=cv.CV_16S), (5, 5), .86)
+
+
+def closeup(frame, scene):
+    if scene not in FOCUS:
+        return frame
+    for i, p in enumerate(frame):
+        k = p.shape[1] / 768
+        x, y, right, bottom = [round(v * k) for v in FOCUS[scene]]
+        patch = p[y:bottom, x:right]
+        detail = sharpen(patch, scene, i, k / 5)
+        # Feather only the edges that are inside the image.
+        m = round(25 * k)
+        ramp = ease(np.arange(m, dtype=np.float32) / m)
+        for block, alpha in ((detail[:, :m], ramp), (detail[:, -m:], ramp[::-1])):
+            block[:] = np.rint(block * alpha)
+        if y:
+            detail[:m] = np.rint(detail[:m] * ramp[:, None])
+        if bottom < len(p):
+            detail[-m:] = np.rint(detail[-m:] * ramp[::-1, None])
+        cv.add(patch, detail, dst=patch, dtype=cv.CV_16U)
+        np.clip(patch, 64, 940 if i == 0 else 960, out=patch)
+    return frame
+
+
 def movie(folder, width, lengths):
     tail = []
     for scene, duration in enumerate(lengths, 1):
@@ -254,6 +300,8 @@ def movie(folder, width, lengths):
         frames = (moon_window(folder, width, count) if scene == 5
                   else retimed(folder, scene, width, count))
         for i, frame in enumerate(frames):
+            # Work after motion compensation but before dissolves and downsampling.
+            frame = closeup(frame, scene)
             if i < incoming * 2:
                 yield mix(tail.pop(0), frame, ease((i + 1) / (incoming * 2 + 1)))
             elif i >= count - outgoing * 2:
@@ -289,8 +337,9 @@ def render(args):
         name = "preview" if args.preview else ("2160-hevc" if height == 2160 else str(height))
         if height == 2160:
             options = ["-pix_fmt", "yuv420p10le", "-c:v", "libx265", "-tag:v", "hvc1",
-                       "-preset", "fast", "-crf", "18.5", "-x265-params",
-                       "log-level=error:pools=4:frame-threads=2:high-tier=0:level-idc=5.0:keyint=60"]
+                       "-preset", "fast", "-crf", "19.15", "-x265-params",
+                       "log-level=error:pools=4:frame-threads=2:high-tier=0:level-idc=5.0:keyint=60:"
+                       f"zones={sum(args.frames[:3])},{sum(args.frames)-1},b=1.06"]
         else:
             options = ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "medium",
                        "-threads", "3", "-profile:v", "high", "-g", "60",

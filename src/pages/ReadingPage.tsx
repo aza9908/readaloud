@@ -830,10 +830,11 @@ function ReadingSessionPage() {
    */
   function openShyraq() {
     if (!canRecordClips) { showShyraq(true); return; }
-    activateGuide();
+    const capture = VoiceCapture.begin();
     reader.pause();
     stopGuide();
-    setTalk({ capture: VoiceCapture.begin() });
+    activateGuide();
+    setTalk({ capture });
   }
 
   function closeTalk() {

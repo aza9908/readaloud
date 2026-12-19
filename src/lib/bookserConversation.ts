@@ -1,4 +1,4 @@
-import { childSafe, scriptedTurn, voiceMood, type ShyraqTurn, type VoiceMood } from "../../server/shyraq-talk.mjs";
+import { childSafe, LINES, voiceMood, type ShyraqTurn, type VoiceMood } from "../../server/shyraq-talk.mjs";
 import { flameCue, type FlameCue } from "./flameResponse";
 import type { Language } from "./types";
 
@@ -49,16 +49,25 @@ export function reaction(question: string, mood: VoiceMood, guarded = false): Fl
 }
 
 export type ChatResponse = { answer?: string; mood?: unknown; scripted?: boolean };
+
+// Catch contact details even when the child does not call them an address or
+// phone number. Use the same localized handoff for incoming and outgoing text.
+export function parentHandoff(language: Language, text: string) {
+  const line = text.normalize("NFKC").replace(/[\u200B-\u200D\uFEFF]/gu, "");
+  if (childSafe(line) && !/(?:\d[\s().-]*){7}|[\w.+-]+@[\w.-]+\.\w+|https?:\/\/|www\./iu.test(line)) return;
+  return { text: String(LINES[language].parent), mood: "calm" as const, cue: "gold" as const, guarded: true };
+}
+
 export async function getBookserReply(turn: ShyraqTurn, send: () => Promise<ChatResponse>) {
   // Keep the existing safety handoff on-device. Sensitive requests need
   // neither the network nor a second attempt when the service is down.
-  if (!childSafe(turn.question)) {
-    const { text } = scriptedTurn(turn);
-    return { text, mood: "calm" as const, cue: "gold" as const, guarded: true };
-  }
+  const handoff = parentHandoff(turn.language, turn.question);
+  if (handoff) return handoff;
   const reply = await send();
   const text = reply.answer?.trim();
   if (!text) throw Object.assign(new Error("chat-unavailable"), { code: "chat-unavailable" });
+  const unsafe = parentHandoff(turn.language, text);
+  if (unsafe) return unsafe;
   const mood = voiceMood(reply.mood);
   return { text, mood, cue: reaction(turn.question, mood, reply.scripted), guarded: !!reply.scripted };
 }

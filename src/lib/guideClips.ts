@@ -24,6 +24,21 @@ type PracticePart = {
   language: Language; text: string; patient?: boolean; slow?: boolean; syllables?: string[]; mood?: string;
 };
 
+/** One recording per opening question, including the complete «Сәлем!».
+ * Keep the screen text and the lookup in sync. Custom replies still use live speech. */
+export const talkGreetings = {
+  ru: { hello: "Привет! Я Bookser. Как у тебя дела?", book: "Привет! Тебе нравится книга, которую мы читаем?" },
+  kk: { hello: "Сәлем! Менің атым Bookser. Қалың қалай?", book: "Сәлем! Оқып отырған кітабың саған ұнай ма?" },
+  en: { hello: "Hi! I'm Bookser. How are you today?", book: "Hi! How do you like the book we're reading?" },
+};
+
+export function talkGreetingClip(part: PracticePart) {
+  if (part.mood !== "cheerful" || part.slow || part.patient || part.syllables?.length) return;
+  const lines = talkGreetings[part.language];
+  if (part.text === lines.hello) return `${part.language}-talk-hello`;
+  if (part.text === lines.book) return `${part.language}-talk-book`;
+}
+
 /** Same Ekaterina recordings as the speech service. Only exact reviewed
  * spellings and syllable cuts qualify, never a sentence or a custom split. */
 const russianCuts = new Map([

@@ -6,7 +6,7 @@ const { code } = await transform(src, { loader: "ts", format: "esm" });
 const m = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 const { isValidPin, initialGateState, registerFailure, registerSuccess, isLockedOut,
         attemptsLeft, MAX_ATTEMPTS, LOCKOUT_MS, isUnlockFresh, UNLOCK_TTL_MS, hashPin,
-        BACKGROUND_GRACE_MS, unlockNow, unlockAfterHide, unlockAfterShow, isUnlockActive,
+        BACKGROUND_GRACE_MS, unlockNow, unlockAfterHide, unlockAfterShow, isUnlockActive, canUseApproval,
         RECOVERY_QUESTIONS, isRecoveryQuestion, normaliseAnswer, isValidAnswer, hashAnswer, isHashLike,
         parseGateState, gateStorageKey, needsSetupAtSignIn } = m;
 const bio = await import("data:text/javascript;base64," + Buffer.from((await transform(readFileSync("src/lib/parentBiometric.ts", "utf8"), { loader: "ts", format: "esm" })).code).toString("base64"));
@@ -81,6 +81,15 @@ console.log("\n── разрешение снимается после дол�
   eq("без разрешения фон ничего не меняет", unlockAfterHide(null, t), null);
   eq("без разрешения возврат ничего не меняет", unlockAfterShow(null, t), null);
   eq("null не активен", isUnlockActive(null, t), false);
+  eq("срок не продлевается переводом часов назад", isUnlockActive(open, t-1), false);
+  eq("возврат через минуту не оживляет истёкшее разрешение", unlockAfterShow(unlockAfterHide(open, t+UNLOCK_TTL_MS-1), t+UNLOCK_TTL_MS), null);
+  eq("сейчас разрешено открыть магазин", canUseApproval(open, open, true, t+500), true);
+  eq("ребёнок открыл профили", canUseApproval(open, null, true, t+500), false);
+  eq("окно магазина не открывается в фоне", canUseApproval(open, open, false, t+500), false);
+  eq("разрешение не действует на скрытом экране", canUseApproval(hidden, hidden, true, t+12_000), false);
+  eq("старое окно не всплывает после короткого ухода", canUseApproval(open, unlockAfterShow(hidden, t+12_000), true, t+12_000), false);
+  eq("новый вход не разрешает старый запрос", canUseApproval(open, unlockNow(t), true, t+500), false);
+  eq("после срока запрос не проходит даже при задержке таймера", canUseApproval(open, open, true, t+UNLOCK_TTL_MS), false);
 }
 
 console.log("\n── контрольный вопрос ──");

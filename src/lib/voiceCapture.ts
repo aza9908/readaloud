@@ -54,15 +54,18 @@ export class VoiceCapture {
   private node?: ScriptProcessorNode;
   private turn?: Turn;
   private closed = false;
+  private inputReady = false;
+  private ready?: Promise<void>;
+  private wake?: () => void;
 
   private constructor(private readonly context: AudioContext) {}
 
   /** Call inside the tap that starts the exchange. Null when this browser has no Web Audio. */
   static begin(): VoiceCapture | null {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return null;
-    const context = prepareWaveRecorder();
-    if (!context) return null;
     useForRecording(true, "voice-capture");
+    const context = prepareWaveRecorder();
+    if (!context) { useForRecording(false, "voice-capture"); return null; }
     return new VoiceCapture(context);
   }
 
@@ -100,6 +103,17 @@ export class VoiceCapture {
     for (const track of stream.getAudioTracks()) track.onended = () => this.finish("silent", true);
   }
 
+  /** Permission can arrive before the phone finishes switching audio routes.
+   * Wait for one real callback, even in silence. Do not start a listening turn. */
+  waitForInput(): Promise<void> {
+    if (this.closed || this.inputReady || !this.node) return Promise.resolve();
+    return this.ready ??= new Promise<void>(resolve => {
+      const done = () => { window.clearTimeout(timer); this.wake = undefined; resolve(); };
+      const timer = window.setTimeout(done, 550);
+      this.wake = done;
+    });
+  }
+
   /** A completed turn can already be on its way to transcription. */
   get waitingQuietly() {
     return this.turn?.end.waitingQuietly === true;
@@ -132,6 +146,7 @@ export class VoiceCapture {
   }
 
   private receive(input: Float32Array) {
+    if (!this.inputReady) { this.inputReady = true; this.wake?.(); }
     const turn = this.turn;
     if (!turn) return;
     // The browser reuses its buffer for the next block.
@@ -171,6 +186,7 @@ export class VoiceCapture {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.wake?.();
     this.finish("stopped");
     if (this.node) { this.node.onaudioprocess = null; this.node.disconnect(); }
     this.source?.disconnect();

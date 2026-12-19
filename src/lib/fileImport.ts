@@ -83,19 +83,58 @@ async function importPdf(file: File): Promise<ImportedFile> {
   });
 }
 
-/** Minimal EPUB reader: unzip, read XHTML in spine order, strip tags. */
-async function importEpub(file: File): Promise<ImportedFile> {
+/** Read only text, never the author's full-resolution pictures. On phones
+ * an otherwise small EPUB can expand to hundreds of megabytes. */
+async function importArchive(file: File): Promise<ImportedFile> {
   const { unzipSync, strFromU8 } = await import("fflate");
   const buf = new Uint8Array(await file.arrayBuffer());
-  const files = unzipSync(buf);
+  let remaining = 16 * 1024 * 1024;
+  const files = unzipSync(buf, { filter(entry) {
+    if (!/^(?:word\/document\.xml|META-INF\/container\.xml)$|\.(?:opf|x?html?)$/iu.test(entry.name)) return false;
+    remaining -= entry.originalSize;
+    if (remaining < 0) throw new Error("book-too-large");
+    return true;
+  } });
+  const word = files["word/document.xml"];
+  if (word) return { text: docxText(strFromU8(word)), suggestedTitle: file.name.trim().replace(/\.docx$/i, "") };
 
-  const htmlNames = Object.keys(files)
-    .filter((n) => /\.x?html?$/i.test(n))
-    .sort();
+  const entries = Object.keys(files);
+  const container = files["META-INF/container.xml"];
+  const root = container && /full-path\s*=\s*["']([^"']+)["']/iu.exec(strFromU8(container))?.[1];
+  const manifest = root && files[root] ? root : entries.find(path => /\.opf$/iu.test(path));
+  if (!manifest && !/\.epub$/iu.test(file.name.trim()) && file.type !== "application/epub+zip") throw new Error("UNSUPPORTED");
 
-  const texts = htmlNames.slice(0, 40).map((n) => {
+  // The EPUB spine orders chapters (e.g. 2 before 10) and excludes files
+  // such as a table of contents that aren't part of the story.
+  const chapters: string[] = [];
+  if (manifest) {
+    const opf = strFromU8(files[manifest]);
+    const byId = new Map<string, string>();
+    for (const [tag] of opf.matchAll(/<(?:opf:)?item\b[^>]*>/giu)) {
+      const id = /\bid\s*=\s*["']([^"']+)["']/iu.exec(tag)?.[1];
+      const href = /\bhref\s*=\s*["']([^"']+)["']/iu.exec(tag)?.[1];
+      if (!id || !href) continue;
+      try {
+        // Resolve a path inside the archive only. Never fetch an EPUB link.
+        const path = new URL(decodeXml(href), new URL(manifest, "https://epub.invalid/"));
+        const key = decodeURIComponent(path.pathname.slice(1));
+        if (path.origin === "https://epub.invalid" && /\.x?html?$/iu.test(key) && files[key]) byId.set(id, key);
+      } catch { /* Ignore invalid references and keep readable chapters. */ }
+    }
+    for (const [tag] of opf.matchAll(/<(?:opf:)?itemref\b[^>]*>/giu)) {
+      const id = /\bidref\s*=\s*["']([^"']+)["']/iu.exec(tag)?.[1];
+      const path = id && byId.get(id);
+      if (path && !chapters.includes(path)) chapters.push(path);
+    }
+  }
+
+  const htmlNames = chapters.length ? chapters : entries.filter(n => /\.x?html?$/iu.test(n))
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+
+  const texts = htmlNames.map((n) => {
     const html = strFromU8(files[n]);
     return html
+      .replace(/<head\b[\s\S]*?<\/head>/gi, "")
       .replace(/<script[\s\S]*?<\/script>/gi, "")
       .replace(/<style[\s\S]*?<\/style>/gi, "")
       .replace(/<\/(p|div|h[1-6]|li)>/gi, "\n\n")
@@ -111,7 +150,7 @@ async function importEpub(file: File): Promise<ImportedFile> {
 
   return {
     text: tidyExtractedText(texts.join("\n\n")),
-    suggestedTitle: file.name.replace(/\.epub$/i, ""),
+    suggestedTitle: file.name.trim().replace(/\.epub$/i, ""),
   };
 }
 
@@ -181,32 +220,24 @@ export async function pdfPagePictures(file: File, max: number, each: (canvas: HT
   });
 }
 
-async function importDocx(file: File): Promise<ImportedFile> {
-  const { unzipSync, strFromU8 } = await import("fflate");
-  const files = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: entry => entry.name === "word/document.xml" });
-  const xml = files["word/document.xml"];
-  if (!xml) throw new Error("UNSUPPORTED");
-  return { text: docxText(strFromU8(xml)), suggestedTitle: file.name.replace(/\.docx$/i, "") };
-}
-
 export async function importFile(file: File): Promise<ImportedFile> {
   const name = file.name.trim().toLowerCase();
   // Files/iCloud and Android providers can lose either (or both) hints.
   // Check the signature before treating a mislabeled PDF as plain text.
   const mime = file.type.split(";")[0].trim().toLowerCase();
+  const head = await file.slice(0, 1024).text();
+  if (head.startsWith("PK\x03\x04")) return importArchive(file);
   if (name.endsWith(".pdf") || mime === "application/pdf" || mime === "application/x-pdf"
-    || /%PDF-\d\.\d/.test(await file.slice(0, 1024).text())) return importPdf(file);
-  if (name.endsWith(".epub")) return importEpub(file);
-  if (name.endsWith(".docx")) return importDocx(file);
-  if (name.endsWith(".fb2")) return importFb2(file);
-  if (name.endsWith(".txt") || name.endsWith(".md")) {
+    || /%PDF-\d\.\d/.test(head)) return importPdf(file);
+  if (name.endsWith(".fb2") || mime === "application/x-fictionbook+xml" || /<FictionBook\b/iu.test(head)) return importFb2(file);
+  if (name.endsWith(".txt") || name.endsWith(".md") || mime === "text/plain" || mime === "text/markdown") {
     const text = await file.text();
     return {
       text: tidyExtractedText(text),
-      suggestedTitle: file.name.replace(/\.(txt|md)$/i, ""),
+      suggestedTitle: file.name.trim().replace(/\.(txt|md)$/i, ""),
     };
   }
   throw new Error("UNSUPPORTED");
 }
 
-export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.fb2,.txt,.md,text/plain,application/pdf,application/x-pdf,application/octet-stream,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const ACCEPTED_FILE_TYPES = ".pdf,.docx,.epub,.fb2,.txt,.md,text/plain,text/markdown,application/pdf,application/x-pdf,application/octet-stream,application/epub+zip,application/x-fictionbook+xml,application/vnd.openxmlformats-officedocument.wordprocessingml.document";

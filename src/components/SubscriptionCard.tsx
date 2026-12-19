@@ -1,6 +1,7 @@
 import { ShieldCheck, Smartphone } from "lucide-react";
 import { SUBSCRIPTION_COPY } from "@/lib/subscriptionCopy";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
+import { useParentAccess } from "@/components/ParentAccess";
 import { useEffect, useState } from "react";
 import { describeSubscriptionCard } from "@/lib/billing";
 import {
@@ -45,6 +46,7 @@ export function SubscriptionCard({ uid }: { uid: string }) {
 
 function StoreSubscription({ uid }: { uid: string }) {
   const { language } = useGuidePreferences();
+  const approved = useParentAccess().captureApproval();
   const c = SUBSCRIPTION_COPY[language];
   const hasConfiguredPrice = Number(import.meta.env.VITE_SUBSCRIPTION_PRICE_KZT) > 0;
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
@@ -89,16 +91,17 @@ function StoreSubscription({ uid }: { uid: string }) {
     .catch(() => setFailed(true));
 
   const act = async () => {
+    if (!approved() || busy) return;
     setUnavailable(false);
     if (card.action === "web-howto") { setHowto((v) => !v); return; }
     setBusy(true);
     try {
       if (card.action === "manage") {
-        await openManageSubscription(uid, language);
+        await openManageSubscription(uid, language, approved);
         await refresh();
       } else if (card.action === "subscribe") {
         if (failed && !status) { await refresh(); return; }
-        const outcome = await presentNativePaywall(uid, language);
+        const outcome = await presentNativePaywall(uid, language, approved);
         if (outcome === "purchased" || outcome === "restored") await refresh();
         else if (outcome === "failed") setUnavailable(true);
       }
@@ -131,7 +134,8 @@ function StoreSubscription({ uid }: { uid: string }) {
           <p>{c.how}</p>
           <p>{c.same}</p>
           {SUBSCRIBE_URL && (
-            <a className="font-bold text-brand-500 underline" href={SUBSCRIBE_URL} target="_blank" rel="noreferrer">
+            <a className="font-bold text-brand-500 underline" href={SUBSCRIBE_URL} target="_blank" rel="noreferrer"
+              onClick={event => { if (!approved()) event.preventDefault(); }}>
               {c.more}
             </a>
           )}

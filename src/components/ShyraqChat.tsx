@@ -35,8 +35,10 @@ export function useShyraqChat({ language, profileId, voice, title, readingLight 
   const [chat, setChat] = useState<{ capture: VoiceCapture | null } | "text" | null>(null);
   const talk = canTalkHere(!!user);
   const open = () => {
+    const capture = talk ? VoiceCapture.begin() : null;
+    voice.stop();
     voice.activate();
-    setChat(talk ? { capture: VoiceCapture.begin() } : "text");
+    setChat(talk ? { capture } : "text");
   };
   const close = () => { voice.stop(); setChat(null); };
   const sheet = chat === null ? null

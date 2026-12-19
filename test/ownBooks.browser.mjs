@@ -128,9 +128,16 @@ try {
   const camera = sheet.locator('input[type="file"][capture="environment"]');
   assert.equal(await camera.getAttribute("accept"), "image/*");
   assert.equal(await camera.getAttribute("multiple"), "");
-  await camera.setInputFiles(photos);
   const rows = sheet.locator(".tale-photo-list li");
+  await camera.setInputFiles(photos[0]);
+  await rows.first().waitFor();
+  const gallery = sheet.locator('input[type="file"][accept="image/*"]:not([capture])');
+  await gallery.setInputFiles({ ...photos[1], name: "page.bin", mimeType: "application/octet-stream" });
+  await rows.nth(1).waitFor();
+  await sheet.locator(".tale-sources button").filter({ hasText: "Файл" }).click();
+  await sheet.locator(".tale-file input").setInputFiles({ ...photos[2], name: "page", mimeType: "application/octet-stream" });
   await rows.nth(2).waitFor();
+  assert.equal(sentPictures.length, 0, "no picture is sent before the child requests OCR");
   await sheet.getByRole("button", { name: "Страницу 2 позже", exact: true }).click();
   await sheet.getByRole("button", { name: "Страницу 2 раньше", exact: true }).click();
   await shot("2-camera");

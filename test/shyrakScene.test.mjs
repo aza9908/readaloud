@@ -162,7 +162,7 @@ function movieClock(file) {
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const url = SHYRAK_ASSETS.narration(lang);
-    assert.match(url, /\.m4a\?v=voice14$/);
+    assert.match(url, /\.m4a\?v=voice14b$/);
     assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
     const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);
@@ -213,6 +213,10 @@ test("the narrated movie opens once at launch, including after the old silent in
   }
   const web = new URL("https://bookser.airl.kz/");
   const ios = new URL("capacitor://localhost/");
+  const localIndex = new URL("/index.html", ios);
+  assert.equal(startWithIntro(localIndex), true);
+  assert.equal(startWithIntro(new URL("/index.html", web)), false);
+  assert.equal(startWithIntro(new URL("/index.html?code=123", ios)), false);
   assert.equal(startWithIntro(ios), true);
   assert.equal(startWithIntro(web), true);
   assert.equal(startWithIntro(new URL("?lang=kk&utm_source=share", web)), true);
@@ -229,6 +233,7 @@ test("the narrated movie opens once at launch, including after the old silent in
   assert.equal(startWithIntro(ios), true);
   markIntroSeen();
   session.clear();
+  assert.equal(startWithIntro(localIndex), false);
   assert.equal(startWithIntro(ios), false);
   assert.equal(startWithIntro(web), false);
   markIntroSeen();

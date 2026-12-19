@@ -1,4 +1,4 @@
-import { createFlameMotion, createTickleFace, type ConversationFlame, type FlameCue, type Tickle } from "../lib/flameResponse";
+import { createFlameMotion, createTickleFace, laughDuration, type ConversationFlame, type FlameCue, type Tickle } from "../lib/flameResponse";
 import type { VoiceShape } from "../lib/guideArticulation";
 import type { ShyraqMood } from "../lib/shyraqMotion";
 
@@ -33,7 +33,7 @@ export type BookserFrame = ReturnType<ReturnType<typeof createExpression>>;
 export function createExpression() {
   const motion = createFlameMotion(false); // Volume alone cannot signal anger or disappointment.
   const reactToTouch = createTickleFace();
-  let light = 0;
+  let light = 0, smile = 0;
   return (input: ExpressionInput, tone: ShyraqMood | undefined, speaking: number, dt: number) => {
     const cue = expressionCue(input, tone);
     const energy = Math.max(unitLight(input.conversation?.energy), unitLight(input.listeningLevel?.current) * .75);
@@ -41,7 +41,14 @@ export function createExpression() {
     const frame = motion({ cue, energy, pitch }, unitLight(speaking), dt, false, false);
     light += (unitLight(input.readingLight) - light) * (1 - Math.exp(-dt * 2.5));
     const touch = input.tickle?.();
-    const tickleFace = reactToTouch(touch?.touch, touch?.elapsed ?? 0, !!touch, dt);
+    const face = reactToTouch(touch?.touch, touch?.elapsed ?? 0, !!touch, dt);
+    // The recording continues into a spoken line. Relax the cheeks before
+    // its first consonant. If interrupted, the ordinary touch fade takes over.
+    if (touch) {
+      const t = unitLight((laughDuration(touch.touch.language) - touch.elapsed) / .20);
+      smile = t * t * (3 - 2 * t);
+    }
+    const tickleFace = face && { ...face, smile: face.amount * smile };
     return { ...frame, light, tickleFace, reply: touch?.reply };
   };
 }
@@ -49,11 +56,14 @@ export function createExpression() {
 /** Per-eye controls in eye radii. The renderer mirrors the tilt for the right eye. */
 export function expressionEyes(f: BookserFrame) {
   const tickle = f.tickleFace?.amount ?? 0;
+  // One soft squint spans both chuckles, rather than blinking on each beat.
+  const squint = f.tickleFace?.smile ?? 0;
   const smile = f.laugh * (.5 + .36 * f.beat);
   return {
     tilt: (f.heat * .52 - f.frost * .42) * (1 - tickle),
-    upper: Math.min(.68, f.heat * .39 + f.frost * .32 + f.laugh * (.2 + .36 * f.beat) + tickle * (.2 + .36 * (f.tickleFace?.beat ?? 0))),
-    lower: Math.min(.91, smile + f.heat * .04 + tickle * (.5 + .36 * (f.tickleFace?.beat ?? 0))),
+    squint,
+    upper: Math.max(squint, Math.min(.68, f.heat * .39 + f.frost * .32 + f.laugh * (.2 + .36 * f.beat))),
+    lower: Math.max(squint, Math.min(.91, smile + f.heat * .04)),
     pupil: 1 + f.wonder * .22 + f.joy * .12 + f.frost * .09 - f.heat * .08,
     // The eyes of a proud Bookser lift together. Sad eyes look down.
     gazeY: f.frost * .59 - f.pride * .42 - f.wonder * .22 - f.tilt * .26,

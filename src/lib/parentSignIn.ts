@@ -27,11 +27,11 @@
  * Requirements on the Apple side are listed in docs/APP_STORE.md (Sign in with Apple).
  */
 import {
-  browserPopupRedirectResolver, GoogleAuthProvider, OAuthProvider, signInWithCredential, signInWithPopup, signOut,
+  browserPopupRedirectResolver, deleteUser, GoogleAuthProvider, OAuthProvider, revokeAccessToken, signInWithCredential, signInWithPopup, signOut,
   type Auth, type AuthProvider, type User, type UserCredential,
 } from "firebase/auth";
 import { googleSignInAuth } from "./firebase";
-import { isNativeApp } from "./platform";
+import { isIOSApp, isNativeApp } from "./platform";
 import { accountChoice, appleProof, appleWebReady, directWebSignIn, googleAccessToken, prepareGoogle } from "./webIdentity";
 
 export type AccountProvider = "google" | "apple" | "telegram";
@@ -136,6 +136,62 @@ export async function firebaseProof(provider: "google" | "apple"): Promise<{ use
   const done = () => void signOut(providerAuth).catch(() => {});
   try { return { user, token: await user.getIdToken(), done }; }
   catch (error) { done(); throw error; }
+}
+
+type DeletionProof = {
+  token: string;
+  revokeApple?: () => Promise<void>;
+  removeIdentity: () => Promise<void>;
+  done: () => Promise<void>;
+};
+
+function requireAccount(expected: string, actual: string | undefined) {
+  if (!expected || expected !== actual) throw new Error("account-mismatch");
+}
+
+/** Only deletion needs the Apple grant. Keep it in this invocation, never in
+ * storage, the family proof, or a second sign-in with the same credential. */
+export async function firebaseDeletionProof(uid: string, provider: "apple" | "google"): Promise<DeletionProof> {
+  if (provider === "apple" && isIOSApp) {
+    const { FirebaseAuthentication: native } = await import("@capacitor-firebase/authentication");
+    // iOS revokeToken(withAuthorizationCode:) needs a signed-in native user.
+    // Normal login and parent confirmation continue to use the JS helper.
+    const { credential, user } = await native.signInWithApple({ skipNativeAuth: false, scopes: ["email", "name"] });
+    const done = () => native.signOut();
+    try {
+      requireAccount(uid, user?.uid);
+      const code = credential?.authorizationCode;
+      if (!code || (credential.providerId && credential.providerId !== "apple.com")) throw new Error("apple-code-missing");
+      const verify = async () => requireAccount(uid, (await native.getCurrentUser()).user?.uid);
+      const { token } = await native.getIdToken({ forceRefresh: true });
+      await verify();
+      return {
+        token, done,
+        revokeApple: async () => { await verify(); await native.revokeAccessToken({ token: code }); },
+        removeIdentity: async () => { await verify(); await native.deleteUser(); },
+      };
+    } catch (error) { await done(); throw error; }
+  }
+
+  const auth = googleSignInAuth();
+  // The direct Apple JS sheet supplies an ID token, not the access token
+  // required by Firebase's web revocation API. Use its OAuth flow just here.
+  const result = provider === "apple"
+    ? await signInWithPopup(auth, firebaseProvider(provider), browserPopupRedirectResolver)
+    : await firebaseSignIn(auth, provider, firebaseProvider(provider, true));
+  const done = () => signOut(auth);
+  try {
+    requireAccount(uid, result.user.uid);
+    const token = await result.user.getIdToken();
+    const removeIdentity = () => deleteUser(result.user);
+    if (provider !== "apple") return { token, done, removeIdentity };
+    const access = OAuthProvider.credentialFromResult(result)?.accessToken;
+    if (!access || result.providerId !== "apple.com") throw new Error("apple-access-missing");
+    return { token, done, removeIdentity, revokeApple: async () => {
+      requireAccount(uid, auth.currentUser?.uid);
+      await revokeAccessToken(auth, access);
+    } };
+  } catch (error) { await done(); throw error; }
 }
 
 type TelegramWidget = { Login: { auth: (options: { bot_id: number; lang?: string }, callback: (user: TelegramProof | false) => void) => void } };

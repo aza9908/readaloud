@@ -4,12 +4,12 @@ import { useForPlayback } from "@/lib/audioSession";
 import { speakBookText } from "@/lib/speechService";
 import { alignedWordStarts, nextCaptionWord, voicedSpan, wordAt, wordStarts } from "@/lib/karaokeTiming";
 import { buildMouthTrack, mouthAt, type GlyphTiming, type VoiceShape } from "@/lib/guideArticulation";
-import { dialoguePadMs, synthesisTimeoutMs, TAIL_PAD_MS } from "@/lib/spokenTiming";
+import { dialoguePadMs, synthesisTimeoutMs, TAIL_PAD_MS, warmGreeting } from "@/lib/spokenTiming";
 import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
-import { guideClipName, guideLineAsText, practiceClipName, russianPracticePath } from "@/lib/guideClips";
+import { guideClipName, guideLineAsText, practiceClipName, russianPracticePath, talkGreetingClip } from "@/lib/guideClips";
 import { kazakhPracticeTake, practiceReplay } from "@/lib/kazakhPracticeAudio";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
@@ -51,7 +51,7 @@ const unit = (value: number) => Math.min(1, Math.max(0, value));
 // On iPhone opening the microphone can briefly interrupt the output route.
 // Resume the same buffer at the same sample. Closing a screen still cancels
 // immediately and a permanent interruption never leaves the voice busy.
-function resumeIntroduction(audio: AudioContext, signal: AbortSignal) {
+function resumeSpeech(audio: AudioContext, signal: AbortSignal) {
   if (signal.aborted || audio.state === "closed") return Promise.resolve(false);
   if (audio.state === "running") return Promise.resolve(true);
   return new Promise<boolean>(resolve => {
@@ -119,7 +119,7 @@ export function useGuideVoice() {
   // Call inside a tap so iOS permits later coaching audio from the same context.
   const activate = useCallback(() => {
     useForPlayback();
-    context.current ??= prepareWaveRecorder();
+    if (!context.current || context.current.state === "closed") context.current = prepareWaveRecorder();
     // "interrupted" is iOS after a call or when the app was in the background.
     if (context.current && context.current.state !== "running") activation.current = context.current.resume().catch(() => {});
   }, []);
@@ -155,12 +155,14 @@ export function useGuideVoice() {
    */
   const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false): Promise<AudioBuffer> => {
     if ("text" in part) {
-      const practice = practiceClipName(part) ?? russianPracticePath(part);
-      if (practice) {
-        try { return await loadClip(audio, practice, signal); }
+      const greeting = talkGreetingClip(part);
+      const clip = greeting ?? practiceClipName(part) ?? russianPracticePath(part);
+      if (clip) {
+        try { return await loadClip(audio, clip, signal); }
         catch (error) {
-          if (signal.aborted) throw error;
-          // A missing recording falls through to synthesis in the same language.
+          // Retry the exact greeting once via loadBuffer. Do not replace a
+          // reviewed recording with a newly synthesised opening mid-session.
+          if (signal.aborted || greeting) throw error;
         }
       }
       const take = kazakhPracticeTake(part);
@@ -263,13 +265,14 @@ export function useGuideVoice() {
     // A line the child asked for interrupts; an automatic one waits for the current line to end.
     if (!options.automatic) stop();
     const turn = await queue.current.claim(!!options.automatic);
-    if (!turn) return "stopped";
+    if (!turn?.live) return "stopped";
     if (!audio || context.current !== audio) { queue.current.release(turn); return "unavailable"; }
     const job: Playback = { cancel: new AbortController(), turn };
     active.current = job;
     setPlaying(true);
     options.onStart?.();
     const signal = job.cancel.signal;
+    const recoverSpeech = options.introduction || options.conversation;
     try {
       let timer: number | undefined;
       try {
@@ -279,7 +282,7 @@ export function useGuideVoice() {
         ]);
       } finally { clearTimeout(timer); }
       if (signal.aborted) return "stopped";
-      if (audio.state !== "running" && !(options.introduction && await resumeIntroduction(audio, signal))) {
+      if (audio.state !== "running" && !(recoverSpeech && await resumeSpeech(audio, signal))) {
         return signal.aborted ? "stopped" : "unavailable";
       }
       // A part after the first is made while the earlier one plays; when it fails it is asked for
@@ -293,14 +296,16 @@ export function useGuideVoice() {
         const buffer = await nextBuffer;
         if (signal.aborted) return "stopped";
         if (!buffer) return "unavailable";
-        if (audio.state !== "running" && !(options.introduction && await resumeIntroduction(audio, signal))) {
+        if (audio.state !== "running" && !(recoverSpeech && await resumeSpeech(audio, signal))) {
           return signal.aborted ? "stopped" : "unavailable";
         }
         const next = parts[index + 1];
         nextBuffer = next ? loadBuffer(next, true) : undefined;
         const completed = await new Promise<boolean>(resolve => {
           const source = audio.createBufferSource();
-          source.buffer = buffer;
+          const warm = options.introduction && index === 0 && "text" in part && talkGreetingClip(part)
+            ? warmGreeting(audio, buffer) : undefined;
+          source.buffer = warm?.padded ?? buffer;
           let startsAt = 0;
           let frame = 0;
           let karaoke = 0;
@@ -369,16 +374,16 @@ export function useGuideVoice() {
             frame = requestAnimationFrame(measure);
           } else source.connect(audio.destination);
           // Watchdog: some phones stop the audio clock (an "interrupted" iOS context, a Bluetooth
-          // switch, a call) and then 'ended' never fires. Give a greeting a
+          // switch, a call) and then 'ended' never fires. Give a spoken turn a
           // chance to continue from the interruption, still bounded by wall time.
           let settled = false, resuming = false;
           const finish = () => { if (settled) return; done(false); try { source.stop(); } catch { /* already ended */ } };
-          const watchdog = window.setTimeout(finish, Math.ceil(buffer.duration * 1000) + 1500);
+          const watchdog = window.setTimeout(finish, Math.ceil(source.buffer.duration * 1000) + 1500);
           const onState = () => {
             if (audio.state === "running" || resuming || settled) return;
-            if (!options.introduction) { finish(); return; }
+            if (!recoverSpeech) { finish(); return; }
             resuming = true;
-            void resumeIntroduction(audio, signal).then(ok => {
+            void resumeSpeech(audio, signal).then(ok => {
               resuming = false;
               if (!ok) finish();
             });
@@ -398,18 +403,18 @@ export function useGuideVoice() {
             if (active.current === job) publishLevel(0);
             resolve(played);
           };
-          source.onended = () => done(true);
-          // Give the audio route time to open before the very first syllable.
-          startsAt = audio.currentTime + (options.introduction && !index ? 0.08 : 0);
+          source.onended = () => done(!warm || audio.currentTime + .08 >= startsAt + buffer.duration);
+          const renderAt = audio.currentTime + (options.introduction && !index && !warm ? .08 : 0);
+          startsAt = renderAt + (warm?.lead ?? 0);
           // Only remove a portion of the silence added by withTail, never the
           // recording. The final sentence keeps all of it before we listen.
-          if (options.conversation && next && "text" in part && !part.slow && !part.syllables) {
+          if (!warm && options.conversation && next && "text" in part && !part.slow && !part.syllables) {
             const skipMs = TAIL_PAD_MS - dialoguePadMs(part.text, part.mood);
             const skippedFrames = Math.floor(skipMs * buffer.sampleRate / 1000);
             source.start(startsAt, 0, (buffer.length - skippedFrames) / buffer.sampleRate);
-          } else source.start(startsAt);
+          } else source.start(renderAt);
         });
-        if (!completed && options.introduction) return signal.aborted ? "stopped" : "unavailable";
+        if (!completed && recoverSpeech) return signal.aborted ? "stopped" : "unavailable";
       }
       return signal.aborted ? "stopped" : "played";
     } catch {

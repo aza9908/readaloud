@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+const parentPresent = () => true;
 const stubs = {
   "@revenuecat/purchases-capacitor": "fixture.sdkLoads++; export const Purchases = fixture.sdk",
   "@revenuecat/purchases-capacitor-ui": `
@@ -17,7 +18,7 @@ const stubs = {
   "@/lib/localData": "export const localRequest = fixture.request",
   "./platform": "export const isIOSApp = fixture.ios",
   "@/lib/platform": "export const isIOSApp = fixture.ios",
-  "@/components/ParentAccess": "export const useParentAccess = () => ({ unlocked: false })",
+  "@/components/ParentAccess": "export const useParentAccess = () => ({ unlocked: false, captureApproval: () => () => false })",
   "@/components/ParentGate": "export const ParentGate = () => null",
   "@/components/DeleteAccountCard": "export const DeleteAccountCard = () => null",
 };
@@ -116,19 +117,19 @@ test("native paywall and Customer Center follow RU, KK and EN, sync only after p
   const { f, app } = store();
   for (const [language, result, expected] of [["kk", "cancel", "cancelled"], ["en", "paid", "purchased"], ["ru", "restored", "restored"]]) {
     f.result = result;
-    assert.equal(await app.presentNativePaywall("one", language), expected);
+    assert.equal(await app.presentNativePaywall("one", language, parentPresent), expected);
     assert.deepEqual(f.paywalls.at(-1), ["one/" + language, language, "full", true]);
     f.locale = "device";
-    await app.openManageSubscription("one", language);
+    await app.openManageSubscription("one", language, parentPresent);
   }
   assert.deepEqual(f.offers, ["one/kk", "one/en", "one/ru"]);
   assert.deepEqual(f.centers, ["kk", "en", "ru"]);
   assert.deepEqual(f.requests, [["subscription/sync", {}], ["subscription/sync", {}]]);
   // Opening the Customer Center in a different language changes the SDK's locale
   // independently of the cached offering. Reusing that offering must restore it.
-  await app.openManageSubscription("one", "kk");
+  await app.openManageSubscription("one", "kk", parentPresent);
   f.result = "cancel";
-  assert.equal(await app.presentNativePaywall("one", "ru"), "cancelled");
+  assert.equal(await app.presentNativePaywall("one", "ru", parentPresent), "cancelled");
   assert.deepEqual(f.paywalls.at(-1), ["one/ru", "ru", "full", true]);
   assert.deepEqual(f.offers, ["one/kk", "one/en", "one/ru"]);
   assert.equal(await app.preferredPaywall("two", "ru"), "native");
@@ -140,15 +141,15 @@ test("custom purchase, cancellation, recovery, stale plan and localised billing 
   const offer = await app.loadCustomPaywall("one", "kk");
   assert.equal(offer.defaultPlanId, "month");
   f.cancel = true;
-  assert.deepEqual(await app.purchasePlan("one", "month"), { kind: "cancelled" });
+  assert.deepEqual(await app.purchasePlan("one", "month", parentPresent), { kind: "cancelled" });
   assert.deepEqual(f.requests, []);
   f.cancel = false;
-  const sale = await app.purchasePlan("one", "month");
+  const sale = await app.purchasePlan("one", "month", parentPresent);
   assert.equal(sale.kind, "purchased");
   assert.equal(sale.status.active, true);
   assert.equal(sale.status.isTrial, true);
-  assert.deepEqual(await app.restorePurchases("one"), sale.status);
-  await assert.rejects(app.purchasePlan("another", "month"), app.BillingError);
+  assert.deepEqual(await app.restorePurchases("one", parentPresent), sale.status);
+  await assert.rejects(app.purchasePlan("another", "month", parentPresent), app.BillingError);
   assert.deepEqual(f.requests, [["subscription/sync", {}], ["subscription/sync", {}]]);
   for (const lang of ["kk", "ru", "en"]) {
     const e = new app.BillingError("test", undefined, "20");
@@ -156,13 +157,48 @@ test("custom purchase, cancellation, recovery, stale plan and localised billing 
   }
 });
 
+test("a locked screen cannot open the store or restore purchases", async () => {
+  const { f, app } = store();
+  const locked = () => false;
+  assert.equal(await app.presentNativePaywall("one", "kk", locked), "cancelled");
+  assert.equal(await app.restorePurchases("one", locked), null);
+  assert.deepEqual(await app.purchasePlan("one", "month", locked), { kind: "cancelled" });
+  await app.openManageSubscription("one", "kk", locked);
+  assert.equal(f.sdkLoads, 0);
+  assert.deepEqual(f.requests, []);
+});
+
+test("leaving the parent area during SDK preparation cancels pending dialogs and external fallback", async () => {
+  const { f, app } = store();
+  await app.loadCustomPaywall("one", "ru");
+  let active = true;
+  const approved = () => active;
+  const actions = [
+    app.presentNativePaywall("one", "ru", approved),
+    app.purchasePlan("one", "month", approved),
+    app.restorePurchases("one", approved),
+    app.openManageSubscription("one", "ru", approved),
+  ];
+  active = false;
+  assert.deepEqual(await Promise.all(actions), ["cancelled", { kind: "cancelled" }, null, undefined]);
+  assert.deepEqual(f.paywalls, []);
+  assert.deepEqual(f.centers, []);
+  assert.deepEqual(f.requests, []);
+  // If the native UI closes after a lock, opening its external fallback
+  // would also fail this test (there is no browser window in this fixture).
+  active = true;
+  f.ui.presentCustomerCenter = async () => { active = false; throw new Error("closed"); };
+  await app.openManageSubscription("one", "ru", approved);
+  assert.equal(active, false);
+});
+
 test("web and unconfigured iOS also reject direct SDK access without calling the store or server", async () => {
   for (const [ios, configured] of [[false, true], [true, false]]) {
     const { f, app } = store(ios, configured);
     await assert.rejects(app.getSubscriptionStatus("family"), app.BillingError);
     await assert.rejects(app.preferredPaywall("family", "kk"), app.BillingError);
-    await assert.rejects(app.restorePurchases("family"), app.BillingError);
-    await app.openManageSubscription("family", "en");
+    await assert.rejects(app.restorePurchases("family", parentPresent), app.BillingError);
+    await app.openManageSubscription("family", "en", parentPresent);
     await app.syncServerRecord();
     assert.deepEqual(f.centers, []);
     assert.equal(f.sdkLoads, 0);

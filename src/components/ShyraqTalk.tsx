@@ -1,7 +1,7 @@
 import { PracticeLine } from "./PracticeLine";
 import { useGuidePreferences } from "./GuidePreferences";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Hand, MessageCircle, Mic, Sparkles } from "lucide-react";
+import { Hand, MessageCircle, Mic, Sparkles, Volume2 } from "lucide-react";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
@@ -58,6 +58,7 @@ const tickleCopy = {
 
 const moods: Record<TalkSession["state"], ShyraqMood> = {
   idle: "hello", greeting: "hello", listening: "listen", thinking: "think", speaking: "cheerful", goodbye: "gentle", ended: "hello",
+  retryGreeting: "gentle", retryAnswer: "gentle",
 };
 
 /**
@@ -101,7 +102,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   const root = useRef<HTMLDivElement>(null);
   const bubble = useRef<HTMLParagraphElement>(null);
   const live = useRef<TalkSession>(session);
-  const microphone = useRef<VoiceCapture | null>(capture ?? null);
+  const microphone = useRef<VoiceCapture | null>(null);
   const listening = useRef<AbortController>();
   const pending = useRef<AbortController>();
   const tapToTickle = useRef<() => void>(null);
@@ -165,6 +166,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   runEffect.current = (effect: TalkEffect) => {
     window.clearTimeout(resumeTimer.current);
     setTickling(false);
+    setTranscribing(false);
     switch (effect.kind) {
       case "speak": {
         listening.current?.abort();
@@ -172,10 +174,13 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
         const measure = heardAt.current;
         let offset = 0;
         // Preserve the single greeting and the word game's exact syllable and stress plan.
+        const introduction = live.current.state === "greeting";
         const conversation = !effect.parts && live.current.state === "speaking";
         const mood = effect.mood ?? "gentle";
         const tones = conversation ? conversationTones(effect.sentences, flame.cue, mood) : [];
-        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map((text, i) => ({ text, mood: tones[i] ?? flameTone(flame.cue, mood) }));
+        const plan: SpeechPart[] = effect.parts ?? effect.sentences.map((text, i) => ({
+          text, mood: introduction ? mood : tones[i] ?? flameTone(flame.cue, mood),
+        }));
         const parts: GuideAudio[] = plan.map(({ text, voice: said, slow, syllables, mood }) => {
           const first = offset;
           offset += text.split(/\s+/u).filter(Boolean).length;
@@ -189,7 +194,6 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
             light(first + word);
           } };
         });
-        const introduction = live.current.state === "greeting";
         void voice.speak(parts, { introduction, conversation }).then(outcome => {
           if (speaking.current === id) dispatch({ type: "spoken", played: outcome === "played" });
         });
@@ -269,17 +273,20 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     // One retry when the server is still busy with the previous clip (it cannot cancel a decode).
     for (let attempt = 0; attempt < 2; attempt++) {
       const timeout = new AbortController();
-      const timer = window.setTimeout(() => timeout.abort(), Math.max(0, deadline - performance.now()));
+      const cancel = () => timeout.abort();
+      stop.signal.addEventListener("abort", cancel, { once: true });
+      const timer = window.setTimeout(cancel, Math.max(0, deadline - performance.now()));
       try { text = await transcribePhrase(live.current.practice ? bookLanguage : language, turn.segment, timeout.signal); failure = undefined; break; }
       catch (error) { failure = { error, timedOut: timeout.signal.aborted }; }
-      finally { window.clearTimeout(timer); }
+      finally { window.clearTimeout(timer); stop.signal.removeEventListener("abort", cancel); }
+      if (stop.signal.aborted) return;
       if (failureCode(failure.error, failure.timedOut) !== "busy" || deadline - performance.now() < 2000) break;
       await new Promise(resolve => window.setTimeout(resolve, 600));
-      if (listening.current !== stop || !alive.current) break;
+      if (stop.signal.aborted || listening.current !== stop || !alive.current) return;
     }
+    if (stop.signal.aborted || listening.current !== stop || !alive.current) return;
     setTranscribing(false);
     timing.current.transcribeMs = performance.now() - sent;
-    if (listening.current !== stop || !alive.current) return;
     listening.current = undefined;
     if (failure) {
       reportTalkTurn({ cause: failure.timedOut ? "transcribe-timeout" : "transcribe-failed", language, ...timing.current,
@@ -320,7 +327,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
       const reply = await getBookserReply(body, () => LOCAL_DATA
         ? localRequest<ChatResponse>("shyraq/chat", body, request.signal)
         : Promise.reject({ code: "no-server" }));
-      if (!alive.current || pending.current !== request || live.current.turn !== turn) return;
+      if (!alive.current || pending.current !== request || live.current.turn !== turn || live.current.state !== "thinking") return;
       reportTalkTurn({ ...report, cause: "ok", chatMs: performance.now() - asked,
         turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });
       dispatch({ type: "answered", ...reply, turn });
@@ -340,17 +347,16 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   async function begin(mic: VoiceCapture) {
     microphone.current = mic;
     voice.activate();
-    try { await mic.open(); }
+    try { await mic.open(); await mic.waitForInput(); }
     catch {
       // Refused or absent: Shyraq says so once and the screen closes (VoiceCaptureError).
-      if (!alive.current) return;
+      if (!alive.current || microphone.current !== mic) return;
       microphone.current = null;
       reportTalkTurn({ cause: "denied", language });
-      dispatch({ type: "start" });
       dispatch({ type: "fault", cause: "denied" });
       return;
     }
-    if (!alive.current) { mic.close(); return; }
+    if (!alive.current || microphone.current !== mic || !mic.isOpen) { mic.close(); return; }
     dispatch({ type: "start" });
     // The fixed lines, synthesised while Shyraq greets, so they play from memory later.
     // Same moods as talkSession gives them, so the prepared audio is the one played.
@@ -363,18 +369,23 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     // iPhone: play-and-record for the whole talk, from the first tap to the goodbye, so Shyraq's
     // voice and the microphone never fight over the session between turns.
     useForRecording(true, "talk");
-    if (capture) void begin(capture);
-    const onVisibility = () => { if (document.hidden) dispatch({ type: "stop" }); else reapplyAudioSession(); };
+    if (capture && !microphone.current) void begin(capture);
+    const leave = () => dispatch({ type: "stop" });
+    const onVisibility = () => { if (document.hidden) leave(); else reapplyAudioSession(); };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", leave);
     return () => {
       alive.current = false;
       pending.current?.abort();
       window.clearTimeout(resumeTimer.current);
       useForRecording(false, "talk");
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", leave);
       speaking.current++;
       voice.stop();
-      releaseMicrophone();
+      // React StrictMode immediately reattaches the same capture. Never open it
+      // twice or close it before permission returns. Stop/pagehide close synchronously.
+      queueMicrotask(() => { if (!alive.current) releaseMicrophone(); });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -384,8 +395,11 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
   useEffect(() => { exit.current?.focus({ preventScroll: true }); }, []);
 
   const state = session.state === "listening" && transcribing ? "thinking" : session.state;
+  const retryAudio = state === "retryGreeting" || state === "retryAnswer";
   const playful = state === "listening" && !session.practice && effects && spoken;
   const showLaugh = playful && tickling;
+  const repeatGreeting = state === "listening" && !showLaugh && !session.practice &&
+    !session.turn && !session.silences && session.heard === undefined && session.history.length === 1;
   const status = showLaugh ? lines.speaking : state === "listening" ? lines.listening : state === "thinking" ? lines.thinking
     : state === "greeting" || state === "speaking" || state === "goodbye" ? lines.speaking : "";
   const prompt = playful && session.heard === undefined ? tickleCopy[language].hint
@@ -410,7 +424,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     data-state={state} data-mode={practice ? "practice" : "chat"} onKeyDown={event => { if (event.key === "Escape") dispatch({ type: "stop" }); }}>
     <h1 className="sr-only">{lines.title}</h1>
     <div className="shyraq-talk-stage">
-      <button type="button" className="shyraq-talk-art" aria-label={showLaugh ? lines.tapHint : playful ? tickleCopy[language].action : state === "idle" ? lines.start : lines.tapHint} onClick={onShyraq}>
+      <button type="button" className="shyraq-talk-art" aria-label={showLaugh ? lines.tapHint : playful ? tickleCopy[language].action : state === "idle" || retryAudio ? lines.start : lines.tapHint} onClick={onShyraq}>
         <ShyraqAvatar readingLight={readingLight} tickleSound={(playful || (effects && spoken && state === "idle" && !microphone.current)) && language}
           listeningTickle={playful ? { tap: tapToTickle, pause: pauseForLaugh } : undefined}
           subscribeVoiceLevel={voice.subscribeVoiceLevel} playing={state === "greeting" || state === "speaking" || state === "goodbye"} mood={state === "speaking" && !practice ? session.delivery ?? "gentle" : moods[state]} listeningLevel={childLevel} conversation={practice ? undefined : flame} />
@@ -434,7 +448,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     </div>}
     <div className="guide-bubble shyraq-talk-bubble">
       {words.length
-        ? <p ref={bubble} key={session.turn + ":" + session.saying.join("|")} className="guide-karaoke" aria-live="polite">
+        ? <p ref={bubble} key={state + ":" + session.turn + ":" + session.saying.join("|")} className="guide-karaoke" aria-live="polite">
           {words.map((word, index) => <span key={index} data-k={index}>{word} </span>)}
         </p>
         : <p role="status">{showLaugh ? tickleCopy[language].reply : notice || prompt}</p>}
@@ -450,6 +464,11 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     {(state === "greeting" || state === "speaking") && <p className="shyraq-talk-hint">{lines.tapHint}</p>}
     </div>
     <div className="shyraq-talk-actions">
+      {(retryAudio || repeatGreeting) && <button type="button" className={retryAudio ? "shyraq-talk-practice" : "world-secondary shyraq-talk-chat"} onClick={() => {
+        if (repeatGreeting && !microphone.current?.waitingQuietly) return;
+        voice.activate();
+        dispatch({ type: "replay" });
+      }}><Volume2 size={24} aria-hidden="true" />{lines.replay}</button>}
       {canPractise && <button type="button" className="shyraq-talk-practice" onClick={() => dispatch({ type: "practise" })}>
         <Sparkles size={24} aria-hidden="true" />{practiceCopy.button}</button>}
       {practice && session.state !== "goodbye" && <button type="button" className="world-secondary shyraq-talk-chat" onClick={() => dispatch({ type: "chat" })}>
