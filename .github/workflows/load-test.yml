@@ -36,7 +36,7 @@ jobs:
       - name: One decode at a time (window length, beam, threads)
         run: node speech/evaluation/decode-profile.cjs 5 | tee /tmp/profile.log
       - name: Hotword cost (context graph size)
-        run: node speech/evaluation/hotword-cost.cjs 5 | tee /tmp/hotwords.log
+        run: HOT_PATHS=2,1,3 node speech/evaluation/hotword-cost.cjs 5 | tee /tmp/hotwords.log
       - name: Load
         if: ${{ inputs.readers != '0' }}
         env:

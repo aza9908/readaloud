@@ -17,10 +17,11 @@ const graph = (count, spellings, score = 3) => words.slice(0, count).flatMap(wor
   .map(pieces => pieces.join(" ") + " :" + (score / pieces.length).toFixed(3))).join("/");
 const cases = { none: "", "1x1": graph(1, 1), "12x1": graph(12, 1), "12x2": graph(12, 2), "12x6": graph(12, 6), "12x6-score0.01": graph(12, 6, 0.01) };
 (async () => {
-  const r = openRecognizer(undefined, { beam: true, numThreads: 1 });
-  for (const seconds of [2, 4]) {
+  const recognizers = Object.fromEntries((process.env.HOT_PATHS ?? "2").split(",").map(paths =>
+    [paths, openRecognizer(undefined, { beam: true, numThreads: 1, paths: Number(paths) })]));
+  for (const seconds of [2, 4]) for (const [paths, r] of Object.entries(recognizers)) {
     const samples = source.subarray(0, seconds * 16000);
-    const row = { seconds };
+    const row = { seconds, paths };
     for (const [name, hot] of Object.entries(cases)) {
       const times = [];
       let text = "";
@@ -33,7 +34,7 @@ const cases = { none: "", "1x1": graph(1, 1), "12x1": graph(12, 1), "12x2": grap
       }
       times.sort((a, b) => a - b);
       row[name] = Math.round(times[Math.floor(times.length / 2)]);
-      row[name + "Phrases"] = hot ? hot.split("/").length : 0;
+      row[name + "Text"] = text;
     }
     console.log("HOTWORD-COST " + JSON.stringify(row));
   }
