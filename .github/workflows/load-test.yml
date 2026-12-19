@@ -1,8 +1,20 @@
 name: Speech server load test
 # How many children can read at the same time: the real speech server under N simultaneous
 # readers, for several decode settings. CI runners are slower than the VPS (decode ~2.5x).
+# Each configuration also runs under the VPS's CPU quota (systemd CPUQuota=250 %, as
+# speech/deploy/bookser-speech.service), since spinning decoder threads cost CPU there.
 on:
   workflow_dispatch:
+    inputs:
+      configs:
+        description: 'Space-separated "concurrency:threads" pairs'
+        default: "4:1 4:2"
+      readers:
+        description: Readers per run, space-separated
+        default: "1 2 4 8 16"
+      rounds:
+        description: Repetitions of the whole matrix (interleaved, for the noise band)
+        default: "2"
   push:
     branches: [eval/load-test]
 permissions:
@@ -10,7 +22,7 @@ permissions:
 jobs:
   load:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
     steps:
@@ -22,13 +34,27 @@ jobs:
       - name: Install speech dependencies (downloads GigaAM)
         run: npm ci --no-audit --no-fund --prefix speech
       - name: Load
+        env:
+          CONFIGS: ${{ inputs.configs || '4:1 4:2' }}
+          READERS: ${{ inputs.readers || '1 2 4 8 16' }}
+          ROUNDS: ${{ inputs.rounds || '2' }}
         run: |
           nproc
-          for cfg in "2 0" "1 0" "2 1" "4 1" "3 1"; do
-            set -- $cfg
-            for readers in 4 8 16; do
-              BOOKSER_DECODE_CONCURRENCY=$1 BOOKSER_DECODE_WAITING=40 \
-              BOOKSER_DECODE_THREADS=$([ "$2" = 0 ] && echo "" || echo $2) \
-                node speech/evaluation/load-test.cjs $readers 25 2>&1 | grep LOAD
+          for round in $(seq 1 $ROUNDS); do
+            for readers in $READERS; do
+              for cfg in $CONFIGS; do
+                c=${cfg%%:*}; t=${cfg##*:}
+                for quota in none 250; do
+                  run="env BOOKSER_DECODE_CONCURRENCY=$c BOOKSER_DECODE_WAITING=40 BOOKSER_DECODE_THREADS=$t LOAD_TEXT=1 node speech/evaluation/load-test.cjs $readers 25"
+                  if [ $quota = 250 ]; then
+                    out=$(sudo systemd-run --quiet --scope -p CPUQuota=250% --uid=$(id -u) --gid=$(id -g) -E PATH="$PATH" -E BOOKSER_ASR_MODEL_DIR="$BOOKSER_ASR_MODEL_DIR" $run 2>&1 | grep LOAD)
+                  else
+                    out=$($run 2>&1 | grep LOAD)
+                  fi
+                  echo "round=$round quota=$quota $out"
+                done
+              done
             done
-          done
+          done | tee /tmp/load.log
+      - name: Results
+        run: grep LOAD /tmp/load.log | sed 's/%/%25/g; s/^/::notice title=load::/' | head -n 10

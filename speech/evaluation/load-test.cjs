@@ -44,6 +44,7 @@ server.listen(0, "127.0.0.1", async () => {
   // Warm the model once.
   await fetch(url, { method: "POST", headers: { authorization: "Bearer warm", "content-type": "application/json" }, body });
   const times = [], statuses = {};
+  const cpuBefore = process.cpuUsage();
   const until = Date.now() + seconds * 1000;
   await Promise.all(Array.from({ length: readers }, async (_, child) => {
     await new Promise(r => setTimeout(r, Math.random() * 500));
@@ -63,7 +64,9 @@ server.listen(0, "127.0.0.1", async () => {
   console.log("LOAD " + JSON.stringify({
     readers, text: text ?? "", concurrency: process.env.BOOKSER_DECODE_CONCURRENCY ?? "2", threads: process.env.BOOKSER_DECODE_THREADS ?? "auto",
     answers: times.length, perReaderPerSecond: +(times.length / readers / seconds).toFixed(2),
-    answerMedianS: +q(.5), answerP95S: +q(.95), statuses, rssMb: Math.round(process.memoryUsage().rss / 1048576),
+    answerMedianS: +q(.5), answerP95S: +q(.95), statuses,
+    // CPU seconds of the whole speech process per answer (all decoder threads, spinning included).
+    cpuPerAnswerS: +((({ user, system }) => (user + system) / 1e6)(process.cpuUsage(cpuBefore)) / Math.max(1, times.length)).toFixed(3), rssMb: Math.round(process.memoryUsage().rss / 1048576),
   }));
   server.close();
   process.exit(0);
