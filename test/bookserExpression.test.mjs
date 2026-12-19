@@ -36,7 +36,7 @@ test("tickles affect only the face, preserving the current palette, sparks, moti
       const a = touched({ ...input, tickle }, undefined, 0, 1 / 30);
       const b = normal(input, undefined, 0, 1 / 30);
       assert.deepEqual({ ...a, tickleFace: undefined }, b);
-      if (n === 39) {
+      if (n === 37) { // nearest 30 fps frame to the new take's 220 ms peak
         assert.ok(a.tickleFace.beat > .95);
         assert.ok(expressionEyes(a).lower > .8);
       }
