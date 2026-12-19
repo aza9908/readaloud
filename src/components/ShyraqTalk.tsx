@@ -1,3 +1,4 @@
+import { PracticeLine } from "./PracticeLine";
 import { useGuidePreferences } from "./GuidePreferences";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Hand, MessageCircle, Mic, Sparkles } from "lucide-react";
@@ -423,7 +424,9 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     {practice && current && <div className="shyraq-practice-card" data-tries={practice.tries}>
       <p className="shyraq-practice-progress">{practiceCopy.progress(practice.index + 1, practice.words.length)}</p>
       <p className="shyraq-practice-word" lang={bookLanguage} aria-label={current.word}>
-        {current.parts.map((part, index) => <span key={index} data-stressed={index === current.stressed ? "" : undefined}>{part}</span>)}
+        <PracticeLine word={current.word}>
+          {current.parts.map((part, index) => <span key={index} data-stressed={index === current.stressed ? "" : undefined}>{part}</span>)}
+        </PracticeLine>
       </p>
       <ol className="shyraq-practice-dots" aria-hidden="true">
         {practice.words.map((word, index) => <li key={word.word} data-result={practice.results[index] ?? (index === practice.index ? "current" : "next")} />)}

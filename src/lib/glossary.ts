@@ -20,7 +20,7 @@ export interface GlossaryEntry {
   synonyms: string[];
 }
 
-type BookRef = Pick<Book, "id" | "title" | "language" | "isCustom"> & { starterTag?: string };
+type BookRef = Pick<Book, "id" | "title" | "language" | "isCustom"> & { starterTag?: string; origin?: Book["origin"] };
 const byBook = aids as Record<string, { glossary?: GlossaryEntry[]; stress?: Record<string, string> }>;
 
 /** The glossary of a built-in book or of a family's installed starter copy; empty for anything else. */
@@ -31,6 +31,12 @@ export function glossaryFor(book: BookRef): GlossaryEntry[] {
 
 /** The book's narration stress overrides (Russian homographs whose reading the text decides). */
 export function bookStressFor(book: BookRef): Record<string, string> | undefined {
+  // Plan titles are fixed even though the child chooses the protagonist.
+  // In this story sugar spilled, whereas a child in another story could wake up.
+  if (book.origin === "generated" && book.language === "ru") {
+    if (book.title === "Пустая сахарница") return { пересыпала: "пересы́пала", просыпалось: "просы́палось" };
+    if (book.title === "Когда поднимется тесто?") return { разрезала: "разре́зала" };
+  }
   const id = creditId(book);
   return id ? byBook[id]?.stress : undefined;
 }

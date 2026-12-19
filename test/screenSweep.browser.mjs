@@ -37,9 +37,25 @@ try {
       for (const tab of [0, 1, 2]) { await page.locator(".sh-market .sh-tabs [role=tab]").nth(tab).click(); await check(page, `${tag} market ${tab}`, ".sh-market"); }
       await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     }
+    await page.goto(base + "/profiles");
+    await page.locator(".profile-shell .world-bar").waitFor();
+    const signOut = page.locator(".world-bar .bar-actions > .bar-link");
+    if (await signOut.count()) {
+      const fits = await signOut.evaluate(el => {
+        const label = document.createRange();
+        label.selectNodeContents(el.lastChild);
+        return label.getClientRects().length === 1 && el.getBoundingClientRect().right <= innerWidth;
+      });
+      report(tag + " profile action", fits ? [] : ["wrapped or clipped sign out"]);
+    }
     for (const path of ["/library", "/heroes", "/progress"]) {
       await page.goto(`${base}${path}?profile=kid`); await page.waitForTimeout(1500);
       await check(page, `${tag} ${path.slice(1)}`);
+      if (path === "/library") {
+        const lines = await page.locator("#library-title").evaluate(h1 =>
+          Math.round(h1.offsetHeight / parseFloat(getComputedStyle(h1).lineHeight)));
+        report(tag + " shelf", lines === 1 ? [] : ["wrapped shelf heading"]);
+      }
     }
     // The reader's «Ещё» menu, open.
     await page.goto(`${base}/read/ru-tale?profile=kid`); await page.locator(".sh-reader-frame .karaoke-word").first().waitFor({ timeout: 60000 });
@@ -61,8 +77,24 @@ try {
     // Warm-up of tricky words, opened by itself before a book that has them.
     const w = await h.open({ width, height, touch: width < 1000, scale: 1, prefs: { language, spoken: false, effects: false, warmup: true }, dark });
     await w.context.addInitScript(() => localStorage.setItem("bookser.onboarding", "off"));
-    await w.page.goto(`${base}/read/bookser-library-folk-ru-zhirenshe-karashash?profile=kid`);
-    if (await w.page.locator("[role=dialog]").first().waitFor({ timeout: 15000 }).then(() => true, () => false)) await check(w.page, `${tag} warm-up`, "[role=dialog]");
+    const book = { ru: "pd-krylov-basni-ru", kk: "original-kk-shyraq", en: "pd-wilde-rocket-en" }[language];
+    await w.page.goto(`${base}/read/bookser-library-${book}?profile=kid`);
+    await w.page.locator(".tricky-word").waitFor({ timeout: 15000 });
+    await check(w.page, `${tag} warm-up`, ".tricky-sheet");
+    // Check every card the child was offered, including words joined by a hyphen.
+    const clipped = [];
+    for (const dot of await w.page.locator(".tricky-dots button").all()) {
+      await dot.click();
+      const word = await dot.getAttribute("aria-label");
+      const fits = await w.page.locator(".tricky-card").evaluate((card, expected) => {
+        if (card.querySelector(".tricky-word .practice-line")?.textContent !== expected) return false;
+        return [...card.querySelectorAll(".practice-line")].every(line =>
+          line.parentElement.scrollWidth <= line.parentElement.clientWidth + 1 &&
+          line.offsetHeight <= 2 * parseFloat(getComputedStyle(line).fontSize));
+      }, word);
+      if (!fits) clipped.push(word);
+    }
+    report(`${tag} warm-up words`, clipped);
     await w.context.close();
   }
 } finally { await Promise.race([h.stop(), new Promise(r => setTimeout(r, 5000))]); }

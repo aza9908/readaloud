@@ -7,7 +7,7 @@ import { LANGUAGES, type Language } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
 import { SHYRAK_ASSETS, storySources } from "./assets";
 import { WoodButton } from "./ui";
-import { captionAt, durationMs, boundaries } from "./introTimeline";
+import { captionAt, durationMs, boundaries, introFocus } from "./introTimeline";
 import "./shyrak.css";
 
 const ui = {
@@ -103,6 +103,11 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
       if (!track || track.ended) return;
       const ms = track.currentTime * 1000;
       if (progress.current) progress.current.style.transform = "scaleX(" + Math.min(1, ms/durationMs) + ")";
+      const video = film.current;
+      if (video) {
+        const focus = introFocus(video.currentTime * 1000).toFixed(3) + "%";
+        if (video.style.getPropertyValue("--pan") !== focus) video.style.setProperty("--pan", focus);
+      }
       const position = captionAt(language, ms);
       if (last !== position.word) {
         last = position.word;
@@ -116,7 +121,10 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const restart = () => {
     if (!audio.current) return;
     audio.current.currentTime = 0;
-    if (film.current?.readyState) film.current.currentTime = 0;
+    if (film.current?.readyState) {
+      film.current.style.removeProperty("--pan");
+      film.current.currentTime = 0;
+    }
     setCaption(captionAt(language, 0));
     play();
   };

@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { practiceGroups, practicePronunciation, tappedPronunciation } from "../src/lib/practicePronunciation.ts";
 import { bookStressFor } from "../src/lib/glossary.ts";
 import { bookStressTable } from "../src/lib/narrationStress.ts";
+import { scienceShelf } from "../src/lib/scienceShelf.ts";
+import { planNames, storyPlans, tellPlan } from "../src/lib/storyGen.ts";
 import { pickTrickyWords } from "../src/lib/trickyWords.ts";
 import { practicePool, practiceWord } from "../src/lib/wordPractice.ts";
 import { test } from "node:test";
@@ -130,24 +132,45 @@ test("the word, coloured vowel, syllables and Shyraq's word game follow the book
   }
 });
 
+// Science books and offline story templates live outside the seed library.
+// A different protagonist may change the top eight words on a short page.
+function warmupBooks(language) {
+  const library = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
+  const generated = storyPlans.flatMap(plan => planNames(plan, language).map(name => {
+    const [title, ...pages] = tellPlan(plan, language, name);
+    return { id: plan.id, language, title, pages, origin: "generated", isCustom: true };
+  }));
+  return [...library, ...scienceShelf, ...generated].filter(book => book.language === language);
+}
+
+test("Russian story homographs keep their contextual stress in both audio modes", () => {
+  const sugar = bookStressTable(bookStressFor({ origin: "generated", language: "ru", title: "Пустая сахарница" }));
+  for (const [word, spoken] of [["просыпалось", "просы́палось"], ["пересыпала", "пересы́пала"]]) {
+    assert.equal(tappedPronunciation(word, "ru", sugar), spoken);
+    assert.equal(practicePronunciation(word, "ru", sugar).voiceSyllables.join(""), spoken);
+  }
+  assert.equal(bookStressFor({ id: "custom", language: "ru", title: "Пустая сахарница", isCustom: true }), undefined);
+});
+
 test("every Russian book's warm-up and expanded practice list use consistent stress and valid audio parts", () => {
-  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"));
-  const russian = books.filter(book => book.language === "ru");
+  const russian = warmupBooks("ru");
   assert.ok(russian.length >= 24);
   for (const book of russian) {
     const id = book.collection === "library" ? "bookser-library-" + book.id : book.id;
     const overrides = bookStressTable(bookStressFor({ ...book, id }));
-    assert.deepEqual(overrides, bookStressTable(book.stress), book.title);
+    if (book.origin !== "generated") assert.deepEqual(overrides, bookStressTable(book.stress), book.title);
     const words = pickTrickyWords(book.pages, "ru", {}, 8);
     assert.ok(words.length >= 3, book.title);
     for (const { word } of words) {
       const label = book.title + " / " + word;
       const { spoken, plan, stress, voiceSyllables } = practicePronunciation(word, "ru", overrides);
-      assert.equal(spoken.replaceAll(ACUTE, ""), word, label);
+      const voicedWord = word === "развернутой" ? "развёрнутой" : word;
+      assert.equal(spoken.replaceAll(ACUTE, ""), voicedWord, label);
+      assert.equal(spoken, tappedPronunciation(word, "ru", overrides), label);
       assert.equal(voiceSyllables.join(""), spoken.toLowerCase(), label);
       assert.ok(voiceSyllables.length <= 12 && voiceSyllables.every(part => /^[\p{L}\p{M}'’-]{1,16}$/u.test(part)), label);
       assert.equal(plan.filter(part => part.stressed).length, stress.letters.length, label);
-      assert.equal(plan.map(part => part.text).join(""), word.replaceAll("-", ""), label);
+      assert.equal(plan.map(part => part.text).join(""), voicedWord.replaceAll("-", ""), label);
       for (const part of spoken.toLowerCase().split("-")) {
         const multi = (part.match(/[аеёиоуыэюя]/gu) ?? []).length > 1;
         const count = (part.match(/[ё́]/gu) ?? []).length;
@@ -161,8 +184,7 @@ test("every Russian book's warm-up and expanded practice list use consistent str
 
 test("Kazakh book taps, cards and syllables share the native spelling and reviewed verb stress", async () => {
   const { default: { elevenRequest } } = await import("../speech/guide-voice.js");
-  const books = JSON.parse(readFileSync(new URL("../seed/books.full.json", import.meta.url), "utf8"))
-    .filter(book => book.language === "kk");
+  const books = warmupBooks("kk");
   assert.ok(books.length >= 24);
   const checked = new Set();
   for (const book of books) {

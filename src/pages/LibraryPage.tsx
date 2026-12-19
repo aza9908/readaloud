@@ -343,8 +343,8 @@ export default function LibraryPage() {
 
       {shyrakShell
         ? <div className="sh-shelf-head">
-          {/* Bookser stays on the shelf: a small slot beside the title, his line under it in one line. */}
-          <span className="sh-shelf-mascot"><Bookser size={68} mood="hello" subscribeVoiceLevel={subscribeVoiceLevel} playing={voicePlaying} /></span>
+          {/* The full suggestion gets its own row on narrow screens. */}
+          <span className="sh-shelf-mascot"><Bookser mood="hello" subscribeVoiceLevel={subscribeVoiceLevel} playing={voicePlaying} /></span>
           <div className="sh-shelf-titles">
             <h1 id="library-title">{nav.choose}</h1>
             {idle.line?.language === language ? <SpokenCaption ref={idle.caption} line={idle.line} className="sh-shelf-line" />

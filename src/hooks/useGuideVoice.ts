@@ -9,12 +9,12 @@ import { VoiceQueue, type VoiceTurn } from "@/lib/voiceQueue";
 import type { Language } from "@/lib/types";
 import type { VoiceMood } from "../../server/shyraq-talk.mjs";
 import lines from "@/lib/guideLines.json";
-import { guideClipName, guideLineAsText, practiceClipName } from "@/lib/guideClips";
+import { guideClipName, guideLineAsText, practiceClipName, russianPracticePath } from "@/lib/guideClips";
 import { kazakhPracticeTake, practiceReplay } from "@/lib/kazakhPracticeAudio";
 
 const clips = import.meta.glob<string>("/src/assets/guide/*.mp3", { eager: true, import: "default", query: "?url" });
 // Vite emits hashed URLs. Only the recording on the current card is fetched.
-const azhar = import.meta.glob<string>("/server/deploy/kk-practice/*.mp3", { eager: true, import: "default", query: "?url&no-inline" });
+const recordings = import.meta.glob<string>(["/server/deploy/kk-practice/*.mp3", "/server/deploy/ru-practice/*.mp3"], { eager: true, import: "default", query: "?url&no-inline" });
 const timings = import.meta.glob<GlyphTiming[]>("/src/assets/guide/*.timing.json", { eager: true, import: "default" });
 
 export type GuideLine = keyof typeof lines.ru;
@@ -24,7 +24,7 @@ export type GuideAudio = { language: Language; line: GuideLine; follow?: (word: 
    * `syllables`: the word said syllable by syllable with short pauses, cut from one recording.
    * `mood`: how Shyraq feels in the line (talk lines); page narration and taught words have none.
    */
-  { language: Language; text: string; slow?: boolean; patient?: boolean; syllables?: string[]; mood?: VoiceMood; follow?: (word: number) => void } |
+  { language: Language; text: string; slow?: boolean; practice?: boolean; patient?: boolean; syllables?: string[]; mood?: VoiceMood; follow?: (word: number) => void } |
   { effect: "page" | "coins" | "discovery" };
 export type VoiceOutcome = "played" | "stopped" | "unavailable";
 /**
@@ -138,7 +138,7 @@ export function useGuideVoice() {
   const loadClip = useCallback(async (audio: AudioContext, clip: string, signal: AbortSignal, effect = false) => {
     const existing = cache.current.get(clip);
     if (existing) return existing;
-    const url = clips["/src/assets/guide/" + clip + ".mp3"];
+    const url = recordings[clip] ?? clips["/src/assets/guide/" + clip + ".mp3"];
     if (!url) throw new Error("Guide clip unavailable");
     const response = await fetch(url, { signal });
     if (!response.ok) throw new Error("Guide clip unavailable");
@@ -155,7 +155,7 @@ export function useGuideVoice() {
    */
   const loadPart = useCallback(async (audio: AudioContext, part: GuideAudio, signal: AbortSignal, following = false): Promise<AudioBuffer> => {
     if ("text" in part) {
-      const practice = practiceClipName(part);
+      const practice = practiceClipName(part) ?? russianPracticePath(part);
       if (practice) {
         try { return await loadClip(audio, practice, signal); }
         catch (error) {
@@ -177,9 +177,9 @@ export function useGuideVoice() {
         }
         return decoded;
       };
-      if (take && azhar[take.path]) {
+      if (take && recordings[take.path]) {
         try {
-          const response = await fetch(azhar[take.path], { signal });
+          const response = await fetch(recordings[take.path], { signal });
           if (!response.ok) throw new Error("Practice recording unavailable");
           const original = await audio.decodeAudioData(await response.arrayBuffer());
           if (signal.aborted) throw signal.reason;

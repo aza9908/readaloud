@@ -20,10 +20,33 @@ export function guideLineAsText(language: Language, line: GuideLine) {
   return { language, text: GUIDE_LINES[language][line] };
 }
 
-/** A whole practice word only. Narration, expressive lines and syllable cuts keep their own audio. */
-export function practiceClipName(part: {
+type PracticePart = {
   language: Language; text: string; patient?: boolean; slow?: boolean; syllables?: string[]; mood?: string;
-}) {
+};
+
+/** Same Ekaterina recordings as the speech service. Only exact reviewed
+ * spellings and syllable cuts qualify, never a sentence or a custom split. */
+const russianCuts = new Map([
+  ["мед·ве́дь", "bear"],
+  ["ли·си́ч·ка-·сес·три́ч·ка", "fox"],
+  ["те́с·на·я-·пре·те́с·на·я", "tight"],
+  ["жи́·ли-·бы́·ли", "live"],
+]);
+
+export function russianPracticePath(part: PracticePart) {
+  if (part.language !== "ru" || part.patient || part.mood) return;
+  const word = part.text.toLowerCase();
+  if (part.syllables?.length) {
+    if (part.syllables.join("").toLowerCase() !== word) return;
+    const take = russianCuts.get(part.syllables.join("·").toLowerCase());
+    if (take) return "/server/deploy/ru-practice/" + take + ".mp3";
+  } else if (word === "лиси́чка-сестри́чка") {
+    return "/server/deploy/ru-practice/" + (part.slow ? "fox-slow.mp3" : "fox-word.mp3");
+  }
+}
+
+/** A whole practice word only. Narration, expressive lines and syllable cuts keep their own audio. */
+export function practiceClipName(part: PracticePart) {
   if (part.language !== "kk" || part.patient || part.mood || part.syllables?.length) return null;
   const word = part.text.trim().toLowerCase();
   // These two short vowel/nasal transitions need the original slow cuts.
