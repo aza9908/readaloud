@@ -3,7 +3,7 @@
 // served to everyone anyway. Server code is never published this way.
 // Runs after `npm run build` only in GitHub Actions.
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -20,3 +20,12 @@ const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root })
 execFileSync("tar", ["-czf", join(root, "dist", "bookser-web.tar.gz"), "-C", stage, "web"]);
 rmSync(stage, { recursive: true, force: true });
 console.log(`Packed the public site as /bookser-web.tar.gz (${sha})`);
+
+// The VPS package is made from dist after this script runs. Keep the mode
+// outside the public mirror tarball and out of Capacitor builds.
+if (process.env.GITHUB_REF === "refs/heads/deploy/vps") {
+  const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: root, encoding: "utf8" });
+  const mode = subject.startsWith("[web-only] ") ? "web-only" : "full";
+  writeFileSync(join(root, "dist", ".bookser-release-mode"), mode);
+  console.log("VPS release mode:", mode);
+}

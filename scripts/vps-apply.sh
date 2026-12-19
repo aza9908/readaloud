@@ -4,6 +4,39 @@
 # Optional: TELEGRAM_BOT_TOKEN=… GEMINI_API_KEY=… bash vps-apply.sh DIR
 set -euo pipefail
 shopt -s nullglob
+STAMP="$(date +%Y%m%d-%H%M%S)"
+WORK="${1:?usage: vps-apply.sh UNPACKED_RELEASE_DIR}"
+WEB=/var/www/readaloud
+
+# Refuse to start on a nearly full disk: SQLite must always be able to write reader progress.
+FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
+if [ "$FREE_MB" -lt 1500 ]; then echo "Only ${FREE_MB} MB free on /, not deploying" >&2; exit 1; fi
+
+publish_site() {
+  # Keep the old entry point until every new hashed asset is readable.
+  chmod -R a+rX "$WORK/web"
+  install -m 0644 "$WORK/web/index.html" "$WEB/.index-$STAMP.tmp"
+  mv "$WORK/web/index.html" "$WORK/website-index.html"
+  cp -a "$WORK/web/." "$WEB/"
+  mv -f "$WEB/.index-$STAMP.tmp" "$WEB/index.html"
+  echo "Website updated in $WEB"
+}
+
+# Prefix the deployment commit with [web-only] to update static files
+# without touching nginx, data, speech or their service configuration.
+mode=$(cat "$WORK/web/.bookser-release-mode")
+mv "$WORK/web/.bookser-release-mode" "$WORK/release-mode"
+case "$mode" in
+  web-only)
+    test -s "$WORK/web/index.html"
+    cp -a "$WEB/index.html" /var/www/readaloud-index.html.backup
+    publish_site
+    echo "Published static files only"
+    exit 0 ;;
+  full) ;;
+  *) echo "Invalid release mode" >&2; exit 1 ;;
+esac
+
 # Capture a short pre-restart host sample. Nothing about a child, an
 # address, a process command line or a recording goes into the log.
 # Diagnostics must never block a deployment on a machine without procfs.
@@ -26,15 +59,8 @@ print("ASR host vCPU=%d load1=%.2f load5=%.2f idle=%.1f%% iowait=%.1f%% steal=%.
 PYHOST
 fi
 cd /
-STAMP="$(date +%Y%m%d-%H%M%S)"
 DATA="$(readlink -f /opt/bookser-data/current)"
 SPEECH="$(readlink -f /opt/bookser-speech/current)"
-WORK="${1:?usage: vps-apply.sh UNPACKED_RELEASE_DIR}"
-WEB=/var/www/readaloud
-
-# Refuse to start on a nearly full disk: SQLite must always be able to write reader progress.
-FREE_MB=$(df -Pm / | awk 'NR==2 {print $4}')
-if [ "$FREE_MB" -lt 1500 ]; then echo "Only ${FREE_MB} MB free on /, not deploying" >&2; exit 1; fi
 # Keep just the two newest server backups.
 # Never pass an empty glob to ls: with no arguments ls lists the current directory.
 prune() {
@@ -81,14 +107,7 @@ install -d -m 0755 "$SPEECH/ru-practice"
 install -m 0644 "$WORK/server/deploy/ru-practice/"*.mp3 "$SPEECH/ru-practice/"
 
 # Website for bookser.airl.kz. Old hashed assets stay so open tabs keep working.
-if [ -d "$WORK/web" ]; then
-  # Keep the old entry point until every new hashed asset is readable.
-  install -m 0644 "$WORK/web/index.html" "$WEB/.index-$STAMP.tmp"
-  mv "$WORK/web/index.html" "$WORK/website-index.html"
-  cp -a "$WORK/web/." "$WEB/"
-  mv -f "$WEB/.index-$STAMP.tmp" "$WEB/index.html"
-  echo "Website updated in $WEB"
-fi
+publish_site
 
 source "$WORK/server/deploy/iphone.sh"
 install_bookser_keys /etc/bookser-data.env || restore

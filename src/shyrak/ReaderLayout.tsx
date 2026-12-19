@@ -11,6 +11,7 @@ import { getSessions } from "@/lib/firestore";
 import { dailyGoalMinutes, dayKey, liveStreak, readToday } from "@/lib/childHome";
 import { dayCount } from "@/lib/childCopy";
 import { TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
+import { revealWord } from "@/lib/readerViewport";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import "./light.css";
 import type { ReaderCopy } from "@/lib/readerCopy";
@@ -55,6 +56,33 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
     if (textRef.current) textRef.current.scrollTop = 0;
     setMore(false);
   }, [p.book.id, p.page]);
+  // Measure the free book area after safe insets, controls and translated prompts.
+  // This also works in iOS WebViews without dynamic viewport units or subgrid.
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    if (!page || p.finished) return;
+    let frame = 0;
+    const fit = () => {
+      const height = page.clientHeight;
+      if (!height) return;
+      page.style.setProperty("--book-space", height + "px");
+      page.style.setProperty("--line-space", Math.ceil(p.fontSize * 1.75) + "px");
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const current = page.querySelector<HTMLElement>(".reading-canvas .word-current");
+        if (current) revealWord(current);
+      });
+    };
+    fit();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(page);
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [p.book.id, p.page, p.finished, p.fontSize]);
   useEffect(() => {
     if (!user) return;
     let alive = true;
@@ -92,7 +120,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
   const light = Math.max(0, Math.min(1, p.readingLight ?? 0));
   const touch = useRef<{ x: number; y: number } | null>(null);
   const nextLabel = last ? p.ui.finish : p.pageReady ? p.ui.next : p.ui.unchecked;
-  return <div className="sh-reader-frame">
+  return <div className="sh-reader-frame" data-starting={p.starting || undefined}>
     <header className="sh-hud sh-reader-hud" lang={p.guideLanguage}>
       <span className="sh-back"><RoundButton icon="back" tone="wood" label={p.ui.stopTitle} onClick={p.back} /></span>
       <div className="sh-reader-title">

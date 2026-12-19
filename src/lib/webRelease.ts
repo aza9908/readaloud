@@ -20,5 +20,7 @@ export function safeUpdate(page: Document, path: string) {
   if (Array.from(page.querySelectorAll("input,textarea")).some(el =>
     el instanceof HTMLTextAreaElement ? el.value : el instanceof HTMLInputElement &&
     ["text", "search", "email", "password", "number", "tel"].includes(el.type) && !!el.value)) return false;
-  return !Array.from(page.querySelectorAll<HTMLMediaElement>("audio,video")).some(el => !el.paused);
+  // The decorative campfire runs forever, even when the family is idle.
+  return !Array.from(page.querySelectorAll<HTMLMediaElement>("audio,video")).some(el =>
+    !el.paused && !(el.muted && el.loop && el.matches('video.sh-scene-media[aria-hidden="true"]')));
 }

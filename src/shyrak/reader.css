@@ -11,7 +11,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell {
 }
 .sh-reader-frame {
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
-  height: 100vh; height: 100dvh; width: 100%; max-width: 1680px; margin-inline: auto;
+  height: 100vh; height: 100dvh; width: 100%; max-width: 1680px; margin-inline: auto; min-width: 0;
+  overflow: hidden;
 }
 .sh-reader-frame button { touch-action: manipulation; }
 .sh-reader-frame button:focus-visible { outline: 3px solid var(--sh-orange); outline-offset: 2px; }
@@ -26,7 +27,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell {
 .sh-reader-hud .sh-round, .sh-edge { width: clamp(44px, 6vw, 56px); height: clamp(44px, 6vw, 56px); }
 .sh-reader-hud .sh-round { box-shadow: inset 0 1px 0 #fff4, 0 2px 5px #32190238; }
 .sh-reader-hud .sh-round svg { width: 22px; height: 22px; }
-.sh-reader-title { min-width: 0; display: grid; gap: 3px; }
+.sh-reader-title { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .sh-reader-title h1 {
   margin: 0; font: 800 clamp(17px, 3.6vw, 26px)/1.16 var(--sh-ui);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
@@ -62,8 +63,12 @@ html[data-shell="shyrak"] .reader-coin-flight span { animation-duration: .74s; w
   padding: 0 var(--pad-r) 0 var(--pad-l);
 }
 .sh-reader-scene {
+  /* Budget space for the activity bar and at least three lines of print. */
+  --available: var(--book-space, 61vh);
+  --lines: calc(3 * var(--line-space, 44px));
+  --art-height: clamp(72px, min(61vw, var(--available) * .44, var(--available) - var(--lines) - 100px), 365px);
   display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: clamp(120px, min(28svh, 61vw), 365px) auto;
+  grid-template-rows: var(--art-height) auto;
   align-items: center; gap: 6px; min-width: 0; min-height: 0; padding: 10px 0 4px;
 }
 /* Share the rail below the picture between the activity and the live word count.
@@ -83,14 +88,14 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-scene .reader
   grid-area: 1 / 1 / 2 / 3; min-width: 0; min-height: 0; width: 100%; height: 100%;
   aspect-ratio: auto; margin: 0; display: grid; place-items: center; overflow: hidden; border-radius: 16px;
 }
-.sh-reader-fallback { object-fit: cover; object-position: 32% 50%; filter: saturate(1.55); }
+.sh-reader-fallback { object-fit: contain; filter: saturate(1.55); }
 .sh-reader-shell .sh-reader-scene .original-mount {
   display: grid; place-items: center; width: 100%; height: 100%; min-height: 0; padding: 0;
   background: none !important;
 }
 .sh-reader-shell .sh-reader-scene :is(.reader-picture, .original-mount) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .sh-reader-shell .sh-reader-scene .reader-picture img:not(.initial-ornament) {
-  width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain;
+  width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; object-position: center;
   border: 0; outline: none; border-radius: 15px; box-shadow: none; padding: 0;
 }
 .sh-reader-shell .sh-reader-scene .reader-picture .passage-initial { width: 100%; height: 100%; }
@@ -125,7 +130,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-page .reading
 .sh-reader-shell .sh-reader-page .reading-canvas .karaoke-word {
   font-weight: 600; -webkit-hyphens: auto; hyphens: auto; overflow-wrap: anywhere;
 }
-.sh-reader-shell .sh-reader-page .reading-canvas p { margin-bottom: .6em; }
+.sh-reader-shell .sh-reader-page .reading-canvas p { margin-bottom: .6em; line-height: 1.68; }
+.sh-reader-shell .sh-reader-page .reading-canvas .word-play { max-width: 100%; white-space: normal; text-align: start; }
 .sh-reader-shell .sh-reader-page .word-audio-hint { margin: 0 0 7px; color: var(--sh-grey); font-size: 14px; }
 
 /* The guide can grow for help, retry or errors. Keep the controls and the book
@@ -137,7 +143,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-dock {
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .sh-reader-feedback, .sh-reader-actions { width: 100%; max-width: 640px; margin-inline: auto; min-width: 0; }
-.sh-reader-feedback { max-height: 24dvh; overflow-y: auto; overscroll-behavior: contain; }
+.sh-reader-feedback { max-height: 24vh; max-height: 24dvh; overflow-y: auto; overscroll-behavior: contain; }
 .sh-reader-guide {
   display: flex; align-items: center; gap: 9px; padding: 4px 5px 4px 10px; border-radius: 17px;
   min-height: 48px; background: linear-gradient(150deg, #304e26, #1d3518); border: 1px solid #557d35;
@@ -170,16 +176,25 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-guide .round-
 }
 .sh-reader-status:has(> .reader-paused:only-child:empty) { display: none; }
 .sh-reader-status .reader-live, .sh-reader-status .reader-paused { background: none; border: 0; padding: 0; margin: 0; }
-.sh-reader-status .reader-live-row { margin-top: 5px; padding: 3px 6px; border-radius: 14px; background: var(--sh-panel); color: var(--sh-cream); }
+.sh-reader-status .reader-live { grid-template-columns: minmax(0, 1fr); }
+.sh-reader-status .reader-live-row { min-width: 0; margin-top: 5px; padding: 3px 6px; border-radius: 14px; background: var(--sh-panel); color: var(--sh-cream); }
 .sh-reader-status :is(.reader-compatibility, .reader-live-hint) { padding: 4px 8px; border-radius: 10px; color: var(--sh-cream); background: var(--sh-panel); margin: 0; }
 .sh-reader-status .reader-live-prompt .reader-live-word { font-size: 16px; color: var(--sh-cream); }
 .sh-reader-status .reader-live-prompt .eyebrow { color: var(--sh-grey); }
 .sh-reader-status .reader-live-actions .reader-skip { min-height: 44px; }
+.sh-reader-status .reader-live-prompt { flex: 1 1 0; min-width: 0; }
+.sh-reader-status .reader-live-prompt .reader-live-word { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-reader-status .reader-live-actions { flex: none; }
+.sh-reader-status .reader-live-prompt .eyebrow { overflow-wrap: anywhere; }
+.sh-reader-dock[data-stay-visible=true] .sh-reader-feedback { display: flex; flex-direction: column; }
+.sh-reader-dock[data-stay-visible=true] .sh-reader-status { order: -1; flex: none; }
+.sh-reader-dock[data-stay-visible=true] .reader-live-row { margin: 0 0 5px; }
+.sh-reader-dock[data-stay-visible=true] .sh-reader-guide { flex: none; }
 
 /* Three stable targets. Start, pause and next use the same middle cell, with the
    real localised label, so the microphone can never cover a neighbouring action. */
 .sh-reader-actions {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.95fr) minmax(0, 1fr);
+  position: relative; display: grid; grid-template-columns: minmax(74px, 1fr) minmax(0, 1.95fr) minmax(74px, 1fr);
   align-items: center; gap: clamp(6px, 2vw, 12px);
 }
 .sh-reader-actions .sh-more-toggle, .sh-reader-actions .sh-scroll {
@@ -194,7 +209,8 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-guide .round-
   font: inherit; max-width: 100%; padding: 0; margin: 0; color: inherit; background: none; border: 0; border-radius: 0;
 }
 .sh-reader-actions .sh-scroll-badge { width: 17px; height: 17px; right: 3px; top: 3px; font-size: 12px; border: 1px solid #fff4db; box-shadow: none; }
-.sh-reader-mic { min-width: 0; }
+.sh-reader-mic, .sh-reader-actions .sh-more { min-width: 0; }
+.sh-reader-actions > button, .sh-reader-actions .sh-more-toggle { max-width: 100%; }
 .sh-reader-shell .sh-reader-mic :is(.reader-command-group, .reader-command, .reader-live-actions) {
   position: static; display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; width: 100%; min-width: 0; margin: 0;
   padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
@@ -207,12 +223,14 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
 }
 html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.reader-go, .reader-pause) > svg { display: block; flex: none; width: 21px; height: 21px; }
 .sh-reader-mic .reader-jump:not(.reader-cancel) { display: none; }
-.sh-reader-mic .reader-cancel { padding: 4px; min-height: 44px; font-size: 14px; }
+.sh-reader-frame[data-starting] .reader-command .reader-go:disabled { display: none; }
+.sh-reader-mic .reader-cancel { width: 100%; min-width: 0; padding: 4px; min-height: 56px; font-size: 14px; overflow-wrap: anywhere; }
 .sh-reader-mic .reader-go:disabled { cursor: wait; }
 
 /* Secondary actions share a scrollable menu that opens above the three buttons. */
 .sh-more-menu {
   position: absolute; z-index: 1; left: 0; bottom: calc(100% + 8px); width: min(410px, 100%);
+  max-height: calc(90vh - var(--pad-t) - var(--pad-b) - 80px);
   max-height: calc(90dvh - var(--pad-t) - var(--pad-b) - 80px); overflow-y: auto; overscroll-behavior: contain;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px;
   border-radius: 20px; border: 1px solid var(--sh-copper); color: var(--sh-cream);
@@ -269,11 +287,20 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
 /* A short portrait still shows the first lines. A larger picture and supporting
    text are useful on tablets, where there is room for both. */
 @media (max-height: 700px) {
-  .sh-reader-scene { grid-template-rows: min(22svh, 60vw) auto; padding-top: 6px; gap: 3px; }
+  .sh-reader-scene { padding-top: 6px; gap: 3px; }
   .sh-reader-shell .sh-reader-page .word-audio-hint { display: none; }
+  .sh-reader-title h1 { font-size: 16px; }
+  .sh-reader-status .reader-live-row { padding-block: 0; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-dock { gap: 6px; padding-top: 5px; }
+}
+@media (max-width: 414px) {
+  .sh-hud.sh-reader-hud { column-gap: 6px; }
+  .sh-reader-title h1 { font-size: 16px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .sh-reader-title h1 { -webkit-line-clamp: 1; }
 }
 @media (max-width: 359px) {
-  .sh-reader-title h1 { font-size: 16px; }
   .sh-reader-scene .scene-explore-trigger { gap: 4px; padding-inline: 6px; font-size: 13px; }
   #sh-more-menu .reader-paused-actions .reader-tile { flex-direction: column; min-height: 64px; }
   .sh-reader-scene .scene-enter-arrow, #sh-more-menu .sh-stat .sh-emoji { display: none; }
@@ -290,7 +317,7 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
 }
 /* An open spread in landscape. The text column scrolls independently of the
    picture. Keep real page controls outside both columns, including on rotation. */
-@media (orientation: landscape) and (min-width: 560px) {
+@media (orientation: landscape) and (min-width: 480px) {
   .sh-reader-shell .sh-reader-page {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
     gap: var(--gutter); overflow: hidden; max-width: none;
@@ -303,16 +330,24 @@ html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.read
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gutter); align-items: center;
   }
   .sh-reader-actions { margin: 0; justify-self: end; }
-  .sh-reader-feedback { margin: 0; max-height: 28dvh; }
+  .sh-reader-feedback { margin: 0; max-height: 28vh; max-height: 28dvh; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell { --gutter: 10px; --pad-t: max(4px, env(safe-area-inset-top)); }
   .sh-hud.sh-reader-hud { row-gap: 4px; }
   .sh-reader-scene .scene-explore-trigger { font-size: 13px; padding-inline: 5px; gap: 5px; }
   .sh-reader-scene .scene-enter-arrow { display: none; }
-  .sh-reader-feedback { max-height: 26dvh; }
-  .sh-reader-actions { gap: 5px; }
+  .sh-reader-feedback { max-height: 26vh; max-height: 26dvh; }
+  .sh-reader-actions { gap: 5px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr); }
+  .sh-reader-actions .sh-scroll-badge { display: none; }
   .sh-reader-actions .sh-scroll-label, .sh-reader-actions .sh-more-toggle { font-size: 12px; }
   .sh-reader-actions .sh-scroll-badge { right: 0; top: 0; }
   html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic :is(.reader-go, .reader-pause) { font-size: 14px; gap: 4px; padding-inline: 4px; }
+}
+@media (orientation: landscape) and (max-width: 639px) {
+  .sh-reader-actions .sh-scroll-label { font-size: 11px; }
+  .sh-reader-status .reader-live-prompt { padding-inline-start: 0; gap: 0; }
+  .sh-reader-status :is(.reader-live-dot, .reader-skip svg, .reader-mic-level) { display: none; }
+  .sh-reader-status .reader-live-actions .reader-skip { font-size: 13px; padding-inline: 6px; }
+  html[data-shell="shyrak"] .reader-shell.sh-reader-shell .sh-reader-mic .reader-go > svg { display: none; }
 }
