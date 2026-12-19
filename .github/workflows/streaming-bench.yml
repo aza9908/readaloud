@@ -1,0 +1,105 @@
+name: Streaming candidates bench
+# Owner decision (19 Dec 2026): streaming recognition instead of re-decoding windows. Before anything goes into
+# the server, every candidate is benched against the production offline GigaAM on the same runner and the same
+# audio (speech/evaluation/stream-bench.mjs): word credit and finished pages through the app's cursor, false
+# credit on the substitute / skip pages, emission delay per word, CPU; FLEURS (and KSC for Kazakh) word error
+# rate per chunk size (stream-wer.cjs, fleurs.py); concurrent readers 1 / 4 / 8 (stream-load.cjs).
+# Candidates: GigaAM v4 (RU/EN) and GigaAM Multilingual v2 (RU/KK/EN) native streaming graphs, MIT, exported by
+# gigaam-streaming-export.yml (run EXPORT_RUN, int8). Synthetic Piper speech and public corpora only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/engine-faster-2]
+    paths:
+      - .github/workflows/streaming-bench.yml
+permissions:
+  contents: read
+  actions: read
+env:
+  EXPORT_RUN: "48953580048"
+  AUDIO_RUN: "50477243747"
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: kk, streams: "mlv2-160=/tmp/s/mlv2:160,mlv2-320=/tmp/s/mlv2:320,mlv2-640=/tmp/s/mlv2:640", load: "mlv2:640 mlv2:320" }
+          - { language: ru, streams: "v4-160=/tmp/s/v4:160,v4-320=/tmp/s/v4:320,v4-640=/tmp/s/v4:640,mlv2-640=/tmp/s/mlv2:640", load: "v4:320 v4:640" }
+          - { language: en, streams: "v4-320=/tmp/s/v4:320,v4-640=/tmp/s/v4:640,mlv2-640=/tmp/s/mlv2:640", load: "v4:320" }
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: speech/models
+          key: gigaam-ml-v2-d6293841-phones-v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && pip install -q pyarrow
+      - name: Install app and speech dependencies (production model from the cache)
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          for i in 1 2 3 4; do npm ci --no-audit --no-fund --prefix speech && break; sleep $((i * 60)); done
+      - uses: actions/download-artifact@v4
+        with:
+          name: stream-multilingual_v2_rnnt-int8
+          path: /tmp/s/mlv2
+          run-id: ${{ env.EXPORT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: matrix.language != 'kk'
+        with:
+          name: stream-v4_rnnt-int8
+          path: /tmp/s/v4
+          run-id: ${{ env.EXPORT_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-${{ matrix.language }}
+          path: /tmp/fast
+          run-id: ${{ env.AUDIO_RUN }}
+          github-token: ${{ github.token }}
+      - name: Credit, false credit, emission delay, CPU (cursor-latency recordings)
+        run: |
+          nproc; lscpu | grep 'Model name'; ls /tmp/s/*
+          STREAMS="${{ matrix.streams }}" node --import tsx speech/evaluation/stream-bench.mjs ${{ matrix.language }} /tmp/fast | tee /tmp/bench.log
+      - name: Word error rate per chunk size (FLEURS; KSC for Kazakh)
+        continue-on-error: true
+        run: |
+          l=${{ matrix.language }}
+          python3 speech/evaluation/reading-prepare.py $l /tmp/fleurs 32
+          corpora=fleurs
+          if [ $l = kk ]; then python3 speech/evaluation/reading-prepare.py ksc /tmp/ksc 64; corpora="fleurs ksc"; fi
+          for c in $corpora; do
+            node speech/evaluation/reading-decode.cjs $l /tmp/$c /tmp/$c-offline.json > /dev/null
+            for item in $(echo "${{ matrix.streams }}" | tr ',' ' '); do
+              label=${item%%=*}; rest=${item#*=}; d=${rest%:*}; ctx=${rest##*:}
+              node speech/evaluation/stream-wer.cjs $d $l $ctx /tmp/$c /tmp/$c-$label.json | tee -a /tmp/bench.log
+            done
+            python3 speech/evaluation/fleurs.py score /tmp/$c /tmp/$c-offline.json /tmp/$c-*-*.json | sed "s/^/WER $l $c /" | tee -a /tmp/bench.log
+          done
+      - name: Concurrent readers (1, 4, 8 streams on this runner)
+        run: |
+          for item in ${{ matrix.load }}; do
+            m=${item%%:*}; ctx=${item##*:}
+            for n in 1 4 8; do node speech/evaluation/stream-load.cjs /tmp/s/$m ${{ matrix.language }} $ctx /tmp/fast $n 30 | sed "s/^/$m /" | tee -a /tmp/bench.log; done
+          done
+          # The production offline decoder on the same runner, for the CPU scale (one 2.4 s window look at a time per reader).
+          for n in 1 4 8; do BOOKSER_DECODE_CONCURRENCY=4 BOOKSER_DECODE_THREADS=1 BOOKSER_DECODE_WAITING=40 LOAD_TEXT=1 node speech/evaluation/load-test.cjs $n 25 | grep LOAD | tee -a /tmp/bench.log; done
+      - name: Every result line
+        if: always()
+        run: grep -hE '^(BENCH|WER|STREAM-CPU|STREAM-LOAD|[a-z0-9]+ STREAM-LOAD|LOAD)' /tmp/bench.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: streaming-bench-${{ matrix.language }}
+          path: /tmp/bench.log
+          retention-days: 7
