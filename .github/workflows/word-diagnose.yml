@@ -1,0 +1,66 @@
+name: Word-by-word diagnosis (stock, VPS decode model, server answers in the log)
+# Why a lone word holds the cursor: few beginner pages per language, the release engine with the stock
+# library, every server answer as a DUMP line, then tail-causes.mjs lists each slow word with what the
+# server wrote. Synthetic Piper speech only (page text and server text, no audio).
+on:
+  push:
+    branches: [codex/word-by-word]
+    paths:
+      - .github/workflows/word-diagnose.yml
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en, ru]
+    env:
+      BOOKSER_ASR_MODEL_DIR: ${{ github.workspace }}/speech/models
+      PIPER: ${{ github.workspace }}/piper/piper
+      VOICES: ${{ github.workspace }}/voices
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: speech/models
+          key: gigaam-ml-v2-d6293841-phones-v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Piper and voices
+        run: |
+          curl -fsSL https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
+          mkdir -p voices && cd voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main
+          for f in ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium en/en_US/lessac/medium/en_US-lessac-medium; do
+            curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx"; curl -fsSLO --retry 5 --retry-all-errors "$base/$f.onnx.json"
+          done
+          python3 - <<'PY'
+          import glob, json
+          for name in glob.glob("*.onnx.json"):
+              config = json.load(open(name, encoding="utf-8"))
+              table = config["phoneme_id_map"]
+              for key in [key for key in table if len(key) != 1]: del table[key]
+              json.dump(config, open(name, "w", encoding="utf-8"), ensure_ascii=False)
+          PY
+      - name: Dependencies
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts
+          npm ci --no-audit --no-fund --prefix speech
+      - name: Pages, run, causes
+        run: |
+          l=${{ matrix.language }}
+          FAST_PACES=word,alone node speech/evaluation/fast-reading.mjs $l /tmp/fast 18 | grep BUILT
+          LAT_SETS=joined-word,joined-alone LAT_LIMIT=6 LAT_DUMP=1 LAT_LABEL=stock node --import tsx speech/evaluation/cursor-latency.mjs $l /tmp/fast > /tmp/run.log 2>&1
+          grep 'LATENCY ' /tmp/run.log | cut -c1-600
+          TAIL_LIST=1 node --import tsx speech/evaluation/tail-causes.mjs /tmp/run.log | cut -c1-500
+          grep '^DUMP ' /tmp/run.log | node -e '
+            for (const line of require("fs").readFileSync(0, "utf8").trim().split("\n")) {
+              const d = JSON.parse(line.slice(5));
+              console.log("REC", d.path, "«" + d.reference + "»");
+              for (const e of d.events) console.log("  ", JSON.stringify(e).slice(0, 220));
+            }' | head -n 400
