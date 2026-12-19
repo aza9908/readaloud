@@ -47,7 +47,7 @@ export function trace(dump) {
   const { reference, truth, chunk, rate, seconds, language } = dump;
   const page = pageWords(reference);
   const cursor = new VerifiedReadingCursor();
-  cursor.setPage(page);
+  cursor.setPage(page, 0, language);
   const focus = new ReadingFocus(cursor);
   focus.setPage(page, language);
   const tracker = new SyllableTracker(rate);

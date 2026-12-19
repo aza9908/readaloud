@@ -29,7 +29,7 @@ function replay(dump) {
   const { language, reference, truth, chunk, rate, seconds } = dump;
   const page = pageWords(reference);
   const cursor = new VerifiedReadingCursor();
-  cursor.setPage(page);
+  cursor.setPage(page, 0, language);
   const focus = new ReadingFocus(cursor);
   focus.setPage(page, language);
   const tracker = new SyllableTracker(rate);

@@ -680,3 +680,18 @@ answers, more looks). Not shipped on: the painted lag drops 110-210 ms, but Kaza
 (+1.3 to +2.3 points fluent, above the guard's +1) and Kazakh joined credit is 1-3 points lower (noise 1.1), the
 fixed-model Kazakh guard fails on one page, and the patched library needs its own install on the VPS. Owner
 decision; the switch stays off.
+
+## Word-by-word reading (20 Dec 2026)
+
+Owner (RU, EN): reading word by word the cursor sticks 2-3 s on a word. `fast-reading.mjs` paces `word`
+(pauses 0.6-1.5 s), `alone` (2.5-3.5 s) and `slow` (stretched words); `word-by-word.yml` run 50542011659 (EN):
+the early stop changes nothing here (3278 of 3279 answers identical, credit identical: joined-word 55.6 %,
+joined-alone 50.0 %, joined-slow 59.3 % stock and on, against fluent-fast 97.3 %), so the gap was there before
+#140. Cause (`word-diagnose.yml` run 50550004793, server answers): the server writes most lone words right, but
+(1) a word heard wrong once («too» for «to», «near» for «Nia») left the cursor one word behind and every following
+word was spent as a miss and passed (English had no readOn), (2) once two words behind nothing caught up (each
+answer is one later word), (3) a lone Russian «и» / «в» comes back empty and waited for the next word. Also: the
+harness never gave the cursor the page language (`setPage(page)`), so English pages ran without their own rules.
+Rules `enReadOn`, `passOn`, `wordRun` (RU / EN), `emptyTiny` (RU) in `verifiedReading.ts`; Kazakh unchanged.
+Replayed on those answers: EN word by word 42.6 → 68.2 % credited (passed over 36.5 → 17.6 %), RU 45.9 → 53.4 %;
+fluent, joined-fast and substitute / skip pages of run 50110839066 identical, false credit 0.

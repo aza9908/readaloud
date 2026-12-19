@@ -179,7 +179,7 @@ async function sentenceEnds(samples, reference) {
   const ends = spans.map((span, i) => Math.min(duration, spans[i + 1]?.start ?? duration, span.end + 0.12));
   // Which decoded word finished each page word: the app's own cursor decides.
   const cursor = new VerifiedReadingCursor();
-  cursor.setPage(page);
+  cursor.setPage(page, 0, language);
   const heard = result.text.split(/\s+/).filter(Boolean);
   const at = new Array(page.length);
   for (let n = 1; n <= heard.length; n++) {
@@ -207,7 +207,7 @@ async function live(audio, reference, truth, family) {
   const page = pageWords(reference);
   const engine = new ReadingAudio(RATE, undefined, false, language);
   const cursor = new VerifiedReadingCursor();
-  cursor.setPage(page);
+  cursor.setPage(page, 0, language);
   const session = newSession();
   traceRequests = [];
   trace.push({ seconds: (audio.length + RATE * 2.5) / RATE, requests: traceRequests });

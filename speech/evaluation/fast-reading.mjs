@@ -25,7 +25,12 @@ const PAGE = 3;
 // FAST_PACES picks paces (default fast,faster); "normal" (Piper's own pace, gaps 0.1-0.25 s) is a
 // child reading at an ordinary speed. FAST_BANDS=1 takes the same number of sentences from every age
 // band (6-7, 8-9, 10-11, 12-14) and records the band of each page (stuck-words.mjs reports by band).
-const allPaces = { normal: { scale: 1.0, gap: [0.1, 0.25] }, fast: { scale: 0.85, gap: [0.04, 0.1] }, faster: { scale: 0.7, gap: [0.02, 0.06] } };
+// Beginners (word by word): "word" pauses 0.6-1.5 s between words, "alone" 2.5-3.5 s (every word said on its
+// own after a long silence), "slow" the same pauses with every word stretched (Piper length scale 1.5).
+// These paces make joined pages only (no fluent variant).
+const allPaces = { normal: { scale: 1.0, gap: [0.1, 0.25] }, fast: { scale: 0.85, gap: [0.04, 0.1] }, faster: { scale: 0.7, gap: [0.02, 0.06] },
+  word: { scale: 1.0, gap: [0.6, 1.5], joinedOnly: true }, alone: { scale: 1.0, gap: [2.5, 3.5], joinedOnly: true },
+  slow: { scale: 1.5, gap: [0.6, 1.5], joinedOnly: true } };
 const paces = Object.fromEntries((process.env.FAST_PACES ?? "fast,faster").split(",").map(pace => [pace, allPaces[pace]]).filter(([, value]) => value));
 mkdirSync(out, { recursive: true });
 const scratch = join(out, "scratch");
@@ -131,7 +136,7 @@ const speakers = language === "kk" ? [config.speaker_id_map?.ISSAI_KazakhTTS2_F3
 const pageWords = sentence => sentence.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
 const manifest = [];
 
-for (const [pace, { scale, gap }] of Object.entries(paces)) {
+for (const [pace, { scale, gap, joinedOnly }] of Object.entries(paces)) {
   // Every page word on its own, and every sentence whole, per speaker.
   const items = [], whole = [];
   pages.forEach((page, p) => page.forEach((sentence, s) => {
@@ -140,7 +145,7 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
       items.push({ p, s, w, text: word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), speaker: speakers[p % speakers.length] }));
   }));
   const clips = speakAll(items, scale);
-  const fluent = speakAll(whole, scale);
+  const fluent = joinedOnly ? [] : speakAll(whole, scale);
   const clip = (p, s, w) => clips[items.findIndex(item => item.p === p && item.s === s && item.w === w)];
 
   pages.forEach((page, p) => {
@@ -149,7 +154,7 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
     const reference = page.join(" ");
     // Gaps are drawn once per page, so the mistake variants keep the same rhythm. A fast reader
     // takes a short breath between sentences.
-    const gaps = words.map((item, i) => i + 1 >= words.length ? 0 : words[i + 1].s !== item.s ? 0.3 + 0.2 * random() :
+    const gaps = words.map((item, i) => i + 1 >= words.length ? 0 : words[i + 1].s !== item.s && !joinedOnly ? 0.3 + 0.2 * random() :
       gap[0] + (gap[1] - gap[0]) * random() + (/[,;:]$/u.test(item.word) ? 0.12 : 0));
     const join = (replace = new Map()) => {
       const parts = [silence(0.4)], ends = [];
@@ -170,7 +175,7 @@ for (const [pace, { scale, gap }] of Object.entries(paces)) {
     manifest.push({ set: "joined-" + pace, band, path: "joined-" + name, reference, ends: clean.ends, wpm: Math.round(words.length / (seconds - 0.4) * 60) });
     // Fluent: each sentence voiced whole; the harness finds the word ends by decoding each sentence.
     const sentences = page.map((_, s) => fluent[whole.findIndex(item => item.p === p && item.s === s)]);
-    if (sentences.every(Boolean)) {
+    if (!joinedOnly && sentences.every(Boolean)) {
       const parts = [silence(0.4)], segments = [];
       let at = parts[0].length;
       sentences.forEach((audio, s) => {

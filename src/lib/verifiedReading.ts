@@ -132,8 +132,23 @@ export class VerifiedReadingCursor {
    *    «-ться», «-ого» / «-его» heard «-ово» / «-ова» / «-ево», «что» / «чтобы» heard «што» / «штобы».
    *    Homophones only: an ending or a letter that changes the sound («лиса» / «лисы», «мел» / «мель»)
    *    is still a different word.
+   *  - enReadOn (2026-12-20, word-by-word reading «курсор застревает на 2-3 секунды»): readOn on English
+   *    pages too. Word by word every answer holds one word; a word heard wrong once («too» for «to»,
+   *    «near» for «Nia») left the cursor one word behind the reader, every following word was then
+   *    spent as a miss and passed (39 % of the words of English word-by-word pages, none credited).
+   *  - emptyTiny (2026-12-20): a one- or two-letter Russian word («и», «в», «с») said on its own whose
+   *    final result is empty or [unk] is passed at once (never credited): the recogniser writes nothing
+   *    for it alone, and the cursor otherwise waited until the reader's next word had been decoded.
+   *  - passOn (2026-12-20): when the second miss passes the cursor word and the word heard in its
+   *    place, said alone on a final result, is exactly the next page word, that word was read: it is
+   *    credited and the cursor goes on after it. Before, the cursor landed on the word just read,
+   *    stood one word behind the reader and every following word was spent as a miss in turn.
+   *  - wordRun (2026-12-20): reading word by word, the last two final results, each one word, are two
+   *    consecutive page words heard exactly, 1-6 words past the cursor: the reader is there. Both are
+   *    credited and the words between are passed over (never credited). Without it a cursor two words
+   *    behind a word-by-word reader never caught up: every word it heard was a later one.
    */
-  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 1, ruReadOn: 0, functionWords: 0, ruSounds: 1, tinyMiss: 0, misreadOn: 0, phraseRetry: 1, partialMiss: 1, catchUp: 1 };
+  static rules = { passContext: 1, lateCredit: 0, falseStart: 1, readOn: 1, ruReadOn: 0, functionWords: 0, ruSounds: 1, tinyMiss: 0, misreadOn: 0, phraseRetry: 1, partialMiss: 1, catchUp: 1, enReadOn: 1, emptyTiny: 1, passOn: 1, wordRun: 1 };
   private words: string[] = [];
   private parts: string[][] = [];
   /** Folded page words, so a book's own word is never mistaken for swearing. */
@@ -143,6 +158,8 @@ export class VerifiedReadingCursor {
   private pending = false;
   private discardPending = false;
   private misses = 0;
+  /** The last final result when it was a single token (wordRun), with the cursor it was heard at. */
+  private lastAlone?: { token: string; at: number };
   private missedPhrase: string[] = [];
   /** The word passed over after two misses, while the cursor still waits right after it. */
   private passedWord = -1;
@@ -208,6 +225,7 @@ export class VerifiedReadingCursor {
     this.index = this.nextWord(Math.min(this.words.length, Math.max(0, index)));
     this.verifiedSince = this.index;
     this.misses = 0;
+    this.lastAlone = undefined;
     this.missedPhrase = [];
     this.passedWord = -1;
     this.unheard = false;
@@ -320,7 +338,7 @@ export class VerifiedReadingCursor {
     // The same sound on the retry cannot be evidence for a distant
     // occurrence on the page. A following anchor can disambiguate it.
     if (this.tracksAttempts && failed && this.missedPhrase.length === 1 && heard.length === offset + 1 && heard[offset] === this.missedPhrase[0]) return;
-    const readOn = !ru ? 0 : rules.readOn && rules.ruReadOn ? 2 : rules.readOn;
+    const readOn = ru ? (rules.readOn && rules.ruReadOn ? 2 : rules.readOn) : this.englishPage && rules.enReadOn ? rules.readOn : 0;
     const tried = failed || (atCursor && this.unheard);
     // misreadOn: a word of 3+ letters heard in place of the cursor word, then the next page word: the
     // reader read the word (wrongly or the server misheard it) and went on; it is not an omission.
@@ -822,8 +840,43 @@ export class VerifiedReadingCursor {
     }
   }
 
+  /** wordRun: two single-word finals in a row are two consecutive page words 1-6 words past the cursor. */
+  private wordRunJump(text: string) {
+    const heard = this.heardTokens(text).filter(token => token !== UNKNOWN_WORD);
+    const previous = this.lastAlone;
+    this.lastAlone = heard.length === 1 ? { token: heard[0], at: this.index } : undefined;
+    if (!VerifiedReadingCursor.rules.wordRun || this.kazakhPage || heard.length !== 1 || !previous || previous.at !== this.index) return undefined;
+    const exact = (index: number, token: string) => this.parts[index]?.length === 1 && this.parts[index][0] === token;
+    if (exact(this.index, heard[0])) return undefined;
+    let first = this.index;
+    for (let step = 1; step <= 6; step++) {
+      first = this.nextWord(first + 1);
+      const second = this.nextWord(first + 1);
+      if (second >= this.parts.length) return undefined;
+      if (!exact(first, previous.token) || !exact(second, heard[0])) continue;
+      if ([...previous.token].length + [...heard[0]].length < 5) return undefined;
+      const skipped: number[] = [];
+      for (let i = this.index; i < first; i = this.nextWord(i + 1)) skipped.push(i);
+      const before = this.index;
+      this.index = this.nextWord(second + 1);
+      this.verifiedSince = this.index;
+      this.misses = 0;
+      this.passedWord = -1;
+      this.unheard = false;
+      this.missedPhrase = [];
+      this.lastAlone = undefined;
+      this.beginRecognition();
+      return { advanced: this.index - before, matched: 2, mismatch: "", struggled: [] as number[], accepted: true, skipped, recovered: [] as number[] };
+    }
+    return undefined;
+  }
+
   /** stablePartial is only for the server's two-window agreement, never for live hints. */
   confirm(text: string, final = true, stablePartial = false, attempt?: ReadingAttempt) {
+    if (final && !this.discardPending) {
+      const run = this.wordRunJump(text);
+      if (run) return run;
+    }
     const before = this.index;
     const phrase = this.phrase ?? {start: before, tokens: 0};
     const restarts = final && this.tracksAttempts ? attempt?.restarts : undefined;
@@ -918,7 +971,11 @@ export class VerifiedReadingCursor {
         !this.parts[this.index]?.join("").startsWith(mismatch);
       this.missedPhrase = token ? short ?? (alone ? [mismatch] : []) : [];
     }
-    if (this.misses >= allowed) {
+    // emptyTiny: a short Russian word said alone and written as nothing is passed at once (not credited).
+    let passedOn = 0;
+    const emptyTiny = final && !!VerifiedReadingCursor.rules.emptyTiny && this.russianPage && !this.discardPending && !advanced &&
+      this.index === before && this.tiny(this.index) && (!text.trim() || text.trim() === UNKNOWN_WORD);
+    if (this.misses >= allowed || emptyTiny) {
       // Read Along behaviour: a word that failed twice is left behind so the page keeps moving.
       // It is remembered as a struggle and shown as skipped, never credited (unless the next
       // attempt starts with it, heard exactly: lateCredit).
@@ -931,6 +988,12 @@ export class VerifiedReadingCursor {
       // of the next attempt. Without it, nothing before the new cursor could be repeated.
       this.verifiedSince = VerifiedReadingCursor.rules.passContext ? passedIndex : this.index;
       this.misses = 0;
+      // passOn: the token heard in place of the passed word is the next page word itself, said alone.
+      if (VerifiedReadingCursor.rules.passOn && !this.kazakhPage && final && !emptyTiny && alone && mismatch && mismatch !== UNKNOWN_WORD &&
+          this.index < this.parts.length && this.parts[this.index].length === 1 && this.parts[this.index][0] === mismatch) {
+        this.index = this.nextWord(this.index + 1);
+        passedOn = 1;
+      }
       // A short word passed on its one miss: the sound heard may already be the reader going on, so
       // the next page word heard exactly may move the cursor on at once (readOn), as after a miss.
       this.unheard = allowed === 1;
@@ -961,7 +1024,7 @@ export class VerifiedReadingCursor {
     if (inserted) skipped.push(gap.index);
     // Revisions to an already skipped prefix cannot pay for it again.
     const newlyMatched = inserted ? Math.max(0, matched - 1) : matched;
-    const credited = this.kazakhPage ? Math.max(0, Math.min(newlyMatched, total - skipped.length)) : newlyMatched;
+    const credited = (this.kazakhPage ? Math.max(0, Math.min(newlyMatched, total - skipped.length)) : newlyMatched) + passedOn;
     return {advanced: total, matched: credited, mismatch, struggled, accepted, skipped, recovered};
   }
 }
