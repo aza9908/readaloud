@@ -118,10 +118,18 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   max-width: 42rem; margin: 0 auto 1rem; align-items: center;
 }
+.sh-entry .sign-in-stack.guest-sign-in { max-width: 31rem; margin: 1.25rem auto 0; }
+.sh-entry > [role="alert"] { color: inherit; }
+.guest-sign-in .sign-in-provider { padding-inline: 12px; gap: 8px; }
+.ios-family-login { display: grid; gap: .75rem; margin: 1rem auto; text-align: center; }
+.ios-family-login h2 { font: 750 1.125rem/1.3 var(--font-display); }
+.ios-family-login .sign-in-stack.guest-sign-in { margin-bottom: 0; }
+.ios-family-login [role="alert"] { max-width: 42rem; margin-inline: auto; }
 .sign-in-stack .apple-app-hint {
   display: flex; align-items: center; justify-content: center; gap: .5rem; margin: 0; padding: 0 .5rem;
   color: var(--text-soft); font: 600 .9375rem/1.35 var(--font-display); text-align: start; text-wrap: pretty;
 }
+.guest-sign-in .apple-app-hint { grid-column: 1 / -1; }
 .apple-app-hint svg { flex: none; }
 .guide-landing .sign-in-stack .world-primary {
   min-height: 56px; padding: 8px 20px; border-radius: 16px; font-size: 1.125rem; gap: 12px;
@@ -212,6 +220,8 @@
   content: ""; position: absolute; z-index: -1; inset: 19% 3% 3%;
   background: radial-gradient(ellipse at 50% 64%, #ffaf4d66, #ffbe6c30 42%, transparent 72%);
 }
+/* A touch changes the face. Keep the surrounding button and glow still. */
+button:is(.shyraq-talk-art, .shyraq-says-tap, .sh-mascot):active:enabled { transform: none; }
 .shyraq-tickle {
   position: absolute; inset: 8% 14% 6%; pointer-events: auto; cursor: pointer;
   clip-path: polygon(32% 0, 72% 0, 100% 44%, 100% 84%, 73% 100%, 25% 100%, 0 84%, 0 43%);

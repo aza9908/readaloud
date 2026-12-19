@@ -9,7 +9,7 @@ function hold(step, input, count = 60, fps = 30) {
   return frame;
 }
 
-test("the conversation cue beats voice delivery, and tickling temporarily takes priority", () => {
+test("the conversation cue beats voice delivery, and explicit emotions take priority", () => {
   const conversation = new ConversationFlame();
   for (const text of ["мне грустно", "I'm sad", "маған көңілсіз"]) {
     conversation.respond(text);
@@ -23,6 +23,26 @@ test("the conversation cue beats voice delivery, and tickling temporarily takes 
   assert.equal(expressionCue({ mood: "celebrate" }), "happy");
   assert.equal(expressionCue({ mood: "surprised" }), "surprised");
   assert.equal(expressionCue({ mood: "oops" }), "gold");
+});
+
+test("tickles affect only the face, preserving the current palette, sparks, motion and reading light", () => {
+  for (const cue of ["gold", "cold", "angry", "happy", "proud", "surprised", "laugh"]) {
+    const touched = createExpression(), normal = createExpression();
+    const input = { cue, readingLight: .7 };
+    const touch = { at: 1, side: -1, language: "kk" };
+    for (let n = 0; n < 120; n++) {
+      const elapsed = n / 30 - 1;
+      const tickle = elapsed >= 0 && elapsed <= 1.6 ? () => ({ touch, elapsed }) : undefined;
+      const a = touched({ ...input, tickle }, undefined, 0, 1 / 30);
+      const b = normal(input, undefined, 0, 1 / 30);
+      assert.deepEqual({ ...a, tickleFace: undefined }, b);
+      if (n === 39) {
+        assert.ok(a.tickleFace.beat > .95);
+        assert.ok(expressionEyes(a).lower > .8);
+      }
+      if (n === 119) assert.deepEqual(a, b);
+    }
+  }
 });
 
 test("a soft or loud voice alone changes attention and the tips without scolding a reader", () => {

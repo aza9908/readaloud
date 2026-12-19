@@ -196,9 +196,9 @@ export const PAGE_REWARDS_COPY: Record<Language, {
 
 /** The hint under the page (KaraokeText). */
 export const WORD_HELP_COPY: Record<Language, { tap: string; hover: string }> = {
-  ru: { tap: "Нажми на слово, чтобы услышать его", hover: "Нажми на слово или наведи на него мышь" },
-  kk: { tap: "Айтылуын тыңдау үшін сөзді бас", hover: "Сөзді бас немесе оған тінтуірді апар" },
-  en: { tap: "Tap a word to hear it", hover: "Click a word or hover over it to hear it" },
+  ru: { tap: "Нажми на слово, чтобы услышать его и узнать смысл", hover: "Наведи мышь, чтобы услышать слово. Нажми, чтобы узнать смысл." },
+  kk: { tap: "Сөзді басып, айтылуын тыңда және мағынасын біл", hover: "Сөзді тыңдау үшін үстіне меңзерді апар. Мағынасын білу үшін бас." },
+  en: { tap: "Tap a word to hear it and see what it means", hover: "Hover to hear a word. Click to see what it means." },
 };
 
 /** The one-word pronunciation sheet («Sounds»). */
@@ -238,11 +238,11 @@ export const RECORDING_COPY: Record<Language, Record<"record" | "microphone" | "
 
 /** The guide settings sheet controls language across the app. */
 export const GUIDE_SETTINGS_COPY: Record<Language, {
-  short: string; title: string; language: string; spoken: string; effects: string; warmup: string; fastHighlight: string; dark: string; close: string;
+  short: string; settings: string; title: string; language: string; spoken: string; effects: string; warmup: string; fastHighlight: string; dark: string; close: string;
 }> = {
-  ru: { short: "Ещё", title: "Настройки помощника", language: "Язык приложения", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
-  kk: { short: "Тағы", title: "Көмекші баптаулары", language: "Қолданба тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
-  en: { short: "More", title: "Reading buddy settings", language: "App language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
+  ru: { short: "Ещё", settings: "Настройки", title: "Настройки помощника", language: "Язык приложения", spoken: "Голосовые подсказки при чтении", effects: "Звуковые эффекты", warmup: "Разминка с трудными словами перед книгой", fastHighlight: "Быстрая подсветка (бета)", dark: "Тёмная тема", close: "Закрыть" },
+  kk: { short: "Тағы", settings: "Баптаулар", title: "Көмекші баптаулары", language: "Қолданба тілі", spoken: "Оқу кезіндегі дауыстық кеңестер", effects: "Дыбыстық әсерлер", warmup: "Кітап алдында қиын сөздермен жаттығу", fastHighlight: "Жылдам белгілеу (бета)", dark: "Қараңғы тақырып", close: "Жабу" },
+  en: { short: "More", settings: "Settings", title: "Reading buddy settings", language: "App language", spoken: "Voice hints while reading", effects: "Sound effects", warmup: "Tricky-word warm-up before a book", fastHighlight: "Fast highlighting (beta)", dark: "Dark theme", close: "Close" },
 };
 
 /**

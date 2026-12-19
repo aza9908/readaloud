@@ -163,13 +163,28 @@ function laughBeat(seconds: number, language?: Language) {
   return value;
 }
 
+// A touch animates only the eyelids and smile. Keep this separate from
+// conversation laughter, which is an intentional whole-character emotion.
+export function createTickleFace() {
+  let weight = 0, side = 1;
+  return (touch: Tickle | undefined, elapsed: number, playing: boolean, dt: number, reduce = false, reset = false) => {
+    const laughing = !!touch && elapsed >= 0 && elapsed < laughDuration(touch.language);
+    const active = laughing || playing;
+    if (touch && active) side = touch.side;
+    weight = reset || reduce ? Number(active) : unit(weight + (active ? dt / .22 : -dt / .48));
+    if (!weight) return;
+    const amount = weight * weight * (3 - 2 * weight);
+    const beat = laughing && !reduce ? laughBeat(elapsed, touch?.language) : 0;
+    return { amount, beat, side };
+  };
+}
+
 /** The body follows vowel energy, the plume follows a little later.
  * Colour changes more slowly so it cannot blink with individual syllables. */
 export function createFlameMotion(inferTemperature = true) {
   let energy = 0, plume = 0, tilt = 0, heat = 0, frost = 0, joy = 0, phase = 0, strong = 0, soft = 0;
-  let wonder = 0, pride = 0, laugh = 0, giggleTime = 0, side = 1;
-  return (signal: Pick<ConversationFlame, "energy" | "pitch" | "cue">, jaw: number, dt: number, reduce: boolean, reset: boolean,
-    tickle?: Tickle, elapsed = 0) => {
+  let wonder = 0, pride = 0, laugh = 0, giggleTime = 0;
+  return (signal: Pick<ConversationFlame, "energy" | "pitch" | "cue">, jaw: number, dt: number, reduce: boolean, reset: boolean) => {
     const level = unit(signal.energy);
     const power = Math.max(level, jaw * .76);
     const fixed = reduce || reset;
@@ -178,26 +193,22 @@ export function createFlameMotion(inferTemperature = true) {
     // a soft falling phrase cools it. Only an explicit cue gives a full red/blue face.
     strong = fixed ? 0 : smooth(strong, unit((level - .68) * 3.2), 3);
     soft = fixed ? 0 : smooth(soft, level > .08 && level < .43 ? unit(.56 - signal.pitch) : 0, 2.3);
-    const cue = tickle ? "laugh" : signal.cue;
+    const cue = signal.cue;
     const plain = inferTemperature && cue === "gold";
     heat = smooth(heat, cue === "angry" ? 1 : plain ? unit((strong - .43) * 1.25) : 0, 4);
     frost = smooth(frost, cue === "cold" ? 1 : plain ? unit((soft - .32) * .95) : 0, 3.5);
     joy = smooth(joy, cue === "happy" ? 1 : 0, 5);
     wonder = smooth(wonder, cue === "surprised" ? 1 : 0, 9);
     pride = smooth(pride, cue === "proud" ? 1 : 0, 6);
-    if (tickle) giggleTime = elapsed;
-    else if (cue !== "laugh" || reset) giggleTime = 0;
+    if (cue !== "laugh" || reset) giggleTime = 0;
     else if (!reduce) giggleTime += dt;
     laugh = smooth(laugh, cue === "laugh" ? 1 : 0, 13);
-    const beat = reduce || cue !== "laugh" ? 0 : laughBeat(giggleTime, tickle?.language);
-    // Keep leaning the same way while the last chuckle settles.
-    if (tickle) side = tickle.side;
-    else if (reset || laugh < .001) side = 1;
+    const beat = reduce || cue !== "laugh" ? 0 : laughBeat(giggleTime);
     energy = reduce ? 0 : smooth(energy, power, power > energy ? 13 : 5.5);
     plume = reduce ? 0 : smooth(plume, energy, 6);
     tilt = reduce ? 0 : smooth(tilt, signal.pitch * level, 6);
     if (!reduce) phase += dt * (2.55 + plume * 3.7 + heat * 2.8 - frost * 1.15);
-    return { heat, frost, joy, wonder, pride, laugh, beat, side, energy, plume, tilt, phase: reduce ? 0 : phase, still: reduce };
+    return { heat, frost, joy, wonder, pride, laugh, beat, side: 1, energy, plume, tilt, phase: reduce ? 0 : phase, still: reduce };
   };
 }
 export type FlameFrame = ReturnType<ReturnType<typeof createFlameMotion>>;

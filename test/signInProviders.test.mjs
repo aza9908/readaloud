@@ -35,10 +35,10 @@ import { transform } from "esbuild";
 const compiled = await Promise.all(["lib/parentSignIn", "hooks/useAppleSignIn", "lib/webIdentity"].map(async path =>
   (await transform(readFileSync(new URL("../src/" + path + ".ts", import.meta.url), "utf8"), {
     loader: "ts", format: "cjs", supported: { "dynamic-import": false },
-    define: { "import.meta.env": JSON.stringify({ VITE_FIREBASE_AUTH_DOMAIN: "bookser.example", VITE_FIREBASE_API_KEY: "fixture", VITE_GOOGLE_WEB_CLIENT_ID: "test.apps.googleusercontent.com" }) },
+    define: { "import.meta.env": JSON.stringify({ VITE_TELEGRAM_BOT_ID: "123", VITE_FIREBASE_AUTH_DOMAIN: "bookser.example", VITE_FIREBASE_API_KEY: "fixture", VITE_GOOGLE_WEB_CLIENT_ID: "test.apps.googleusercontent.com" }) },
   })).code));
 
-function providers({ native = false, flag, authUri, credential, google, apple, document, firebase, onSheet } = {}) {
+function providers({ native = false, flag, authUri, credential, google, apple, document, window, firebase, onSheet } = {}) {
   const calls = [];
   let available;
   const deps = {
@@ -70,7 +70,7 @@ function providers({ native = false, flag, authUri, credential, google, apple, d
     const module = { exports: {} };
     runInNewContext(code, {
       module, require: name => deps[name], location: { origin: "https://bookser.example" },
-      crypto, TextEncoder, document: document ?? {documentElement:{lang:"ru"}}, google, AppleID: { auth: apple },
+      crypto, TextEncoder, window, document: document ?? {documentElement:{lang:"ru"}}, google, AppleID: { auth: apple },
       AbortController, URL, setTimeout, clearTimeout, navigator: { userAgent: "iPhone" },
       async fetch(_, options) {
         calls.push({ body: JSON.parse(options.body), credentials: options.credentials });
@@ -291,7 +291,7 @@ test("native first launch offers Apple before Google, guest, language and replay
     const Page = load(welcome).default;
     const html = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:false, signingIn:false } }));
     assert.match(html,/data-step="sign-in"/);
-    assert.match(html,/sign-in-apple.*sign-in-google/s);
+    assert.match(html,/sign-in-apple[^>]*data-primary.*sign-in-google.*world-primary/s);
     assert.ok(html.includes(PROFILE_COPY[language].apple));
     assert.ok(html.includes(PROFILE_COPY[language].google));
     assert.ok(html.includes("world-primary") && html.includes("guide-replay"));
@@ -301,4 +301,106 @@ test("native first launch offers Apple before Google, guest, language and replay
     assert.doesNotMatch(pending,/sign-in-progress/);
     assert.match(pending,/sign-in-apple[^>]*disabled/);
   }
+});
+
+test("iPhone account switching is visible in Family only after the parent gate, even with a restored account", async () => {
+  const [buttons, dashboard] = await Promise.all(["components/ProviderButtons", "pages/DashboardPage"].map(async path =>
+    (await transform(readFileSync(new URL("../src/" + path + ".tsx", import.meta.url), "utf8"), {
+      loader: "tsx", format: "cjs", jsx: "automatic",
+    })).code));
+  const blank = () => null;
+  const native = providers({ native: true });
+  for (const language of ["ru", "kk", "en"]) {
+    const auth = { user: { uid: "restored", isAnonymous: false }, families: [], busy: false };
+    const parent = { unlocked: false };
+    const platform = { isIOSApp: true };
+    const deps = {
+      react: nodeRequire("react"), "react/jsx-runtime": nodeRequire("react/jsx-runtime"),
+      "lucide-react": nodeRequire("lucide-react"), wouter: { useLocation: () => ["/dashboard", blank] },
+      "@/lib/platform": platform, "@/lib/profileCopy": { PROFILE_COPY }, "@/lib/legal": {},
+      "@/lib/parentSignIn": native.flow, "@/lib/webIdentity": native.identity,
+      "@/lib/parentDashboardCopy": { PARENT_COPY: { [language]: {} } },
+      "@/lib/childCopy": { LIBRARY_COPY: { [language]: {} } },
+      "@/hooks/useGuidePreferences": { useGuidePreferences: () => ({ language }) },
+      "@/hooks/useAuth": { useAuth: () => auth },
+      "@/components/FamilyReaders": { useFamilyReaders: () => ({ profiles: [] }) },
+      "@/components/ParentAccess": { useParentAccess: () => parent },
+      "@/components/ParentGate": { ParentGate: blank },
+      "@/components/RoomControls": { SectionHeader: blank },
+      "@/components/DeleteAccountCard": { DeleteAccountCard: blank },
+    };
+    function load(code) {
+      const module = { exports: {} };
+      runInNewContext(code, { module, require: name => deps[name], location: { search: "" }, URLSearchParams });
+      return module.exports;
+    }
+    deps["@/components/ProviderButtons"] = load(buttons);
+    const Page = load(dashboard).default;
+    const view = () => renderToStaticMarkup(createElement(Page));
+    assert.doesNotMatch(view(), /sign-in-apple/);
+    parent.unlocked = true;
+    assert.match(view(), /sign-in-apple.*sign-in-google/s);
+    assert.ok(view().includes(PROFILE_COPY[language].apple));
+    auth.user.isAnonymous = true;
+    assert.match(view(), /sign-in-apple/);
+    platform.isIOSApp = false;
+    assert.doesNotMatch(view(), /sign-in-apple/);
+  }
+});
+
+test("guest profiles and the entry chooser show the configured Telegram login on the web only", async () => {
+  const { code } = await transform(readFileSync(new URL("../src/components/ProviderButtons.tsx", import.meta.url), "utf8"), {
+    loader: "tsx", format: "cjs", jsx: "automatic",
+  });
+  const platform = { isNativeApp: false };
+  const account = providers();
+  const config = { ...account.flow };
+  const deps = {
+    "react/jsx-runtime": nodeRequire("react/jsx-runtime"), "@/lib/platform": platform,
+    "@/lib/parentSignIn": config, "@/lib/webIdentity": account.identity, "@/lib/profileCopy": { PROFILE_COPY },
+  };
+  const module = { exports: {} };
+  runInNewContext(code, { module, require: name => deps[name] });
+  const { GuestSignIn, TelegramButton } = module.exports;
+  for (const [language, label] of Object.entries({ ru:"Войти через Telegram", kk:"Telegram арқылы кіру", en:"Sign in with Telegram" })) {
+    const calls = [];
+    const props = { language, busy: false, apple: false, login: async provider => { calls.push(provider); } };
+    const view = overrides => renderToStaticMarkup(createElement(GuestSignIn, { ...props, ...overrides }));
+    assert.match(view(), /sign-in-google.*sign-in-telegram.*apple-app-hint/s);
+    assert.ok(view({ entry: true }).includes(label));
+    assert.match(view({ busy: true }), /sign-in-telegram[^>]*disabled/);
+    TelegramButton(props).props.onClick();
+    assert.deepEqual(calls, ["telegram"]);
+    platform.isNativeApp = true;
+    assert.doesNotMatch(view({ apple: true }), /sign-in-telegram/);
+    platform.isNativeApp = false;
+    config.TELEGRAM_BOT_ID = 0;
+    assert.doesNotMatch(view(), /sign-in-telegram/);
+    config.TELEGRAM_BOT_ID = 123;
+  }
+});
+
+test("Telegram retries a failed widget, uses the page language and ignores cancellation", async () => {
+  const window = {};
+  const scripts = [];
+  const document = { documentElement: { lang: "kk" }, createElement: () => ({ remove() {} }), head: { append: script => scripts.push(script) } };
+  const { flow } = providers({ window, document });
+  const first = flow.telegramProof();
+  scripts[0].onerror();
+  await assert.rejects(first, /unavailable/);
+  flow.prepareTelegram();
+  flow.prepareTelegram();
+  assert.equal(scripts.length, 2);
+  let confirm;
+  window.Telegram = { Login: { auth(options, callback) {
+    assert.deepEqual({ ...options }, { bot_id: 123, lang: "kk" });
+    confirm = callback;
+  } } };
+  scripts[1].onload();
+  const cancelled = flow.telegramProof();
+  confirm(false);
+  assert.equal(await cancelled, null);
+  const success = flow.telegramProof();
+  confirm({ id: 42 });
+  assert.equal((await success).id, 42);
 });

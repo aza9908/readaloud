@@ -5,7 +5,7 @@ import { ChevronDown, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-re
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
-import { SHYRAK_ASSETS, storySources } from "./assets";
+import { SHYRAK_ASSETS, resumePicture, saveSceneData, storySources } from "./assets";
 import { WoodButton } from "./ui";
 import { captionAt, durationMs, boundaries, introFocus } from "./introTimeline";
 import "./shyrak.css";
@@ -32,11 +32,16 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const generation = useRef(0);
   const [mode, setMode] = useState<Mode>("starting");
   const [caption, setCaption] = useState(() => captionAt(language, 0));
+  const [saveData] = useState(saveSceneData);
   const [sources] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches
     ? [] : storySources());
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const src = sources[index];
+  const showPicture = () => {
+    const video = film.current;
+    if (video && !video.seeking && !video.error && video.readyState >= 2) setVisible(true);
+  };
 
   const pause = useCallback(() => {
     ++generation.current;
@@ -134,10 +139,12 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   return <div className="sh-intro" role="dialog" aria-modal="true" aria-label={labels.title} lang={language}
     data-scene={chapter} onKeyDown={e => { if (e.key === "Escape") finish(); }}>
     <div className="sh-intro-film" aria-hidden="true">
-      {(!src || !visible) && <img src={still.poster} srcSet={still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />}
+      {(!src || !visible) && <img src={still.poster} srcSet={saveData ? undefined : still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />}
       {src && <video key={src} ref={film} src={src} playsInline muted disablePictureInPicture preload="auto"
-        data-visible={visible || undefined} onLoadedData={() => setVisible(true)} onCanPlay={follow} onPlaying={() => setVisible(true)}
-        onError={() => { setVisible(false); setIndex(i => i + 1); }} />}
+        data-visible={visible || undefined}
+        onLoadedMetadata={e => { if (index > 0) resumePicture(e.currentTarget, audio.current?.currentTime ?? 0); }}
+        onLoadedData={showPicture} onSeeked={showPicture} onCanPlay={follow} onPlaying={showPicture}
+        onError={e => { if (e.currentTarget === film.current) { setVisible(false); setIndex(index + 1); } }} />}
     </div>
     <audio ref={audio} src={SHYRAK_ASSETS.narration(language)} muted={muted} preload="auto"
       onPlaying={() => { if (!audio.current?.paused) { setMode("playing"); follow(); } }}

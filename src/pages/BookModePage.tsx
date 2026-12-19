@@ -20,12 +20,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { useGuideVoice, type GuideAudio } from "@/hooks/useGuideVoice";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { KaraokeText } from "@/components/KaraokeText";
+import { GlossaryBubble } from "@/components/GlossaryBubble";
+import { useWordMeaning } from "@/hooks/useWordMeaning";
 import { ShyraqQuestions } from "@/components/ShyraqQuestions";
 import { ChildSkeleton, ReaderUnavailable } from "@/components/ChildShell";
 import { completeSession, getBook, getProfile, openReadingSession } from "@/lib/firestore";
 import { narrationChunks, SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
-import { bookStressFor } from "@/lib/glossary";
+import { bookStressFor, glossarySpeech } from "@/lib/glossary";
 import { bandForBook } from "@/lib/readingLevel";
 import { readerTypeSize, saveReaderTypeSize, TYPE_MAX, TYPE_MIN } from "@/lib/readerSettings";
 import { pageIllustrations } from "@/lib/pageIllustrations";
@@ -90,6 +92,7 @@ export default function BookModePage() {
     const perPara = paras.map(p => p.split(/\s+/).filter(Boolean));
     return { words: perPara.flat(), paragraphSizes: perPara.map(w => w.length) };
   }, [pageText]);
+  const { gloss, glossKeys, openGloss, closeGloss } = useWordMeaning(book, pageIndex, words);
   const wordsBefore = useMemo(() => (book?.pages ?? []).slice(0, pageIndex).reduce((sum, page) => sum + page.split(/\s+/).filter(Boolean).length, 0), [book, pageIndex]);
   const canVoice = mode === "listen" && SPEECH_SERVICE_ENABLED && wordsBefore < LISTEN_WORDS;
   const stress = useMemo(() => bookStressTable(book ? bookStressFor(book) : undefined), [book]);
@@ -106,6 +109,12 @@ export default function BookModePage() {
   }, []);
   /** While true, the next page starts by itself after this one is read. */
   const listening = useRef(false);
+  const explainWord = useCallback((index: number, anchor: HTMLElement) => {
+    listening.current = false;
+    stop();
+    showWord(null);
+    openGloss(index, anchor);
+  }, [openGloss, showWord, stop]);
 
   const readPage = useCallback(async (index: number) => {
     if (!book) return;
@@ -133,6 +142,7 @@ export default function BookModePage() {
   useEffect(() => () => { listening.current = false; stop(); }, [stop]);
 
   function toggle() {
+    closeGloss();
     if (playing || listening.current) { listening.current = false; stop(); showWord(null); return; }
     activate();
     setVoiceFailed(false);
@@ -142,6 +152,7 @@ export default function BookModePage() {
 
   function turn(to: number) {
     if (!book) return;
+    closeGloss();
     if (to >= book.pages.length) { listening.current = false; stop(); setStep("questions"); return; }
     if (!listening.current) stop();
     setPageIndex(Math.max(0, to));
@@ -196,7 +207,14 @@ export default function BookModePage() {
         <article className="mode-page kid-card" aria-label={m.pageOf(pageIndex + 1, book.pages.length)}>
           <div className="reading-canvas mode-text" lang={book.language}>
             <KaraokeText key={pageIndex} words={words} paragraphSizes={paragraphSizes} registerWordEl={registerWordEl} fontSizePx={wideScene ? Math.round(fontSize * 1.5) : fontSize}
-              language={book.language} guideLanguage={language} spokenIndex={null} />
+              language={book.language} guideLanguage={language} spokenIndex={null} glossary={glossKeys}
+              onGloss={step === "read" ? explainWord : undefined} />
+            {gloss && step === "read" && <GlossaryBubble target={gloss} language={book.language} playing={playing} close={closeGloss}
+              retry={() => openGloss(gloss.index, gloss.anchor)}
+              listen={SPEECH_SERVICE_ENABLED && (mode === "self" || canVoice) ? entry => {
+                activate();
+                void speak([{ language: book.language, text: narrationText(glossarySpeech(gloss.word, entry, book.language), book.language, stress) }]);
+              } : undefined} />}
           </div>
         </article>
 

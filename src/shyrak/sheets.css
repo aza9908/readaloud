@@ -30,6 +30,27 @@ html[data-shell="shyrak"][data-child] :is(.room-sheet, .content-sheet) {
   box-shadow: 0 30px 80px #000a, inset 0 1px 0 #ffffff14; font-family: var(--sh-ui);
 }
 html[data-shell="shyrak"][data-child] .room-scrim { background: #000a; }
+/* Keep a single text edge and centre each check under the close button.
+   The entire labelled row remains a touch target. */
+html[data-shell="shyrak"] .guide-settings .guide-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
+}
+html[data-shell="shyrak"] .guide-settings .guide-switch span { min-width: 0; overflow-wrap: anywhere; }
+html[data-shell="shyrak"] .guide-settings .guide-switch svg { order: 1; flex: none; margin-inline-start: auto; }
+html[data-shell="shyrak"] .guide-settings .guide-switch input { justify-self: center; margin: 0; }
+html[data-shell="shyrak"] :is(.guide-settings, .profile-form) .language-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+html[data-shell="shyrak"] :is(.guide-settings, .profile-form) .language-choices button {
+  padding-inline: 2px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: clamp(.875rem, 4.25vw, 1rem);
+}
 html[data-shell="shyrak"][data-child] :is(.room-sheet, .content-sheet) :is(h1, h2, h3, .sheet-heading, .font-display) { color: var(--sh-cream); font-family: var(--sh-ui); }
 html[data-shell="shyrak"][data-child] :is(.room-sheet, .content-sheet) :is(p, small, .text-ink-soft, .text-ink-faint, .kid-card-meta) { color: var(--soft-ink); }
 

@@ -32,7 +32,7 @@ export function rigMood(mood: ShyraqMood | string | undefined, speaking: boolean
 
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Bookser({ size, mood = "hello", cue, conversation, listeningLevel, readingLight, still = false, paused = false, subscribeVoiceLevel, speakingLevel, playing = false, className = "" }: ExpressionInput & {
+export function Bookser({ size, mood = "hello", cue, tickle, conversation, listeningLevel, readingLight, still = false, paused = false, subscribeVoiceLevel, speakingLevel, playing = false, className = "" }: ExpressionInput & {
   /** Rendered width in CSS px; omitted = fills its box. */
   size?: number;
   /** Always the still picture. */
@@ -107,8 +107,8 @@ export function Bookser({ size, mood = "hello", cue, conversation, listeningLeve
   const light = unitLight(readingLight);
   const expression = expressionCue({ cue, conversation, mood });
   useEffect(() => {
-    rig.current?.setExpression({ mood, cue, conversation, listeningLevel, readingLight: light });
-  }, [mood, cue, conversation, listeningLevel, light, animate, small]);
+    rig.current?.setExpression({ mood, cue, tickle, conversation, listeningLevel, readingLight: light });
+  }, [mood, cue, tickle, conversation, listeningLevel, light, animate, small]);
   const lastMotion = useRef(motion);
   useEffect(() => {
     rig.current?.setMood(motion);

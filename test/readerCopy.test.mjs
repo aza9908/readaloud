@@ -2,10 +2,14 @@
 // Every reader string must exist in RU, KK and EN and be written in that language.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, readFileSync } from "node:fs";
 import { AUTH_ERRORS, authProblem, TRANSFER_COPY, transferLanguage, CREDITS_COPY } from "../src/lib/accessCopy.ts";
 import { LANDING } from "../src/lib/landingCopy.ts";
-import { READER_TABLES, ENGINE_TRANSLATIONS, engineText } from "../src/lib/readerCopy.ts";
+import { READER_COPY, READER_TABLES, ENGINE_TRANSLATIONS, engineText } from "../src/lib/readerCopy.ts";
+import { TYPE_MIN, TYPE_MAX } from "../src/lib/readerSettings.ts";
+import { ReaderMore } from "../src/shyrak/ReaderMore.tsx";
 import { kkPossessive, DONT_GIVE_UP, MISSION, TRY_AGAIN, WALLET, WARMUP_INTRO, WARMUP_SKIP, WARMUP_STEP, WARMUP_WHY, YOUR_TURN, streakLine } from "../src/lib/shyraqLines.ts";
 import { sceneActivity, sceneClues } from "../src/lib/sceneActivities.ts";
 import { WARMUP_COPY } from "../src/lib/warmupCopy.ts";
@@ -14,6 +18,32 @@ import { BADGE_COPY } from "../src/lib/childCopy.ts";
 import { GUIDE_LINES, guideClipName, guideLineAsText, practiceClipName } from "../src/lib/guideClips.ts";
 
 const LANGUAGES = ["ru", "kk", "en"];
+test("More keeps the live font sample, both size limits and familiar actions in the selected language", () => {
+  for (const language of LANGUAGES) {
+    const ui = READER_COPY[language];
+    const render = (fontSize, open = true) => renderToStaticMarkup(createElement(ReaderMore, {
+      language, ui, open, fontSize, spoken: true, title: "Алдаркөсе", bookLanguage: "kk",
+      pageNav: createElement("nav", null, ui.listen), talk: () => {}, showSource: () => {},
+      tools: createElement("button", null, ui.words), dark: false, toggleTheme: () => {},
+    }));
+    for (const size of [TYPE_MIN, 24, TYPE_MAX]) {
+      const menu = render(size);
+      assert.ok(menu.includes('lang="' + language + '"') && menu.includes('lang="kk" title="Алдаркөсе"'));
+      for (const label of [ui.close, ui.controls, ui.typeSize, ui.fontSize, ui.theme.dark, ui.listen, ui.words, ui.source]) {
+        assert.ok(menu.includes(label), language + " " + label);
+      }
+      for (const icon of ["book", "talk", "voice", "theme"]) assert.ok(menu.includes('data-icon="' + icon + '"'));
+      assert.ok(menu.indexOf("sh-type-preview") < menu.indexOf("<nav>"));
+      assert.ok(menu.includes('style="font-size:' + size + 'px">Aa</span>' + size));
+      const controls = menu.match(/<button[^>]*aria-controls="reader-passage"[^>]*>/g);
+      assert.equal(controls.length, 2);
+      assert.ok(controls[0].includes(ui.smallerTitle) && controls[1].includes(ui.largerTitle));
+      assert.equal(controls[0].includes("disabled"), size === TYPE_MIN);
+      assert.equal(controls[1].includes("disabled"), size === TYPE_MAX);
+    }
+    assert.match(render(24, false), /id="sh-more-menu"[^>]*hidden/);
+  }
+});
 const CYRILLIC = /[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]/u;
 const KAZAKH_ONLY = /[ӘәҒғҚқҢңӨөҰұҮүҺһІі]/u;
 /** Latin words that belong in every language: brand and browser names, units, licences. */

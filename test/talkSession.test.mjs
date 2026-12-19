@@ -332,21 +332,41 @@ test("touch reacts once, follows the chosen recording and restores the previous 
   const render = (time, extras = {}) => step(time, { ...poseInput, conversation, tickle, ...extras });
   assert.ok(render(.9).p.eyes > 1.25);
   const first = render(1.15, { laughTime: .11 });
-  assert.equal(first.flame.beat, .65);
+  assert.equal(first.tickleFace.beat, .65);
   assert.equal(first.jaw, 0);
   assert.ok(render(1.35).p.lids > .75);
   const still = render(1.55, { reduce: true });
-  assert.equal(still.flame.beat, 0);
+  assert.equal(still.tickleFace.beat, 0);
   assert.equal(still.p.lids, 1);
   assert.deepEqual(still, render(1.7, { reduce: true }));
   assert.equal(render(2.7).p.round, 1);
   assert.equal(conversation.cue, "surprised");
-  assert.equal(render(3.7, { tickle: other, laughTime: .64 }).flame.beat, 1);
+  assert.equal(render(3.7, { tickle: other, laughTime: .64 }).tickleFace.beat, 1);
   assert.equal(render(4.7, { tickle: other, conversation: undefined }).flame, undefined);
   conversation.respond("Покажи гордость");
   const proud = render(6);
   assert.equal(proud.p.thumb, 1);
   assert.ok(proud.p.y < -4);
+});
+
+test("a tickle and its spoken reply leave the body and conversation animation unchanged", () => {
+  for (const cue of [undefined, "gold", "angry", "cold", "proud", "surprised", "laugh"]) {
+    const touched = createMotion(() => .5), normal = createMotion(() => .5);
+    const conversation = cue ? Object.assign(new ConversationFlame(), { cue }) : undefined;
+    const tickle = tickleAt(undefined, 0, .1, "ru");
+    for (let n = 0; n < 90; n++) {
+      const t = n / 30;
+      const base = { ...poseInput, conversation };
+      const a = touched(t, { ...base, tickle, laughTime: t < 2 ? t : undefined });
+      const b = normal(t, base);
+      assert.deepEqual(a.flame, b.flame);
+      for (const key of ["tilt", "lift", "stretch", "glow", "sparks", "lx", "rx", "ly", "ry"]) {
+        assert.equal(a.p[key], b.p[key]);
+      }
+      if (n === 12) assert.equal(a.p.lids, 1);
+      if (n === 89) assert.deepEqual(a, b);
+    }
+  }
 });
 
 test("tickles fade in and out on the page, even if the voice stops or restarts mid-fade", () => {
@@ -358,15 +378,16 @@ test("tickles fade in and out on the page, even if the voice stops or restarts m
       render(0, poseInput);
       for (let n = 1; n <= 2 * fps; ++n) {
         const t = n / fps;
-        const { flame } = render(t, { ...poseInput, tickle, laughTime: t });
-        assert.ok(flame.amount >= last && flame.amount - last <= 7 / fps);
-        if (t < 1) assert.equal(flame.side, -1);
-        last = flame.amount;
+        const { tickleFace, flame } = render(t, { ...poseInput, tickle, laughTime: t });
+        assert.equal(flame, undefined);
+        assert.ok(tickleFace.amount >= last && tickleFace.amount - last <= 7 / fps);
+        if (t < 1) assert.equal(tickleFace.side, -1);
+        last = tickleFace.amount;
       }
       assert.equal(last, 1);
       for (let n = 1; n <= fps; ++n) {
-        const { flame } = render(2 + n / fps, { ...poseInput, tickle });
-        const weight = flame?.amount ?? 0;
+        const { tickleFace } = render(2 + n / fps, { ...poseInput, tickle });
+        const weight = tickleFace?.amount ?? 0;
         assert.ok(weight <= last && last - weight <= 3.2 / fps);
         if (n === 1) assert.ok(weight > .98);
         last = weight;
@@ -379,18 +400,18 @@ test("tickles fade in and out on the page, even if the voice stops or restarts m
     step(1, { ...poseInput, tickle: right });
     const start = step(1.04, { ...poseInput, tickle: right, laughTime: .04 });
     const stop = step(1.07, poseInput);
-    assert.ok(stop.flame.amount > 0 && stop.flame.amount < start.flame.amount);
-    assert.equal(stop.flame.side, -1);
+    assert.ok(stop.tickleFace.amount > 0 && stop.tickleFace.amount < start.tickleFace.amount);
+    assert.equal(stop.tickleFace.side, -1);
     const restart = step(1.10, { ...poseInput, tickle: tickleAt(undefined, 1.1, .1, language) });
-    assert.ok(restart.flame.amount > stop.flame.amount && restart.flame.amount < 1);
-    assert.equal(step(1.12, { ...poseInput, reduce: true }).flame, undefined);
+    assert.ok(restart.tickleFace.amount > stop.tickleFace.amount && restart.tickleFace.amount < 1);
+    assert.equal(step(1.12, { ...poseInput, reduce: true }).tickleFace, undefined);
   }
 });
 
 test("the Kazakh take breathes between its two chuckles and Қойшы", () => {
   const tickle = tickleAt(undefined, 1, .3, "kk");
   const step = createMotion(() => .2);
-  const frame = laughTime => step(1 + laughTime, { ...poseInput, tickle, laughTime }).flame;
+  const frame = laughTime => step(1 + laughTime, { ...poseInput, tickle, laughTime }).tickleFace;
   assert.equal(frame(.29).beat, 1);
   assert.equal(frame(.44).beat, .72);
   assert.equal(frame(.65).beat, .23);

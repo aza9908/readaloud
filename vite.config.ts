@@ -14,6 +14,11 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Nginx and WKWebView may serve .mjs as octet-stream with nosniff.
+        // Keep PDF.js's module exports for its built-in main-thread fallback.
+        assetFileNames: asset => asset.names.includes("pdf.worker.min.mjs")
+          ? "assets/pdf.worker-[hash].js"
+          : "assets/[name]-[hash][extname]",
         manualChunks: {
           firebase: ["firebase/app", "firebase/auth", "firebase/firestore"],
           react: ["react", "react-dom", "wouter"],

@@ -20,8 +20,8 @@ export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poste
 // Capacitor reads the literal filenames from its bundle.
 const revision = (name: string) => isNativeApp ? ""
   : name === "scene-forest" ? "?v=glow8"
-  : name === "intro-story" ? "?v=story13"
-  : name === "narration" ? "?v=voice13" : "";
+  : name === "intro-story" ? "?v=story14"
+  : name === "narration" ? "?v=voice14" : "";
 const scene = (name: string, still = name): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
   hq: [BASE + name + "-1080.mp4" + revision(name)],
@@ -49,11 +49,18 @@ export const SHYRAK_ASSETS = {
 
 type Connection = { saveData?: boolean; effectiveType?: string };
 
+const connectionInfo = () => (globalThis.navigator as Navigator & { connection?: Connection } | undefined)?.connection;
+const limited = (connection?: Connection) => !!connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "");
+
+/** The native app reads its videos and posters from the local bundle. */
+export function saveSceneData() {
+  return !isNativeApp && (limited(connectionInfo()) || !!globalThis.matchMedia?.("(prefers-reduced-data: reduce)").matches);
+}
+
 /** HQ in the app (files are bundled), on iOS/iPadOS and on large screens; lite on slow or metered phones. */
 export function preferHq() {
-  const connection = (navigator as Navigator & { connection?: Connection }).connection;
   if (isNativeApp) return true;
-  if (connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "")) return false;
+  if (saveSceneData()) return false;
   const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
   return apple || preferUhd() || window.matchMedia("(min-width: 1024px)").matches;
 }
@@ -65,16 +72,15 @@ export function preferUhd() {
 
 // Cover scales to the film *height* on a tall screen. A 1280x720 frame
 // enlarged across a Retina phone can otherwise be only 400 source px wide.
-export function storyProfile(height: number, dpr: number, connection?: Connection, native = false) {
+export function storyProfile(height: number, dpr: number, connection?: Connection, native = false, width = 0) {
   if (native) return "ios";
-  if (connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? "")) return "lite";
-  return height * dpr > 1080 ? "uhd" : "hq";
+  if (limited(connection)) return "lite";
+  return height * dpr > 1080 || width * dpr > 1920 ? "uhd" : "hq";
 }
 
 export function storySources() {
-  const connection = (navigator as Navigator & { connection?: Connection }).connection;
   const height = window.innerWidth < window.innerHeight ? Math.min(window.innerHeight * .62, window.innerWidth * 1.18) : window.innerHeight;
-  const profile = storyProfile(height, window.devicePixelRatio || 1, connection, isIOSApp);
+  const profile = storyProfile(height, window.devicePixelRatio || 1, connectionInfo(), isIOSApp, window.innerWidth);
   return videoSources(SHYRAK_ASSETS.story, profile);
 }
 
@@ -86,15 +92,18 @@ function videoProfile(hq = preferHq()) {
 export function videoSources(media: SceneMedia, profile = videoProfile(), probe: Pick<HTMLVideoElement, "canPlayType"> = document.createElement("video")): string[] {
   // The iOS bundle ships Main 10 and the 1080p fallback, never the 720p file.
   const list = profile === "ios" ? [...media.uhd, ...media.hq]
+    : saveSceneData() ? media.lite
     : profile === "lite" ? [...media.lite, ...media.hq]
     : profile === "uhd" ? [...media.uhd, ...media.hq, ...media.lite]
     : [...media.hq, ...media.lite, ...media.uhd];
   return list.filter(url => {
-    // Match the actual hvcC / avcC records. The forest HQ clip is Level 5,
-    // the intro HQ clips are Level 4 and the small files are Level 3.1.
+    // WebKit can recognise just one of the Main 10 tier strings, or only
+    // the sample entry. Keep the AVC fallback if actual decoding fails.
     const file = url.split("?", 1)[0];
-    const codec = file.includes("-hevc") ? "hvc1.2.4.L150.90"
-      : file.endsWith("-720.mp4") ? "avc1.64001F"
+    if (file.includes("-hevc")) {
+      return ["hvc1.2.4.H150.90", "hvc1.2.4.L150.90", "hvc1"].some(codec => !!probe.canPlayType(`video/mp4; codecs="${codec}"`));
+    }
+    const codec = file.endsWith("-720.mp4") ? "avc1.64001F"
       : file.endsWith("scene-forest-1080.mp4") ? "avc1.640032" : "avc1.640028";
     return (profile === "ios" && media.hq.includes(url)) || !!probe.canPlayType(`video/mp4; codecs="${codec}"`);
   });
@@ -102,6 +111,11 @@ export function videoSources(media: SceneMedia, profile = videoProfile(), probe:
 
 export function pickVideo(media: SceneMedia, hq = preferHq()): string | null {
   return videoSources(media, videoProfile(hq))[0] ?? null;
+}
+
+/** Seek on loadedmetadata, before exposing a replacement decoder's first frame. */
+export function resumePicture(video: Pick<HTMLVideoElement, "duration" | "currentTime">, seconds: number) {
+  if (Number.isFinite(seconds) && seconds > 0 && seconds < video.duration) video.currentTime = seconds;
 }
 
 /** Run after the first paint (two frames), so videos never compete with the first render. */

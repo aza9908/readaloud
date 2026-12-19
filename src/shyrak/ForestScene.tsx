@@ -4,9 +4,9 @@
  * main-thread frames. The original prototype video replaces it when `public/shyrak/scene-forest.*`
  * is present (see assets.ts). Under prefers-reduced-motion everything stands still.
  */
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { isIOSApp } from "@/lib/platform";
-import { SHYRAK_ASSETS, afterFirstPaint, videoSources, type SceneMedia } from "./assets";
+import { SHYRAK_ASSETS, afterFirstPaint, resumePicture, saveSceneData, videoSources, type SceneMedia } from "./assets";
 
 const FIRE_X = 495;
 
@@ -124,9 +124,10 @@ export function ForestScene({ media = SHYRAK_ASSETS.forest, ...props }: ForestPr
 }
 
 function ForestStage({ mascot, label, onMascot, media, readingLight = 0 }: ForestProps) {
-  const [poster, setPoster] = useState<"responsive" | "standard" | null>(media?.posterSet ? "responsive" : "standard");
+  const [poster, setPoster] = useState<"responsive" | "standard" | null>(() => media?.posterSet && !saveSceneData() ? "responsive" : "standard");
   const [sources, setSources] = useState<string[]>([]);
   const [video] = sources;
+  const lastPosition = useRef(0);
   const [playing, setPlaying] = useState(false);
   useEffect(() => {
     if (!media) return;
@@ -137,6 +138,7 @@ function ForestStage({ mascot, label, onMascot, media, readingLight = 0 }: Fores
       if (motion.matches) {
         setSources([]);
         setPlaying(false);
+        lastPosition.current = 0;
       } else {
         cancel = afterFirstPaint(() => setSources(videoSources(media)));
       }
@@ -160,8 +162,15 @@ function ForestStage({ mascot, label, onMascot, media, readingLight = 0 }: Fores
       sizes={isIOSApp ? "3840px" : "(orientation: portrait) max(100vw, 70svh), max(100vw, 184svh)"}
       alt="" decoding="async" onError={e => setPoster(poster === "responsive" && !e.currentTarget.currentSrc.endsWith(media.poster) ? "standard" : null)} />}
     {media && video && <video key={video} className="sh-scene-media" data-playing={playing || undefined} src={video} autoPlay muted loop playsInline
-      disablePictureInPicture preload="auto" aria-hidden="true" onPlaying={() => setPlaying(true)}
-      onError={() => { setPlaying(false); setSources(rest => rest.slice(1)); }} />}
+      disablePictureInPicture preload="auto" aria-hidden="true"
+      onLoadedMetadata={e => resumePicture(e.currentTarget, lastPosition.current)}
+      onPlaying={e => { if (!e.currentTarget.seeking) setPlaying(true); }}
+      onSeeked={e => { if (!e.currentTarget.paused && e.currentTarget.readyState >= 2) setPlaying(true); }}
+      onError={e => {
+        lastPosition.current = e.currentTarget.currentTime || lastPosition.current;
+        setPlaying(false);
+        setSources(rest => rest[0] === video ? rest.slice(1) : rest);
+      }} />}
     {onMascot && <button type="button" className="sh-mascot" data-recorded={recorded || undefined} aria-label={label} onClick={onMascot}>
       <span className="sh-reading-glow" aria-hidden="true" style={{ opacity: readingLight }} />
       {!recorded && mascot}
