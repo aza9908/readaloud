@@ -6,6 +6,7 @@
  * { offline: true } and the sheet saves the tale as it is, with the drawn BookJacket cover.
  */
 import { LOCAL_DATA, localRequest } from "./localData";
+import { pagePhotoBlob } from "./pagePhotos";
 import type { TaleChange } from "./talePrep";
 import type { Language } from "./types";
 
@@ -102,19 +103,26 @@ function loadPicture(source: string): Promise<HTMLImageElement> {
  * quality lowered until it fits PHOTO_BYTES. The original never leaves the phone.
  */
 export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<string> {
-  let width: number, height: number, draw: (context: CanvasRenderingContext2D, w: number, h: number) => void;
   let url: string | null = null;
+  let bitmap: ImageBitmap | undefined;
   const canvas = document.createElement("canvas");
   try {
+    let picture: HTMLCanvasElement | HTMLImageElement | ImageBitmap;
     if (source instanceof Blob) {
-      url = URL.createObjectURL(source);
-      const img = await loadPicture(url);
-      width = img.naturalWidth; height = img.naturalHeight;
-      draw = (context, w, h) => context.drawImage(img, 0, 0, w, h);
-    } else {
-      width = source.width; height = source.height;
-      draw = (context, w, h) => context.drawImage(source, 0, 0, w, h);
-    }
+      const photo = await pagePhotoBlob(source);
+      url = URL.createObjectURL(photo);
+      try {
+        picture = await loadPicture(url);
+      } catch (error) {
+        // Some web views can decode a camera blob but not its object URL.
+        if (typeof createImageBitmap !== "function") throw error;
+        bitmap = await createImageBitmap(photo);
+        picture = bitmap;
+      }
+    } else picture = source;
+    const width = "naturalWidth" in picture ? picture.naturalWidth : picture.width;
+    const height = "naturalHeight" in picture ? picture.naturalHeight : picture.height;
+    if (!width || !height) throw new Error("image-failed");
     const scale = Math.min(1, PHOTO_SIDE / Math.max(width, height, 1));
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
@@ -122,7 +130,7 @@ export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<str
     if (!context) throw new Error("no-canvas");
     context.fillStyle = "#fff";
     context.fillRect(0, 0, canvas.width, canvas.height);
-    draw(context, canvas.width, canvas.height);
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
     for (const quality of [0.82, 0.7, 0.58, 0.45]) {
       const jpeg = canvas.toDataURL("image/jpeg", quality);
       if (!jpeg.startsWith("data:image/jpeg;base64,")) throw new Error("no-canvas");
@@ -130,6 +138,7 @@ export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<str
     }
     throw new Error("too-big");
   } finally {
+    bitmap?.close();
     canvas.width = canvas.height = 0;
     if (url) URL.revokeObjectURL(url);
   }

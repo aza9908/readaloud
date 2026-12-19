@@ -1,0 +1,38 @@
+/* Anchor the light to the avatar, even on a wide sign-in page. Keep the
+   centre clear for the face and leave the canvas and touch target alone. */
+.sh-shelf-mascot, .sh-entry-flame { position: relative; isolation: isolate; }
+
+:is(.shyraq-rig, .sh-shelf-mascot, .sh-entry-flame)::before,
+:is(.shyraq-rig, .sh-shelf-mascot, .sh-entry-flame)::after {
+  --spark: url("../assets/companions/bookser-star.svg");
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--spark) 14% 20% / 17% auto no-repeat,
+              var(--spark) 94% 59% / 9% auto no-repeat;
+}
+:is(.shyraq-rig, .sh-shelf-mascot, .sh-entry-flame)::after {
+  background: var(--spark) 80% 15% / 13% auto no-repeat,
+              var(--spark) 6% 65% / 8% auto no-repeat;
+}
+/* Two larger points remain crisp on the 48px shelf mascot. */
+.sh-shelf-mascot::before { background: var(--spark) 2% 25% / 21% auto no-repeat; }
+.sh-shelf-mascot::after { background: var(--spark) 97% 16% / 16% auto no-repeat; }
+
+/* Stagger the glints, with steady light during reading and reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.guide-landing-stage, .shyraq-says, .shyraq-talk-art) .shyraq-rig::before,
+  .sh-shelf-mascot::before, .sh-entry-flame::before {
+    animation: bookser-glint 3.8s ease-in-out infinite;
+  }
+  :is(.guide-landing-stage, .shyraq-says, .shyraq-talk-art) .shyraq-rig::after,
+  .sh-shelf-mascot::after, .sh-entry-flame::after {
+    animation: bookser-glint 4.6s -2.2s ease-in-out infinite;
+  }
+}
+@keyframes bookser-glint {
+  0%, 100% { opacity: .68; }
+  44%, 54% { opacity: 1; }
+}

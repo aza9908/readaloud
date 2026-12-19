@@ -87,7 +87,7 @@ export function attemptsLeft(state: GateState): number {
 export const UNLOCK_TTL_MS = 10 * 60_000;
 
 export function isUnlockFresh(unlockedAt: number | null, now: number): boolean {
-  return unlockedAt !== null && now - unlockedAt < UNLOCK_TTL_MS;
+  return unlockedAt !== null && now >= unlockedAt && now - unlockedAt < UNLOCK_TTL_MS;
 }
 
 /**
@@ -115,15 +115,19 @@ export function unlockAfterHide(state: UnlockState | null, now: number): UnlockS
 
 /** Приложение вернулось: долгий фон снимает разрешение, короткий нет. */
 export function unlockAfterShow(state: UnlockState | null, now: number): UnlockState | null {
-  if (!state) return null;
-  if (state.hiddenAt !== null && now - state.hiddenAt > BACKGROUND_GRACE_MS) return null;
-  return { ...state, hiddenAt: null };
+  if (!state || !isUnlockActive(state, now)) return null;
+  return state.hiddenAt === null ? state : { ...state, hiddenAt: null };
 }
 
 /** Действует ли разрешение прямо сейчас: не старше срока и не из долгого фона. */
 export function isUnlockActive(state: UnlockState | null, now: number): boolean {
   if (!state || !isUnlockFresh(state.unlockedAt, now)) return false;
-  return state.hiddenAt === null || now - state.hiddenAt <= BACKGROUND_GRACE_MS;
+  return state.hiddenAt === null || (now >= state.hiddenAt && now - state.hiddenAt <= BACKGROUND_GRACE_MS);
+}
+
+/** A pending store dialog belongs to one visible visit, even if a parent unlocks again later. */
+export function canUseApproval(approved: UnlockState | null, current: UnlockState | null, visible: boolean, now: number): boolean {
+  return visible && approved !== null && approved === current && approved.hiddenAt === null && isUnlockActive(approved, now);
 }
 
 // ───────────────── Контрольный вопрос: путь «забыли код» ─────────────────

@@ -5,6 +5,9 @@ import { createMotion } from "../src/lib/shyraqMotion.ts";
 import { restingMouth } from "../src/lib/guideArticulation.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { talkGreetingClip } from "../src/lib/guideClips.ts";
+import { VoiceCapture } from "../src/lib/voiceCapture.ts";
 import { HISTORY_TURNS, capHistory, reduceTalk, splitReply, startSession, talkLines } from "../src/lib/talkSession.ts";
 
 const ru = { language: "ru" };
@@ -21,7 +24,7 @@ const run = (session, events, context = ru) => {
 test("one tap starts the loop: greeting, then listening with no further taps", () => {
   const { session, effects } = run(startSession(), [{ type: "start" }, { type: "spoken" }], { language: "kk", title: "Батыл қоян" });
   assert.equal(effects[0].kind, "speak");
-  assert.match(effects[0].sentences.join(" "), /Батыл қоян/u);
+  assert.deepEqual(effects[0].sentences, ["Сәлем! Оқып отырған кітабың саған ұнай ма?"]);
   assert.deepEqual(effects[1], { kind: "listen" });
   assert.equal(session.state, "listening");
   // A second start changes nothing.
@@ -458,17 +461,107 @@ test("a giggle releases the listening turn exactly once, including interruption 
   }
 });
 
+test("each greeting selects a complete recording in the right language, including books with a title in another language", () => {
+  const languages = ["ru", "kk", "en"];
+  for (const language of languages) for (const title of [undefined, "Батыл қоян", "The Bear Who Loved Books"]) {
+    const { effects: [speech] } = reduceTalk(startSession(), { type: "start" }, { language, title });
+    assert.equal(speech.sentences.length, 1);
+    const part = { language, text: speech.sentences[0], mood: speech.mood };
+    assert.match(part.text, { ru: /^Привет! .*\?$/u, kk: /^Сәлем! .*\?$/u, en: /^Hi! .*\?$/u }[language]);
+    if (!title) assert.match(part.text, /Bookser/u);
+    const clip = talkGreetingClip(part);
+    assert.equal(clip, language + (title ? "-talk-book" : "-talk-hello"));
+    assert.ok(readFileSync(new URL("../src/assets/guide/" + clip + ".mp3", import.meta.url)).length > 10000);
+    const others = languages.filter(value => value !== language).map(language => ({ language }));
+    for (const change of [...others, { text: "Сәлем!" }, { slow: true }, { mood: "calm" }, { patient: true }]) {
+      assert.equal(talkGreetingClip({ ...part, ...change }), undefined);
+    }
+  }
+});
+
 test("only a completed one-piece greeting supplies the first question, in and outside a book", () => {
   for (const language of ["ru", "kk", "en"]) for (const title of [undefined, "Bookser"]) {
     const context = { language, title };
     const { session, effects } = reduceTalk(startSession(), { type: "start" }, context);
     const text = title ? talkLines[language].greetingBook(title) : talkLines[language].greeting;
     assert.deepEqual(effects[0].sentences, [text]);
-    for (const event of [{ type: "spoken" }, { type: "spoken", played: false }, { type: "tap" }]) {
-      const result = run(session, [event, { type: "heard", text: "ok" }], context);
-      const previous = event.type === "spoken" && event.played !== false ? [{ role: "shyraq", text }] : [];
+    const failed = reduceTalk(session, { type: "spoken", played: false }, context);
+    assert.deepEqual(failed.effects, []);
+    assert.equal(failed.session.state, "retryGreeting");
+    assert.deepEqual(failed.session.saying, [text]);
+    assert.deepEqual(failed.session.history, []);
+    const replay = reduceTalk(failed.session, { type: "replay" }, context);
+    assert.deepEqual(replay.effects, effects);
+    assert.deepEqual(reduceTalk(failed.session, { type: "tap" }, context).effects, [{ kind: "listen" }]);
+    assert.equal(reduceTalk(failed.session, { type: "stop" }, context).session.state, "ended");
+    for (const event of [{ type: "spoken" }, { type: "tap" }]) {
+      const result = run(replay.session, [event, { type: "heard", text: "ok" }], context);
+      const previous = event.type === "spoken" ? [{ role: "shyraq", text }] : [];
       assert.deepEqual(result.effects.at(-1).history, previous);
     }
+  }
+});
+
+for (const [language, text, question] of [
+  ["kk", "Мен Bookser! Бірге оқимыз ба?", "Сен кімсің?"],
+  ["ru", "Я Bookser! Почитаем вместе?", "Ты кто?"],
+  ["en", "I'm Bookser! Shall we read?", "Who are you?"],
+]) test(language + " failed audio can be heard again without losing a sentence or sending the child's question twice", () => {
+  const context = { language };
+  const answer = run(startSession(), [{ type: "start" }, { type: "spoken" }, { type: "heard", text: question },
+    { type: "answered", turn: 1, text, mood: "cheerful" }], context);
+  const failed = reduceTalk(answer.session, { type: "spoken", played: false }, context);
+  assert.equal(failed.session.state, "retryAnswer");
+  assert.deepEqual(failed.effects, []);
+  const replay = reduceTalk(failed.session, { type: "replay" }, context);
+  assert.deepEqual(replay.effects, [answer.effects.at(-1)]);
+  const done = reduceTalk(replay.session, { type: "spoken", played: true }, context);
+  assert.deepEqual(done.effects, [{ kind: "listen" }]);
+  assert.deepEqual(done.session.history, answer.session.history);
+  assert.deepEqual(reduceTalk(done.session, { type: "replay" }, context).effects, []);
+});
+
+test("closing during permission or listening releases the track once and leaves no pending turn", async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  try {
+    for (const duringPermission of [true, false]) {
+      let stopped = 0, closed = 0, allow;
+      const track = { stop() { stopped++; } };
+      const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+      const permission = new Promise(resolve => { allow = () => resolve(stream); });
+      Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: { getUserMedia: () => permission } } });
+      const node = { connect() {}, disconnect() {} };
+      class Context {
+        state = "running"; sampleRate = 44100; destination = {};
+        async resume() {}
+        async close() { closed++; }
+        createMediaStreamSource() { return node; }
+        createScriptProcessor() { return node; }
+      }
+      Object.defineProperty(globalThis, "window", { configurable: true, value: { AudioContext: Context, setTimeout, clearTimeout } });
+      const mic = VoiceCapture.begin();
+      const opening = mic.open();
+      if (duringPermission) mic.close();
+      allow();
+      await opening;
+      let heard;
+      if (!duringPermission) {
+        assert.ok(mic.isOpen);
+        heard = mic.listen({ endSilence: .8, waitForSpeech: 8, maxSeconds: 8 });
+      }
+      mic.close();
+      mic.close();
+      assert.equal(mic.isOpen, false);
+      if (heard) assert.deepEqual(await heard, { segment: null, end: "stopped" });
+      assert.equal(stopped, 1);
+      assert.equal(closed, 1);
+    }
+  } finally {
+    if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+    else delete globalThis.window;
+    if (originalNavigator) Object.defineProperty(globalThis, "navigator", originalNavigator);
+    else delete globalThis.navigator;
   }
 });
 

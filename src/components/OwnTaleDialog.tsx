@@ -22,6 +22,7 @@ import { useToast } from "./Toast";
 import { ParentGate } from "./ParentGate";
 import { useParentAccess } from "./ParentAccess";
 import { importFile, pdfPagePictures, ACCEPTED_FILE_TYPES } from "@/lib/fileImport";
+import { photoMime, PHOTO_FILE_TYPES } from "@/lib/pagePhotos";
 import { cleanWikiText, fetchOnlineText, searchOnline, type FoundBook } from "@/lib/bookSources";
 import { MAX_TOTAL_WORDS, MIN_TOTAL_WORDS, saveOwnTale } from "@/lib/firestore";
 import { LocalDataError } from "@/lib/localData";
@@ -155,13 +156,22 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     setSource("text");
   };
 
-  async function readFile(file: File) {
+  async function readSelection(input: HTMLInputElement, photos: boolean) {
     if (reading || ocrBusy) return;
+    const files = Array.from(input.files ?? []);
+    const file = files[0];
+    if (!file) return;
     setMixedPdf(null);
-    if (file.size > MAX_FILE_MB * 1024 * 1024) { setNote({ tone: "bad", text: m.fileTooBig(MAX_FILE_MB) }); return; }
     setReading(true);
-    setNote({ tone: "info", text: c.fileReading });
+    setNote(null);
     try {
+      if (photos || (ownTaleServer && await photoMime(file))) {
+        setSource("photo");
+        await addPhotos(files);
+        return;
+      }
+      if (file.size > MAX_FILE_MB * 1024 * 1024) { setNote({ tone: "bad", text: m.fileTooBig(MAX_FILE_MB) }); return; }
+      setNote({ tone: "info", text: c.fileReading });
       const result = await importFile(file);
       if (result.noTextLayer && ownTaleServer) { await scannedPdf(file); return; }
       if (result.noTextLayer) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
@@ -181,6 +191,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       setNote({ tone: "bad", text: reason === "PasswordException" ? m.pdfLocked
         : reason === "InvalidPDFException" ? m.pdfBroken : c.fileFailed });
     } finally {
+      // Keep the iOS picker file alive until every selected page is decoded.
+      input.value = "";
       setReading(false);
     }
   }
@@ -194,8 +206,9 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     if (files.length > room) setPhotoNote({ tone: "bad", text: m.tooManyPhotos(MAX_PHOTO_PAGES) });
     const added: Shot[] = [];
     for (const file of files.slice(0, Math.max(0, room))) {
-      if (file.size > MAX_PHOTO_FILE || (file.type && !file.type.startsWith("image/"))) { setPhotoNote({ tone: "bad", text: m.photoTooBig }); continue; }
-      try { added.push(newShot(await shrinkPhoto(file))); } catch { setPhotoNote({ tone: "bad", text: m.photoTooBig }); }
+      if (!top.current) return;
+      if (file.size > MAX_PHOTO_FILE) { setPhotoNote({ tone: "bad", text: m.fileTooBig(MAX_PHOTO_FILE / 1024 / 1024) }); continue; }
+      try { added.push(newShot(await shrinkPhoto(file))); } catch { setPhotoNote({ tone: "bad", text: m.photoFailed }); }
     }
     if (added.length) setShots(current => [...current, ...added]);
   }
@@ -219,7 +232,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     setNote(null);
     setPhotoNote({ tone: total > room ? "bad" : "info", text: m.scanned(added.filter(shot => shot.state === "waiting").length) + (total > room ? " " + m.tooManyPhotos(MAX_PHOTO_PAGES) : "") });
     if (!title.trim()) setTitle(file.name.trim().replace(/\.pdf$/i, "").replace(/[_]+/g, " ").slice(0, 120));
-    void readShots([...shots, ...added]);
+    // Importing a scan should never submit unrelated photos still awaiting confirmation.
+    void readShots(added);
   }
 
   function moveShot(index: number, by: number) {
@@ -249,6 +263,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     }
     setOcrBusy(null);
     if (stop) setPhotoNote({ tone: "bad", text: stop });
+    else setPhotoNote(previous => previous?.tone === "info" ? null : previous);
   }
 
   /** The read pages become the tale's text: one blank line between pages, editable on the next screen. */
@@ -464,17 +479,18 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         {source === "photo" && <div className="tale-photos">
           <p className="tale-hint">{m.photoIntro}</p>
           <div className="tale-photo-add">
-            <button type="button" className={shots.length ? "btn-ghost" : "btn-primary"} disabled={!!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => cameraInput.current?.click()}>
+            <button type="button" className={shots.length ? "btn-ghost" : "btn-primary"} disabled={reading || !!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => cameraInput.current?.click()}>
               <Camera size={22} strokeWidth={2.4} aria-hidden="true" />{shots.length ? m.morePhotos : m.takePhoto}
             </button>
-            <button type="button" className="btn-ghost" disabled={!!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => galleryInput.current?.click()}>
+            <button type="button" className="btn-ghost" disabled={reading || !!ocrBusy || shots.length >= MAX_PHOTO_PAGES} onClick={() => galleryInput.current?.click()}>
               <ImagePlus size={22} strokeWidth={2.4} aria-hidden="true" />{m.pickPhotos}
             </button>
           </div>
           <input ref={cameraInput} type="file" accept="image/*" capture="environment" multiple className="hidden" aria-label={m.takePhoto}
-            onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void addPhotos(files); }} />
+            onChange={event => void readSelection(event.currentTarget, true)} />
           <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" aria-label={m.pickPhotos}
-            onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void addPhotos(files); }} />
+            onChange={event => void readSelection(event.currentTarget, true)} />
+          {reading && <p className="tale-note" data-tone="info" role="status">{c.fileReading}</p>}
           {photoNote && <p className="tale-note" data-tone={photoNote.tone} role={photoNote.tone === "bad" ? "alert" : "status"}>{photoNote.text}</p>}
           {shots.length > 0 && <ol className="tale-photo-list" aria-label={m.photoTitle}>
             {shots.map((shot, i) => <li key={shot.id} data-state={shot.state}>
@@ -493,10 +509,10 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
             </li>)}
           </ol>}
           {ocrBusy && <p className="tale-note" data-tone="info" role="status">{m.reading(ocrBusy.at, ocrBusy.of)}</p>}
-          {shots.some(shot => shot.state === "waiting" || shot.state === "failed") && <button type="button" className="btn-primary w-full" disabled={!!ocrBusy} onClick={() => void readShots()}>
+          {shots.some(shot => shot.state === "waiting" || shot.state === "failed") && <button type="button" className="btn-primary w-full" disabled={reading || !!ocrBusy} onClick={() => void readShots()}>
             <SpellCheck size={20} strokeWidth={2.4} aria-hidden="true" />{m.readPhotos(shots.filter(shot => shot.state === "waiting" || shot.state === "failed").length)}
           </button>}
-          {shots.some(shot => shot.state === "done") && !ocrBusy && !shots.some(shot => shot.state === "waiting") && <button type="button" className="btn-primary w-full" onClick={takeShots}>
+          {shots.some(shot => shot.state === "done") && !reading && !ocrBusy && !shots.some(shot => shot.state === "waiting") && <button type="button" className="btn-primary w-full" onClick={takeShots}>
             {m.useText}<ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
           </button>}
         </div>}
@@ -506,12 +522,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
             <FileUp size={20} strokeWidth={2.4} aria-hidden="true" />{reading ? c.fileReading : c.fileTitle}
           </button>
           <p className="tale-hint">{ownTaleServer ? m.fileHint : c.fileHint}</p>
-          <input ref={fileInput} type="file" accept={ACCEPTED_FILE_TYPES} className="hidden" aria-label={c.fileTitle}
-            onChange={event => {
-              const input = event.currentTarget;
-              const file = input.files?.[0];
-              if (file) void readFile(file).finally(() => { input.value = ""; });
-            }} />
+          <input ref={fileInput} type="file" accept={ownTaleServer ? ACCEPTED_FILE_TYPES + "," + PHOTO_FILE_TYPES : ACCEPTED_FILE_TYPES}
+            className="hidden" aria-label={c.fileTitle} onChange={event => void readSelection(event.currentTarget, false)} />
         </div>}
 
         {source === "wiki" && <form className="tale-wiki" onSubmit={event => { event.preventDefault(); void searchWiki(); }}>

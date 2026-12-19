@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { getBookserReply, readingRequest, reaction } from "../src/lib/bookserConversation.ts";
+import { reduceTalk, startSession } from "../src/lib/talkSession.ts";
 import { readingLight } from "../src/shyrak/progress.ts";
 
 test("a real question stays in conversation, explicit playback commands still work", () => {
@@ -34,6 +35,30 @@ test("mood follows explicit words, respects negation and stays calm for a safety
   ]) assert.equal(reaction(msg, "gentle"), cue, msg);
   assert.equal(reaction("I'm angry", "cheerful", true), "gold");
   assert.equal(reaction("Я всё прочитал", "proud"), "proud");
+});
+test("private questions stay out of captions, memory and chat, unsafe replies never go to speech", async () => {
+  for (const [language, sensitive, parent] of [
+    ["ru", "Где ты живёшь?", /маму или папу/u],
+    ["kk", "Сен қайда тұрасың?", /анаңнан немесе әкеңнен/u],
+    ["en", "Where do you live?", /mum or dad/u],
+  ]) {
+    const context = { language };
+    const greeting = reduceTalk(startSession(), { type: "start" }, context);
+    const before = reduceTalk(greeting.session, { type: "spoken" }, context).session;
+    for (const text of [sensitive, "Hi, +1 (555) 000-0000", "Hi, test@example.org", "https://example.org"]) {
+      const heard = reduceTalk(before, { type: "heard", text }, context);
+      assert.deepEqual(heard.session.history, before.history);
+      assert.deepEqual(heard.session.facts, before.facts);
+      assert.equal(heard.session.heard, undefined);
+      assert.equal(heard.effects[0].kind, "speak");
+      assert.match(heard.session.saying.join(" "), parent);
+      const local = await getBookserReply({ language, question: text }, () => assert.fail("unexpected chat request"));
+      assert.equal(local.guarded, true);
+      assert.match(local.text, parent);
+      const blocked = await getBookserReply({ language, question: "Bookser?" }, async () => ({ answer: text }));
+      assert.deepEqual(blocked, local);
+    }
+  }
 });
 test("light grows with confirmed lifetime words and cannot overflow", () => {
   let last = -1;

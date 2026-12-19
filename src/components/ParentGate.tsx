@@ -9,7 +9,7 @@
  * Состояние разрешения и счётчик попыток живут в ParentAccess.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Delete, Lock, ScanFace, ShieldCheck } from "lucide-react";
 import { RoomSheet } from "./RoomControls";
 import { useParentAccess } from "./ParentAccess";
@@ -60,6 +60,11 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   const [now, setNow] = useState(Date.now());
   const [faceReady, setFaceReady] = useState(false);
   const autoFace = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const locked = isLockedOut(gate, now);
 
@@ -89,7 +94,10 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
   }, [stage, uid]);
 
   const finish = () => {
-    parent.unlock();
+    // A late biometric result must not reopen a cancelled prompt. Setting
+    // the first code or approving one story never opens the family dashboard.
+    if (!mounted.current || document.hidden) return;
+    if (purpose !== "setup" && purpose !== "upload" && purpose !== "review") parent.unlock();
     onUnlocked?.();
   };
 

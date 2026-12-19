@@ -7,6 +7,7 @@ import { drawShyraq } from "@/lib/drawShyraq";
 import { shyrakShell } from "@/lib/shell";
 import { Bookser } from "@/shyrak/Bookser";
 import "@/shyrak/bookser.css";
+import "@/shyrak/avatar-sparks.css";
 import { playTickle, tickleBusy } from "@/lib/ticklePlayback";
 import { tickleClips, tickleReply } from "@/lib/shyraqTickle";
 import type { Language } from "@/lib/types";

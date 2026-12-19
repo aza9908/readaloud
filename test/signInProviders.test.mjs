@@ -32,7 +32,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transform } from "esbuild";
 
-const compiled = await Promise.all(["lib/parentSignIn", "hooks/useAppleSignIn", "lib/webIdentity"].map(async path =>
+const compiled = await Promise.all(["lib/parentSignIn", "hooks/useAppleSignIn", "lib/webIdentity", "lib/accountDeletion"].map(async path =>
   (await transform(readFileSync(new URL("../src/" + path + ".ts", import.meta.url), "utf8"), {
     loader: "ts", format: "cjs", supported: { "dynamic-import": false },
     define: { "import.meta.env": JSON.stringify({ VITE_TELEGRAM_BOT_ID: "123", VITE_FIREBASE_AUTH_DOMAIN: "bookser.example", VITE_FIREBASE_API_KEY: "fixture", VITE_GOOGLE_WEB_CLIENT_ID: "test.apps.googleusercontent.com" }) },
@@ -219,6 +219,97 @@ test("iOS reauthentication always uses a new native proof and clears the tempora
   ]);
 });
 
+function deletion({ ios = true, provider = "apple", uid = "parent", fail = "", code = "apple-code" } = {}) {
+  const calls = [];
+  const step = name => { calls.push(name); if (name === fail) throw new Error(name); };
+  const user = { uid, getIdToken: async () => "firebase-proof" };
+  const auth = { currentUser: user };
+  const proof = input => {
+    assert.deepEqual({ ...input }, { token: "firebase-proof" }, "only the Firebase proof goes to Bookser");
+  };
+  const deps = {
+    "./platform": { isIOSApp: ios, isNativeApp: ios },
+    "./firebase": { googleSignInAuth: () => auth },
+    "./webIdentity": { directWebSignIn: !ios, accountChoice: work => work },
+    "@capacitor-firebase/authentication": { FirebaseAuthentication: {
+      signInWithApple: async options => {
+        assert.equal(options.skipNativeAuth, false);
+        step("apple");
+        return { user, credential: { providerId: "apple.com", authorizationCode: code, idToken: "never-revoke-id" } };
+      },
+      getCurrentUser: async () => ({ user: fail === "switched" && calls.includes("confirm") ? { uid: "other" } : user }),
+      getIdToken: async () => ({ token: "firebase-proof" }),
+      revokeAccessToken: async ({ token }) => { assert.equal(token, "apple-code"); step("revoke"); },
+      deleteUser: async () => step("identity"),
+      signOut: async () => step("out"),
+      signInWithGoogle: async () => ({ credential: { idToken: "google-id" } }),
+    } },
+    "firebase/auth": {
+      GoogleAuthProvider: class { setCustomParameters() {} static credential() { return {}; } },
+      OAuthProvider: class {
+        addScope() {} setCustomParameters() {}
+        static credentialFromResult() { return { accessToken: code }; }
+      },
+      signInWithPopup: async () => { step("web"); return { user, providerId: "apple.com" }; },
+      signInWithCredential: async () => { step("google"); return { user }; },
+      revokeAccessToken: async (helper, token) => { assert.equal(helper, auth); assert.equal(token, "web-access"); step("revoke"); },
+      deleteUser: async target => { assert.equal(target, user); step("identity"); },
+      signOut: async () => step("out"),
+    },
+    "./billing": { SUBSCRIPTION_CACHE_KEY: "cache" },
+    "./localData": { LOCAL_DATA: true, localRequest: async (path, body) => {
+      assert.equal(path, "auth/confirm"); proof(body); step("confirm");
+    } },
+    "@/hooks/useLocalAuth": { finishAccountDeletion: async (target, body) => {
+      assert.equal(target, "parent"); if (body) proof(body); step("family");
+    } },
+  };
+  function load(code) {
+    const module = { exports: {} };
+    runInNewContext(code, {
+      module, require: name => deps[name], document: { documentElement: { lang: "ru" } },
+      localStorage: { getItem: () => provider, removeItem: () => step("cache") },
+    });
+    return module.exports;
+  }
+  deps["./parentSignIn"] = load(compiled[0]);
+  const { deleteAccount, IncompleteAccountDeletion } = load(compiled[3]);
+  return { calls, run: () => deleteAccount({ uid: "parent", isAnonymous: provider === "guest" }), IncompleteAccountDeletion };
+}
+
+test("deletion revokes only the fresh Apple grant on the correct platform before erasing this family", async () => {
+  for (const [options, expected] of [
+    [{}, ["apple", "confirm", "revoke", "family", "cache", "identity", "out"]],
+    [{ ios: false, code: "web-access" }, ["web", "confirm", "revoke", "family", "cache", "identity", "out"]],
+    [{ provider: "google" }, ["google", "family", "cache", "identity", "out"]],
+    [{ provider: "guest" }, ["family", "cache"]],
+  ]) {
+    const f = deletion(options);
+    await f.run();
+    assert.deepEqual(f.calls, expected);
+  }
+});
+
+test("cancelled, mismatched and stale proofs never erase another account or revoke its grant", async () => {
+  for (const options of [{ fail: "apple" }, { code: "" }, { ios: false, code: "" }, { uid: "other" },
+    { provider: "google", uid: "other" }, { fail: "switched" }, { fail: "confirm" }]) {
+    const f = deletion(options);
+    await assert.rejects(f.run());
+    assert.equal(f.calls.some(step => ["family", "cache", "identity", "revoke"].includes(step)), false);
+    if (options.fail !== "apple") assert.equal(f.calls.at(-1), "out");
+  }
+});
+
+test("Apple, server and Firebase failures are reported separately and temporary identities are cleared", async () => {
+  for (const fail of ["revoke", "family", "identity"]) {
+    const f = deletion({ fail });
+    await assert.rejects(f.run(), fail === "identity" ? f.IncompleteAccountDeletion : { message: fail });
+    assert.equal(f.calls.at(-1), "out");
+    assert.equal(f.calls.includes("identity"), fail === "identity");
+    assert.equal(f.calls.includes("family"), fail !== "revoke");
+  }
+});
+
 // The production Firebase SDK is exercised with fake identity responses. The
 // fetch shim goes in before the first require because the Node SDK caches it.
 import { createRequire } from "node:module";
@@ -263,18 +354,20 @@ import { PROFILE_COPY } from "../src/lib/profileCopy.ts";
 import { GUIDE_SETTINGS_COPY } from "../src/lib/readerCopy.ts";
 import { LANGUAGES } from "../src/lib/types.ts";
 
-test("native first launch offers Apple before Google, guest, language and replay without a full-page loader", async () => {
+test("the full-size intro leads the welcome buttons, with Apple before Google on iPhone", async () => {
   const [buttons, welcome] = await Promise.all(["components/ProviderButtons", "pages/LandingPage"].map(async path =>
     (await transform(readFileSync(new URL("../src/" + path + ".tsx", import.meta.url), "utf8"), {
       loader: "tsx", format: "cjs", jsx: "automatic",
     })).code));
-  for (const language of ["ru", "kk", "en"]) {
-    const account = providers({ native:true });
+  for (const language of ["ru", "kk", "en"]) for (const native of [true, false]) {
+    const account = providers({ native });
     const blank = () => null;
     const deps = {
       react: { ...nodeRequire("react"), useLayoutEffect: useEffect },
       "react/jsx-runtime": nodeRequire("react/jsx-runtime"), "lucide-react": nodeRequire("lucide-react"),
-      "@/lib/platform": { isNativeApp:true }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
+      "@/lib/platform": { isNativeApp:native }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
+      "@/lib/landingCopy": { LANDING: { [language]: { meet: "Bookser" } } },
+      "@/components/LandingHero": { LandingHero:blank, LandingMore:blank },
       "@/lib/parentSignIn": account.flow, "@/lib/webIdentity": account.identity,
       "@/lib/profileCopy": { PROFILE_COPY }, "@/lib/readerCopy": { GUIDE_SETTINGS_COPY }, "@/lib/types": { LANGUAGES },
       "@/hooks/useAppleSignIn": account, "@/hooks/useGuideVoice": { useGuideVoice: () => ({}) },
@@ -291,15 +384,23 @@ test("native first launch offers Apple before Google, guest, language and replay
     const Page = load(welcome).default;
     const html = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:false, signingIn:false } }));
     assert.match(html,/data-step="sign-in"/);
-    assert.match(html,/sign-in-apple[^>]*data-primary.*sign-in-google.*world-primary/s);
-    assert.ok(html.includes(PROFILE_COPY[language].apple));
+    assert.match(html,/guide-welcome-buttons sign-in-stack[^>]*><button type="button" class="sign-in-provider guide-replay"/);
+    assert.equal(html.match(/guide-replay/g)?.length, 1);
+    assert.ok(html.includes({ ru: "Послушать интро", kk: "Кіріспені тыңдау", en: "Listen to the intro" }[language]));
     assert.ok(html.includes(PROFILE_COPY[language].google));
-    assert.ok(html.includes("world-primary") && html.includes("guide-replay"));
-    for (const opt of LANGUAGES) assert.ok(html.includes(opt.label));
-    assert.doesNotMatch(html,/apple-app-hint|sign-in-progress|shyraq-listen-hero|disabled=""/);
+    if (native) {
+      assert.match(html,/guide-replay.*sign-in-apple[^>]*data-primary.*sign-in-google.*world-primary/s);
+      assert.ok(html.includes(PROFILE_COPY[language].apple));
+      for (const opt of LANGUAGES) assert.ok(html.includes(opt.label));
+      assert.doesNotMatch(html,/apple-app-hint/);
+    } else {
+      assert.match(html,/guide-replay.*world-primary[^>]*data-primary.*sign-in-telegram.*sign-in-guest/s);
+    }
+    assert.doesNotMatch(html,/sign-in-progress|shyraq-listen-hero|disabled=""/);
     const pending = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:true, signingIn:true } }));
     assert.doesNotMatch(pending,/sign-in-progress/);
-    assert.match(pending,/sign-in-apple[^>]*disabled/);
+    assert.match(pending,/guide-replay[^>]*disabled/);
+    if (native) assert.match(pending,/sign-in-apple[^>]*disabled/);
   }
 });
 
@@ -403,4 +504,26 @@ test("Telegram retries a failed widget, uses the page language and ignores cance
   const success = flow.telegramProof();
   confirm({ id: 42 });
   assert.equal((await success).id, 42);
+});
+
+import { beginReview, endReview, reviewPermits, reviewSession } from "../src/lib/reviewSession.ts";
+
+test("iOS Gemini requests need a current adult test session, including after an account switch", () => {
+  const routes = ["shyraq/chat", "retell/questions", "retell/evaluate", "retell/check", "books/ocr", "books/cover", "books/proofread"];
+  for (const route of routes) {
+    const before = reviewSession();
+    assert.equal(reviewPermits(true, route, before), false);
+    const first = beginReview();
+    assert.equal(reviewPermits(true, route, before), false);
+    assert.equal(reviewPermits(true, route, first), true);
+    const second = beginReview();
+    endReview(first);
+    assert.equal(reviewPermits(true, route, first), false);
+    assert.equal(reviewPermits(true, route, second), true);
+    endReview(second);
+    assert.equal(reviewPermits(true, route, second), false);
+    assert.equal(reviewPermits(false, route, undefined), true);
+  }
+  assert.equal(reviewPermits(true, "auth/confirm", undefined), true);
+  assert.equal(reviewPermits(true, "store", undefined), true);
 });

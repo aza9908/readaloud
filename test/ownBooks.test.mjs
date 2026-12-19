@@ -1,7 +1,9 @@
 // «Мои книги»: FB2 import, the copy in three languages, the mode routes and the listening cap.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { strToU8, zipSync } from "fflate";
 import { fb2Text, importFile } from "../src/lib/fileImport.ts";
+import { pagePhotoBlob, photoMime } from "../src/lib/pagePhotos.ts";
 import { myBooksCopy } from "../src/lib/myBooksCopy.ts";
 import { readModePath, isOwnBook } from "../src/lib/myBooks.ts";
 
@@ -52,6 +54,54 @@ test("a damaged PDF reports a file error and does not block a second import", as
   await assert.rejects(importFile(new File(["%PDF-1.5\nbroken"], "Bad.pdf")), { name: "InvalidPDFException" });
   const result = await importFile(new File(["A plain text book."], "Book.txt", { type: "text/plain" }));
   assert.equal(result.text, "A plain text book.");
+});
+
+test("phone photo types are selected by their bytes, including JPEG converted from HEIC", async () => {
+  const formats = [
+    ["\xff\xd8\xff\xe0", "image/jpeg"],
+    ["\x89PNG\r\n\x1a\n", "image/png"],
+    ["RIFF\x08\0\0\0WEBP", "image/webp"],
+    ["\0\0\0\x18ftypmif1\0\0\0\0mif1heic", "image/heic"],
+    ["\0\0\0\x10ftypmif1\0\0\0\0", "image/heif"],
+    ["\0\0\0\x18ftypavif\0\0\0\0avifmif1", "image/avif"],
+  ];
+  for (const [header, type] of formats) {
+    const bytes = Uint8Array.from(header, char => char.charCodeAt(0));
+    for (const wrong of ["", "application/octet-stream", "image/heic"]) {
+      const pic = await pagePhotoBlob(new File([bytes], "IMG_0001.HEIC", { type: wrong }));
+      assert.equal(pic.type, type);
+      assert.deepEqual(new Uint8Array(await pic.arrayBuffer()), bytes);
+    }
+  }
+  for (const notPhoto of ["", "%PDF-1.3", "<svg/>", "BMW", "\0\0\0\x18ftypqt  \0\0\0\0qt  "]) {
+    const file = new File([notPhoto], "image.jpg", { type: "image/jpeg" });
+    assert.equal(await photoMime(file), null);
+    await assert.rejects(pagePhotoBlob(file), /unsupported-photo/);
+  }
+});
+
+test("unlabelled DOCX, FB2 and TXT picked from mobile storage keep the original text", async () => {
+  const docx = zipSync({ "word/document.xml": strToU8("<w:p><w:r><w:t>Кішкентай аю.</w:t></w:r></w:p>") });
+  for (const [bytes, type, expected] of [
+    [docx, "application/octet-stream", "Кішкентай аю."],
+    ["<FictionBook><body><p>Маленький медведь.</p></body></FictionBook>", "", "Маленький медведь."],
+    ["Little bear.", "text/plain", "Little bear."],
+  ]) {
+    assert.equal((await importFile(new File([bytes], "document", { type }))).text, expected);
+  }
+  await assert.rejects(importFile(new File([zipSync({ "notes.txt": strToU8("not a book") })], "book.docx")), /UNSUPPORTED/);
+});
+
+test("EPUB respects the spine order, including relative links, without the navigation or repeated headings", async () => {
+  const data = zipSync({
+    "META-INF/container.xml": strToU8('<rootfile full-path="OPS/content.opf"/>'),
+    "OPS/content.opf": strToU8('<manifest><item id="start" href="text/Z%20page.xhtml"/><item href="../last.xhtml" id="end"/></manifest><spine><itemref idref="start"/><itemref idref="end"/></spine>'),
+    "OPS/text/Z page.xhtml": strToU8("<head><title>Header</title></head><p>First page.</p>"),
+    "last.xhtml": strToU8("<p>Last page.</p>"),
+    "OPS/nav.xhtml": strToU8("<p>Index</p>"),
+    "OPS/illustrations.png": new Uint8Array(128),
+  });
+  assert.equal((await importFile(new File([data], "Book", { type: "application/octet-stream" }))).text, "First page.\n\nLast page.");
 });
 
 test("FB2: title, paragraphs and verse of the story bodies; notes and pictures left out", () => {
