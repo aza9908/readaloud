@@ -34,6 +34,9 @@ on:
       words:
         description: Book words per language in the word benchmark
         default: "120"
+      sherpa_lib_run:
+        description: Run id of sherpa-context-stop.yml whose patched libsherpa-onnx-c-api.so control and candidate both use (empty = the stock library); switch it with candidate_env SHERPA_ONNX_CONTEXT_EARLY_STOP=1
+        default: ""
       fail_on_gate:
         description: Mark the run as failed when the gate says FAIL (default false; FAIL is a result, not an error)
         type: boolean
@@ -90,6 +93,9 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: selftest
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 170
     strategy:
       fail-fast: false
@@ -119,6 +125,14 @@ jobs:
         run: |
           npm ci --no-audit --no-fund --ignore-scripts
           npm ci --no-audit --no-fund --prefix speech
+      - name: Patched sherpa-onnx library (sherpa_lib_run)
+        if: github.event.inputs.sherpa_lib_run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: sherpa-onnx-c-api-context-stop
+          path: /tmp/patched
+          run-id: ${{ github.event.inputs.sherpa_lib_run }}
+          github-token: ${{ github.token }}
       - name: Install Piper and voices
         run: |
           curl -fsSL --retry 5 --retry-all-errors https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz | tar -xz
@@ -177,6 +191,13 @@ jobs:
         run: |
           rm -rf controlref/speech/evaluation && cp -r speech/evaluation controlref/speech/evaluation
           (cd controlref && npm ci --no-audit --no-fund --ignore-scripts && npm ci --no-audit --no-fund --prefix speech)
+      - name: Use the patched library everywhere (control and candidate)
+        if: github.event.inputs.sherpa_lib_run != ''
+        run: |
+          for d in . candidate controlref; do
+            lib=$d/speech/node_modules/sherpa-onnx-linux-x64/libsherpa-onnx-c-api.so
+            [ -f "$lib" ] && cp /tmp/patched/libsherpa-onnx-c-api.so "$lib" && sha256sum "$lib"
+          done
       - name: Control (production configuration)
         run: |
           set -e
