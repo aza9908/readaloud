@@ -655,3 +655,28 @@ quota (systemd CPUQuota 250 %) they are slower at every load (1 reader 0.52 s, 4
 search's same-frame early stop off whenever a context graph exists. `speech/sherpa/patch-context-early-stop.py`
 keeps it with bounds on the context score, behind `BOOKSER_CONTEXT_EARLY_STOP=1` (default off; needs the patched
 library built by `sherpa-context-stop.yml`; the stock library ignores the switch).
+
+**Context early stop, same runner (`sherpa-context-stop.yml` run 50477243747).** Answers on the release's own
+request stream with the VPS decode model: RU 2929/2930, KK 3153/3155, EN 2844/2851 identical; credit and false
+credit identical, cursor guard PASS in RU and EN, FAIL in KK on one skip page (painted marker past the skipped
+word 45.8 → 50.0 %). ASR scorecard (run 50482672149): gate PASS, every accuracy number identical, decode p95
+−31/−29/−15 % (RU/KK/EN), 16-reader load p95 2.82 → 2.12 s. Measured decode time scaled to the VPS, switch off ||
+on side by side, two rounds (off-1/off-2 is the noise band); painted marker p50 / p95, credit, given back:
+
+| Set | off (two rounds) | on (two rounds) |
+| --- | --- | --- |
+| RU fluent 172 wpm | 363 / 1379, 388 / 1354 ms; 94.7, 96.5 %; 7.9, 9.1 % | 199 / 1102, 180 / 955 ms; 93.2, 96.9 %; 6.5, 8.5 % |
+| RU fluent 195 wpm | 383 / 1467, 438 / 1500; 90.9, 89.4 %; 6.5, 7.4 % | 256 / 953, 252 / 1030; 93.5, 89.4 %; 7.2, 6.9 % |
+| RU joined | 1577 / 4141, 1611 / 4059; 71.4, 69.8 %; 6.6, 6.0 % | 1358 / 4284, 1249 / 4353; 68.2, 70.3 %; 7.9, 8.3 % |
+| KK fluent 137 wpm | 715 / 2124, 723 / 1913; 96.3, 96.2 %; 2.0, 2.7 % | 519 / 2084, 530 / 2133; 95.5, 95.5 %; 4.3, 3.7 % |
+| KK fluent 155 wpm | 701 / 3276, 688 / 3343; 88.3, 91.5 %; 3.4, 4.6 % | 487 / 3168, 463 / 3293; 88.4, 88.4 %; 4.3, 4.4 % |
+| KK joined | 1565 / 6946, 1568 / 6605; 80.2, 79.1 %; 5.0, 4.6 % | 1167 / 6585, 1098 / 7224; 77.2, 78.6 %; 5.7, 6.9 % |
+| EN fluent 214 wpm | 566 / 2310, 564 / 2801; 93.3, 92.7 %; 0.8, 1.5 % | 440 / 2094, 433 / 1816; 94.5, 94.5 %; 1.5, 1.4 % |
+| EN fluent 253 wpm | 547 / 2655, 527 / 2655; 92.3, 92.3 %; 1.5, 1.2 % | 439 / 1896, 444 / 2655; 92.3, 92.3 %; 1.9, 1.9 % |
+| EN joined | 1015 / 4137, 983 / 4215; 76.9, 78.1 %; 5.1, 5.3 % | 808 / 5761, 813 / 4006; 73.7, 78.8 %; 6.0, 4.8 % |
+
+False credit 0 everywhere, bursts 0, decode CPU per second of reading −8 to −15 %, requests +15 to +30 % (faster
+answers, more looks). Not shipped on: the painted lag drops 110-210 ms, but Kazakh gives back more words
+(+1.3 to +2.3 points fluent, above the guard's +1) and Kazakh joined credit is 1-3 points lower (noise 1.1), the
+fixed-model Kazakh guard fails on one page, and the patched library needs its own install on the VPS. Owner
+decision; the switch stays off.
