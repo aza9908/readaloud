@@ -42,31 +42,34 @@ export function InternalSession({ replay, children }: { replay: () => void; chil
   const [agreed, agree] = useState(false);
   const c = copy[language];
   useLayoutEffect(() => {
-    if (stage !== "active") return;
-    const session = beginReview();
+    const session = stage === "active" ? beginReview() : undefined;
     let hidden: number | undefined;
     function stop() {
-      endReview(session);
+      if (session) endReview(session);
       lock();
       agree(false);
       setStage("notice");
     }
     function visibility() {
       if (document.hidden) hidden = Date.now();
-      else if (hidden !== undefined && Date.now() - hidden >= BACKGROUND_GRACE_MS) stop();
+      else if (hidden !== undefined) {
+        const elapsed = Date.now() - hidden;
+        hidden = undefined;
+        if (elapsed < 0 || elapsed >= BACKGROUND_GRACE_MS) stop();
+      }
     }
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", stop);
     window.addEventListener("bookser:end-review", stop);
     return () => {
-      endReview(session);
+      if (session) endReview(session);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", stop);
       window.removeEventListener("bookser:end-review", stop);
     };
   }, [stage, lock]);
   if (stage === "active") return <>{children}</>;
-  if (stage === "pin") return <ParentGate purpose="review" onCancel={() => setStage("notice")}
+  if (stage === "pin") return <ParentGate purpose="review" onCancel={() => { agree(false); setStage("notice"); }}
     onUnlocked={() => { if (agreed) setStage("active"); }} />;
   return <main className="fixed inset-0 overflow-y-auto bg-[#fff6e6] text-[#3c2519]" lang={language}
     style={{ padding: "calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))" }}>
@@ -83,7 +86,7 @@ export function InternalSession({ replay, children }: { replay: () => void; chil
           <input className="w-6 h-6 shrink-0 accent-[#376535]" type="checkbox" checked={agreed}
             onChange={event => agree(event.target.checked)} />{c.agree}
         </label>
-        <button className="btn-primary w-full" disabled={!agreed} onClick={() => setStage("pin")}>{c.start}</button>
+        <button className="btn-primary w-full" disabled={!agreed} onClick={() => { if (agreed) setStage("pin"); }}>{c.start}</button>
         <button className="min-h-12 underline font-bold" onClick={replay}>{c.cancel}</button>
       </div>
     </div>
