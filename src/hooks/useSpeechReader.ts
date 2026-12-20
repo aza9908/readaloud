@@ -18,7 +18,7 @@
  */
 
 import { FocusGlide } from "./focusGlide";
-import { paintWordMark, savedWordMarks, type WordDecision } from "./wordMarks";
+import { paintWordMark, ReadingMistakes, savedWordMarks, type WordDecision } from "./wordMarks";
 import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +40,7 @@ import { VerifiedReadingCursor, MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "@/lib/
 
 export interface SpeechReaderOptions {
   words: string[];
+  markPage: string;
   lang: string;
   serverEnabled: boolean;
   fastHighlight?: boolean;
@@ -158,6 +159,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const endRef = useRef<(() => void) | null>(null);
   const wordElsRef = useRef(new Map<number, HTMLElement>());
   const decisions = useRef(new Map<number, WordDecision>());
+  const mistakes = useRef(new ReadingMistakes());
   const currentElRef = useRef<HTMLElement | null>(null);
   const pageEndTimer = useRef<number>();
   const followFrame = useRef<number>();
@@ -288,6 +290,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   // ── Page load: the aligner drops speech from the previous page ──
   useLayoutEffect(() => {
     decisions.current.clear();
+    mistakes.current.open(opts.markPage, words);
     alignerRef.current.setPage(words, 0, language);
     focusRef.current.setPage(words, language);
     resetMotion(alignerRef.current.cursor);
@@ -303,7 +306,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     setCurrentIndex(alignerRef.current.cursor);
     notifyFocus();
     notifyCursor(alignerRef.current.cursor);
-  }, [words, language, device, server, notifyCursor, notifyFocus, resetMotion]);
+  }, [words, language, device, server, notifyCursor, notifyFocus, resetMotion, opts.markPage]);
 
   const glide = useRef<FocusGlide>();
   // Initial refs and layout changes may wait until layout settles. Speech
@@ -314,7 +317,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     if (!el) return;
     const visible = shownFocusRef.current;
     el.classList.toggle("word-error", issueRef.current?.index === index);
-    paintWordMark(el, index, visible, alignerRef.current.cursor, decisions.current.get(index));
+    paintWordMark(el, index, visible, alignerRef.current.cursor, decisions.current.get(index), mistakes.current.has(index));
     if (index === visible) {
       if (currentElRef.current !== el) {
         currentElRef.current = el;
@@ -376,12 +379,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       const passed = Array.isArray(skipped) ? new Set(skipped) : undefined;
       for (let i = from; i < to; i++) {
         if (passed?.has(i)) {
-          decisions.current.set(i, "skipped");
+          if (decisions.current.get(i) !== "saved") decisions.current.set(i, "skipped");
         } else if (verified.length < matched && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
+          mistakes.current.correct(i);
           decisions.current.set(i, "verified");
           verified.push(i);
         } else if (!passed && (skipped as number) > 0 && /[\p{L}\p{N}]/u.test(words[i] ?? "")) {
-          decisions.current.set(i, "skipped");
+          if (decisions.current.get(i) !== "saved") decisions.current.set(i, "skipped");
         }
         // A late verification may not move the marker. Promote its
         // tentative mark now, even if no more speech or frames follow.
@@ -398,6 +402,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   /** A word passed over after two misses was then heard exactly: shown and credited as read. */
   function creditLate(indices: number[]) {
     for (const index of indices) {
+      mistakes.current.correct(index);
       decisions.current.set(index, "verified");
       paintWord(index);
     }
@@ -428,7 +433,9 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         return;
       }
       const before = cursor.cursor;
-      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = cursor.confirm(text, final, stablePartial, attempt);
+      const result = cursor.confirm(text, final, stablePartial, attempt);
+      const { advanced, matched, struggled, mismatch, accepted, skipped, recovered } = result;
+      mistakes.current.observe(before, cursor.cursor, text, final, result);
       rememberStruggles([...struggled, ...skipped]);
       oral.current.oralTotal += matched + skipped.length;
       oral.current.oralConfirmed = Math.min(oral.current.oralTotal, oral.current.oralConfirmed + matched + recovered.length);
@@ -827,7 +834,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       // A focus left ahead of the old position would jump the new one forward on the next partial.
       focusRef.current.reset();
       const clamped = alignerRef.current.cursor;
-      decisions.current = savedWordMarks(verified, clamped);
+      decisions.current = savedWordMarks(verified, alignerRef.current.length);
+      mistakes.current.resetAttempt();
       resetMotion(clamped);
       shownFocusRef.current = clamped;
       for (const i of wordElsRef.current.keys()) paintWord(i);

@@ -7,7 +7,7 @@ import { LANGUAGES, type Language } from "@/lib/types";
 import { SHYRAK_COPY } from "./copy";
 import { SHYRAK_ASSETS, resumePicture, saveSceneData, storySources } from "./assets";
 import { WoodButton } from "./ui";
-import { captionAt, durationMs, boundaries, introFocus } from "./introTimeline";
+import { captionAt, durationMs, boundaries, introFocus, introLight, introLightBounds, introExitMs, scheduleIntroExit } from "./introTimeline";
 import "./shyrak.css";
 import "./introOpening.css";
 
@@ -21,7 +21,7 @@ type Props = {
   language: Language; onDone: () => void; muted: boolean;
   toggleMute: () => void; changeLanguage: (language: Language) => void;
 };
-type Mode = "starting" | "playing" | "paused" | "blocked" | "error";
+type Mode = "starting" | "playing" | "paused" | "blocked" | "error" | "closing";
 
 function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const copy = SHYRAK_COPY[language];
@@ -29,16 +29,35 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
   const audio = useRef<HTMLAudioElement>(null);
   const film = useRef<HTMLVideoElement>(null);
   const progress = useRef<HTMLSpanElement>(null);
+  const light = useRef<HTMLSpanElement>(null);
   const done = useRef(false);
   const generation = useRef(0);
   const [mode, setMode] = useState<Mode>("starting");
   const [caption, setCaption] = useState(() => captionAt(language, 0));
   const [saveData] = useState(saveSceneData);
-  const [sources] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches
-    ? [] : storySources());
+  const [reduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [sources] = useState(() => reduced ? [] : storySources());
   const [index, setIndex] = useState(0);
   const [visible, setVisible] = useState(false);
   const src = sources[index];
+  const chapter = caption.scene;
+  const showLight = chapter === 5 && !reduced;
+
+  useEffect(() => {
+    const glow = light.current, stage = glow?.parentElement;
+    if (!glow || !stage) return;
+    const place = () => {
+      const { width, height } = stage.getBoundingClientRect();
+      const { x, y, size } = introLightBounds(width, height, !visible);
+      glow.style.left = x + "px";
+      glow.style.top = y + "px";
+      glow.style.width = size + "px";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [showLight, visible]);
 
   const pause = useCallback(() => {
     ++generation.current;
@@ -46,12 +65,21 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
     film.current?.pause();
     setMode("paused");
   }, []);
-  const finish = () => {
+  const finish = useCallback(() => {
     if (done.current) return;
     done.current = true;
     pause();
     onDone();
-  };
+  }, [pause, onDone]);
+  // Do not cut the last syllable or run the closing transition on a skip.
+  // A restart, language change or unmount cancels this pending completion.
+  useEffect(() => {
+    if (mode !== "closing") return;
+    const id = generation.current;
+    return scheduleIntroExit(() => {
+      if (id === generation.current && audio.current?.ended) finish();
+    });
+  }, [mode, finish]);
   const play = useCallback(() => {
     const track = audio.current;
     if (!track || done.current) return;
@@ -129,6 +157,10 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
         const focus = introFocus(video.currentTime * 1000).toFixed(3) + "%";
         if (video.style.getPropertyValue("--pan") !== focus) video.style.setProperty("--pan", focus);
       }
+      if (light.current) {
+        const inShot = !visible || !video || video.currentTime * 1000 >= boundaries[5] + 600;
+        light.current.style.opacity = inShot ? introLight(language, ms).toFixed(4) : "0";
+      }
       const position = captionAt(language, ms);
       if (last !== position.word) {
         last = position.word;
@@ -138,9 +170,12 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
     }
     update();
     return () => cancelAnimationFrame(frame);
-  }, [language, mode]);
+  }, [language, mode, visible]);
   const restart = () => {
     if (!audio.current) return;
+    pause();
+    if (progress.current) progress.current.style.transform = "scaleX(0)";
+    if (light.current) light.current.style.opacity = "0";
     audio.current.currentTime = 0;
     if (film.current?.readyState) {
       film.current.style.removeProperty("--pan");
@@ -149,11 +184,12 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
     setCaption(captionAt(language, 0));
     play();
   };
-  const chapter = caption.scene;
   const still = [...SHYRAK_ASSETS.intro, SHYRAK_ASSETS.introWindow, SHYRAK_ASSETS.forest][chapter];
   const poster = <img src={still.poster} srcSet={saveData ? undefined : still.posterSet} sizes="(orientation: portrait) 110vh, 100vw" alt="" />;
   const showStart = mode === "blocked" || mode === "error" || mode === "paused";
   return <div className="sh-intro" role="dialog" aria-modal="true" aria-label={labels.title} lang={language}
+    style={mode === "closing" ? { transitionDuration: introExitMs + "ms" } : undefined}
+    data-closing={mode === "closing" || undefined}
     data-scene={chapter} onKeyDown={e => { if (e.key === "Escape") finish(); }}>
     <div className="sh-intro-film" aria-hidden="true">
       {chapter === 0 && src
@@ -164,12 +200,23 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
         onLoadedMetadata={e => { if (index > 0) resumePicture(e.currentTarget, audio.current?.currentTime ?? 0); }}
         onLoadedData={showPicture} onSeeked={showPicture} onCanPlay={follow} onPlaying={showPicture}
         onError={e => { if (e.currentTarget === film.current) { setVisible(false); setIndex(index + 1); } }} />}
+      {showLight && <span ref={light} className="story-glow" />}
     </div>
     <audio ref={audio} src={SHYRAK_ASSETS.narration(language)} muted={muted} preload="auto"
       onPlaying={() => { if (!audio.current?.paused) { setMode("playing"); follow(); } }}
       onWaiting={() => film.current?.pause()} onTimeUpdate={follow} onSeeked={follow}
-      onPause={() => { film.current?.pause(); if (audio.current?.paused && !audio.current.ended) setMode(m => m === "playing" ? "paused" : m); }}
-      onEnded={finish} onError={() => { film.current?.pause(); setMode("error"); }}/>
+      onPause={() => {
+        if (!audio.current?.paused) return;
+        film.current?.pause();
+        if (!audio.current.ended) setMode(m => m === "playing" ? "paused" : m);
+      }}
+      onEnded={() => {
+        if (!audio.current?.ended || done.current) return;
+        film.current?.pause();
+        if (progress.current) progress.current.style.transform = "scaleX(1)";
+        if (reduced) finish();
+        else setMode("closing");
+      }} onError={() => { film.current?.pause(); setMode("error"); }}/>
     <header>
       <div className="story-options">
         <button type="button" className="story-tool" onClick={toggleMute}
@@ -197,8 +244,8 @@ function Movie({ language, onDone, muted, toggleMute, changeLanguage }: Props) {
           <span key={chapter+"-"+i} data-said={i <= caption.local || undefined} aria-hidden="true">{word} </span>)}
       </p>
       <div className="story-tools">
-        <button className="story-tool" type="button" aria-label={mode === "playing" ? labels.pause : labels.resume}
-          onClick={mode === "playing" ? pause : play}>{mode === "playing" ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>
+        <button className="story-tool" type="button" aria-label={mode === "playing" ? labels.pause : mode === "closing" ? labels.again : labels.resume}
+          onClick={mode === "playing" ? pause : mode === "closing" ? restart : play}>{mode === "playing" ? <Pause fill="currentColor"/> : <Play fill="currentColor"/>}</button>
         <div className="story-progress" aria-hidden="true"><span ref={progress} />
           {boundaries.slice(1,-1).map(t => <i key={t} style={{left: t*100/durationMs + "%"}} />)}
         </div>

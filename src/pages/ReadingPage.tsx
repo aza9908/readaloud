@@ -685,6 +685,7 @@ function ReadingSessionPage() {
 
   const reader = useSpeechReader({
     words,
+    markPage: JSON.stringify([profileId, bookId, pageIndex]),
     lang: SPEECH_LANG_TAGS[book?.language ?? "ru"],
     serverEnabled: speechServiceEnabled,
     fastHighlight: guide.fastHighlight,
@@ -871,7 +872,7 @@ function ReadingSessionPage() {
     showNarrated(null);
     if (result === "unavailable") setGuideError(true);
     if (result === "played") {
-      readerRef.current.seek(0);
+      readerRef.current.seek(0, confirmedPages.current[pageIndexRef.current]);
       setPageDone(false);
       window.scrollTo({ top: 0, behavior: "instant" });
       // "Your turn": the microphone opens by itself once it has been allowed in this session,
@@ -1042,7 +1043,7 @@ function ReadingSessionPage() {
       baseWordsRef.current = resumePrompt.wordsRead;
       baseMsRef.current = resumePrompt.durationMs;
       setPageIndex(0);
-      readerRef.current.seek(0);
+      readerRef.current.seek(0, confirmedPages.current[0]);
     }
     setResumePrompt(null);
   };

@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { browserPopupRedirectResolver, getRedirectResult, signInWithRedirect, signOut } from "firebase/auth";
-import { app, auth, familyAuth, familySlots, googleProvider, googleSignInAuth } from "@/lib/firebase";
+import { app, auth, familyAuth, familySlots, googleProvider, googleSignInAuth, restoredKey } from "@/lib/firebase";
 import { localRequest } from "@/lib/localData";
 import { AUTH_ERRORS, providerProblem, type AuthProblem } from "@/lib/accessCopy";
 import { useGuidePreferences } from "./useGuidePreferences";
@@ -12,7 +12,6 @@ export type LocalUser = { uid: string; isAnonymous: boolean };
 export type LocalSession = { user: LocalUser | null; families: LocalUser[] };
 /** Keep account actions exclusive until the server confirms the family. */
 type AuthView = LocalSession & { loading: boolean; busy: boolean; signingIn: boolean; error: AuthProblem | null };
-const restoredKey = "bookser.local-session-migrated";
 const redirectKey = "bookser.google-redirect";
 let state: AuthView = { user: null, families: [], loading: true, busy: false, signingIn: false, error: null };
 let initial: Promise<void> | undefined;
@@ -33,7 +32,7 @@ function storageSet(storage: "localStorage" | "sessionStorage", key: string, val
 }
 
 function previousFamilies() {
-  if (isNativeApp || storageGet("localStorage", restoredKey)) return;
+  if (isNativeApp || storageGet("localStorage", restoredKey) === "1") return;
   const slots = new Set([app.name, ...familySlots()]);
   // The local persistence checks are independent. Cookie-changing exchanges
   // below are deliberately sequential because each grant rotates the key.
@@ -90,39 +89,57 @@ function readWithTimeout<T>(start: (signal: AbortSignal) => Promise<T>) {
   return Promise.race([start(controller.signal), expiry]).finally(() => window.clearTimeout(timer));
 }
 
+// A direct account picker can open during the initial session read. Keep
+// the confirmed family private until the picker closes or the exchange wins.
+let heldSession: LocalSession | undefined;
+function providerBusy(view: AuthView) {
+  return view.busy || view.signingIn || (view.loading && !directWebSignIn && !isNativeApp);
+}
+
 async function boot() {
   try {
     const previous = previousFamilies();
     // The value is the provider the parent chose ("1" from older builds means Google).
     const pending = isNativeApp ? null : storageGet("sessionStorage", redirectKey);
-    const providerAuth = pending ? googleSignInAuth() : null;
+    const providerAuth = pending ? googleSignInAuth(true) : null;
     if (providerAuth) update({ signingIn: true });
-    let session = await readWithTimeout(signal => localRequest<LocalSession>("session", undefined, signal));
-    if (providerAuth) {
-      storageSet("sessionStorage", redirectKey, null);
-      let result;
-      try {
-        // A family may still be returning from a redirect begun before the update.
-        result = await readWithTimeout(() => getRedirectResult(providerAuth, browserPopupRedirectResolver));
-      } catch (error) {
-        // The provider failed before any exchange. The cookie is still
-        // valid, and a late helper result can no longer change accounts.
-        const provider = pending === "apple" ? "apple" : "google";
-        const problem = providerProblem((error as { code?: string }).code ?? "", provider);
-        update({ ...session, loading: false, signingIn: false, error: problem === provider ? "login" : problem });
-        return;
-      }
-      if (result) {
-        session = await localRequest<LocalSession>("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
-        if (session.user) rememberProvider(session.user.uid, result.providerId === "apple.com" ? "apple" : "google");
-        void signOut(providerAuth).catch(() => {});
-      }
+    // Fetch the two independent proofs in parallel. Neither can rotate the
+    // family until the initial cookie refresh has completed.
+    const [restored, redirect] = await Promise.allSettled([
+      readWithTimeout(signal => localRequest<LocalSession>("session", undefined, signal)),
+      providerAuth ? readWithTimeout(async signal => {
+        const result = await getRedirectResult(providerAuth, browserPopupRedirectResolver);
+        if (!result || signal.aborted) return null;
+        try { return { token: await result.user.getIdToken(), providerId: result.providerId }; }
+        finally {
+          // A late callback must not clear a newer account picker.
+          if (!signal.aborted) void signOut(providerAuth).catch(() => {});
+        }
+      }) : null,
+    ]);
+    if (providerAuth) storageSet("sessionStorage", redirectKey, null);
+    if (restored.status === "rejected") throw restored.reason;
+    let session = restored.value;
+    if (redirect.status === "rejected") {
+      const provider = pending === "apple" ? "apple" : "google";
+      const problem = providerProblem(redirect.reason?.code ?? "", provider);
+      update({ ...session, loading: false, signingIn: false, error: problem === provider ? "login" : problem });
+      return;
+    }
+    if (redirect.value) {
+      session = await localRequest<LocalSession>("auth/exchange", { token: redirect.value.token, google: true, account: true });
+      if (session.user) rememberProvider(session.user.uid, redirect.value.providerId === "apple.com" ? "apple" : "google");
+    }
+    if (state.busy) {
+      heldSession = session;
+      update({ loading: false });
+      return;
     }
     // Publish the final identity once, even when redirecting from a guest.
     update({ ...session, loading: false, signingIn: false });
     if (previous) await importPrevious(previous, session);
   } catch {
-    update({ loading: false, signingIn: false, error: "restored" });
+    update({ loading: false, signingIn: state.busy, error: "restored" });
   }
 }
 
@@ -131,7 +148,9 @@ const failure: Record<AccountProvider, AuthProblem> = isNativeApp
   : { google: "google", apple: "apple", telegram: "telegram" };
 
 async function login(provider: AccountProvider = "google", onAccountOpened?: () => void) {
-  if (state.loading || state.busy) return;
+  initial ??= boot();
+  if (providerBusy(state) || (state.loading && provider === "telegram")) return;
+  const restoring = state.loading;
   manualAction = true;
   update({ error: null, busy: true });
   if (provider === "telegram") {
@@ -165,7 +184,15 @@ async function login(provider: AccountProvider = "google", onAccountOpened?: () 
     // In the iPhone app this is the native Apple / Google sheet; on the website, the popup.
     const result = await firebaseSignIn(providerAuth, provider, authProvider);
     try {
-      const session = await changeSession("auth/exchange", { token: await result.user.getIdToken(), google: true, account: true });
+      const token = await readWithTimeout(async () => result.user.getIdToken());
+      if (restoring) {
+        await initial;
+        if (!heldSession) throw new Error("Session lookup failed");
+        // An exchange can rotate the cookie. Never restore a snapshot taken
+        // before that write, even if the response is lost.
+        heldSession = undefined;
+      }
+      const session = await changeSession("auth/exchange", { token, google: true, account: true });
       if (session.user) rememberProvider(session.user.uid, provider);
       update(session);
       // Return to the reader picker only once the new family session is active.
@@ -184,7 +211,11 @@ async function login(provider: AccountProvider = "google", onAccountOpened?: () 
     // A provider that is not switched on gets its own sentence, never the raw Firebase error.
     const known = code && !isNativeApp ? providerProblem(code, provider) : null;
     if (!cancelled) update({ error: known && known !== provider ? known : failure[provider] });
-  } finally { update({ busy: false, signingIn: false }); }
+  } finally {
+    const verified = heldSession;
+    heldSession = undefined;
+    update({ ...verified, busy: false, signingIn: false });
+  }
 }
 
 async function loginAsGuest() {
@@ -220,5 +251,5 @@ export function useLocalAuth() {
   const current = useSyncExternalStore(subscribe, snapshot);
   useEffect(() => { initial ??= boot(); }, []);
   const error = current.error ? AUTH_ERRORS[current.error][language] : null;
-  return { ...current, error, login, loginAsGuest, logout };
+  return { ...current, providerBusy: providerBusy(current), error, login, loginAsGuest, logout };
 }

@@ -270,7 +270,7 @@ test("long end pauses keep the same PCM prefix and do not shift the final word",
   }
 });
 
-import { paintWordMark, savedWordMarks } from "../src/hooks/wordMarks.ts";
+import { paintWordMark, ReadingMistakes, savedWordMarks } from "../src/hooks/wordMarks.ts";
 
 function wordMarkElement(textContent) {
   const classes = new Set();
@@ -318,6 +318,79 @@ test("bookmark restoration paints explicit verified indices only, preserving gap
     assert.deepEqual(words.map(el => el.classes.has("word-read")), [true,true,false,true,false]);
     assert.equal(words.filter(el => el.classes.has("word-heard")).length, 0);
     assert.ok(words[4].classes.has("word-current"));
+  }
+});
+
+for (const [language, text, other] of [
+  ["ru", "Кошка сидит дома.", "собака"],
+  ["kk", "Мысық үйде отыр.", "күшік"],
+  ["en", "Cat sits here.", "puppy"],
+]) {
+  test(language + " • returning at position zero keeps only previously verified words, even after remount", () => {
+    const page = text.split(" ");
+    const marks = savedWordMarks([0, 2, 3, -1, 2], page.length);
+    for (const position of [3, 0, 1, 0]) {
+      const words = page.map(wordMarkElement);
+      words.forEach((el, i) => paintWordMark(el, i, position, position, marks.get(i)));
+      assert.deepEqual(words.map(el => el.classes.has("word-read")), [true, false, true]);
+      assert.equal(words.filter(el => el.classes.has("word-current")).length, position === 3 ? 0 : 1);
+      assert.ok(words.every(el => !el.classes.has("word-mistake") && !el.classes.has("word-heard")));
+    }
+    const live = wordMarkElement(page[2]);
+    paintWordMark(live, 2, 0, 3, "verified");
+    assert.ok(!live.classes.has("word-read"), "a fresh ASR batch still follows the visible cursor");
+  });
+
+  test(language + " • only a repeated clear substitution is red, and correction clears it across page turns", () => {
+    const page = text.split(" ");
+    const cursor = new VerifiedReadingCursor();
+    const review = new ReadingMistakes();
+    cursor.setPage(page, 0, language);
+    review.open("first", page);
+    const speak = (words, attempt) => {
+      const before = cursor.cursor;
+      const result = cursor.confirm(words, true, false, attempt);
+      review.observe(before, cursor.cursor, words, true, result);
+      return result;
+    };
+    const el = wordMarkElement(page[0]);
+    assert.equal(speak(other).advanced, 0);
+    assert.ok(!review.has(0));
+    assert.deepEqual(speak(other).skipped, [0]);
+    paintWordMark(el, 0, 1, 1, "skipped", review.has(0));
+    assert.ok(el.classes.has("word-mistake") && !el.classes.has("word-read"));
+    review.open("next", page);
+    assert.ok(!review.has(0));
+    review.open("first", page);
+    assert.ok(review.has(0));
+    cursor.seek(0);
+    assert.equal(speak(text).matched, 3);
+    review.correct(0);
+    paintWordMark(el, 0, 3, 3, "verified", review.has(0));
+    assert.ok(el.classes.has("word-read") && !el.classes.has("word-mistake"));
+    review.open("first", page);
+    assert.ok(!review.has(0));
+    cursor.seek(0);
+    for (let i = 0; i < 2; i++) speak("[unk]", { voicedUnknown: true });
+    assert.ok(!review.has(0), "speech that could not be decoded is not a proven mistake");
+    paintWordMark(el, 0, 1, 1, "skipped");
+    assert.ok(!el.classes.has("word-mistake") && !el.classes.has("word-read"), "manual skip stays neutral");
+    for (const candidate of [page[1], page[0].slice(0, 3), "um", "[unk]"]) {
+      review.observe(0, 0, candidate, true, { mismatch: candidate, struggled: [], skipped: [] });
+      review.observe(0, 1, candidate, true, { mismatch: "", struggled: [0], skipped: [0] });
+      assert.ok(!review.has(0), "neighbor, prefix or hesitation");
+    }
+  });
+}
+
+test("reader underlines remain visible on both palettes without red on every skipped or uncertain word", () => {
+  const [reader, night, day] = ["reading-guide.css", "shyrak/theme.css", "shyrak/light.css"].map(
+    path => readFileSync(new URL("../src/" + path, import.meta.url), "utf8"));
+  assert.match(reader, /\.word-read:not\(\.word-current\)\s*\{\s*text-decoration: underline solid var\(--read-line\)/);
+  assert.match(reader, /\.word-mistake:not\(\.word-current\)\s*\{\s*text-decoration: underline wavy var\(--mistake-line\)/);
+  for (const css of [reader, night, day]) {
+    assert.match(css, /--read-line:\s*#[a-f0-9]+;\s*--mistake-line:\s*#[a-f0-9]+;/);
+    assert.doesNotMatch(css, /:is\(\.word-error, \.word-skipped\)/);
   }
 });
 
