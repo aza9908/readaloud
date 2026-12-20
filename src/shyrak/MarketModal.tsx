@@ -5,7 +5,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { BookOpen, Camera } from "lucide-react";
+import { BookOpen, Camera, ChevronRight, Gift } from "lucide-react";
+import { giftCopy } from "./flameGifts";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getPendingRequests, getRewards, purchaseAvatar, requestReward } from "@/lib/firestore";
@@ -34,12 +35,13 @@ import "./market-tales.css";
 
 type Tab = "skins" | "tales" | "rewards";
 
-export default function MarketModal({ open, onClose, profile, setProfile, books, skin, onSkin, onRead, onAddBook }: {
+export default function MarketModal({ open, onClose, profile, setProfile, books, skin, onSkin, onRead, onAddBook, onGifts }: {
   open: boolean; onClose: () => void; profile: ChildProfile;
   setProfile: (update: (current: ChildProfile | null) => ChildProfile | null) => void;
   books: (Book & { copies?: Book[] })[] | null; skin: string; onSkin: (skin: string) => void; onRead: (book: Book) => void;
   /** «Мои книги»: photos or a file, the same flow as the shelf (OwnTaleDialog, behind the parent code). */
   onAddBook: () => void;
+  onGifts: () => void;
 }) {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -88,6 +90,9 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
     <PillTabs<Tab> label={c.market} current={tab} onChange={setTab}
       tabs={[{ id: "skins", label: c.tabs.skins }, { id: "tales", label: c.tabs.tales }, { id: "rewards", label: c.tabs.rewards }]} />
     <div key={tab} className="sh-panel-body" role="tabpanel" id={"sh-panel-" + tab} aria-labelledby={"sh-tab-" + tab} tabIndex={0}>
+      {tab === "skins" && <button className="xp-link" type="button" onClick={onGifts} aria-haspopup="dialog">
+        <Gift size={22} aria-hidden="true" />{giftCopy[language].title}<ChevronRight size={20} aria-hidden="true" />
+      </button>}
       {tab === "skins" && <ul className="sh-grid">
         {SKINS.map(s => {
           const have = owned.has(s.id), on = skin === s.id;

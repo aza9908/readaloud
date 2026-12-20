@@ -1,8 +1,6 @@
 /**
- * Presentational progress for the campfire HUD: level, rank and the XP bar. Pure and tested
- * (test/shyrakProgress.test.mjs). XP comes from the words a child has read aloud (`totalWords`, one XP
- * per five words): it only grows, never drops when coins are spent, and is not a currency, so coins
- * stay awarded only in firestore.ts / coins.ts.
+ * The HUD and the reward ledger use exactly the same thresholds.
+ * Spending coins never reduces XP or unlocks an old bonus a second time.
  */
 export interface LevelInfo { level: number; rank: number; xp: number; from: number; to: number }
 
@@ -24,6 +22,19 @@ export function rankFor(level: number) {
 export const WORDS_PER_XP = 5;
 export function xpFor(profile: { totalWords?: number }) {
   return Math.floor(Math.max(0, profile.totalWords ?? 0) / WORDS_PER_XP);
+}
+
+export const LEVEL_BONUS_COINS = 10;
+export interface LevelAward { fromLevel: number; level: number; totalWords: number; coins: number }
+
+/** Existing readers start at their current level. A single save can cross
+ * several levels. Bonus coins do not consume the daily word allowance. */
+export function levelAward(profile: { totalWords?: number; levelRewardedThrough?: number }, totalWords: number): LevelAward | null {
+  const paid = profile.levelRewardedThrough;
+  const fromLevel = paid !== undefined && Number.isSafeInteger(paid) && paid >= 1
+    ? paid : levelFor(xpFor(profile)).level;
+  const level = levelFor(xpFor({ totalWords })).level;
+  return level > fromLevel ? { fromLevel, level, totalWords, coins: (level - fromLevel) * LEVEL_BONUS_COINS } : null;
 }
 
 /** Warm light builds fastest over the first few pages. No reset on a new

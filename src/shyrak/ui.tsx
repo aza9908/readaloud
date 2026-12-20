@@ -4,6 +4,7 @@
  * pill, round stone and wood buttons, the wooden microphone, the level star and the XP bar.
  */
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Gift } from "lucide-react";
 
 const UI = "/shyrak/ui/";
 const art = (name: string) => ({ src: `${UI}${name}@2x.webp`, srcSet: `${UI}${name}.webp 1x, ${UI}${name}@2x.webp 2x` });
@@ -154,8 +155,12 @@ export function MarketButton({ label, language, onClick }: { label: string; lang
  * each (start under the star, a stretching middle, the arrow end) and grow with the rank and the XP text; the
  * star with its XP hex lies on top of their starts, so they never come apart at any size or screen density.
  */
-export function LevelBadge({ level, rank, xp, from, to, levelLabel, xpLabel }: { level: number; rank: string; xp: number; from: number; to: number; levelLabel: string; xpLabel: string }) {
-  return <div className="sh-level" role="group" aria-label={`${levelLabel} · ${rank} · ${xpLabel} ${xp - from} / ${to - from}`}>
+export function LevelBadge({ level, rank, xp, from, to, levelLabel, xpLabel, gifts }: {
+  level: number; rank: string; xp: number; from: number; to: number; levelLabel: string; xpLabel: string;
+  gifts?: { label: string; fresh: boolean; open: () => void };
+}) {
+  const label = `${levelLabel} · ${rank} · ${xpLabel} ${xp - from} / ${to - from}`;
+  const badge = <>
     <span className="sh-lv-plates" aria-hidden="true">
       <span className="sh-lv-rank"><span className="sh-lv-text"><span className="sh-emoji">🔥</span>{rank}</span></span>
       <span className="sh-lv-xp"><b className="sh-lv-text">{xp - from} / {to - from}</b></span>
@@ -164,7 +169,15 @@ export function LevelBadge({ level, rank, xp, from, to, levelLabel, xpLabel }: {
       <img {...art("level-emblem")} alt="" width={135} height={136} draggable={false} />
       <b className="sh-lv-num" data-len={String(level).length}>{level}</b>
     </span>
-  </div>;
+  </>;
+  if (!gifts) return <div className="sh-level" role="group" aria-label={label}>{badge}</div>;
+  return <button type="button" className="sh-level" title={gifts.label} aria-label={gifts.label + " · " + label}
+    aria-haspopup="dialog" onClick={gifts.open}>
+    {badge}
+    <span className="xp-badge" data-new={gifts.fresh || undefined} aria-hidden="true">
+      <Gift strokeWidth={2.4}/>{gifts.fresh && <span className="xp-dot"/>}
+    </span>
+  </button>;
 }
 
 export function Hourglass() {

@@ -30,6 +30,8 @@ import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { SHYRAK_COPY } from "./copy";
 import { levelFor, readingLight, xpFor } from "./progress";
 import { ForestScene } from "./ForestScene";
+import { FlameFinery } from "./FlameFinery";
+import { giftCopy, gifts, loadWardrobe, saveWardrobe, wearable, type Outfit } from "./flameGifts";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
 import { CoinMedallion, MarketButton, FlameIcon, Hourglass, LevelBadge, RoundButton } from "./ui";
@@ -38,11 +40,16 @@ import { wornSkin } from "./state";
 
 const MarketModal = lazy(() => import("./MarketModal"));
 const QuestModal = lazy(() => import("./QuestModal"));
+const FlameWardrobe = lazy(() => import("./FlameWardrobe").then(m => ({ default: m.FlameWardrobe })));
 
 export default function ShyrakHome() {
+  const profileId = new URLSearchParams(useSearch()).get("profile") ?? "";
+  return <ReaderHome key={profileId} profileId={profileId} />;
+}
+
+function ReaderHome({ profileId }: { profileId: string }) {
   const { user } = useAuth();
   const [, navigate] = useLocation();
-  const profileId = new URLSearchParams(useSearch()).get("profile") ?? "";
   const { profile, sessions, achievements, unavailable, setProfile } = useReader(profileId);
   const { language } = useGuidePreferences();
   const c = SHYRAK_COPY[language] ?? SHYRAK_COPY.ru;
@@ -66,6 +73,8 @@ export default function ShyrakHome() {
   const [sound, setSound] = useState(soundWanted);
   const [touched, setTouched] = useState(false);
   const [skin, setSkin] = useState(() => wornSkin(profileId));
+  const [showGifts, setShowGifts] = useState(false);
+  const [wardrobe, setWardrobe] = useState(() => loadWardrobe(profileId, 99));
   const [upload, setUpload] = useState(false);
   const [chooser, setChooser] = useState<Book | null>(null);
   // A book saved from «Добавить свою книгу» opens its «Как будем читать?» chooser once the shelf has it.
@@ -94,6 +103,13 @@ export default function ShyrakHome() {
   const goal = dailyGoalMinutes(profile.age);
   const streak = liveStreak(profile, now);
   const level = levelFor(xpFor(profile));
+  const outfit = wearable(wardrobe.outfit, level.level);
+  const fresh = gifts.some(g => g.level > wardrobe.seen && g.level <= level.level);
+  const finishGifts = (chosen: Outfit) => {
+    saveWardrobe(profileId, level.level, chosen);
+    setWardrobe({ outfit: chosen, seen: level.level });
+    setShowGifts(false);
+  };
   const coins = profile.coins ?? 0;
   const book: Book | undefined = current ? byId.get(current.bookId) : undefined;
   const session = current ? sessions.find(s => s.bookId === current.bookId && !s.completed) : undefined;
@@ -118,12 +134,14 @@ export default function ShyrakHome() {
 
   return <main lang={language} className="shyrak-home" data-mode={chat.active ? "talk" : "read"}>
     <ForestScene readingLight={readingLight(profile.totalWords)} label={c.talkPrompt} onMascot={chat.open} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
+      finery={(outfit.charm || outfit.glow) && <FlameFinery outfit={outfit} />}
       mascot={<ShyrakSprite skin={skin} mood={chat.active ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">
       <div className="sh-hud-left">
         <span className="sh-back"><RoundButton icon="back" tone="wood" label={c.readers} onClick={() => navigate("/profiles")} /></span>
-        <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to} levelLabel={c.level(level.level)} xpLabel={c.xp} />
+        <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to} levelLabel={c.level(level.level)} xpLabel={c.xp}
+          gifts={{ label: fresh ? giftCopy[language].newGift : giftCopy[language].title, fresh, open: () => setShowGifts(true) }} />
         <div className="sh-stats">
           <div className="sh-stat" role="group" aria-label={`${c.goal}: ${c.goalValue(today.minutes, goal)}`}>
             <Hourglass />
@@ -181,7 +199,10 @@ export default function ShyrakHome() {
 
     {chat.sheet}
     <Suspense fallback={null}>
+      {showGifts && <FlameWardrobe level={level} language={language} skin={skin} outfit={outfit} seen={wardrobe.seen}
+        onApply={finishGifts} onClose={() => finishGifts(outfit)} />}
       {market && <MarketModal open={market} onClose={() => setMarket(false)} profile={profile} setProfile={setProfile}
+        onGifts={() => setShowGifts(true)}
         books={editions} skin={skin} onSkin={setSkin} onAddBook={() => { setMarket(false); setUpload(true); }}
         onRead={picked => { setMarket(false); open({ bookId: picked.id, title: picked.title, state: "current", reason: "open", percent: 0,
           block: pickBlockReason(readerAge(profile.age), bandForBook(picked), profile.lastBookFit) }, picked); }} />}

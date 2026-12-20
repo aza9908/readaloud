@@ -27,7 +27,7 @@ export function LibraryDock({ activities, onProgress, compact = false }: { activ
           <Dialog.Overlay className="room-scrim" />
           <Dialog.Content className="room-sheet" aria-describedby={undefined}>
             <div className="sheet-heading">
-              <Dialog.Title>{labels.rewards}</Dialog.Title>
+              <Dialog.Title>{labels.activities}</Dialog.Title>
               <Dialog.Close className="round-control" aria-label={labels.close}><X size={18} /></Dialog.Close>
             </div>
             <div className="library-activities">{list.map(({ label, icon: Icon, open }) => (

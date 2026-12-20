@@ -96,8 +96,10 @@ export interface ChildProfile {
   totalWords: number;
   totalMs: number;
   booksCompleted: number;
-  /** Reward coins: 1 per word read, plus bonuses for pages and books. */
+  /** Reward coins from confirmed words, finished books and new levels. */
   coins?: number;
+  /** Highest XP level already settled for this profile, independent of spending. */
+  levelRewardedThrough?: number;
   /** Ids of avatar characters bought in the shop. */
   unlockedAvatars?: string[];
   /** Дни подряд с чтением (streak). */

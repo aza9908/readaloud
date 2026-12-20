@@ -36,6 +36,7 @@ const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 const HomePage = lazy(() => shyrakShell ? import("@/shyrak/ShyrakHome") : import("@/pages/HomePage"));
 const HeroesPage = lazy(() => import("@/pages/HeroesPage"));
 const ProgressPage = lazy(() => import("@/pages/ProgressPage"));
+const ArenaPage = lazy(() => import("@/pages/ReadingArena"));
 // Listening to Bookser or reading alone: a light page, loaded the first time a child picks it.
 const BookModePage = lazy(() => import("@/pages/BookModePage"));
 
@@ -124,7 +125,7 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
             <Route path="/read/:bookId/:mode"><Suspense fallback={<ChildSkeleton cards={1} />}><BookModePage /></Suspense></Route>
             <Route path="/read/:bookId" component={ReadingPage} />
             <Route path="/math"><Redirect to={shelf} /></Route>
-            <Route path="/arena"><Redirect to={shelf} /></Route>
+            <Route path="/arena"><Suspense fallback={<ChildSkeleton cards={2} />}><ArenaPage /></Suspense></Route>
             <Route path="/dashboard" component={DashboardPage} />
             <Route path="/credits"><Suspense fallback={null}><CreditsPage /></Suspense></Route>
             <Route><Redirect to="/profiles" /></Route>
