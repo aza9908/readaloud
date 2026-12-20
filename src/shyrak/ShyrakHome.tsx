@@ -135,7 +135,7 @@ function ReaderHome({ profileId }: { profileId: string }) {
   return <main lang={language} className="shyrak-home" data-mode={chat.active ? "talk" : "read"}>
     <ForestScene readingLight={readingLight(profile.totalWords)} label={c.talkPrompt} onMascot={chat.open} media={skin === "classic" ? SHYRAK_ASSETS.forest : null}
       finery={(outfit.charm || outfit.glow) && <FlameFinery outfit={outfit} />}
-      mascot={<ShyrakSprite skin={skin} mood={chat.active ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
+      mascot={<ShyrakSprite skin={skin} charm={outfit.charm} mood={chat.active ? "listen" : today.minutes >= goal ? "celebrate" : "hello"} fps={hold ? 12 : 30} />} />
 
     <header className="sh-hud">
       <div className="sh-hud-left">

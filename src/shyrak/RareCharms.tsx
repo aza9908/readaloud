@@ -10,7 +10,7 @@ const art = {
   dino: [53, "#c1ff74", "#35cc8c", "#108075"],
   cosmos: [90, "#ffffff", "#9de2f4", "#3d79ba"],
   dragon: [70, "#ffbe78", "#f05553", "#aa224b"],
-  crown: [69, "#fff8b8", "#ffc139", "#d2691f"],
+  crown: [59, "#fff8ba", "#ffbd33", "#c65a13"],
 } as const;
 
 function Pair({ children, width = 100 }: { children: ReactNode; width?: number }) {
@@ -54,7 +54,7 @@ export function RareCharm({ id, sample }: { id: RareId; sample: boolean }) {
       <path d="M10 63C2-14 98-14 90 63" fill="none" stroke={fill} strokeWidth="8"/>
       <path d="M27 14Q38 5 53 7" fill="none" stroke="#edffff" strokeWidth="3"/>
       <Pair>
-        <g transform={sample ? "translate(0 -4)" : "translate(-4 -4)"}>
+        <g transform={sample ? "translate(0 -4)" : "translate(-10 -4)"}>
           <rect x="9" y="48" width="16" height="43" rx="8" fill="#3a3073" stroke={ink} strokeWidth="2.6"/>
           <rect x="1" y="52" width="17" height="35" rx="8" fill={fill} stroke={ink} strokeWidth="2.6"/>
           <path d="M6 59V71" stroke="#c6feff" strokeWidth="3"/>
@@ -119,18 +119,32 @@ export function RareCharm({ id, sample }: { id: RareId; sample: boolean }) {
     </Pair>}
 
     {id === "crown" && <>
-      <path d="M14 54L5 12L31 29L50 5L69 29L95 12L86 54Q50 62 14 54Z" fill={fill} stroke="#93411c" strokeWidth="3"/>
-      <path d="M13 24L32 37L50 14L68 37L87 24L78 49H22Z" fill="#e58721"/>
-      <path d="M14 51Q50 55 86 51L83 63Q50 70 17 63Z" fill={fill} stroke="#93411c" strokeWidth="3"/>
+      <defs>
+        <linearGradient id={key+"band"} x1="0" x2="1" y1=".1" y2="0">
+          <stop stopColor="#ab4d0c"/><stop offset=".14" stopColor="#ffbb2b"/>
+          <stop offset=".32" stopColor="#fffcd2"/><stop offset=".48" stopColor="#ffda49"/>
+          <stop offset=".75" stopColor="#f49613"/><stop offset=".9" stopColor="#ffdf72"/><stop offset="1" stopColor="#b4480f"/>
+        </linearGradient>
+        <radialGradient id={key+"stone"} cx=".35" cy=".3" r=".68">
+          <stop stopColor="#c7fff9"/><stop offset=".38" stopColor="#27e4d5"/><stop offset="1" stopColor="#03667c"/>
+        </radialGradient>
+      </defs>
+      <path d="M14 38L25 10Q37 29 50 23Q63 29 75 10L86 38Z" fill="#bc5412" stroke="#f3a62c" strokeWidth="2"/>
+      <path d="M6 15C23 29 34 38 50 5C66 38 77 29 94 15L84 49Q50 58 16 49Z"
+        fill={fill} stroke="#ad540f" strokeWidth="2.2"/>
+      <path d="M9 19C24 32 36 36 50 8C64 36 76 32 91 19" stroke="#fff39f" strokeWidth="3" fill="none"/>
+      <path d="M14 42Q50 50 86 42L84 52Q50 61 16 52Z" fill={`url(#${key}band)`} stroke="#a65411" strokeWidth="1.8"/>
+      <path d="M16 44Q50 52 84 44" fill="none" stroke="#fff7bc" strokeWidth="2.5"/>
       <Pair>
-        <circle cx="7" cy="13" r="5" fill={fill} stroke="#93411c" strokeWidth="2"/>
-        <circle cx="26" cy="42" r="5" fill="#32dcd0" stroke="#fff4af" strokeWidth="2"/>
-        <path d="M22 57L32 58" stroke="#fffabb" strokeWidth="3"/>
+        <circle cx="6" cy="15" r="4.25" fill={fill} stroke="#ffdf60"/>
+        <circle cx="25" cy="11" r="2.6" fill="#ffda63"/>
+        <path d="M19 31L24 40L21 40Z" fill="#ffec77"/>
+        <path d="M32 32L36 37L32 42L28 37Z" fill="#fff6bd"/>
       </Pair>
-      <path d="M50 19L65 38L50 58L35 38Z" fill="#9e1945" stroke="#fff1ab" strokeWidth="3"/>
-      <path d="M50 23L62 38H38Z" fill="#ff7993"/><path d="M50 23V53L38 38Z" fill="#fb355e"/>
-      <Twinkle x={46} y={34} r={6}/>
-      <circle cx="50" cy="6" r="5" fill={fill} stroke="#93411c" strokeWidth="2"/>
+      <path d="M50 22Q68 42 50 45Q32 42 50 22Z" fill={`url(#${key}stone)`} stroke="#fff1a2" strokeWidth="2.2"/>
+      <path d="M49 29L46 35" stroke="white" strokeWidth="2.3"/>
+      <circle cx="50" cy="5" r="4.7" fill={fill} stroke="#ffe36b"/>
+      <Twinkle x={17} y={25} r={5}/>
     </>}
   </svg>;
 }
