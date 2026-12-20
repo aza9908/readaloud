@@ -18,9 +18,7 @@
   --x0: calc((var(--scene-w) - var(--u) * 1600) / 2);
   /* --mt: room left above the recording (short landscape phones, where the HUD takes two rows) */
   --mt: 0px;
-  --vs: calc(max(var(--scene-w), (var(--scene-h) - var(--mt)) * 1.8352) / 1470);
-  --vx0: calc((var(--scene-w) - var(--vs) * 1470) / 2);
-  --vy0: calc(var(--mt) + (var(--scene-h) - var(--mt) - var(--vs) * 801) / 2);
+  --vpx: .5;
   --pad-l: max(14px, env(safe-area-inset-left)); --pad-r: max(14px, env(safe-area-inset-right));
   --pad-t: max(10px, env(safe-area-inset-top)); --pad-b: max(10px, env(safe-area-inset-bottom));
 }
@@ -36,8 +34,36 @@ video.sh-scene-media[data-playing] { opacity: 1; }
   filter: saturate(1.92) brightness(1.085) contrast(.97);
   transition: none;
 }
-/* The recorded Shyraq: the tap target sits over him. The recording is 1470×801 CSS px, drawn with cover. */
+/* Match object-fit: cover in the video's actual content box, including when
+   browser bars collapse or the day frame takes 3px off each side. Only the
+   overlay reads container units, so the scene can keep its responsive height. */
+@supports (container-type: size) and (width: 1cqw) and (height: 1cqh) {
+  .shyrak-home .sh-scene[data-recorded] { container-type: size; }
+  .shyrak-home .sh-scene[data-recorded] > .sh-mascot[data-recorded] {
+    --scene-w: 100cqw;
+    --scene-h: 100cqh;
+  }
+}
+/* Earlier Safari inherits the scene dimensions from the page. iOS 15.0–15.3
+   also needs vh in place of unsupported svh inside the custom properties. */
+@supports not (height: 1svh) {
+  .shyrak-home .sh-scene[data-recorded] { --scene-h: 100vh; }
+  @media (orientation: portrait), (max-width: 559px) {
+    .shyrak-home .sh-scene[data-recorded] { --scene-h: 38vh; }
+  }
+  @media (orientation: landscape) and (min-width: 560px) and (min-height: 501px) {
+    html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home .sh-scene[data-recorded] {
+      --scene-w: calc(56vw - 6px);
+      --scene-h: calc(100vh - 26px);
+    }
+  }
+}
+/* Resolve these on the button, where both the dimensions and the media
+   alignment (--vpx from pages.css) are known. Finery shares this 250×310 box. */
 .sh-mascot[data-recorded] {
+  --vs: max(calc(var(--scene-w) / 1470), calc((var(--scene-h) - var(--mt)) / 801));
+  --vx0: calc((var(--scene-w) - var(--vs) * 1470) * var(--vpx));
+  --vy0: calc(var(--mt) + (var(--scene-h) - var(--mt) - var(--vs) * 801) / 2);
   left: calc(var(--vx0) + var(--vs) * 300); top: calc(var(--vy0) + var(--vs) * 190); bottom: auto;
   width: calc(var(--vs) * 250); height: calc(var(--vs) * 310); border-radius: 46%;
 }
@@ -244,7 +270,7 @@ video.sh-scene-media[data-playing] { opacity: 1; }
 
 /* ── Portrait phones: HUD, then the scene, then the text, mic bottom-centre ─ */
 @media (orientation: portrait), (max-width: 559px) {
-  .shyrak-home { display: flex; flex-direction: column; --scene-w: 100vw; --scene-h: 38svh; --x0: 0px; --vx0: 0px; overflow: visible; }
+  .shyrak-home { display: flex; flex-direction: column; --scene-w: 100vw; --scene-h: 38svh; --x0: 0px; --vpx: 0; overflow: visible; }
   .shyrak-home .sh-scene-media { object-position: 0% 50%; }
   .sh-scene { position: relative; order: 2; height: var(--scene-h); flex: none; border-radius: 0 0 24px 24px; }
   .sh-scene::after { background: linear-gradient(180deg, transparent 70%, var(--sh-bg) 100%); }

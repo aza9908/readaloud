@@ -87,10 +87,11 @@ export function FlameWardrobe({ level, language, skin, outfit, seen, onClose, on
                   return <button key={g.id} data-gift={g.id} type="button" aria-pressed={selected} data-trying={preview === g || undefined}
                     aria-label={locked ? t.preview + " · " + g[language] + " · " + c.level(g.level) : g[language]} onClick={() => select(g)}>
                     <FlameFinery sample outfit={{ [slot]: g.id }} />
-                    <span className="xp-name">{language === "kk" && g.id === "scarf" ? <>Мойын&shy;орағыш</>
+                    <span className="xp-name">{language === "kk" && g.id === "orbit" ? <>Шоқ&shy;жұлдыз</>
                       : language === "kk" && g.id === "rainbow" ? <>Кемпір&shy;қосақ</>
                       : language === "kk" && g.id === "planets" ? <>Ғалам&shy;шарлар</>
-                      : language === "en" && g.id === "headphones" ? <>Head&shy;phones</> : g[language]}</span>
+                      : language === "kk" && g.id === "polaris" ? <>Темір&shy;қазық</>
+                      : language === "ru" && g.id === "orbit" ? <>Со&shy;звез&shy;дие</> : g[language]}</span>
                     {locked ? <b className="xp-lock"><LockKeyhole size={12} aria-hidden="true"/>{g.level}</b>
                       : selected ? <Check className="xp-check" size={17} aria-hidden="true"/>
                       : g.level > seen && <span className="xp-dot" role="img" aria-label={t.newGift} />}
