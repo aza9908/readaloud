@@ -1,6 +1,6 @@
 // The painted marker's pacing (ReadingMotion, owner 17 Dec 2026: «быстрый курсор до предела, но беглый
 // и плавный от слова к слову»): one word per step, never a jump; a backlog after a stall eases out
-// instead of flashing past; a long backlog is caught up within ~350 ms.
+// instead of flashing past. The actual paint guard takes priority over the target budget.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { ReadingMotion } from "../src/lib/readingMotion.ts";
@@ -36,7 +36,7 @@ test("after a stall a backlog of three eases out: no three words within 150 ms",
   assert.ok(burst[2] - burst[0] <= 150, "the release rule flashed three words in " + (burst[2] - burst[0]) + " ms");
 });
 
-test("a long backlog is caught up within about 350 ms, one word at a time", () => {
+test("the isolated unguarded planner stays within its 420 ms budget for eight words", () => {
   const motion = new ReadingMotion();
   motion.reset(0, words(20));
   run(motion, 1, 0, 100);

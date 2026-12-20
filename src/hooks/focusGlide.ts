@@ -37,7 +37,9 @@ export class FocusGlide {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.frame = undefined;
     const desktop = window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false;
-    if (liveStep && desktop) {
+    // A live step already has a laid-out word. Scheduling another frame on
+    // touch screens left the underline behind the new word for one refresh.
+    if (liveStep) {
       this.position(target, true, desktop, burst);
     } else {
       this.frame = requestAnimationFrame(() => {
@@ -113,6 +115,6 @@ export class FocusGlide {
     this.animation = el.animate([
       { transform: start, backgroundPosition: "100% 0" },
       { transform: at, backgroundPosition: "0% 0" },
-    ], { duration: desktop ? flow.duration : 58, easing: "cubic-bezier(.19,.55,.35,1)" });
+    ], { duration: desktop || burst ? flow.duration : 58, easing: "cubic-bezier(.19,.55,.35,1)" });
   }
 }

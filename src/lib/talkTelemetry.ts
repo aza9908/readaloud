@@ -6,22 +6,8 @@
  * never text, never who. Fire and forget: telemetry must not slow the talk or fail it.
  */
 import { LOCAL_DATA, localRequest } from "./localData";
-import type { Language } from "./types";
-
-export type TalkCause = "ok" | "empty" | "no-input" | "denied" | "transcribe-failed" | "transcribe-timeout" | "chat-failed" | "chat-timeout";
-
-export interface TalkReport {
-  cause: TalkCause;
-  language: Language;
-  listenMs?: number;
-  speechMs?: number;
-  transcribeMs?: number;
-  chatMs?: number;
-  turnaroundMs?: number;
-  code?: string;
-  historyTurns?: number;
-  hasPage?: boolean;
-}
+import { safeTalkReport, type TalkReport } from "./talkEvent";
+export type { TalkCause, TalkReport } from "./talkEvent";
 
 /** The error code of a failed request, as one of the server's known words. */
 export function failureCode(error: unknown, timedOut: boolean): string {
@@ -34,7 +20,7 @@ export function failureCode(error: unknown, timedOut: boolean): string {
 
 export function reportTalkTurn(report: TalkReport): void {
   if (!LOCAL_DATA) return;
-  const body: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(report)) if (value !== undefined) body[key] = typeof value === "number" ? Math.round(value) : value;
+  const body = safeTalkReport(report);
+  if (!body) return;
   void localRequest("talk/telemetry", body, undefined, true).catch(() => undefined);
 }

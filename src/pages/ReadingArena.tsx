@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useSearch, Redirect } from "wouter";
 import {
-  ArrowLeft, ArrowRight, Award, BookOpen, Check, ChevronDown, ChevronRight, Copy, Gauge, KeyRound,
+  ArrowLeft, ArrowRight, Award, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Copy, Gauge, KeyRound,
   LockKeyhole, MessageCircle, ShieldCheck, Smartphone, Star, TabletSmartphone, UsersRound,
 } from "lucide-react";
 import { ChildSkeleton } from "@/components/ChildShell";
@@ -15,7 +15,7 @@ import Round from "@/arena/Round";
 import { Prize } from "@/arena/Prize";
 import { arenaCopy, type ArenaCopy } from "@/arena/arenaCopy";
 import { passages, type RoundScore } from "@/arena/passages";
-import { chooseStory, MatchClosed, standings, type Result, type Room, type Seat } from "@/arena/match";
+import { canJoin, chooseStory, InviteTooLate, MatchClosed, standings, type Result, type Room, type Seat } from "@/arena/match";
 import { connect, send, watch, tidyCode, validCode, type Ticket } from "@/arena/invite";
 import "@/arena/arena.css";
 
@@ -33,7 +33,7 @@ export default function ReadingArena() {
     back={() => navigate("/library?profile=" + encodeURIComponent(profile), { replace: true })} />;
 }
 
-type Mode = "lobby" | "one" | "first" | "pass" | "second" | "pair" | "online" | "scores" | "closed";
+type Mode = "lobby" | "one" | "first" | "pass" | "second" | "pair" | "online" | "scores" | "late" | "closed";
 
 export function MatchPage({ language, back }: {language: Language; back: () => void}) {
   const c = arenaCopy[language];
@@ -65,6 +65,12 @@ export function MatchPage({ language, back }: {language: Language; back: () => v
     setMode("lobby"); setFirst(null); setScores(null); setInput(""); setSession(null);
     setError(""); setPin(false); setPending(false); setJoining(false);
   };
+  const freshInvite = () => {
+    // Return to the regular parent prompt. No code is created on this tap.
+    match.current = null;
+    lobby();
+    setMode("pair"); setPin(true);
+  };
   const exit = () => {
     if (active && !window.confirm(c.closing + " " + c.closeHint)) return;
     if (mode === "lobby") back(); else lobby();
@@ -91,7 +97,10 @@ export function MatchPage({ language, back }: {language: Language; back: () => v
       match.current = game.ticket;
       setInput(""); setSession(game); setMode("online");
     } catch (e) {
-      if (token === request.current) setError(e instanceof MatchClosed ? c.wrong : c.lost);
+      if (token === request.current) {
+        if (e instanceof InviteTooLate) { setInput(""); setMode("late"); }
+        else setError(e instanceof MatchClosed ? c.wrong : c.lost);
+      }
     } finally {
       if (token === request.current) { creating.current = false; setPending(false); }
     }
@@ -146,9 +155,13 @@ export function MatchPage({ language, back }: {language: Language; back: () => v
           {joining ? <UsersRound/> : <KeyRound/>}{joining ? c.invite : c.join}</button>
         {pin && <ParentGate purpose="arena" onCancel={() => setPin(false)} onUnlocked={() => void pair()} />}
       </section>}
-      {mode === "online" && session && <Online {...session} c={c} finish={finish} closed={() => { cancel(); setMode("closed"); }}/> }
-      {mode === "closed" && <section className="ra-card">
-        <p role="alert">{c.ended}</p><button onClick={lobby} className="ra-primary">{c.lobby}</button>
+      {mode === "online" && session && <Online {...session} c={c} finish={finish} freshInvite={freshInvite}
+        closed={() => { cancel(); setSession(null); setMode("closed"); }}/> }
+      {(mode === "closed" || mode === "late") && <section className="ra-card">
+        <Clock3 className="ra-symbol" aria-hidden/>
+        <p role="alert">{mode === "late" ? c.tooLate : c.ended}</p>
+        <button onClick={freshInvite} className="ra-primary ra-renew"><KeyRound/>{c.newCode}</button>
+        <button onClick={lobby} className="ra-secondary">{c.lobby}</button>
       </section>}
       {mode === "scores" && scores && <Results scores={scores} seat={session?.ticket.seat} c={c}
         replay={session ? lobby : start} back={back}/>}
@@ -163,11 +176,10 @@ function Privacy({ c }: { c: ArenaCopy }) {
   return <div className="ra-notice"><ShieldCheck aria-hidden="true" size={20}/><p>{c.privacy}</p></div>;
 }
 
-function Online({ ticket, room: initial, c, finish, closed }: {
-  ticket: Ticket; room: Room; c: ArenaCopy; finish: (r: Result) => void; closed: () => void;
+function Online({ ticket, room: initial, c, finish, closed, freshInvite }: {
+  ticket: Ticket; room: Room; c: ArenaCopy; finish: (r: Result) => void; closed: () => void; freshInvite: () => void;
 }) {
   const [room, setRoom] = useState(initial);
-  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const [score, setScore] = useState<RoundScore | null>(null);
   const [connection, setConnection] = useState(0);
@@ -176,12 +188,17 @@ function Online({ ticket, room: initial, c, finish, closed }: {
   const live = useRef(false);
   const callbacks = useRef({ finish, closed });
   callbacks.current = { finish, closed };
+  const close = () => {
+    if (!live.current) return;
+    live.current = false;
+    callbacks.current.closed();
+  };
   const handle = (next: Room) => {
     if (!live.current) return;
     setOffline(false);
     if (next.scores[ticket.seat]) setSendFailed(false);
     if (next.seats[0] !== initial.seats[0] || next.story !== initial.story || next.lang !== initial.lang ||
-      next.until !== initial.until) { callbacks.current.closed(); return; }
+      next.until !== initial.until || next.until <= Date.now()) { close(); return; }
     const [a,b] = next.scores;
     if (a && b) {
       live.current = false;
@@ -199,13 +216,16 @@ function Online({ ticket, room: initial, c, finish, closed }: {
     live.current = true;
     const stop = watch(ticket, handle, closedRoom => {
       if (!live.current) return;
-      if (closedRoom) callbacks.current.closed();
+      if (closedRoom) close();
       else setOffline(true);
     });
-    const end = window.setTimeout(() => {
-      if (live.current) callbacks.current.closed();
-    }, Math.max(0, initial.until - Date.now()));
-    return () => { live.current = false; window.clearTimeout(end); stop(); };
+    const check = () => { if (Date.now() >= initial.until) close(); };
+    const end = window.setTimeout(close, Math.max(0, initial.until - Date.now()));
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      live.current = false; window.clearTimeout(end); stop();
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [ticket, initial, connection]);
   const submit = async (value: RoundScore) => {
     setScore(value); setSaving(true); setSendFailed(false);
@@ -214,14 +234,23 @@ function Online({ ticket, room: initial, c, finish, closed }: {
       if (next) handle(next);
     } catch(e) {
       if (live.current) {
-        if (e instanceof MatchClosed) callbacks.current.closed();
+        if (e instanceof MatchClosed) close();
         else setSendFailed(true);
       }
     } finally { if (live.current) setSaving(false); }
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(ticket.code); setNotice(c.copied); }
-    catch { setNotice(c.manual); }
+  const renew = async () => {
+    if (saving || !live.current) return;
+    setSaving(true);
+    try {
+      const active = await send(ticket, { type: "retire" });
+      if (!live.current) return;
+      if (active) handle(active);
+      else { live.current = false; freshInvite(); }
+    } catch (error) {
+      if (error instanceof MatchClosed) close();
+      else if (live.current) setOffline(true);
+    } finally { if (live.current) setSaving(false); }
   };
   return <>
     {(offline || sendFailed) && <div role="alert" className="ra-notice">{c.lost}
@@ -229,13 +258,8 @@ function Online({ ticket, room: initial, c, finish, closed }: {
         setOffline(false); setConnection(n => n+1);
         if (score && !room.scores[ticket.seat]) void submit(score);
       }}>{c.retry}</button></div>}
-    {!room.seats[1] ? <section className="ra-card">
-      <h2>{c.waiting}</h2><p>{c.waitingHint}</p>
-      <b lang={room.lang}>{{ru:"Русский", kk:"Қазақша", en:"English"}[room.lang]}</b>
-      <label className="ra-input">{c.code}<input readOnly value={ticket.code} onFocus={e => e.target.select()} /></label>
-      <button className="ra-primary" onClick={() => void copy()}><Copy/>{c.copy}</button>
-      <span role="status">{notice}</span>
-    </section> : score && !room.scores[ticket.seat] ? (saving && <p role="status">{c.sending}</p>)
+    <RoomClock room={room} ticket={ticket} c={c} saving={saving} renew={renew}/>
+    {!room.seats[1] ? null : score && !room.scores[ticket.seat] ? (saving && <p role="status">{c.sending}</p>)
     : room.scores[ticket.seat] ? <section className="ra-card" role="status">
       <Check className="ra-symbol"/><h2>{c.saved}</h2>
       {!offline && <p>{c.waitScore}</p>}
@@ -244,6 +268,44 @@ function Online({ ticket, room: initial, c, finish, closed }: {
       <div lang={room.lang}><Round language={room.lang} passage={passages[room.lang][room.story]} onDone={value => void submit(value)}/></div>
     </>}
   </>;
+}
+
+// Keep timer ticks out of the microphone and cursor components. Read wall
+// time again on foregrounding instead of counting ticks missed by iOS.
+function RoomClock({ room, ticket, c, saving, renew }: {
+  room: Room; ticket: Ticket; c: ArenaCopy; saving: boolean; renew: () => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const tick = window.setInterval(update, 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => { window.clearInterval(tick); document.removeEventListener("visibilitychange", update); };
+  }, []);
+  const seconds = Math.max(0, Math.ceil((room.until - now) / 1000));
+  const clock = <div className="ra-countdown">
+    <Clock3 aria-hidden size={18}/><span>{c.timeLeft}</span>
+    <b role="timer" aria-label={c.timeLeft}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</b>
+  </div>;
+  if (room.seats[1]) return clock;
+  if (!canJoin(room.until, now)) return <section className="ra-card">
+    {clock}
+    <p role="status">{c.tooLate}</p>
+    <button className="ra-primary ra-renew" disabled={saving} onClick={renew}><KeyRound/>{c.newCode}</button>
+  </section>;
+  const copy = async () => {
+    if (!canJoin(room.until)) { setNow(Date.now()); return; }
+    try { await navigator.clipboard.writeText(ticket.code); setNotice(c.copied); }
+    catch { setNotice(c.manual); }
+  };
+  return <section className="ra-card">
+    <h2>{c.waiting}</h2>{clock}<p>{c.waitingHint}</p>
+    <b lang={room.lang}>{{ru:"Русский", kk:"Қазақша", en:"English"}[room.lang]}</b>
+    <label className="ra-input">{c.code}<input readOnly value={ticket.code} onFocus={e => e.target.select()} /></label>
+    <button className="ra-primary" onClick={() => void copy()}><Copy/>{c.copy}</button>
+    <span role="status">{notice}</span>
+  </section>;
 }
 
 function Results({ scores, c, seat, replay, back }: {

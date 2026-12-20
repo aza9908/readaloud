@@ -20,7 +20,7 @@ const FRAME = 1000 / 60;
 export class VisibleMarker {
   constructor(page, focus, cursor) {
     this.page = page; this.focus = focus; this.cursor = cursor;
-    this.motion = new ReadingMotion();
+    this.motion = new ReadingMotion(focus.auditor);
     this.motion.reset(0, page);
     this.clock = 0;          // ms of the last animation frame
     this.log = [[0, 0]];     // [seconds, index] on every change

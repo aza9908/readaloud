@@ -4,6 +4,10 @@ import { passages, type RoundScore } from "./passages";
 export type Seat = 0 | 1;
 export type Result = [RoundScore, RoundScore];
 export const matchMinutes = 20;
+// Leave time for both readers to read the short passage and retell three
+// events. The original deadline still governs scores and room cleanup.
+export const joinReserveMs = 2 * 60_000;
+export const canJoin = (until: number, now = Date.now()) => until - now >= joinReserveMs;
 export const paceMinimum = 80;
 
 // One star per skill, shared on a tie. Pace cannot compensate for skipped text.
@@ -30,6 +34,7 @@ export interface Room {
   seen: [boolean, boolean];
 }
 export class MatchClosed extends Error {}
+export class InviteTooLate extends MatchClosed {}
 const reject = (): never => { throw new MatchClosed(); };
 
 export function newRoom(language: Language, host: string): Room {
@@ -50,16 +55,24 @@ export function checkRoom(room: Room, now = Date.now()): Room {
     || room.seen.some(seen => typeof seen !== "boolean" || (seen && room.scores.includes(null)))) reject();
   return room;
 }
-export type Action = { type: "join" | "leave" | "seen" } | { type: "score"; score: RoundScore };
+export type Action = { type: "join" | "leave" | "seen" | "retire" } | { type: "score"; score: RoundScore };
 /** Pure, replay-safe state transition. The enclosing store transaction retries
  * with a fresh room if both devices finish or attempt to join concurrently. */
 export function move(room: Room, seat: Seat, id: string, action: Action): Room | null {
   checkRoom(room);
   if (action.type === "join") {
     if (seat !== 1 || (room.seats[1] && room.seats[1] !== id)) return reject();
+    if (room.seats[1] === id) return room;
+    if (!canJoin(room.until)) throw new InviteTooLate();
     return checkRoom({ ...room, seats: [room.seats[0], id] });
   }
   if (room.seats[seat] !== id) return reject();
+  if (action.type === "retire") {
+    // A delayed poll must not let a stale "new code" button eject a friend
+    // whose join already committed before the cutoff.
+    if (seat !== 0) return reject();
+    return room.seats[1] ? room : null;
+  }
   if (action.type === "leave" && room.scores.includes(null)) return null;
   if (action.type === "score") {
     if (room.scores[seat]) return room;

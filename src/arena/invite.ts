@@ -1,6 +1,6 @@
 import type { Language } from "@/lib/types";
 import { db, doc, getDoc, onSnapshot, runTransaction } from "@/lib/bookserStore";
-import { type Action, checkRoom, MatchClosed, move, newRoom, type Room, type Seat } from "./match";
+import { type Action, canJoin, checkRoom, InviteTooLate, MatchClosed, move, newRoom, type Room, type Seat } from "./match";
 
 // The existing matches collection is NOT private. It must never get a code,
 // family ID, name, text, audio, profile photo or readable score. A random
@@ -60,6 +60,12 @@ export async function connect(lang: Language, supplied?: string) {
     if (room.seats[ticket.seat] !== ticket.id) throw error;
   }
   if (!room) throw new MatchClosed();
+  // A delayed acknowledgement or resumed tab may outlive the room. Never
+  // hand an expired session to the reader, even after a successful commit.
+  if (room.until <= Date.now()) {
+    void send(ticket, { type: "leave" }).catch(() => {});
+    throw new MatchClosed();
+  }
   return { ticket, room };
 }
 
@@ -84,7 +90,11 @@ export function send(ticket: Ticket, action: Action) {
     }
     const next = move(room, ticket.seat, ticket.id, action);
     if (!next) tx.delete(ref(ticket));
-    else if (next !== room) tx.set(ref(ticket), await ticket.channel.seal(next));
+    else if (next !== room) {
+      const box = await ticket.channel.seal(next);
+      if (action.type === "join" && !canJoin(next.until)) throw new InviteTooLate();
+      tx.set(ref(ticket), box);
+    }
     return next;
   });
 }

@@ -123,6 +123,15 @@
 }
 .ra-player { margin:0 0 14px; font-weight:750; }
 .ra-player img { width:46px; height:46px; }
+.ra-countdown {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px 8px;
+  color:var(--ra-text); font-size:1rem; font-weight:650;
+}
+.ra-wrap > .ra-countdown { margin:0 0 12px; }
+.ra-countdown [role="timer"] {
+  background:var(--ra-soft); color:var(--ra-ink); padding:4px 10px; border-radius:12px;
+  font-variant-numeric:tabular-nums; font-weight:800;
+}
 
 .ra-results h2, .ra-podium span { display:flex; align-items:center; justify-content:center; gap:6px; }
 .ra-results h2 svg { color:var(--ra-gold); }
