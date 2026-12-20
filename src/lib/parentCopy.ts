@@ -4,7 +4,7 @@
  */
 import type { RecoveryQuestion } from "./parentGate";
 
-export type GatePurpose = "dashboard" | "subscribe" | "restore" | "delete" | "setup" | "upload" | "review";
+export type GatePurpose = "dashboard" | "subscribe" | "restore" | "delete" | "setup" | "upload" | "review" | "arena";
 
 const ru = {
   loading: "Загружаю…",
@@ -24,6 +24,7 @@ const ru = {
     setup: "Введите код, чтобы продолжить",
     upload: "Введите код, чтобы добавить свою сказку",
     review: "Подтвердите доступ к тестовой версии для взрослых",
+    arena: "Разрешите один матч с другом. Друг увидит только три результата чтения.",
   } as Record<GatePurpose, string>,
   mismatch: "Коды не совпали. Попробуйте ещё раз",
   wrongCode: (left: number) => `Неверный код. Осталось попыток: ${left}`,
@@ -80,6 +81,7 @@ const kk: GateCopy = {
     setup: "Жалғастыру үшін кодты енгізіңіз",
     upload: "Өз ертегіңізді қосу үшін кодты енгізіңіз",
     review: "Ересектерге арналған сынақ нұсқасына кіруді растаңыз",
+    arena: "Досымен бір сайысқа рұқсат беріңіз. Досы тек үш көрсеткішті көреді.",
   },
   mismatch: "Кодтар сәйкес келмеді. Қайта көріңіз",
   wrongCode: (left) => `Код қате. Қалған әрекет: ${left}`,
@@ -134,6 +136,7 @@ const en: GateCopy = {
     setup: "Enter the code to continue",
     upload: "Enter the code to add your own tale",
     review: "Confirm access to the adult test session",
+    arena: "Allow one match with a friend. Only the three reading scores will be shared.",
   },
   mismatch: "The codes did not match. Please try again",
   wrongCode: (left) => `Wrong code. Tries left: ${left}`,

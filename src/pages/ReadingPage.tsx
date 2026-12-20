@@ -1,4 +1,5 @@
 import { readingLight } from "@/shyrak/progress";
+import { levelNotice } from "@/shyrak/flameGifts";
 import { shyrakShell } from "@/lib/shell";
 import { useIsWideScreen } from "@/hooks/useIsWideScreen";
 import { ShyrakReaderLayout, type ShyrakReaderProps } from "@/shyrak/ReaderLayout";
@@ -229,6 +230,7 @@ function ReadingSessionPage() {
   const praisePending = useRef<number | null>(null);
   const [heroShop, setHeroShop] = useState(false);
   const coinsRef = useRef(0);
+  const levelRewardedThrough = useRef<number | undefined>(undefined);
 
   /* ── Session bookkeeping (base + delta model) ──
    * base*Ref   — totals carried over from PREVIOUS visits (restored session)
@@ -276,6 +278,7 @@ function ReadingSessionPage() {
       if (p) { baseCoinsRef.current = p.coins ?? 0; coinsRef.current = p.coins ?? 0; setCoins(p.coins ?? 0); }
       if (b) retellMarksRef.current = retellCheckpoints(b.pages.length);
       profileBeforeRef.current = p;
+      levelRewardedThrough.current = p.levelRewardedThrough;
       {
         setSessionId(open.id);
         confirmedPages.current = open.verifiedPages || {};
@@ -306,6 +309,8 @@ function ReadingSessionPage() {
     })().catch(() => { if (!cancelled) setLoadError("network"); });
     return () => {
       cancelled = true;
+      readyToSave.current = false;
+      profileBeforeRef.current = null;
     };
   }, [user, bookId, profileId, retry]);
 
@@ -326,7 +331,7 @@ function ReadingSessionPage() {
   pageIndexRef.current = pageIndex;
 
   const persist = useCallback(
-    async (s: ProgressSnapshot, force = false): Promise<boolean> => {
+    async (s: ProgressSnapshot, force = false, background = false): Promise<boolean> => {
       if (!readyToSave.current || !user || !sessionId || !book) return true;
       const now = Date.now();
       if (!force && now - lastAutosaveRef.current < AUTOSAVE_MS) return true;
@@ -334,7 +339,7 @@ function ReadingSessionPage() {
       const wordsRead = baseWordsRef.current + s.wordsRead;
       const durationMs = baseMsRef.current + s.elapsedMs;
       try {
-        await saveSessionProgress(user.uid, profileId, sessionId, {
+        const bonus = await saveSessionProgress(user.uid, profileId, sessionId, {
           currentPage: pageIndexRef.current, currentWordIndex: s.currentIndex,
           wordsRead, durationMs, wpm: durationMs > 3000 ? Math.round(wordsRead * 60000 / durationMs) : 0,
           oralConfirmed: baseOral.current.confirmed + s.oralConfirmed, oralTotal: baseOral.current.total + s.oralTotal,
@@ -344,7 +349,16 @@ function ReadingSessionPage() {
           nextWord: (book.pages[pageIndexRef.current]?.trim().split(/\s+/u)[s.currentIndex] || "").slice(0,80),
           struggledWords: [...new Set([...priorStruggles.current, ...s.struggledWords])].slice(-30),
           positionPct: positionPercent(pageOffsets, pageIndexRef.current, s.currentIndex), pageCount: book.pages.length,
-        }, now);
+        }, now, { before: profileBeforeRef.current?.totalWords ?? 0, added: s.wordsRead, paid: levelRewardedThrough.current, background });
+        if (bonus && profileBeforeRef.current?.id === profileId) {
+          levelRewardedThrough.current = Math.max(levelRewardedThrough.current ?? 0, bonus.level);
+          coinsRef.current += bonus.coins;
+          setCoins(total => total + bonus.coins);
+          setProfile(p => p && p.id === profileId ? { ...p, totalWords: Math.max(p.totalWords ?? 0, bonus.totalWords),
+            levelRewardedThrough: Math.max(p.levelRewardedThrough ?? 0, bonus.level), coins: (p.coins ?? 0) + bonus.coins } : p);
+          const lang = guideRef.current.language;
+          toast({ icon: "coins", ...levelNotice[lang](bonus.level, bonus.coins) });
+        }
         savedWordsRef.current = Math.max(savedWordsRef.current, wordsRead);
         savedMsRef.current = Math.max(savedMsRef.current, durationMs);
         return true;
@@ -352,7 +366,7 @@ function ReadingSessionPage() {
         lastAutosaveRef.current = 0;
         return false;
       }
-    }, [user, sessionId, profileId, book, pageOffsets],
+    }, [user, sessionId, profileId, book, pageOffsets, toast],
   );
 
   const handleProgress = useCallback(
@@ -361,7 +375,7 @@ function ReadingSessionPage() {
       // Счётчик монет НЕ увеличиваем здесь. Раньше он рос на монету за слово,
       // хотя награда давно начисляется постранично, — ребёнок видел одно
       // число, а получал другое. Теперь счётчик двигают только реальные
-      // начисления (awardPage и completeSession).
+      // начисления за страницу, уровень и завершение книги.
       void persist(s);
     },
     [persist],
@@ -434,8 +448,8 @@ function ReadingSessionPage() {
         if (granted) setWonCard(card);
       }
       const fresh = await checkAndAwardBadges(user.uid, profileId, before, {
-        wordsThisSession: savedWordsRef.current,
-        msThisSession: savedMsRef.current,
+        wordsThisSession: Math.max(0, savedWordsRef.current - baseWordsRef.current),
+        msThisSession: Math.max(0, savedMsRef.current - baseMsRef.current),
         booksJustCompleted: 1,
       });
       fresh.forEach((b, i) =>
@@ -987,19 +1001,32 @@ function ReadingSessionPage() {
   }, [words, restorePosition]);
 
   useEffect(() => {
+    let active = true;
     const suspend = () => {
       readerRef.current.pause();
       stopGuide();
-      if (readyToSave.current) void persist(latestSnapRef.current, true);
+      if (readyToSave.current) void persist(latestSnapRef.current, true, true);
     };
-    const hide = () => { if (document.hidden) suspend(); };
+    const hide = () => {
+      if (document.hidden) { suspend(); return; }
+      if (!user || !readyToSave.current) return;
+      const wallet = coinsRef.current;
+      void getProfile(user.uid, profileId).then(p => {
+        if (!active || !p || coinsRef.current !== wallet || document.hidden) return;
+        levelRewardedThrough.current = p.levelRewardedThrough;
+        coinsRef.current = p.coins ?? 0;
+        setCoins(coinsRef.current);
+        setProfile(p);
+      }).catch(() => { /* A later checkpoint retries any outstanding bonus. */ });
+    };
     document.addEventListener("visibilitychange", hide);
     window.addEventListener("pagehide", suspend);
     return () => {
+      active = false;
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", suspend);
     };
-  }, [persist, stopGuide]);
+  }, [persist, stopGuide, user, profileId]);
 
   if (loadError) return <main className="world-shell max-w-xl py-10 space-y-4">
     <h1 className="text-2xl font-bold">{LOAD_COPY[guideLanguage].title}</h1><p role="alert">{LOAD_COPY[guideLanguage][loadError]}</p>

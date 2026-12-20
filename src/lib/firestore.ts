@@ -36,7 +36,8 @@ import {
 } from "./bookserStore";
 import { db } from "./bookserStore";
 import { awardForCompletion, awardForVerifiedWords, readerWordValue, type AwardResult } from "./coins";
-import { mergeVerifiedWords } from "../../server/verified-words.mjs";
+import { mergeVerifiedWords, validVerifiedPages } from "../../server/verified-words.mjs";
+import { levelAward, levelFor, xpFor, type LevelAward } from "../shyrak/progress";
 import { isProfane, maskProfanity } from "../../server/profanity.mjs";
 import { taleProblem } from "../../server/taleSafety.mjs";
 import { scienceShelf } from "./scienceShelf";
@@ -64,16 +65,35 @@ import {
 
 const profilesCol = (uid: string) => collection(db, "users", uid, "profiles");
 
+/** Keepalive writes and simultaneous readers can pass a threshold without
+ * a live UI. The family snapshot is only a hint. Re-read the actual balance
+ * and paid level in a transaction so two devices cannot both claim it. */
+async function recoverLevelAward(uid: string, pid: string) {
+  const profile = doc(profilesCol(uid), pid);
+  return runTransaction(db, async tx => {
+    const p = (await tx.get(profile)).data() as ChildProfile | undefined;
+    if (!p) return null;
+    const bonus = levelAward(p, p.totalWords);
+    if (!bonus) return { ...p, id: pid };
+    tx.update(profile, { levelRewardedThrough: bonus.level, coins: increment(bonus.coins) });
+    return { ...p, id: pid, levelRewardedThrough: bonus.level, coins: (p.coins ?? 0) + bonus.coins };
+  });
+}
+
 export function watchProfiles(
   uid: string,
   cb: (profiles: ChildProfile[]) => void,
 ): () => void {
   return onSnapshot(profilesCol(uid), (snap) => {
-    cb(
-      snap.docs
-        .map((d) => withReaderAge({ id: d.id, ...(d.data() as Omit<ChildProfile, "id">) }))
-        .sort((a, b) => a.createdAt - b.createdAt),
-    );
+    const profiles = snap.docs
+      .map((d) => withReaderAge({ ...(d.data() as Omit<ChildProfile, "id">), id: d.id }))
+      .sort((a, b) => a.createdAt - b.createdAt);
+    cb(profiles);
+    for (const p of profiles) {
+      if (levelAward(p, p.totalWords)) void recoverLevelAward(uid, p.id).catch(() => {
+        // The next snapshot or a subsequent reading transaction can retry.
+      });
+    }
   });
 }
 
@@ -94,6 +114,7 @@ export async function createProfile(
     totalMs: 0,
     booksCompleted: 0,
     coins: 0,
+    levelRewardedThrough: 1,
     unlockedAvatars: [],
     bookCompletions: {},
     coinsToday: 0,
@@ -107,9 +128,13 @@ export async function getProfile(
   profileId: string,
 ): Promise<ChildProfile | null> {
   const snap = await getDoc(doc(db, "users", uid, "profiles", profileId));
-  return snap.exists()
-    ? withReaderAge({ id: snap.id, ...(snap.data() as Omit<ChildProfile, "id">) })
-    : null;
+  if (!snap.exists()) return null;
+  const p = { ...snap.data(), id: snap.id } as ChildProfile;
+  if (!levelAward(p, p.totalWords)) return withReaderAge(p);
+  // Opening a book or returning to the campfire while the background
+  // recovery runs must also display the settled wallet.
+  const current = await recoverLevelAward(uid, profileId).catch(() => p);
+  return current && withReaderAge(current);
 }
 
 /**
@@ -379,12 +404,22 @@ export async function openReadingSession(uid: string, pid: string, book: Book): 
   const sessions = sessionsCol(uid,pid);
   const pointer = doc(profilesCol(uid),pid,"openBooks",book.id);
   const freshRef = doc(sessions);
+  const profile = doc(profilesCol(uid), pid);
   return runTransaction(db, async tx => {
-    const linked = (await tx.get(pointer)).get("sessionId");
+    const [link, reader] = await Promise.all([tx.get(pointer), tx.get(profile)]);
+    const linked = link.get("sessionId");
+    const p = reader.data() as ChildProfile | undefined;
+    if (!p) throw new Error("Reading profile unavailable.");
+    // Establish a baseline before any checkpoint, including a tab closing
+    // halfway through the first reading since this feature was added.
+    const startLedger = () => {
+      if (p.levelRewardedThrough === undefined) tx.update(profile, { levelRewardedThrough: levelFor(xpFor(p)).level });
+    };
     for (const id of new Set([linked, existing?.id])) {
       if (typeof id !== "string" || !id) continue;
       const snap = await tx.get(doc(sessions,id));
       if (snap.exists() && snap.get("bookId") === book.id && !snap.get("completed")) {
+        startLedger();
         if (id !== linked) tx.set(pointer,{sessionId:id});
         return { ...snap.data(), id } as ReadingSession;
       }
@@ -395,6 +430,7 @@ export async function openReadingSession(uid: string, pid: string, book: Book): 
       startedAt:now, updatedAt:now, currentPage:0, currentWordIndex:0, wordsRead:0, durationMs:0,
       skippedWords:0, positionPct:0, wpm:0, completed:false,
     };
+    startLedger();
     tx.set(freshRef,data); tx.set(pointer,{sessionId:freshRef.id});
     return {...data,id:freshRef.id};
   });
@@ -408,18 +444,30 @@ export async function saveSessionProgress(
   sessionId: string,
   data: Pick<ReadingSession, "currentPage" | "currentWordIndex" | "wordsRead" | "durationMs" | "wpm" | "oralConfirmed" | "oralTotal" | "skippedWords" | "struggledWords" | "positionPct" | "pageCount" | "nextWord" | "readingRevision" | "verifiedPages">,
   capturedAt = Date.now(),
-): Promise<void> {
-  if (LOCAL_DATA) {
+  hint?: { before: number; added: number; paid?: number; background?: boolean },
+): Promise<LevelAward | null> {
+  // A cursor offset or a stale count is never worth XP. The merge on both
+  // paths preserves the server's legacy total and unions confirmed indices.
+  if (data.verifiedPages !== undefined && !validVerifiedPages(data.verifiedPages)) throw new Error("Invalid reading checkpoint.");
+  const confirmedWords = Object.values(data.verifiedPages ?? {}).reduce((count, indices) => count + new Set(indices).size, 0);
+  data = { ...data, wordsRead: confirmedWords };
+  // Keep ordinary VPS checkpoints and background saves at one request.
+  // Crossing the next XP threshold uses the same optimistic transaction
+  // as the Firestore client. The hint can never authorize a payment.
+  const crossing = !hint || levelAward({ totalWords: hint.before, levelRewardedThrough: hint.paid }, hint.before + hint.added);
+  if (LOCAL_DATA && (!crossing || hint?.background || (typeof document !== "undefined" && document.hidden))) {
     await localRequest("checkpoint", {
       uid, profileId: pid, sessionId, data, capturedAt, offset: new Date(capturedAt).getTimezoneOffset(),
     }, undefined, true);
-    return;
+    return null;
   }
   const session = doc(sessionsCol(uid, pid), sessionId);
   const profile = doc(profilesCol(uid), pid);
-  await runTransaction(db, async tx => {
-    const previous = await tx.get(session);
-    if (!previous.exists() || previous.get("completed") || (previous.get("checkpointAt") ?? 0) > capturedAt) return;
+  return runTransaction(db, async tx => {
+    const [previous, reader] = await Promise.all([tx.get(session), tx.get(profile)]);
+    if (!previous.exists() || previous.get("completed") || (previous.get("checkpointAt") ?? 0) > capturedAt) return null;
+    if (!reader.exists()) throw new Error("Reading profile unavailable.");
+    const p = reader.data() as ChildProfile;
     const credit = mergeVerifiedWords(previous.data() as ReadingSession, data);
     const words = credit.wordsRead - (previous.get("wordsRead") || 0);
     const ms = Math.max(0, data.durationMs - (previous.get("durationMs") || 0));
@@ -428,18 +476,25 @@ export async function saveSessionProgress(
     const confirmed = Math.max(0, (data.oralConfirmed ?? 0) - (previous.get("oralConfirmed") || 0));
     const total = Math.max(0, (data.oralTotal ?? 0) - (previous.get("oralTotal") || 0));
     tx.update(session, { ...data,
-      ...(confirmed || total ? { ["days."+day+".oralConfirmed"]: increment(confirmed), ["days."+day+".oralTotal"]: increment(total),
-        oralConfirmed: increment(confirmed), oralTotal: increment(total) } : {}),
+      ...(confirmed || total ? { ["days."+day+".oralConfirmed"]: increment(confirmed), ["days."+day+".oralTotal"]: increment(total) } : {}),
+      ...(data.oralTotal === undefined ? {} : { oralConfirmed: increment(confirmed), oralTotal: increment(total) }),
       ...(previous.get("days") || previous.get("legacyDay") ? {} : {legacyDay:localDay(new Date(previous.get("updatedAt") || capturedAt))}),
       ...((words || ms || skipped) ? { ["days."+day+".words"]:increment(words), ["days."+day+".ms"]:increment(ms), ["days."+day+".skipped"]:increment(skipped) } : {}),
       ...credit,
-      durationMs: (previous.get("durationMs") || 0) + ms, checkpointAt: capturedAt, updatedAt: capturedAt });
-    if (words || ms) tx.update(profile, { totalWords: increment(words), totalMs: increment(ms) });
+      durationMs: (previous.get("durationMs") || 0) + ms,
+      skippedWords: (previous.get("skippedWords") || 0) + skipped,
+      checkpointAt: capturedAt, updatedAt: capturedAt });
+    const bonus = levelAward(p, (p.totalWords ?? 0) + words);
+    if (words || ms || bonus) tx.update(profile, {
+      totalWords: increment(words), totalMs: increment(ms),
+      ...(bonus ? { levelRewardedThrough: bonus.level, coins: increment(bonus.coins) } : {}),
+    });
+    return bonus;
   });
 }
 
 /**
- * Завершение книги: единственное место, где начисляются монеты.
+ * Завершение книги. Награды за подтверждённые слова и уровни считаются отдельно.
  *
  * Раньше монеты капали ещё и по ходу чтения (за каждое слово). Из-за этого
  * ребёнок мог перечитывать одни и те же страницы и бесконечно копить, минуя

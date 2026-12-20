@@ -31,7 +31,7 @@ import { OwnTaleDialog } from "@/components/OwnTaleDialog";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import { isOwnBook, MyBooksRow, ReadModeChooser, starterCopy } from "@/components/MyBooks";
 import { useToast } from "@/components/Toast";
-import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic, ChevronDown } from "lucide-react";
+import { PencilLine, Sparkles, Trash2, Trophy, Download, Shirt, Gift, Layers, LockKeyhole, FlaskConical, Compass, Gamepad2, BookOpen, Coins, Mic, ChevronDown, UsersRound } from "lucide-react";
 import { BookGuideDialog } from "@/components/BookGuideDialog";
 import { RewardsPanel } from "@/components/RewardsPanel";
 import { AvatarShop } from "@/components/AvatarShop";
@@ -369,6 +369,8 @@ export default function LibraryPage() {
       <section className="library-shelf" aria-labelledby="shelf-heading">
         <div className="library-tools">
           <LibraryDock compact={shyrakShell} onProgress={() => setShowProgress(true)} activities={[
+            { label: { ru: "Арена чтения", kk: "Оқу сайысы", en: "Reading arena" }[language], icon: UsersRound,
+              open: () => navigate("/arena?profile=" + encodeURIComponent(profile.id)) },
             { label: nav.ranking, icon: Trophy, open: () => setShowRating(true) },
             { label: nav.wishlist, icon: Gift, open: () => setShowRewards(true) },
             { label: nav.heroes, icon: Shirt, open: () => setShowShop(true) },

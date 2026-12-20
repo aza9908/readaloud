@@ -10,7 +10,7 @@ export function applyAppearance() {
 }
 
 /** Child-facing routes of the app: these get the campfire look in the default shell. */
-export const isChildPath = (path: string) => /^\/(home|library|heroes|progress|read\/|profiles)/.test(path);
+export const isChildPath = (path: string) => /^\/(home|library|heroes|progress|arena|read\/|profiles)/.test(path);
 
 /** Mark the document as a child screen (or not) and re-apply the theme. */
 export function markChildArea(path: string) {

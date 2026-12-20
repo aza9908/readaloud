@@ -1,0 +1,83 @@
+/* All costume positions are fractions of the original full-body pose.
+   The forest's button is already pinned to the tracked 250 x 310 flame.
+   Each square cut-out leaves more empty room below the character. */
+.xp-finery, .xp-sample {
+  pointer-events: none;
+  display: block;
+  --xp-span: 1;
+  --xp-centre: 48%;
+  --xp-base: 83%;
+}
+.xp-finery { position: absolute; inset: 0; }
+.sh-mascot[data-recorded] > .xp-finery {
+  --xp-span: 1.27;
+  --xp-centre: 53%;
+  --xp-base: 98%;
+}
+.sh-mascot:not([data-recorded]) > .bookser:not(.bookser-skin) + .xp-finery {
+  --xp-base: 91%;
+  --xp-centre: 53%;
+}
+.xp-sample { position: relative; width: 56px; height: 48px; }
+.xp-charm, .xp-aura {
+  position: absolute;
+  display: block;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  max-width: none;
+  height: auto;
+  width: 100%;
+}
+.xp-charm { filter: drop-shadow(0 2px 2px #34143466); }
+.xp-sample .xp-charm[data-kind=comet] { width: 80%; }
+.xp-finery .xp-charm[data-kind=bow] { width: calc(32% * var(--xp-span)); top: var(--xp-base); }
+.xp-finery .xp-charm[data-kind=scarf] { width: calc(58% * var(--xp-span)); top: var(--xp-base); }
+.xp-finery .xp-charm[data-kind=comet] { width: calc(27% * var(--xp-span)); top: 24%; left: 30%; }
+.xp-finery .xp-charm[data-kind=wreath] { width: calc(55% * var(--xp-span)); top: 24%; }
+.xp-finery .xp-charm[data-kind=wings] { width: calc(123% * var(--xp-span)); top: calc(var(--xp-base) - 13%); }
+.xp-finery .xp-aura { width: calc(119% * var(--xp-span)); top: var(--xp-centre); }
+.xp-mote { filter: drop-shadow(0 0 2px currentColor); }
+@media (prefers-reduced-motion: no-preference) {
+  .xp-finery .xp-mote { animation: xp-twinkle 3.8s ease-in-out infinite; }
+  .xp-finery :is([data-kind=snow],[data-kind=blossom]) .xp-mote { animation: xp-drift 5.7s ease-in-out infinite; }
+}
+@keyframes xp-twinkle {
+  0%,100% { opacity: .25; transform: translate(0,6px) scale(.7); }
+  50% { opacity: 1; transform: translate(0,-6px) scale(1.15); }
+}
+@keyframes xp-drift {
+  0% { opacity: 0; transform: translate(0,-13px) rotate(-20deg); }
+  35%,65% { opacity: .95; }
+  100% { opacity: 0; transform: translate(3px,10px) rotate(62deg); }
+}
+
+/* The small present occupies the space beside the rank ribbon, never its text. */
+button.sh-level {
+  background: none; border: 0; padding: 0; cursor: pointer; border-radius: 18px;
+}
+.sh-level .xp-badge {
+  position: absolute; right: 0; top: calc(117 * var(--u));
+  transform: translateY(-50%); width: max(17px, calc(71 * var(--u))); aspect-ratio: 1;
+  display: grid; place-items: center;
+  background: linear-gradient(#ffefae, #ed9d30); color: #642b0a;
+  border: 1px solid #70421d; border-radius: 50%; box-shadow: 0 1px 0 1px #45210d;
+}
+.xp-badge svg { width: 70%; height: 70%; }
+.xp-dot { display: inline-block; width: 9px; height: 9px; background: #e24c22; border: 1.5px solid white; border-radius: 50%; }
+.xp-badge .xp-dot { position: absolute; top: -3px; right: -3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .xp-badge[data-new] { animation: xp-prompt 1.8s ease-in-out 3; }
+}
+@keyframes xp-prompt { 50% { transform: translateY(-50%) rotate(12deg); box-shadow: 0 0 12px 3px #fff085; } }
+.sh-market .xp-link { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; color: var(--sh-cream); cursor: pointer; width: 100%; text-align: left; padding: 10px 14px; min-height: 48px; border-radius: 16px; border: 1px solid var(--sh-copper); background: var(--sh-panel-2); font: 800 16px var(--sh-ui); }
+.xp-link svg:last-child { margin-inline-start:auto; }
+/* Short landscape keeps the scene dark, but both gift panels still use parchment. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home :is(.xp-panel,.sh-market) {
+    --sh-cream: #3a2414;
+    --sh-grey: #6b5440;
+    --sh-orange: #a33d07;
+  }
+}

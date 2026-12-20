@@ -1,0 +1,26 @@
+/* Hat brims sit above the highest eye position in a turn. Side pieces have
+   a wider, transparent centre on the character than on the collection card. */
+.xp-finery .xp-rare {
+  width: calc(var(--rare-width) * var(--xp-span));
+  top: var(--rare-y);
+}
+.xp-rare[data-kind="cat"]        { --rare-width: 65%; --rare-y: 16%; }
+.xp-rare[data-kind="headphones"] { --rare-width: 93%; --rare-y: 30%; }
+.xp-rare[data-kind="pirate"]     { --rare-width: 73%; --rare-y: 15%; }
+.xp-rare[data-kind="wizard"]     { --rare-width: 56%; --rare-y: 12%; }
+.xp-rare[data-kind="dino"]       { --rare-width: 65%; --rare-y: 19%; }
+.xp-rare[data-kind="cosmos"]     { --rare-width: 119%; --rare-y: calc(var(--xp-base) - 10%); }
+.xp-rare[data-kind="dragon"]     { --rare-width: 109%; --rare-y: calc(var(--xp-base) - 20%); }
+.xp-rare[data-kind="crown"]      { --rare-width: 60%; --rare-y: 15%; }
+.xp-list [data-gift="cat"], .xp-list [data-gift="crown"] { --xp-tint: #ffac473d; }
+.xp-list [data-gift="wizard"], .xp-list [data-gift="pirate"] { --xp-tint: #9b76db4f; }
+.xp-list [data-gift="headphones"], .xp-list [data-gift="cosmos"] { --xp-tint: #589fdf47; }
+.xp-list [data-gift="dragon"] { --xp-tint: #ec594343; }
+.xp-list [data-gift="dino"] { --xp-tint: #31c79d47; }
+@media (prefers-reduced-motion: no-preference) {
+  .xp-finery .xp-jet {
+    transform-box: fill-box; transform-origin: center top;
+    animation: xp-rocket 1.2s ease-in-out infinite;
+  }
+}
+@keyframes xp-rocket { 50% { transform: scale(.91,1.13); } }
