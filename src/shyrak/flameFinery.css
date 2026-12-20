@@ -36,7 +36,7 @@
 .xp-finery .xp-charm[data-kind=scarf] { width: calc(58% * var(--xp-span)); top: var(--xp-base); }
 .xp-finery .xp-charm[data-kind=comet] { width: calc(27% * var(--xp-span)); top: 24%; left: 30%; }
 .xp-finery .xp-charm[data-kind=wreath] { width: calc(55% * var(--xp-span)); top: 24%; }
-.xp-finery .xp-charm[data-kind=wings] { width: calc(123% * var(--xp-span)); top: calc(var(--xp-base) - 13%); }
+.xp-finery .xp-charm[data-kind=wings] { width: calc(108% * var(--xp-span)); top: calc(var(--xp-base) - 20%); }
 .xp-finery .xp-aura { width: calc(119% * var(--xp-span)); top: var(--xp-centre); }
 .xp-mote { filter: drop-shadow(0 0 2px currentColor); }
 @media (prefers-reduced-motion: no-preference) {

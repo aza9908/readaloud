@@ -3,7 +3,7 @@ import { Check, Gift as GiftIcon, LockKeyhole, Sparkles, X } from "lucide-react"
 import type { Language } from "@/lib/types";
 import type { LevelInfo } from "./progress";
 import { SHYRAK_COPY } from "./copy";
-import { SHYRAK_ASSETS } from "./assets";
+import { FlamePortrait } from "./FlamePortrait";
 import { CloseX, GoldButton, Panel } from "./ui";
 import { FlameFinery } from "./FlameFinery";
 import { gifts, giftCopy, xpNeeded, giftTier, tierNames, type Gift, type Outfit } from "./flameGifts";
@@ -31,6 +31,7 @@ export function FlameWardrobe({ level, language, skin, outfit, seen, onClose, on
       item.offsetTop - (grid.clientHeight - item.offsetHeight) / 2 : 0;
   }, [slot, seen, level.level, outfit]);
   const hint = preview ?? next;
+  const wearing = preview ? { ...draft, [preview.slot]: preview.id } : draft;
   const needed = hint && xpNeeded(hint.level, level.xp);
   const select = (gift?: Gift) => {
     if (gift && gift.level > level.level) { setPreview(gift); return; }
@@ -50,8 +51,8 @@ export function FlameWardrobe({ level, language, skin, outfit, seen, onClose, on
               <path key={x} transform={`translate(${x} ${y}) scale(${s})`} d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9" fill="#ffe7ac" />)}
           </svg>
           <div className="xp-model">
-            <img src={SHYRAK_ASSETS.skinImage(skin)} width="300" height="300" alt="" />
-            <FlameFinery outfit={preview ? { ...draft, [preview.slot]: preview.id } : draft} />
+            <FlamePortrait skin={skin} charm={wearing.charm}/>
+            <FlameFinery outfit={wearing} />
           </div>
         </div>
         <div className="xp-summary">

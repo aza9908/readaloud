@@ -28,8 +28,7 @@ import { isOwnBook } from "@/lib/myBooks";
 import { SHYRAK_COPY } from "./copy";
 import { SKINS, SKIN_PREFIX, type SkinId } from "./drawShyrak";
 import { saveWornSkin } from "./state";
-import { ShyrakSprite } from "./ShyrakSprite";
-import { SHYRAK_ASSETS } from "./assets";
+import { FlamePortrait } from "./FlamePortrait";
 import { CloseX, Coin, CoinPill, GoldButton, Panel, PillTabs } from "./ui";
 import "./market-tales.css";
 
@@ -97,7 +96,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
         {SKINS.map(s => {
           const have = owned.has(s.id), on = skin === s.id;
           return <li key={s.id} className="sh-card" data-on={on || undefined}>
-            <span className="sh-card-art"><SkinPicture id={s.id} /></span>
+            <span className="sh-card-art"><FlamePortrait skin={s.id} /></span>
             <strong>{c.skins[s.id]}</strong>
             <span className="sh-card-sub">{on ? c.skinWorn : c.skinNew}</span>
             {on ? <span className="sh-worn">{c.wearing}</span>
@@ -188,11 +187,4 @@ function Rewards({ uid, profile }: { uid: string; profile: ChildProfile }) {
       </li>)}
     </ul>
   </>;
-}
-
-/** The recorded picture of a flame, or the canvas rig in that colour if the file is missing. */
-function SkinPicture({ id }: { id: SkinId }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? <ShyrakSprite still skin={id} size={160} className="sh-card-sprite" />
-    : <img className="sh-card-skin" src={SHYRAK_ASSETS.skinImage(id)} alt="" width={300} height={300} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }
