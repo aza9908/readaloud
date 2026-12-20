@@ -222,7 +222,7 @@ html[data-shell="shyrak"][data-child]:not(.dark) .hero-rarity[data-rarity="mythi
    The recording (1470×801) is drawn with cover and centred, so on a narrower frame both sides are cut
    equally and Bookser (at 29 % of the clip) slid out on the left: 1180×820 night, and the day look's
    56 vw framed scene everywhere. The clip now anchors further left (--vpx), and the tap target follows. */
-html[data-shell="shyrak"] .shyrak-home { --vpx: .5; --vx0: calc((var(--scene-w) - var(--vs) * 1470) * var(--vpx)); }
+html[data-shell="shyrak"] .shyrak-home { --vpx: .5; }
 html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: calc(var(--vpx) * 100%) 50%; }
 @media (orientation: landscape) and (max-aspect-ratio: 16 / 10) {
   html[data-shell="shyrak"] .shyrak-home { --vpx: .25; }
@@ -231,7 +231,7 @@ html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: calc(v
   html[data-shell="shyrak"][data-child]:not(.dark) .shyrak-home { --vpx: .12; }
 }
 @media (orientation: portrait), (max-width: 559px) {
-  html[data-shell="shyrak"] .shyrak-home { --vpx: 0; --vx0: 0px; }
+  html[data-shell="shyrak"] .shyrak-home { --vpx: 0; }
   html[data-shell="shyrak"] .shyrak-home .sh-scene-media { object-position: 0% 50%; }
 }
 

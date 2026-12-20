@@ -17,30 +17,30 @@ export const levelNotice = {
   }),
 };
 export const gifts = [
-  { level: 2, slot: "charm", id: "bow", ru: "Бантик", kk: "Бантик", en: "Bow tie" },
+  { level: 2, slot: "charm", id: "bow", ru: "Огненный бант", kk: "От бантигі", en: "Flame bow" },
   { level: 3, slot: "glow", id: "stars", ru: "Звёзды", kk: "Жұлдыздар", en: "Stars" },
   { level: 4, slot: "charm", id: "comet", ru: "Комета", kk: "Құйрықты жұлдыз", en: "Comet" },
   { level: 5, slot: "glow", id: "aurora", ru: "Полярное сияние", kk: "Шұғыла", en: "Aurora" },
-  { level: 6, slot: "charm", id: "scarf", ru: "Шарфик", kk: "Мойынорағыш", en: "Scarf" },
+  { level: 6, slot: "charm", id: "scarf", ru: "Лента света", kk: "Нұр таспасы", en: "Light ribbon" },
   { level: 7, slot: "glow", id: "snow", ru: "Снегопад", kk: "Ұлпа қар", en: "Snowfall" },
-  { level: 8, slot: "charm", id: "wings", ru: "Крылья", kk: "Қанат", en: "Wings" },
+  { level: 8, slot: "charm", id: "wings", ru: "Крылья света", kk: "Нұр қанаты", en: "Light wings" },
   { level: 9, slot: "glow", id: "blossom", ru: "Лепестки", kk: "Күлтелер", en: "Petals" },
-  { level: 10, slot: "charm", id: "wreath", ru: "Лавровый венок", kk: "Лавр тәжі", en: "Laurel wreath" },
+  { level: 10, slot: "charm", id: "wreath", ru: "Листья солнца", kk: "Күн жапырағы", en: "Sun leaves" },
   { level: 11, slot: "glow", id: "notes", ru: "Мелодия", kk: "Әуен", en: "Melody" },
   { level: 12, slot: "glow", id: "rainbow", ru: "Радуга", kk: "Кемпірқосақ", en: "Rainbow" },
-  { level: 13, slot: "charm", id: "cat", ru: "Ушки кота", kk: "Мысық құлағы", en: "Cat ears" },
+  { level: 13, slot: "charm", id: "wisps", ru: "Огоньки", kk: "От ұшқыны", en: "Little flames" },
   { level: 14, slot: "glow", id: "fireflies", ru: "Светлячки", kk: "Шамдар", en: "Fireflies" },
-  { level: 15, slot: "charm", id: "headphones", ru: "Наушники", kk: "Құлаққап", en: "Headphones" },
+  { level: 15, slot: "charm", id: "crescent", ru: "Месяц", kk: "Ай орағы", en: "Crescent" },
   { level: 17, slot: "glow", id: "leaves", ru: "Листопад", kk: "Алтын күз", en: "Autumn" },
-  { level: 19, slot: "charm", id: "pirate", ru: "Капитан", kk: "Капитан", en: "Captain" },
+  { level: 19, slot: "charm", id: "polaris", ru: "Полярная звезда", kk: "Темірқазық", en: "North Star" },
   { level: 21, slot: "glow", id: "butterflies", ru: "Бабочки", kk: "Көбелектер", en: "Butterflies" },
-  { level: 23, slot: "charm", id: "dino", ru: "Дино", kk: "Дино", en: "Dino" },
+  { level: 23, slot: "charm", id: "lotus", ru: "Огнецвет", kk: "От гүлі", en: "Fire bloom" },
   { level: 25, slot: "glow", id: "meteor", ru: "Звездопад", kk: "Аққан жұлдыз", en: "Meteors" },
-  { level: 27, slot: "charm", id: "wizard", ru: "Чародей", kk: "Сиқыршы", en: "Wizard" },
+  { level: 27, slot: "charm", id: "orbit", ru: "Созвездие", kk: "Шоқжұлдыз", en: "Star trail" },
   { level: 30, slot: "glow", id: "planets", ru: "Планеты", kk: "Ғаламшарлар", en: "Planets" },
-  { level: 33, slot: "charm", id: "cosmos", ru: "Ракетный ранец", kk: "Зымыран", en: "Jetpack" },
+  { level: 33, slot: "charm", id: "cosmos", ru: "Хвосты комет", kk: "Қос комета", en: "Twin comets" },
   { level: 36, slot: "glow", id: "phoenix", ru: "Феникс", kk: "Самұрық", en: "Phoenix" },
-  { level: 40, slot: "charm", id: "dragon", ru: "Дракон", kk: "Айдаһар", en: "Dragon" },
+  { level: 40, slot: "charm", id: "dragon", ru: "Крылья дракона", kk: "Айдаһар қанаты", en: "Dragon wings" },
   { level: 45, slot: "glow", id: "galaxy", ru: "Галактика", kk: "Құс жолы", en: "Galaxy" },
   { level: 50, slot: "charm", id: "crown", ru: "Корона солнца", kk: "Күн тәжі", en: "Sun crown" },
 ] as const;
@@ -89,9 +89,15 @@ export function wearable(candidate: unknown, level: number): Outfit {
   return result;
 }
 
+// Translate the first collection on read. Keep the same XP gate for each slot.
+const oldCharms = new Map<string, NonNullable<Outfit["charm"]>>([
+  ["cat", "wisps"], ["headphones", "crescent"], ["pirate", "polaris"],
+  ["dino", "lotus"], ["wizard", "orbit"],
+]);
 export function loadWardrobe(profileId: string, level: number) {
   try {
     const stored = JSON.parse(localStorage.getItem(outfitKey(profileId)) ?? "{}");
+    if (typeof stored?.charm === "string") stored.charm = oldCharms.get(stored.charm) ?? stored.charm;
     return {
       outfit: wearable(stored, level),
       seen: Number.isInteger(stored?.seen) && stored.seen > 0 ? Math.min(level, stored.seen) : 1,

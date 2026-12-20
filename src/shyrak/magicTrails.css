@@ -1,26 +1,37 @@
 .magic-trail { pointer-events: none; }
-.xp-sample .magic-trail { width: 93%; }
-.magic-trail .mt-float { filter: drop-shadow(0 1px 1px #46122640); }
-.xp-finery .magic-trail .mt-float { filter: drop-shadow(0 0 1.7px #ffdd927a); }
-.xp-finery .magic-trail[data-kind=fireflies] .mt-float { filter: drop-shadow(0 0 3px #daff57); }
-.xp-finery .magic-trail[data-kind=galaxy] .mt-float { filter: drop-shadow(0 0 2px #ba86ff); }
+.xp-sample .magic-trail { width: 93%; filter: drop-shadow(0 1px 1px #56192340); }
+.xp-finery .mt-twinkle { opacity: .76; }
+.xp-finery .mt-waves { opacity: .68; transform-origin: 50% 10%; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .xp-finery .mt-float { animation: mt-bob 4.8s ease-in-out infinite; }
-  .xp-finery [data-kind=notes] .mt-float { animation-name: mt-song; }
+  .xp-finery .mt-twinkle { animation: mt-glint 4.7s ease-in-out infinite; }
+  .xp-finery .mt-waves { animation: mt-wave 7.2s ease-in-out infinite; }
+  .xp-finery .mt-float { animation: mt-bob 5.6s ease-in-out infinite; }
+  .xp-finery :is([data-kind=notes],[data-kind=stars]) .mt-float { animation-name: mt-song; }
   .xp-finery [data-kind=meteor] .mt-float { animation: mt-shoot 4.4s ease-in-out infinite; }
-  .xp-finery [data-kind=leaves] .mt-float { animation: mt-sway 6.4s ease-in-out infinite; }
+  .xp-finery :is([data-kind=leaves],[data-kind=blossom],[data-kind=snow]) .mt-float { animation: mt-sway 7.2s ease-in-out infinite; }
   .xp-finery [data-kind=phoenix] .mt-float { animation: mt-lift 5s ease-in-out infinite; }
+  .xp-finery :is([data-kind=fireflies],[data-kind=butterflies]) .mt-float { animation: mt-dance 6.6s ease-in-out infinite; }
   .xp-finery .mt-flutter { animation: mt-wings 1.5s ease-in-out infinite; animation-delay: inherit; }
   .xp-finery .mt-light { animation: mt-pulse 2.7s ease-in-out infinite; animation-delay: inherit; }
   .xp-finery .mt-spiral { animation: mt-turn 16s linear infinite; animation-delay: inherit; }
 }
+@keyframes mt-glint {
+  0%,100% { opacity: .19; transform: translateY(3px) scale(.53); }
+  50% { opacity: .99; transform: translateY(-2px) scale(1); }
+}
+@keyframes mt-wave { 50% { opacity: .91; transform: scale(.94,1.1); } }
 @keyframes mt-bob {
   50% { transform: translate(1px,-5px) rotate(7deg); }
 }
+@keyframes mt-dance {
+  26% { transform: translate(4px,-5px) rotate(12deg); }
+  62% { transform: translate(-2px,-9px) rotate(-13deg); }
+  82% { transform: translate(-3px,-4px) rotate(-5deg); }
+}
 @keyframes mt-song {
-  0%,100% { transform: rotate(-10deg); }
-  50% { transform: translateY(-7px) rotate(13deg); }
+  0%,100% { opacity: .75; transform: rotate(-8deg); }
+  50% { opacity: 1; transform: translateY(-7px) rotate(9deg); }
 }
 @keyframes mt-shoot {
   0% { opacity: 0; transform: translate(7px,-6px) scale(.68); }
@@ -28,8 +39,11 @@
   100% { opacity: 0; transform: translate(-9px,8px); }
 }
 @keyframes mt-sway {
-  0%,100% { transform: translate(-3px,-5px) rotate(-14deg); }
-  50% { transform: translate(2px,5px) rotate(20deg); }
+  0% { opacity: 0; transform: translate(-3px,-12px) rotate(-20deg); }
+  26% { opacity: .96; }
+  50% { transform: translate(3px,0) rotate(16deg); }
+  70% { opacity: .91; }
+  100% { opacity: 0; transform: translate(-2px,14px) rotate(41deg); }
 }
 @keyframes mt-lift {
   50% { transform: translateY(-5px) scale(1.1); opacity: .74; }

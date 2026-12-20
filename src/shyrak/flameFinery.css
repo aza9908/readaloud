@@ -12,7 +12,7 @@
 .sh-mascot[data-recorded] > .xp-finery {
   --xp-span: 1.27;
   --xp-centre: 53%;
-  --xp-base: 98%;
+  --xp-base: 94%;
 }
 .sh-mascot:not([data-recorded]) > .bookser:not(.bookser-skin) + .xp-finery {
   --xp-base: 91%;
@@ -30,28 +30,20 @@
   height: auto;
   width: 100%;
 }
-.xp-charm { filter: drop-shadow(0 2px 2px #34143466); }
-.xp-sample .xp-charm[data-kind=comet] { width: 80%; }
-.xp-finery .xp-charm[data-kind=bow] { width: calc(32% * var(--xp-span)); top: var(--xp-base); }
-.xp-finery .xp-charm[data-kind=scarf] { width: calc(58% * var(--xp-span)); top: var(--xp-base); }
-.xp-finery .xp-charm[data-kind=comet] { width: calc(27% * var(--xp-span)); top: 24%; left: 30%; }
-.xp-finery .xp-charm[data-kind=wreath] { width: calc(55% * var(--xp-span)); top: 24%; }
-.xp-finery .xp-charm[data-kind=wings] { width: calc(108% * var(--xp-span)); top: calc(var(--xp-base) - 20%); }
-.xp-finery .xp-aura { width: calc(119% * var(--xp-span)); top: var(--xp-centre); }
-.xp-mote { filter: drop-shadow(0 0 2px currentColor); }
-@media (prefers-reduced-motion: no-preference) {
-  .xp-finery .xp-mote { animation: xp-twinkle 3.8s ease-in-out infinite; }
-  .xp-finery :is([data-kind=snow],[data-kind=blossom]) .xp-mote { animation: xp-drift 5.7s ease-in-out infinite; }
+.xp-charm { filter:drop-shadow(0 1px 1.2px #4218324d); }
+.xp-finery .xp-charm {
+  filter:drop-shadow(0 1px 1px #892b184d) drop-shadow(0 0 3px var(--lit,#ffb753));
 }
-@keyframes xp-twinkle {
-  0%,100% { opacity: .25; transform: translate(0,6px) scale(.7); }
-  50% { opacity: 1; transform: translate(0,-6px) scale(1.15); }
+.xp-sample .xp-charm[data-kind=comet] { width:78%; }
+.xp-finery .xp-charm[data-kind=bow] { width:calc(27% * var(--xp-span)); top:var(--xp-base); }
+.xp-finery .xp-charm[data-kind=scarf] { width:calc(59% * var(--xp-span)); top:var(--xp-base); --lit:#68f6e0; }
+.xp-finery .xp-charm[data-kind=comet] {
+  width:calc(26% * var(--xp-span)); top:27%; left:39%; transform:translate(-50%,-50%) rotate(-8deg);
 }
-@keyframes xp-drift {
-  0% { opacity: 0; transform: translate(0,-13px) rotate(-20deg); }
-  35%,65% { opacity: .95; }
-  100% { opacity: 0; transform: translate(3px,10px) rotate(62deg); }
-}
+.xp-finery .xp-charm[data-kind=wreath] { width:calc(44% * var(--xp-span)); top:27%; }
+.xp-finery .xp-charm[data-kind=wings] { width:calc(107% * var(--xp-span)); top:64%; --lit:#9cbfff; }
+.sh-mascot[data-recorded] .xp-charm[data-kind=wings] { top:74%; }
+.xp-finery .xp-aura { width:calc(119% * var(--xp-span)); top:var(--xp-centre); }
 
 /* The small present occupies the space beside the rank ribbon, never its text. */
 button.sh-level {

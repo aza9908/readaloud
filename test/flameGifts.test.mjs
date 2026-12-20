@@ -64,3 +64,22 @@ test("the collection progresses from first steps to a long-term reading goal wit
   assert.deepEqual(wearable(outfit, 50), outfit);
   assert.equal(xpNeeded(50, 0), 24990);
 });
+
+test("saved headgear becomes light charms at the original levels without changing the glow or seen level", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const replacements = [
+    ["cat", "wisps", 13], ["headphones", "crescent", 15], ["pirate", "polaris", 19],
+    ["dino", "lotus", 23], ["wizard", "orbit", 27],
+  ];
+  try {
+    for (const [old, charm, level] of replacements) {
+      const entry = JSON.stringify({ charm: old, glow: "snow", seen: 9 });
+      Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => entry } });
+      assert.deepEqual(loadWardrobe("a", level), { outfit: { charm, glow: "snow" }, seen: 9 });
+      assert.deepEqual(loadWardrobe("a", level - 1), { outfit: { glow: "snow" }, seen: 9 });
+    }
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  }
+});
