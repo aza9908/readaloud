@@ -156,6 +156,7 @@ export class VerifiedReadingCursor {
   private russianPage = false;
   private englishPage = false;
   private kazakhPage = false;
+  private localizeBookser = false;
   private get tracksAttempts() { return this.russianPage || this.kazakhPage; }
   private phrase?: { start: number; tokens: number; resumed?: boolean };
 
@@ -193,9 +194,8 @@ export class VerifiedReadingCursor {
   setPage(words: string[], start = 0, language?: Language) {
     this.words = words;
     this.englishPage = language === "en";
-    // Bookser is printed in Latin script even in a Cyrillic sentence.
-    this.parts = words.map(word => lexicalParts(language === "ru" || language === "kk"
-      ? word.replace(/\bBookser\b/giu, "Буксер") : word));
+    this.localizeBookser = language === "ru" || language === "kk";
+    this.parts = words.map(word => this.readingParts(word));
     this.pageWords = new Set(words.flatMap(word => [foldWord(word), ...word.split(/[-‐‑]/u).map(foldWord)]).filter(Boolean));
     const text = words.join(" ").toLowerCase();
     this.kazakhPage = language ? language === "kk" : /[әғқңөұүһі]/u.test(text);
@@ -403,9 +403,18 @@ export class VerifiedReadingCursor {
     return { offset: found[0].at, word: found[0].word, skipped };
   }
 
+  // In Cyrillic sentences the recognizer may return either script for the
+  // printed name. Apply the same exact-token rule to the page and transcript.
+  private readingParts(word: string) {
+    const parts = lexicalParts(word);
+    return this.localizeBookser && parts.includes("bookser")
+      ? parts.map(part => part === "bookser" ? "буксер" : part)
+      : parts;
+  }
+
   private heardTokens(text: string | string[]) {
     return (Array.isArray(text) ? text : text.trim().split(/\s+/u))
-      .flatMap(word => word === UNKNOWN_WORD ? [word] : lexicalParts(word))
+      .flatMap(word => word === UNKNOWN_WORD ? [word] : this.readingParts(word))
       .map(word => word === UNKNOWN_WORD ? word : screenProfanity(word, this.pageWords));
   }
 

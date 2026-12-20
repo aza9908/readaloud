@@ -9,6 +9,82 @@ import { ReadingAudio } from "../src/lib/readingAudio.ts";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
 import { hasWordSound } from "../src/lib/readingAttempt.ts";
 
+for (const hz of [60, 90, 120]) for (const verified of [false, true])
+test("guarded catch-up uses the first legal frame, " + hz + " Hz · verified " + verified, () => {
+  const audit = new CursorAuditor();
+  const motion = new ReadingMotion(audit);
+  motion.reset(0, Array.from({length: 20}, (_, i) => "слово" + i));
+  motion.aim(1, 1, 20);
+  assert.equal(motion.step(0), 1);
+  motion.aim(9, 1, 20);
+  if (verified) motion.aim(9, 9, 20); // the partial becomes final with an unchanged goal
+  const reached = [];
+  for (let frame = 0; frame < hz && motion.pending; frame++) {
+    const index = motion.index;
+    const after = motion.step(400 + frame * 1000 / hz);
+    if (after !== index) {
+      assert.equal(after, index + 1);
+      reached.push(frame);
+    }
+  }
+  // The old pacing remains exact for a speculative target. Only the six
+  // interior transitions may speed up, and the last always has a 60 ms floor.
+  const first = Math.ceil(80 * hz / 1000);
+  const gap = Math.ceil(59.99 * hz / 1000);
+  const fast = Math.ceil(48 * hz / 1000);
+  if (verified) {
+    assert.deepEqual(reached, [0,fast,2*fast,3*fast,4*fast,5*fast,6*fast,6*fast+gap]);
+    assert.ok(reached.at(-1)*1000/hz <= 420);
+  } else assert.deepEqual(reached, [0, ...Array.from({length: 7}, (_, n) => first + n * gap)]);
+  assert.equal(audit.counts.invalidMoves, 0);
+  assert.equal(audit.counts.earlyPaints, 0);
+});
+
+test("verified pacing is revoked on correction, page reset and a punctuation-only backlog", () => {
+  const audit = new CursorAuditor();
+  const motion = new ReadingMotion(audit);
+  motion.reset(0, Array(20).fill("word"));
+  motion.aim(10, 9, 20);
+  assert.equal(audit.minPaintGapMs, 59.99);
+  motion.step(0);
+  assert.equal(audit.minPaintGapMs, 48);
+  assert.equal(audit.allowPaint(2, 47.99), false);
+  assert.equal(audit.allowPaint(5, 50), false);
+  motion.aim(10, 2, 20);
+  assert.equal(audit.minPaintGapMs, 59.99);
+  assert.equal(motion.step(50), 1);
+  motion.aim(10, 9, 20);
+  motion.reset(0, ["a", "—", "—", "—", "—", "—", "—", "b", "c"]);
+  motion.aim(9, 9, 9);
+  motion.step(350);
+  assert.equal(audit.minPaintGapMs, 59.99);
+  assert.equal(audit.catchingUp, false);
+});
+
+test("a long pause still eases the first two transitions even when fully verified", () => {
+  const motion = new ReadingMotion(new CursorAuditor());
+  motion.reset(0,Array(12).fill("слово"));
+  motion.aim(1,1,12);
+  motion.step(0);
+  motion.aim(9,9,12);
+  assert.deepEqual([800,880,890,960,970,1020].map(t=>motion.step(t)),[2,2,3,3,4,5]);
+});
+
+test("veto categorizes early requests separately and never consumes their word", () => {
+  const audit = new CursorAuditor();
+  audit.resetDisplay(0);
+  assert.ok(audit.allowPaint(1, 0));
+  assert.equal(audit.allowPaint(2, 45), false);
+  assert.equal(audit.counts.earlyPaints, 1);
+  assert.equal(audit.counts.invalidMoves, 0);
+  assert.equal(audit.allowPaint(3, 50), false);
+  assert.equal(audit.allowPaint(2, NaN), false);
+  assert.equal(audit.counts.invalidMoves, 2);
+  assert.equal(audit.allowPaint(2, 59.99), true);
+  assert.equal(audit.allowPaint(1, 200), false);
+  assert.equal(audit.allowPaint(3, 200), true);
+});
+
 for (const [language, text] of [["ru","мама мыла раму"], ["kk","қоңыр қаз ұшты"], ["en","a little kitten"]]) {
   test(language + " • silent or stale streaming packets cannot move the highlight or grant credit", () => {
     const cursor = new VerifiedReadingCursor();

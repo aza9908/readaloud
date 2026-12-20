@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
+import { renderToStaticMarkup } from "react-dom/server";
 import { transform } from "esbuild";
 import { openDatabase, createStore, RequestError } from "../server/store.mjs";
 import * as match from "../src/arena/match.ts";
+import { arenaCopy } from "../src/arena/arenaCopy.ts";
 
-const { MatchClosed, standings, matchMinutes } = match;
+const { MatchClosed, InviteTooLate, standings, matchMinutes, joinReserveMs } = match;
 const first = { accuracy: 96, wpm: 84, retell: 33 };
 const second = { accuracy: 88, wpm: 72, retell: 67 };
 const score = value => ({ type: "score", score: value });
@@ -14,6 +17,15 @@ const compile = file => transform(readFileSync(new URL("../src/" + file + ".ts",
   { loader: "ts", format: "cjs" }).then(result => result.code);
 const storeCode = await compile("lib/bookserStore");
 const inviteCode = await compile("arena/invite");
+const nodeRequire = createRequire(import.meta.url);
+const clockCode = await transform(
+  readFileSync(new URL("../src/pages/ReadingArena.tsx", import.meta.url), "utf8") + "\nexport {RoomClock};",
+  { loader: "tsx", format: "cjs", jsx: "automatic" });
+const clockModule = { exports: {} };
+const clockImports = { react: nodeRequire("react"), "react/jsx-runtime": nodeRequire("react/jsx-runtime"),
+  "lucide-react": nodeRequire("lucide-react"), "@/arena/match": match };
+runInNewContext(clockCode.code, { module: clockModule, require: id => clockImports[id] ?? {},
+  Date: { now: () => 0 } });
 
 // Separate browser contexts and user sessions. Only the transport is substituted.
 // The real Bookser transaction retry loop, snapshot poller and SQLite store run here.
@@ -161,9 +173,9 @@ test("two devices • expired invitations, watches and scores are rejected at th
   const { a, b, c, rows } = arena(t);
   const { ticket: host, room } = await a.connect("kk");
   assert.equal(room.until, Date.now() + matchMinutes * 60000);
-  t.mock.timers.tick(matchMinutes * 60000 - 1);
+  t.mock.timers.tick(matchMinutes * 60000 - joinReserveMs);
   const { ticket: guest } = await b.connect("en", host.code);
-  t.mock.timers.tick(1);
+  t.mock.timers.tick(joinReserveMs);
   await assert.rejects(a.send(host, score(first)), MatchClosed);
   await assert.rejects(c.connect("en", host.code), MatchClosed);
   assert.deepEqual(await b.observe(guest).next(), { closed: true });
@@ -172,6 +184,76 @@ test("two devices • expired invitations, watches and scores are rejected at th
   assert.equal(await b.send(guest, { type: "leave" }), null);
   assert.deepEqual(rows(), []);
 });
+
+for (const lang of ["ru", "kk", "en"]) {
+  test(lang + " • timer is localized, old codes disappear and paired readers keep their round", () => {
+    const c = arenaCopy[lang];
+    const clock = (until, paired = false) => renderToStaticMarkup(
+      clockImports.react.createElement(clockModule.exports.RoomClock, {
+        room: { lang, until, seats: ["host", paired ? "friend" : null] },
+        ticket: { code: "sample-invitation" }, c, saving: false, renew: () => {},
+      }));
+    const fresh = clock(matchMinutes * 60000);
+    assert.ok(fresh.includes(c.timeLeft));
+    assert.match(fresh, /role="timer"[^>]*>20:00</);
+    assert.ok(clock(joinReserveMs).includes("sample-invitation"));
+    const late = clock(joinReserveMs - 1000);
+    assert.match(late, /role="timer"[^>]*>1:59</);
+    assert.ok(late.includes(c.newCode) && late.includes(c.tooLate));
+    assert.ok(!late.includes("sample-invitation"));
+    const playing = clock(1, true);
+    assert.match(playing, /role="timer"[^>]*>0:01</);
+    assert.ok(!playing.includes(c.newCode) && !playing.includes("sample-invitation"));
+  });
+
+  test(lang + " • only a fresh code can start a new round once less than two minutes remain", async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const { a, b, rows } = arena(t);
+    const { ticket: host, room } = await a.connect(lang);
+    const revision = rows()[0].revision;
+    assert.equal(joinReserveMs, 120000);
+    assert.equal(room.until - Date.now(), 20 * 60000);
+    t.mock.timers.tick(matchMinutes * 60000 - joinReserveMs + 1);
+    await assert.rejects(b.connect(lang, host.code), InviteTooLate);
+    t.mock.timers.tick(joinReserveMs - 2);
+    await assert.rejects(b.connect(lang, host.code), InviteTooLate);
+    assert.equal(rows()[0].revision, revision);
+    assert.equal(await a.send(host, { type: "retire" }), null);
+    assert.deepEqual(rows(), []);
+    const fresh = await a.connect(lang);
+    assert.notEqual(fresh.ticket.code, host.code);
+    assert.equal(fresh.room.until - Date.now(), 20 * 60000);
+    await assert.rejects(b.connect(lang, host.code), MatchClosed);
+    assert.equal((await b.connect(lang, fresh.ticket.code)).room.lang, lang);
+    assert.equal(await a.send(fresh.ticket, { type: "leave" }), null);
+    for (const key of ["timeLeft", "newCode", "tooLate"]) {
+      assert.ok(arenaCopy[lang][key].trim().length > 0);
+      assert.equal(new Set(Object.values(arenaCopy).map(copy => copy[key])).size, 3);
+    }
+  });
+
+  test(lang + " • a valid pair keeps playing inside the reserve despite a stale renewal tap", async t => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const { a, b, rows } = arena(t);
+    const { ticket: host, room } = await a.connect(lang);
+    t.mock.timers.tick(matchMinutes * 60000 - joinReserveMs);
+    const { ticket: guest } = await b.connect(lang, host.code);
+    const revision = rows()[0].revision;
+    t.mock.timers.tick(joinReserveMs - 1);
+    const kept = await a.send(host, { type: "retire" });
+    assert.equal(kept.until, room.until);
+    assert.equal(kept.seats[1], guest.id);
+    assert.equal((await b.send(guest, { type: "join" })).until, room.until);
+    assert.equal(rows()[0].revision, revision);
+    await assert.rejects(b.send(guest, { type: "retire" }), MatchClosed);
+    await a.send(host, score(first));
+    assert.deepEqual(structuredClone((await b.send(guest, score(second))).scores), [first, second]);
+    t.mock.timers.tick(1);
+    await assert.rejects(a.send(host, { type: "seen" }), MatchClosed);
+    assert.equal(await b.send(guest, { type: "leave" }), null);
+    assert.deepEqual(rows(), []);
+  });
+}
 
 test("stars • tied skills shared, speed only at 80% or better for both players", () => {
   assert.deepEqual(standings([first, second]), { pace: true, winners: [1, 1, -1], stars: [2, 1] });

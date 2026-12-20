@@ -344,3 +344,26 @@ test("a confirmed Russian prefix can keep a unique final phrase without paying f
   ambiguous.confirm(prefix + " и", false, true);
   assert.equal(ambiguous.confirm(prefix + " и " + ending).advanced, 0);
 });
+
+for (const [lang, phrase] of [
+  ["ru", "Привет! Я Bookser твой помощник"],
+  ["kk", "Сәлем! Мен Bookser сенің көмекшіңмін"],
+  ["en", "Hello! I'm Bookser your helper"],
+]) {
+  test(`Bookser in a ${lang} passage accepts an exact transcript without stalling or skipping`, () => {
+    const page = phrase.split(" ");
+    const c = new VerifiedReadingCursor();
+    for (const name of lang === "en" ? ["bookser"] : ["bookser", "Буксер"]) {
+      c.setPage(page, 0, lang);
+      const result = c.confirm(phrase.replace("Bookser", name));
+      assert.equal(result.matched, page.length);
+      assert.deepEqual(result.skipped, []);
+      assert.ok(c.isPageComplete);
+    }
+    for (const other of ["", "boxer", "bookstore", "[unk]", ...(lang === "en" ? ["буксер"] : [])]) {
+      c.setPage(page, 2, lang);
+      assert.equal(c.confirm(other).matched, 0);
+      assert.equal(c.cursor, 2);
+    }
+  });
+}

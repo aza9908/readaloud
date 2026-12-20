@@ -21,6 +21,7 @@ export interface SceneMedia { uhd: string[]; hq: string[]; lite: string[]; poste
 const revision = (name: string) => isNativeApp ? ""
   : name === "scene-forest" ? "?v=glow8"
   : name === "intro-story" ? "?v=story14c"
+  : name === "narration-ru" ? "?v=voice-ru-9cad0768"
   : name === "narration" ? "?v=voice15a" : "";
 const scene = (name: string, still = name): SceneMedia => ({
   uhd: [BASE + name + "-2160-hevc.mp4" + revision(name)],
@@ -35,7 +36,7 @@ export const SHYRAK_ASSETS = {
   forest: scene("scene-forest"),
   /** The same picture timeline is shared by three complete, local narration tracks. */
   story: scene("intro-story", "intro-1"),
-  narration: (lang: "ru" | "kk" | "en") => BASE + "intro-story-" + lang + ".m4a" + revision("narration"),
+  narration: (lang: "ru" | "kk" | "en") => BASE + "intro-story-" + lang + ".m4a" + revision(lang === "ru" ? "narration-ru" : "narration"),
   /** Per-chapter posters for reduced motion, buffering or a missing decoder. */
   intro: [1, 2, 3, 4].map(n => scene("intro-" + n)),
   /** Intro line 5: the owner's screenshot 02 (Bookser at the moonlit window), a still. */
