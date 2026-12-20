@@ -3,6 +3,29 @@ import timing from "./introTiming.json";
 
 export const boundaries = timing.boundaries;
 export const durationMs = boundaries[boundaries.length - 1];
+export const introExitMs = 520;
+
+// Finish only in the foreground. The CSS transition may have already completed
+// while iOS suspended the web view, so never add a second wait on return.
+export function scheduleIntroExit(complete: () => void) {
+  const deadline = performance.now() + introExitMs;
+  let timer: number | undefined;
+  function cancel() {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", schedule);
+  }
+  function schedule() {
+    window.clearTimeout(timer);
+    if (!document.hidden) timer = window.setTimeout(() => {
+      if (document.hidden) return;
+      cancel();
+      complete();
+    }, Math.max(0, deadline - performance.now()));
+  }
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+  return cancel;
+}
 
 // Horizontal centre of each shot when a portrait display crops the film.
 // Ease across the cut itself, including the 40-frame dissolve into the house.
@@ -17,6 +40,36 @@ export function introFocus(ms: number) {
     return focus[i - 1] + (focus[i] - focus[i - 1]) * t * t * (3 - 2 * t);
   }
   return focus[focus.length - 1];
+}
+
+// The last shot is a tighter crop than the still used when decoding fails.
+// Project the measured flame centre using object-fit: cover, including the
+// horizontal pan on tall displays and vertical crop on wide ones.
+export function introLightBounds(width: number, height: number, poster: boolean) {
+  const aspect = poster ? 1920 / 1046 : 16 / 9;
+  const h = Math.max(height, width / aspect);
+  const w = h * aspect;
+  return {
+    x: (width - w) * introFocus(durationMs) / 100 + w * (poster ? .288 : .431),
+    y: (height - h) / 2 + h * (poster ? .489 : .398),
+    size: h * (poster ? .71 : 1.04),
+  };
+}
+
+// In Kazakh the verb comes after "your voice". Follow word cues, not a
+// free-running animation, so pausing, audio buffering and seeking stay exact.
+const beats = { ru: [1, 5], kk: [3, 4], en: [1, 5] };
+export function introLight(language: Language, ms: number) {
+  const words = timing.words[language][5];
+  const [grow, read] = beats[language];
+  const rise = (start: number, end: number) => {
+    const t = Math.max(0, Math.min(1, (ms - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  };
+  return .32 * rise(words[grow] - 120, words[grow] + 400)
+    - .16 * rise(words[read] - 420, words[read])
+    + .28 * rise(words[read], words[read + 1] + 120)
+    + .56 * rise(words[words.length - 2] - 100, words[words.length - 1] + 160);
 }
 
 export function captionAt(language: Language, ms: number) {

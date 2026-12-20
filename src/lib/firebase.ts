@@ -43,6 +43,10 @@ function activeSlot(): string {
   return defaultSlot;
 }
 export const app = familyApp(activeSlot());
+export const restoredKey = "bookser.local-session-migrated";
+function hasMigrated() {
+  try { return localStorage.getItem(restoredKey) === "1"; } catch { return false; }
+}
 // Safari and mobile getAuth() wait for the provider iframe before reading
 // persisted users. A VPS family only needs persistence for one-time migration.
 // Keep Firebase's full web storage hierarchy for older guest accounts.
@@ -50,6 +54,9 @@ export function familyAuth(slot: string) {
   const family = familyApp(slot);
   if (isNativeApp) return initializeAuth(family, { persistence: indexedDBLocalPersistence });
   if (!LOCAL_DATA || LEGACY_HOST || config.projectId === "demo-bookser") return getAuth(family);
+  // After migration the server cookie is authoritative. Reopening a stale
+  // Firebase identity would also start an unnecessary account refresh.
+  if (hasMigrated()) return initializeAuth(family, { persistence: inMemoryPersistence });
   return initializeAuth(family, {
     persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
   });
@@ -62,7 +69,7 @@ if (import.meta.env.VITE_FIREBASE_PROJECT_ID === "demo-bookser") {
 export const db = getFirestore(app);
 export const googleProvider = new GoogleAuthProvider();
 
-export function googleSignInAuth() {
+export function googleSignInAuth(returningFromRedirect = false) {
   const name = "bookser-google-sign-in";
   const existing = getApps().find(candidate => candidate.name === name);
   if (existing) return getAuth(existing);
@@ -70,9 +77,11 @@ export function googleSignInAuth() {
   // Native sheets only need this temporary user until the server exchange.
   // The durable iOS session lives in Preferences, independent of WebKit's DB.
   if (isNativeApp) return initializeAuth(helper, { persistence: inMemoryPersistence });
-  // The production website uses direct credentials. Registering the popup
-  // resolver here would eagerly start Firebase's auth iframe on mobile.
-  if (directWebSignIn) return initializeAuth(helper, { persistence: browserSessionPersistence });
+  // The production site exchanges a fresh credential on this page. Only
+  // a callback started by an older version needs session persistence.
+  if (directWebSignIn) return initializeAuth(helper, {
+    persistence: returningFromRedirect ? browserSessionPersistence : inMemoryPersistence,
+  });
   // This temporary web identity only lives through the popup/redirect.
   // Its sign-in must not queue behind a blocked legacy IndexedDB upgrade.
   return initializeAuth(helper, {

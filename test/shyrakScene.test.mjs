@@ -137,7 +137,7 @@ test("all forest clips have one 8.2 second turn, with matching poster revisions"
 // Media clocks are in milliseconds. Assert that what we ship still matches all
 // six captions, even if one language's copy changes independently of the film.
 import { SHYRAK_COPY } from "../src/shyrak/copy.ts";
-import { boundaries, durationMs, captionAt, introFocus } from "../src/shyrak/introTimeline.ts";
+import { boundaries, durationMs, captionAt, introFocus, introLight, introLightBounds, introExitMs, scheduleIntroExit } from "../src/shyrak/introTimeline.ts";
 import { prepareIntro } from "../scripts/shyrak-media/prepare-intro.mjs";
 import { fileURLToPath } from "node:url";
 test("portrait framing eases through the grandmother dissolve without jumping at caption changes", () => {
@@ -152,6 +152,78 @@ test("portrait framing eases through the grandmother dissolve without jumping at
   }
 });
 const timeline = JSON.parse(readFileSync(new URL("../src/shyrak/introTiming.json", import.meta.url)));
+test("the light stays on the flame after cover cropping, including the wider fallback poster", () => {
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < .001);
+  for (const [width, height] of [[390, 460], [768, 635], [1280, 720], [844, 390]]) {
+    for (const poster of [false, true]) {
+      const [w, h, cx, cy] = poster ? [1920, 1046, .288, .489] : [1280, 720, .431, .398];
+      const scale = Math.max(width / w, height / h);
+      const { x, y, size } = introLightBounds(width, height, poster);
+      close((x + (w * scale - width) * .39) / scale / w, cx);
+      close((y + (h * scale - height) * .5) / scale / h, cy);
+      assert.ok(x > 0 && x < width && y > 0 && y < height);
+      assert.ok(size > 0 && size < 1.1 * h * scale);
+    }
+  }
+});
+test("the final glow follows each voice, holds through the last word and rewinds without a timer", () => {
+  assert.ok(introExitMs >= 400 && introExitMs <= 600);
+  for (const lang of ["ru", "kk", "en"]) {
+    const times = timeline.words[lang][5];
+    const read = times[lang === "kk" ? 4 : 5];
+    const [lead, final] = times.slice(-2);
+    const light = ms => introLight(lang, ms);
+    assert.equal(light(boundaries[5] + 600), 0);
+    assert.ok(light(read) > 0 && light(read) < light(read - 450));
+    assert.ok(light(lead) < light(final) && light(final) > .8);
+    assert.equal(light(durationMs), 1);
+    assert.equal(light(0), 0);
+    for (let t = boundaries[5]; t <= durationMs; t += 16) {
+      assert.ok(light(t) >= 0 && light(t) <= 1);
+      assert.ok(Math.abs(light(t + 16) - light(t)) < .05);
+    }
+  }
+});
+test("backgrounding, restart and unmount cannot complete a cancelled intro or double its exit time", t => {
+  const doc = new EventTarget(), pending = new Map();
+  let now = 0, next = 0, visits = 0;
+  const win = {
+    setTimeout(fn, wait) { pending.set(++next, { fn, wait }); return next; },
+    clearTimeout(id) { pending.delete(id); },
+  };
+  for (const [key, value] of Object.entries({ window: win, document: doc, performance: { now: () => now } })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
+  }
+  function background(hidden) {
+    doc.hidden = hidden;
+    doc.dispatchEvent(new Event("visibilitychange"));
+  }
+  const stop = scheduleIntroExit(() => visits++);
+  assert.equal(pending.get(next).wait, introExitMs);
+  now += 120;
+  background(true);
+  assert.equal(pending.size, 0);
+  background(false);
+  assert.equal(pending.get(next).wait, introExitMs - 120);
+  stop();
+  background(true);
+  background(false);
+  assert.equal(pending.size, 0);
+  scheduleIntroExit(() => visits++);
+  background(true);
+  now += 5000;
+  assert.equal(pending.size, 0);
+  assert.equal(visits, 0);
+  background(false);
+  assert.equal(pending.get(next).wait, 0);
+  pending.get(next).fn();
+  background(true);
+  background(false);
+  assert.equal(pending.size, 0);
+  assert.equal(visits, 1);
+});
 const asset = url => readFileSync(new URL("../public"+url.split("?")[0], import.meta.url));
 function movieClock(file) {
   const i = file.indexOf("mvhd");
@@ -162,7 +234,7 @@ function movieClock(file) {
 for (const lang of ["ru","kk","en"]) {
   test("every word in the six intro scenes follows the complete narration and music track in "+lang, () => {
     const url = SHYRAK_ASSETS.narration(lang);
-    assert.match(url, /\.m4a\?v=voice14b$/);
+    assert.match(url, /\.m4a\?v=voice15a$/);
     assert.notEqual(url.split("?")[1], SHYRAK_ASSETS.story.hq[0].split("?")[1]);
     const audio = asset(url);
     assert.ok(audio.includes("mp4a") && Math.abs(movieClock(audio)-durationMs)<50);

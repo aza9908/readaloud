@@ -143,7 +143,7 @@ test("parallel persistence reads preserve both guest families and the redirected
     [main]: { user:user("one"), ready:a.promise }, [other]: { user:user("two"), ready:b.promise },
   } });
   f.view();
-  assert.deepEqual(f.calls, ["ready:" + main, "ready:" + other, "session"]);
+  assert.deepEqual(f.calls, ["ready:" + main, "ready:" + other, "session", "redirect"]);
   assert.ok(f.auths.has(helper));
   assert.equal(f.values.get(redirect), "1");
   f.session.resolve();
@@ -179,7 +179,7 @@ test("native iOS, migrated sessions and the legacy host do not warm a second pro
       f.firebase.prepareWebSignIn();
       assert.equal(f.auths.get(main).opts.persistence,"db");
       assert.equal(f.auths.has(helper),false);
-    }
+    } else assert.equal(f.auths.get(main).opts.persistence, "ram", "do not reopen migrated Firebase users");
   }
   const f = fixture({ legacy:true });
   f.firebase.prepareWebSignIn();
@@ -330,6 +330,7 @@ test("production uses direct Google and Apple credentials without a Firebase pop
       signIn: async (auth, name) => {
         assert.equal(name, provider);
         assert.equal(auth.opts.popupRedirectResolver, undefined);
+        assert.equal(auth.opts.persistence, "ram");
         return { user: user("parent") };
       },
     });
@@ -344,6 +345,79 @@ test("production uses direct Google and Apple credentials without a Firebase pop
     assert.equal(f.view().user.uid, "parent");
     assert.deepEqual(f.view().families.map(x => x.uid), ["guest", "parent"]);
   }
+});
+
+test("direct pickers start on the tap, while the initial read and proof can finish in either order", async () => {
+  for (const native of [true, false]) for (const provider of ["google", "apple"]) for (const readFirst of [true, false]) {
+    const proof = Promise.withResolvers(), actions = [];
+    const f = fixture({ active: { uid: "previous", isAnonymous: false }, migrated: true, native, direct: !native,
+      signIn: (_auth, name) => { actions.push(name); return proof.promise; } });
+    f.view();
+    assert.equal(f.view().providerBusy, false);
+    const login = f.view().login(provider);
+    assert.deepEqual(actions, [provider], "the account picker runs in the tap handler");
+    assert.equal(f.view().providerBusy, true);
+    await f.view().login(provider);
+    await f.view().loginAsGuest();
+    assert.equal(actions.length, 1);
+    const choose = () => proof.resolve({ user: user("chosen") });
+    if (readFirst) f.session.resolve(); else choose();
+    await tick();
+    assert.equal(f.view().user, null);
+    assert.equal(f.view().families.length, 0);
+    assert.deepEqual(f.calls, ["session"], "no guest creation or overlapping token writes");
+    if (readFirst) choose(); else f.session.resolve();
+    await login;
+    assert.deepEqual(f.calls, ["session", "exchange:chosen", "chosen:" + provider]);
+    assert.equal(f.view().user.uid, "chosen");
+    assert.equal(f.view().providerBusy, false);
+  }
+});
+
+test("cancelling during restore only reveals a family after server confirmation", async () => {
+  for (const readFirst of [false, true]) {
+    const choice = Promise.withResolvers();
+    const f = fixture({ active: { uid: "verified", isAnonymous: true }, direct: true, migrated: true,
+      signIn: () => choice.promise });
+    const login = f.view().login("google");
+    if (readFirst) { f.session.resolve(); await tick(); }
+    assert.equal(f.view().user, null);
+    choice.reject({ code: "auth/user-cancelled" });
+    await login;
+    if (!readFirst) {
+      assert.equal(f.view().user, null);
+      assert.equal(f.view().loading, true);
+      f.session.resolve(); await tick();
+    }
+    assert.deepEqual(f.calls, ["session"]);
+    assert.equal(f.view().user.uid, "verified");
+    assert.equal(f.view().providerBusy, false);
+  }
+});
+
+test("a failed initial lookup cannot authorize or exchange a concurrent proof and retry remains available", async () => {
+  const f = fixture({ direct: true, migrated: true, signIn: async () => ({ user: user("parent") }) });
+  const login = f.view().login("google");
+  f.session.reject(new Error("offline"));
+  await login;
+  assert.equal(f.view().user, null);
+  assert.equal(f.view().providerBusy, false);
+  assert.deepEqual(f.calls, ["session"]);
+  await f.view().login("google");
+  assert.equal(f.view().user.uid, "parent");
+});
+
+test("an older redirect gets a head start, but the server read still precedes every exchange", async () => {
+  const f = fixture({ direct: true, migrated: true, returning: "google", result: { user: user("new"), providerId: "google.com" } });
+  f.view(); await tick();
+  assert.equal(f.view().providerBusy, true);
+  assert.equal(f.auths.get(helper).opts.persistence, "session");
+  await f.view().login("apple");
+  assert.deepEqual(f.calls, ["session", "redirect"]);
+  assert.equal(f.view().user, null);
+  f.session.resolve(); await tick(); await tick();
+  assert.deepEqual(f.calls, ["session", "redirect", "exchange:new", "new:google"]);
+  assert.equal(f.view().user.uid, "new");
 });
 
 test("a cancelled direct sign-in never exchanges a proof or falls back to the Firebase loading page", async () => {

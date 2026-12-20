@@ -54,8 +54,10 @@ const labels = {
 
 export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
-  // A second sign-in must not replace a session being restored.
+  // The direct account picker can start while Bookser checks the session.
+  // Guest creation and redirects still wait for that check.
   const busy = auth.loading || auth.busy;
+  const providerBusy = "providerBusy" in auth ? auth.providerBusy : busy;
   const apple = useAppleSignIn();
   const { language, setLanguage, effects, spoken } = useGuidePreferences();
   const voice = useGuideVoice();
@@ -198,20 +200,20 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
               <p>{lines[language].intro}</p>
             </details>
           </> : <>
-            <div className="guide-welcome-buttons sign-in-stack" aria-busy={busy}>
+            <div className="guide-welcome-buttons sign-in-stack" aria-busy={providerBusy}>
               <button type="button" className="sign-in-provider guide-replay" disabled={busy} onClick={replay}>
                 <span aria-hidden="true"><Play size={16} fill="currentColor" /></span>{c.replay}
               </button>
               {isNativeApp
                 ? <>
-                  <ProviderButtons apple language={language} busy={busy} login={login} primary />
+                  <ProviderButtons apple language={language} busy={providerBusy} login={login} primary />
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
                   <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
                 </>
                 : <>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}
-                  {apple ? <ProviderButtons apple={apple} language={language} busy={busy} login={login} primary />
-                    : <button className="world-primary" data-primary disabled={busy} onClick={() => void login("google")}>{PROFILE_COPY[language].google}</button>}
+                  {apple ? <ProviderButtons apple={apple} language={language} busy={providerBusy} login={login} primary />
+                    : <button className="world-primary" data-primary disabled={providerBusy} onClick={() => void login("google")}>{PROFILE_COPY[language].google}</button>}
                   <TelegramButton language={language} busy={busy} login={login} />
                   {!apple && <AppleAppHint language={language} />}
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>

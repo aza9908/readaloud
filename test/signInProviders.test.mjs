@@ -397,6 +397,15 @@ test("the full-size intro leads the welcome buttons, with Apple before Google on
       assert.match(html,/guide-replay.*world-primary[^>]*data-primary.*sign-in-telegram.*sign-in-guest/s);
     }
     assert.doesNotMatch(html,/sign-in-progress|shyraq-listen-hero|disabled=""/);
+    const restoring = renderToStaticMarkup(createElement(Page,{ auth:{ loading:true, busy:false, providerBusy:false } }));
+    if (native) {
+      assert.doesNotMatch(restoring,/sign-in-(apple|google)[^>]*disabled/);
+      assert.match(restoring,/world-primary[^>]*disabled/);
+    } else {
+      assert.doesNotMatch(restoring,/world-primary[^>]*disabled/);
+      assert.match(restoring,/sign-in-guest[^>]*disabled/);
+      assert.match(restoring,/sign-in-telegram[^>]*disabled/);
+    }
     const pending = renderToStaticMarkup(createElement(Page,{ auth:{ loading:false, busy:true, signingIn:true } }));
     assert.doesNotMatch(pending,/sign-in-progress/);
     assert.match(pending,/guide-replay[^>]*disabled/);

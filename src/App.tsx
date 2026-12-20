@@ -98,7 +98,8 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
   // Keep the ordinary welcome screen mounted during sign-in. Deep links
   // show only public chrome until the account and entitlement are known.
   const pending = loading || !!destination || access === "checking";
-  if (pending && (user || destination || window.location.pathname !== "/")) return <ReaderWelcome />;
+  const atWelcome = window.location.pathname === "/" || (isIOSApp && window.location.pathname === "/index.html");
+  if (pending && (user || destination || !atWelcome)) return <ReaderWelcome />;
 
   if (!pending && window.location.pathname === transferPath && [bookserOrigin, "https://" + oldBookserHost].includes(window.location.origin)) {
     return LOCAL_DATA ? <LocalGuestTransferPage /> : <GuestTransferPage user={user} />;

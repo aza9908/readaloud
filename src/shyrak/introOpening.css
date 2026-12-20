@@ -18,6 +18,29 @@
   object-fit: fill;
   filter: brightness(1.28) contrast(.94);
 }
+/* The light sits over the film, below the readability scrim and controls.
+   Its centre stays clear so the pupils and highlights retain their contrast. */
+.sh-intro-film .story-glow {
+  position: absolute;
+  pointer-events: none;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(ellipse 30% 37% at 50% 32%, #ffb64438, #ff7d1800 100%),
+    radial-gradient(closest-side, #ffde8500 20%, #ffca6521 32%, #ffc46480 43%,
+      #ff9c3c63 50%, #ff752529 69%, #ff6a1400 100%);
+}
+.sh-intro[data-closing] > :is(.sh-intro-film, header, footer) {
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: inherit;
+  transition-timing-function: ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-intro-film .story-glow { display: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .sh-intro-film .story-opening + video[data-visible] {
     animation: story-picture-in .36s ease-out;
