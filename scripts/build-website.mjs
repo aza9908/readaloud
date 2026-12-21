@@ -18,7 +18,7 @@ function page(title, description, path, body) {
 for (const [file, title, description, path, render] of [
   ["index.html", "Чтение с интересом", "Bookser помогает детям 6–14 лет полюбить чтение: чтение вслух как полезная игра. Поддержка, политика конфиденциальности и условия использования.", "/", home],
   ["privacy.html", "Политика конфиденциальности / Privacy Policy", "Какие данные использует Bookser, зачем они нужны и как запросить их удаление.", "/privacy", privacy],
-  ["terms.html", "Условия использования / Terms of Use", "Условия использования Bookser, подписка Bookser Pro, бесплатный пробный период и отмена подписки.", "/terms", terms],
+  ["terms.html", "Условия использования / Terms of Use", "Условия использования Bookser, ежемесячная подписка Bookser Pro, восстановление и отмена.", "/terms", terms],
   ["support.html", "Поддержка / Support", "Помощь с Bookser, покупками, восстановлением доступа и запросами на удаление данных.", "/support", support],
 ]) await writeFile(new URL(file, out), page(title, description, path, render(c)));
 await writeFile(new URL("404.html", out), page("Страница не найдена", "Bookser: страница не найдена.", "/404", '<h1>Страница не найдена</h1><p><a href="/">Вернуться на главную</a></p>'));
