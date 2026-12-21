@@ -36,6 +36,7 @@ jobs:
           PY
       - name: Sync iOS production web assets
         run: |
+          xcrun simctl boot "$DEVICE" || xcrun simctl list devices booted | grep -F "$DEVICE"
           npm ci --no-audit --no-fund
           npm run ios:sync
           grep -q bookser_pro_monthly ios/App/App/public/assets/index-*.js
@@ -54,7 +55,7 @@ jobs:
                   app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_KZ"]
                   app.launch()
                   func find(_ labels: [String]) -> XCUIElement {
-                      let predicate = NSPredicate(format: "label IN[c] %@", labels)
+                      let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: labels.map { NSPredicate(format: "label ==[c] %@", $0) })
                       return app.descendants(matching: .any).matching(predicate).firstMatch
                   }
                   let skip = find(["Пропустить", "Skip", "Өткізу"])
@@ -83,7 +84,7 @@ jobs:
           tests.add_dependency(app)
           tests.add_file_references([p.main_group.new_file('GuestReview.swift')])
           tests.build_configurations.each do |c|
-            c.build_settings.merge!('GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'kz.bookser.app.GuestReview', 'SWIFT_VERSION'=>'5.0', 'TEST_TARGET_NAME'=>'App', 'TARGETED_DEVICE_FAMILY'=>'1,2')
+            c.build_settings.merge!('PRODUCT_NAME'=>'GuestReview', 'PRODUCT_MODULE_NAME'=>'GuestReview', 'GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'kz.bookser.app.GuestReview', 'SWIFT_VERSION'=>'5.0', 'TEST_TARGET_NAME'=>'App', 'TARGETED_DEVICE_FAMILY'=>'1,2')
           end
           p.save
           scheme = Xcodeproj::XCScheme.new
@@ -96,9 +97,8 @@ jobs:
       - name: Capture the guest offer without starting a purchase
         run: |
           set -euo pipefail
-          xcrun simctl bootstatus "$DEVICE" -b
           xcodebuild -quiet test -project ios/App/App.xcodeproj -scheme GuestReview \
-            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -destination "platform=iOS Simulator,arch=arm64,id=$DEVICE" \
             -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Guest.xcresult" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" -testLanguage ru -testRegion KZ
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Guest.xcresult" --output-path "$RUNNER_TEMP/GuestShots"
