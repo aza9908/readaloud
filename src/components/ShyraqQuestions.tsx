@@ -6,12 +6,12 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import type { DeviceSpeech } from "@/lib/deviceSpeech";
-import { checkStoryAnswer, ask, type AnswerCheck } from "@/lib/retell";
+import { checkStoryAnswer, type AnswerCheck } from "@/lib/retell";
 import { PHRASE_SECONDS, transcribePhrase } from "@/lib/speechService";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
 import { RECORDING_COPY } from "@/lib/readerCopy";
 import { answerFeedback } from "../../server/retellGrade.mjs";
-import { passagesFor } from "../../server/readingPlan.mjs";
+import { materials } from "@/lib/publicReading";
 import { agePicture, readerIllustrationBand } from "@/lib/ageIllustrations";
 import { glossaryFor } from "@/lib/glossary";
 import type { PageIllustration } from "@/lib/pageIllustrations";
@@ -117,9 +117,6 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
     active.current = true;
     let ignore = false;
     const input = { language, guideLanguage, age, title, text };
-    const passages = passagesFor(text);
-    // Preserve the previous endpoint for older apps. A failed request or an
-    // invalid individual item falls back to the local book and its glossary.
     const load = async () => {
       if (first !== undefined) {
         // No network request and no unseen pages at this point.
@@ -127,15 +124,13 @@ export function ShyraqQuestions({ book, illustrations, language, guideLanguage, 
         setQuestions(task ? [task] : []);
         return;
       }
-      const result = await ask<{ items: unknown[] }>("questions", {
-        format: "reading-v2", ...input, text: passages[0], passages,
-      }, value => Array.isArray(value.items));
+      const items = guideLanguage===language ? await materials.quiz(language,text) : [];
       if (ignore) return;
       const scenes = illustrations.flatMap(({ art }, i) => {
         if (art.kind === "initial" || art.language !== language || !art.alt || art.id.startsWith("motif-")) return [];
         return [{ label: art.alt, src: agePicture(art, readerIllustrationBand(age)), passage: book.pages[i] }];
       }).filter((scene, i, all) => all.findIndex(s => s.src === scene.src || s.label === scene.label) === i);
-      setQuestions(remainingTasks(buildTasks(input, glossaryFor(book), result?.items, scenes), previous.map(r => r.question)));
+      setQuestions(remainingTasks(buildTasks(input, glossaryFor(book), items, scenes), previous.map(r => r.question)));
     };
     const timer = window.setTimeout(() => void load(), 0);
     return () => { active.current = false; ignore = true; clearTimeout(timer); };

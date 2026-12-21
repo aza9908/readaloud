@@ -14,6 +14,7 @@ import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
 import { booksService } from "../server/books.mjs";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
+import { passParentGate, PARENT_CODE } from "./parentCode.browser.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const shots = process.env.SCREENS;
@@ -98,11 +99,21 @@ try {
   };
   const sheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
   const button = (name, scope = sheet) => scope.getByRole("button", { name, exact: true });
+  const consent = async dialog => {
+    const before = asked.length;
+    await dialog.locator("details summary").click();
+    assert.match(await dialog.locator("details").innerText(), /Google Gemini/);
+    assert.equal(await dialog.locator("input[capture]").count(), 0);
+    await dialog.locator("details button").click();
+    await dialog.locator("input[capture]").waitFor({ state: "attached" });
+    assert.equal(asked.length, before, "permission alone never sends material");
+  };
 
   await page.goto(base + "/library?profile=reader");
   await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
-  // A child adds a book without the parent code (owner, 2026-12-17); photos come first.
+  await passParentGate(page, sheet);
   await sheet.getByText("Своя сказка", { exact: true }).waitFor();
+  await consent(sheet);
   await sheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
   await shot("1-start");
   await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
@@ -186,6 +197,8 @@ try {
 
   // Kazakh is recognised by its letters; a DOCX file and Wikisource fill the text.
   await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
+  await passParentGate(page, sheet);
+  assert.equal(await sheet.locator("input[capture]").count(), 0, "a second book has no inherited approval");
   await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
   await sheet.getByLabel("Текст сказки").fill("Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті.");
   assert.equal(await button("Қазақша", languages).getAttribute("aria-pressed"), "true");
@@ -246,6 +259,9 @@ try {
     await tab.goto(base + "/library?profile=reader");
     await tab.getByRole("button", { name: copy.add, exact: true }).click();
     const own = tab.getByRole("dialog", { name: copy.dialog });
+    const pad = tab.getByRole("group", { name: copy.digits, exact: true });
+    for (const digit of PARENT_CODE) await button(digit, pad).click();
+    await consent(own);
     await own.getByRole("button", { name: copy.textSource, exact: true }).click();
     await own.locator("textarea").fill(copy.text);
     await own.locator("#tale-title").fill(copy.title);

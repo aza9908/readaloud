@@ -123,6 +123,22 @@ if firebase and not google_scheme:
 if info.get("CFBundleDisplayName") != "Bookser":
     problems.append("display name is not Bookser")
 
+if not firebase or not firebase_ok or not google_scheme:
+    problems.append("Both native sign-in providers require the iOS Firebase configuration and Google scheme")
+if not info.get("CFBundleVersion") or info.get("CFBundleIdentifier") != "kz.bookser.app":
+    problems.append("Unexpected iOS bundle identity")
+from pathlib import Path
+import hashlib
+web = Path(app) / "public"
+chunks = [f.read_bytes() for f in (web / "assets").glob("*.js")]
+for needle in (b"BookserPageReader", b"retell/material"):
+    if not any(needle in chunk for chunk in chunks):
+        problems.append("Missing local reader or editorial material route")
+for needle in (b"books/ocr", b"books/proofread", b"books/cover", b"shyraq/chat", b"api.openai.com", b"generativelanguage.googleapis.com"):
+    if any(needle in chunk for chunk in chunks):
+        problems.append("Unexpected cloud route in the bundled web app")
+if hashlib.sha256((web / "shyrak/intro-story-ru.m4a").read_bytes()).hexdigest() != "9cad0768ebda90e3c1cf89cdc077e70e674120ea1ffa966b61c4df99542354ab":
+    problems.append("Incorrect Russian intro audio")
 print("\n## Checks\n")
 print("\n".join(f"- FAIL: {p}" for p in problems) if problems else "- all release checks passed")
 sys.exit(1 if problems else 0)

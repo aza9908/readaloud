@@ -10,6 +10,7 @@
     }
   },
   "scripts": {
+    "test:private-reading": "node scripts/pack-reading.mjs && node --import tsx --test test/privateReading.test.mjs test/readerIdentity.test.mjs test/devicePage.test.mjs test/parentAction.test.mjs server/test/privateRoutes.test.mjs server/test/privateConversation.test.mjs server/test/privateQuestions.test.mjs server/test/topicFallback.test.mjs server/test/retellPrivate.test.mjs server/test/retellLocal.test.mjs",
     "predev": "node scripts/prepare-device-speech.mjs",
     "dev": "vite",
     "prebuild": "node scripts/prepare-device-speech.mjs && node --import tsx --test test/cursorAuditor.test.mjs",

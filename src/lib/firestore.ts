@@ -920,9 +920,9 @@ export async function publishToLeaderboard(
   row: { name: string; avatar: string; coins: number },
 ): Promise<void> {
   await setDoc(doc(db, "leaderboard", profileId), {
-    ...row,
+    name: row.name, avatar: row.avatar, coins: row.coins,
     updatedAt: Date.now(),
-  }, { merge: true });
+  });
 }
 
 /**

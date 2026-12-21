@@ -448,6 +448,22 @@ export class VerifiedReadingCursor {
     return exact(start) && !this.parts.some((_, i) => i !== start && exact(i));
   }
 
+  // English ASR can write the homophone "you're" for "your", or hear
+  // a /v/ before a participle starting with /f/ ("you finished"). Only
+  // repair one heard token with an exact left word and a unique pair on
+  // the right. Never infer a missing word or expand a contraction here.
+  private contextualPronoun(index: number, heard: string[], offset: number) {
+    const word = this.parts[index];
+    if (word?.length !== 1 || !offset || !index) return false;
+    const spoken = heard[offset], right = heard[offset + 1], last = heard[offset + 2];
+    if (!right || !last || right === last || !/^[a-z]{4,}$/u.test(right) || !/^[a-z]+$/u.test(last)) return false;
+    if (!(word[0] === "your" && spoken === "you're") &&
+        !(word[0] === "you" && spoken === "you've" && /^f[a-z]{2,}ed$/u.test(right))) return false;
+    const left = this.parts[index - 1];
+    return left?.length === 1 && left[0] === heard[offset - 1] && /^[a-z]{2,}$/u.test(left[0]) &&
+      this.uniqueRun(index + 1, [right, last]);
+  }
+
   /** A Kazakh final can contain one disputed word followed by a clear run.
    * Only resume at the adjacent pair, in order. No phonetic folding, search
    * ahead or credit for the gap. A fused pair needs the same two anchors. */
@@ -659,6 +675,10 @@ export class VerifiedReadingCursor {
           continue;
         }
       }
+      // Stable windows must use the same evidence as finals, before
+      // continuation recovery can mark this position as skipped.
+      if (!width && follow && settled && this.englishPage && next > at && !skipped.length &&
+          this.contextualPronoun(next, heard, offset)) width = 1;
       if (!width) {
         // A growing Russian transcript may drop a short preposition
         // from the previously decided prefix («Когда в товарищах»).

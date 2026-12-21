@@ -99,3 +99,64 @@ test("repeating a plural slip cannot earn a word that was never pronounced", () 
   assert.deepEqual(second.skipped, [0]);
   assert.equal(cursor.isPageComplete, true);
 });
+
+function reading(text, language = "en") {
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(text.split(" "), 0, language);
+  return cursor;
+}
+for (const [written, transcript] of [
+  ["Hi I’m Bookser your reading buddy pick a story", "Hi I'm Bookser you're reading buddy pick a story"],
+  ["Well done you finished the page", "well done you’ve finished the page"],
+  ["Pack your purple books", "pack you're purple books"],
+  ["Yesterday you folded paper cranes", "yesterday you've folded paper cranes"],
+]) {
+  test("A settled English phrase can resolve one ASR spelling with literal neighbours: " + written, () => {
+    const count = written.split(" ").length;
+    const one = reading(written).confirm(transcript);
+    assert.equal(one.matched, count);
+    assert.deepEqual(one.skipped, []);
+    const live = reading(written), spoken = transcript.split(" ");
+    let credited = 0;
+    for (let i = 1; i <= count; i++) {
+      const before = live.cursor;
+      const result = live.confirm(spoken.slice(0,i).join(" "), false, true);
+      assert.ok(before <= live.cursor && live.cursor <= i);
+      assert.deepEqual(result.skipped, []);
+      credited += result.matched;
+    }
+    credited += live.confirm(transcript).matched;
+    assert.equal(credited, count);
+    assert.equal(live.isPageComplete,true);
+  });
+}
+
+test("An ambiguous pronoun alone, a missing word or the wrong context earns no extra point", () => {
+  for (const [written, spoken, maximum] of [
+    ["your reading buddy", "you're reading buddy", 2],
+    ["you finished the page", "you've finished the page", 3],
+    ["pack your purple books", "pack you're", 1],
+    ["pack your purple books", "pack you're purple", 1],
+    ["pack your purple books", "pack purple books", 3],
+    ["pack your purple books", "pack you're purple shoes", 1],
+    ["pack your purple books", "pack you're red books", 1],
+    ["well done you finished the page", "well done finished the page", 5],
+    ["well done you finished the page", "well done you've", 2],
+    ["well done you finished the page", "well done you've finished", 2],
+    ["then you filled the bottle", "then you've filled a bottle", 1],
+    ["then you opened the book", "then you've opened the book", 4],
+    ["take your purple books purple books", "take you're purple books", 3],
+  ]) {
+    assert.ok(reading(written).confirm(spoken).matched <= maximum, spoken);
+  }
+  for (const lang of ["kk", "ru"]) {
+    const result = reading("pack your purple books",lang).confirm("pack you're purple books");
+    assert.ok(result.advanced === 1 || result.skipped.includes(1), "no credit for the pronoun outside English");
+  }
+  const live = reading("well done you finished the page");
+  assert.equal(live.preview("well done you've finished the page"),2);
+  assert.equal(live.confirm("well done you've finished the page",false,false).matched,2);
+  assert.equal(live.confirm("well done you've finished the page").matched,4);
+  assert.equal(reading("now you have finished the page").confirm("now you've finished the page").matched,6);
+  assert.equal(reading("now you are reading books").confirm("now you're reading books").matched,5);
+});

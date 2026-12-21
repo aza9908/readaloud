@@ -20,13 +20,17 @@ import { CloseButton, RoomSheet } from "./RoomControls";
 import { useGuidePreferences } from "./GuidePreferences";
 import { useToast } from "./Toast";
 import { ParentGate } from "./ParentGate";
+import { ParentAction } from "./ParentAction";
 import { useParentAccess } from "./ParentAccess";
 import { importFile, pdfPagePictures, ACCEPTED_FILE_TYPES } from "@/lib/fileImport";
 import { photoMime, PHOTO_FILE_TYPES } from "@/lib/pagePhotos";
 import { cleanWikiText, fetchOnlineText, searchOnline, type FoundBook } from "@/lib/bookSources";
 import { MAX_TOTAL_WORDS, MIN_TOTAL_WORDS, saveOwnTale } from "@/lib/firestore";
 import { LocalDataError } from "@/lib/localData";
-import { drawCover, MAX_PHOTO_FILE, MAX_PHOTO_PAGES, ownTaleServer, proofreadTale, readPagePhoto, shrinkPhoto, toWebp, type OfflineReason } from "@/lib/ownTale";
+import { deviceBooksCopy } from "@/lib/devicePage";
+import { onDeviceBooks, drawCover, MAX_PHOTO_FILE, MAX_PHOTO_PAGES, ownTaleServer as hasBookService, proofreadTale, readPagePhoto, shrinkPhoto, toWebp, type OfflineReason } from "@/lib/ownTale";
+import { isIOSApp } from "@/lib/platform";
+import { reviewPermits, reviewSession } from "@/lib/reviewSession";
 import { myBooksCopy } from "@/lib/myBooksCopy";
 import { ownTaleCopy, type OwnTaleCopy } from "@/lib/ownTaleCopy";
 import { AGE_BANDS, BAND_LABEL, type AgeBand } from "@/lib/readingLevel";
@@ -50,9 +54,35 @@ type Note = { tone: "good" | "bad" | "info"; text: string } | null;
 interface Props { uid: string; open: boolean; onClose: () => void; onCreated: (bookId: string) => void }
 
 export function OwnTaleDialog(props: Props) {
-  // A fresh sheet every time it opens: no half-finished tale left over from before.
-  return props.open ? <OwnTaleSheet {...props} /> : null;
+  // No draft, picker or network operation exists before this family's PIN.
+  return props.open ? <ParentAction key={props.uid} purpose="upload" onCancel={props.onClose}>
+    {approved => <OwnTaleSheet {...props} approved={approved} />}
+  </ParentAction> : null;
 }
+
+const importNotice = {
+  ru: {
+    title: "Фото и помощь Google Gemini",
+    body: "С разрешения родителя Bookser передаст Google Gemini фото и сканы для распознавания, текст для проверки, название и первую страницу для обложки. Не добавляйте личные данные или лица детей.",
+    allow: "Разрешаю для этой книги",
+    local: "Текст и файлы с текстом можно добавить без Gemini. Сохранённая книга попадёт в библиотеку семьи.",
+    search: "Поисковый запрос получит Викитека.",
+  },
+  kk: {
+    title: "Фотосуреттер мен Google Gemini көмегі",
+    body: "Ата-ананың рұқсатымен Bookser Google Gemini қызметіне мәтінді тану үшін фотосуреттер мен сканерленген беттерді, тексеру үшін мәтінді, мұқаба жасау үшін кітап атауы мен бірінші бетін жібереді. Жеке деректер мен балалардың беті көрінетін суреттерді қоспаңыз.",
+    allow: "Осы кітапқа ғана рұқсат беремін",
+    local: "Мәтінді немесе мәтіні бар файлды Gemini көмегінсіз қосуға болады. Кітап отбасылық кітапханада сақталады.",
+    search: "Іздеу сұрауы Уикидереккөзге жіберіледі.",
+  },
+  en: {
+    title: "Photos and help from Google Gemini",
+    body: "With a parent’s permission, Bookser sends photos and scans to Google Gemini to read the pages, text for proofreading, and the title and first page for cover art. Leave out personal details and children’s faces.",
+    allow: "I allow this for this book only",
+    local: "You can add text and text files without Gemini. Saved books go to your family library.",
+    search: "Your search goes to Wikisource.",
+  },
+};
 
 const newDraftId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -78,12 +108,22 @@ function offlineNote(c: OwnTaleCopy, reason: OfflineReason | undefined, kind: "p
   return kind === "proof" ? c.proofOffline : c.coverOffline;
 }
 
-function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
+function OwnTaleSheet({ uid, onClose, onCreated, approved }: Props & { approved: () => boolean }) {
   const toast = useToast();
   const { language: ui } = useGuidePreferences();
   const c = ownTaleCopy[ui];
   const m = myBooksCopy[ui];
   const parent = useParentAccess();
+  const notice = importNotice[ui];
+  // This permission belongs only to the open draft and the PIN just entered.
+  // The iOS session check in localRequest remains an independent last guard.
+  const [permission, setPermission] = useState<{ approved: () => boolean; session?: symbol } | null>(null);
+  const ownTaleServer = hasBookService && permission?.approved === approved &&
+    reviewPermits(isIOSApp, "books/ocr", permission.session);
+  const scanAvailable = onDeviceBooks || ownTaleServer;
+  const scanCopy = deviceBooksCopy[ui];
+  const canScan = () => onDeviceBooks ? approved() && !!reviewSession() : canSend();
+  const canSend = () => ownTaleServer && approved() && reviewPermits(isIOSApp, "books/ocr", permission?.session);
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
@@ -97,7 +137,14 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   const [draftId] = useState(newDraftId);
 
   const [step, setStep] = useState<Step>("text");
-  const [source, setSource] = useState<Source>(ownTaleServer ? "photo" : "text");
+  const [selected, setSource] = useState<Source>("text");
+  const source = selected === "photo" && !scanAvailable ? "text" : selected;
+  function allowProcessing() {
+    const session = reviewSession();
+    if (!hasBookService || !approved() || !reviewPermits(isIOSApp, "books/ocr", session)) return;
+    setPermission({ approved, session });
+    if (!raw.trim()) setSource("photo");
+  }
   const [raw, setRaw] = useState("");
   const [title, setTitle] = useState("");
   const [language, setLanguage] = useState<Language>(ui);
@@ -157,7 +204,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   };
 
   async function readSelection(input: HTMLInputElement, photos: boolean) {
-    if (reading || ocrBusy) return;
+    if (!approved() || reading || ocrBusy) return;
     const files = Array.from(input.files ?? []);
     const file = files[0];
     if (!file) return;
@@ -165,7 +212,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
     setReading(true);
     setNote(null);
     try {
-      if (photos || (ownTaleServer && await photoMime(file))) {
+      if (photos || (scanAvailable && await photoMime(file))) {
         setSource("photo");
         await addPhotos(files);
         return;
@@ -173,7 +220,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       if (file.size > MAX_FILE_MB * 1024 * 1024) { setNote({ tone: "bad", text: m.fileTooBig(MAX_FILE_MB) }); return; }
       setNote({ tone: "info", text: c.fileReading });
       const result = await importFile(file);
-      if (result.noTextLayer && ownTaleServer) { await scannedPdf(file); return; }
+      if (result.noTextLayer && scanAvailable) { await scannedPdf(file); return; }
       if (result.noTextLayer) { setNote({ tone: "bad", text: c.noTextLayer }); return; }
       if (!result.text.trim()) { setNote({ tone: "bad", text: c.fileFailed }); return; }
       const pages = result.pdfPages;
@@ -183,7 +230,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         : { tone: "good", text: c.fileRead(countWords(result.text)) });
       // A scanned chapter can follow a perfectly readable title page.
       // Let the reader choose whether to send only the missing pages for OCR.
-      if (ownTaleServer && pages?.includes("") && !partial && pages.length <= MAX_PHOTO_PAGES - shots.length) {
+      if (scanAvailable && pages?.includes("") && !partial && pages.length <= MAX_PHOTO_PAGES - shots.length) {
         setMixedPdf({ file, pages });
       }
     } catch (error) {
@@ -248,15 +295,16 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
 
   /** Reads the waiting pages one after another, so each page shows its own progress. */
   async function readShots(list = shots) {
-    if (ocrBusy) return;
+    if (ocrBusy || !canScan()) return;
     const todo = list.filter(shot => shot.state === "waiting" || shot.state === "failed");
     let stop: string | null = null;
     for (let i = 0; i < todo.length && !stop && top.current; i++) {
+      if (!canScan()) break;
       const shot = todo[i];
       setOcrBusy({ at: i + 1, of: todo.length });
       setShots(current => current.map(item => item.id === shot.id ? { ...item, state: "reading" } : item));
-      const read = await readPagePhoto(shot.image, draftId);
-      if (read.offline) stop = read.reason === "limit" ? m.ocrLimit : m.ocrOffline;
+      const read = await readPagePhoto(shot.image, draftId, language);
+      if (read.offline) stop = read.reason === "language" ? scanCopy.unsupported : read.reason === "limit" ? m.ocrLimit : m.ocrOffline;
       const state: Shot["state"] = read.offline ? "failed" : read.unsafe ? "unsafe" : read.hasText && read.text.trim() ? "done" : "empty";
       setShots(current => current.map(item => item.id === shot.id
         ? { ...item, state, text: state === "done" ? read.text : "", mature: read.mature, language: read.language } : item));
@@ -276,7 +324,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
 
   async function searchWiki() {
     const topic = query.trim();
-    if (!topic || searching) return;
+    if (!approved() || !topic || searching) return;
     setSearching(true);
     setFound(null);
     setNote(null);
@@ -292,6 +340,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   async function takeWiki(book: FoundBook) {
+    if (!approved()) return;
     setSearching(true);
     try {
       const text = cleanWikiText(await fetchOnlineText(book.title, book.language, AbortSignal.timeout(15000)));
@@ -349,7 +398,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   async function runProofread() {
-    if (proofing) return;
+    if (!canSend() || proofing) return;
     setProofing(true);
     setProofNote({ tone: "info", text: c.proofRunning });
     const result = await proofreadTale(language, pages);
@@ -375,7 +424,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   async function paint() {
-    if (drawing || covers.length - (photoCover ? 1 : 0) >= COVERS_PER_BOOK) return;
+    if (!canSend() || drawing || covers.length - (photoCover ? 1 : 0) >= COVERS_PER_BOOK) return;
     setDrawing(true);
     setCoverNote(null);
     const result = await drawCover({ language, title: title.trim(), firstPage: pages[0] ?? "", draftId, variant: covers.length });
@@ -398,7 +447,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       void toWebp(first.image).then(image => {
         coversRef.current = [image, ...coversRef.current];
         setCovers(coversRef.current);
-        setChosen(current => current === null ? 0 : current + 1);
+        setChosen(current => current === null ? (onDeviceBooks ? null : 0) : current + 1);
       }).catch(() => {});
     }
     // One painted cover straight away: the owner asked for beautiful books by default.
@@ -406,7 +455,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
   }
 
   async function save(unlocked = false) {
-    if (saving) return;
+    if (!approved() || saving) return;
     if (mature && !unlocked && !parent.unlocked) { setGate(true); return; }
     const clean = pages.map(page => page.trim()).filter(Boolean);
     if (taleProblem(title + "\n" + clean.join("\n"))) { setBlocked(true); return; }
@@ -469,8 +518,27 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       {step === "text" && <div className="tale-step">
         <p className="tale-intro">{source === "photo" ? m.photoLead : c.intro}</p>
 
+        {hasBookService && !ownTaleServer && reviewPermits(isIOSApp, "books/ocr", reviewSession()) &&
+          <details className="tale-proof" lang={ui}>
+            <summary className="font-bold cursor-pointer py-3">{notice.title}</summary>
+            <p className="tale-hint">{notice.body}</p>
+            <p className="tale-hint">{notice.local}</p>
+            <button type="button" className="btn-ghost w-full" disabled={reading || searching} onClick={allowProcessing}>
+              <ShieldCheck size={20} aria-hidden="true" />{notice.allow}
+            </button>
+          </details>}
+
+        {onDeviceBooks && <p className="tale-hint">{scanCopy.read}</p>}
+        <div className="tale-field">
+          <span className="tale-label" id="tale-language">{c.languageLabel}{languageAuto && raw.trim() && <em> · {c.autoDetected}</em>}</span>
+          <div className="language-choices" role="group" aria-labelledby="tale-language">
+            {LANGUAGES.map(option => <button key={option.value} disabled={reading || !!ocrBusy} type="button" aria-pressed={language === option.value}
+              onClick={() => { setLanguage(option.value); setLanguageAuto(false); }}>{option.label}</button>)}
+          </div>
+        </div>
+
         <div className="language-choices tale-sources" role="group" aria-label={c.sources}>
-          {([...(ownTaleServer ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>
+          {([...(scanAvailable ? [["photo", m.sourcePhoto, Camera]] as const : []), ["text", c.sourceText, Type], ["file", c.sourceFile, FileUp], ["wiki", c.sourceWiki, Search]] as const).map(([id, label, Icon]) =>
             <button key={id} type="button" disabled={reading || !!ocrBusy} aria-pressed={source === id} onClick={() => setSource(id)}>
               <Icon size={18} strokeWidth={2.4} aria-hidden="true" />{label}
             </button>)}
@@ -521,8 +589,8 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
           <button type="button" className="btn-ghost w-full" disabled={reading} onClick={() => fileInput.current?.click()}>
             <FileUp size={20} strokeWidth={2.4} aria-hidden="true" />{reading ? c.fileReading : c.fileTitle}
           </button>
-          <p className="tale-hint">{ownTaleServer ? m.fileHint : c.fileHint}</p>
-          <input ref={fileInput} type="file" accept={ownTaleServer ? ACCEPTED_FILE_TYPES + "," + PHOTO_FILE_TYPES : ACCEPTED_FILE_TYPES}
+          <p className="tale-hint">{scanAvailable ? m.fileHint : c.fileHint}</p>
+          <input ref={fileInput} type="file" accept={scanAvailable ? ACCEPTED_FILE_TYPES + "," + PHOTO_FILE_TYPES : ACCEPTED_FILE_TYPES}
             className="hidden" aria-label={c.fileTitle} onChange={event => void readSelection(event.currentTarget, false)} />
         </div>}
 
@@ -532,7 +600,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
             <input id="tale-wiki" className="input" value={query} placeholder={c.wikiPlaceholder} maxLength={120} onChange={event => setQuery(event.target.value)} />
             <button type="submit" className="btn-ghost" disabled={searching || !query.trim()}><Search size={18} strokeWidth={2.4} aria-hidden="true" />{searching ? c.wikiSearching : c.wikiSearch}</button>
           </div>
-          <p className="tale-hint">{c.wikiHint}</p>
+          <p className="tale-hint">{c.wikiHint} {notice.search}</p>
           {!!found?.length && <ul className="tale-found">
             {found.map(book => <li key={book.sourceUrl}>
               <button type="button" disabled={searching} onClick={() => void takeWiki(book)}>
@@ -574,14 +642,6 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
         <div className="tale-field">
           <label className="tale-label" htmlFor="tale-title">{c.titleLabel}</label>
           <input id="tale-title" className="input" placeholder={c.titlePlaceholder} value={title} maxLength={120} onChange={event => setTitle(event.target.value)} />
-        </div>
-
-        <div className="tale-field">
-          <span className="tale-label" id="tale-language">{c.languageLabel}{languageAuto && raw.trim() && <em> · {c.autoDetected}</em>}</span>
-          <div className="language-choices" role="group" aria-labelledby="tale-language">
-            {LANGUAGES.map(option => <button key={option.value} type="button" aria-pressed={language === option.value}
-              onClick={() => { setLanguage(option.value); setLanguageAuto(false); }}>{option.label}</button>)}
-          </div>
         </div>
 
         <label className="tale-rights">
@@ -630,7 +690,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
           </article>)}
         </div>
 
-        <section className="tale-proof" aria-labelledby="tale-proof-title">
+        {ownTaleServer && <section className="tale-proof" aria-labelledby="tale-proof-title">
           <div className="tale-proof-head">
             <SpellCheck size={22} strokeWidth={2.4} aria-hidden="true" />
             <div>
@@ -663,7 +723,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
               <Check size={19} strokeWidth={3} aria-hidden="true" />{c.acceptAll}
             </button>}
           </>}
-        </section>
+        </section>}
 
         <div className="tale-actions">
           <button type="button" className="btn-primary w-full" disabled={tooManyPages || !pages.some(page => page.trim())} onClick={toCover}>
@@ -673,7 +733,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
       </div>}
 
       {step === "cover" && <div className="tale-step">
-        <p className="tale-intro">{c.coverIntro}</p>
+        <p className="tale-intro">{onDeviceBooks ? scanCopy.cover : c.coverIntro}</p>
         <div className="tale-cover-stage" data-drawing={drawing || undefined}>
           <BookJacket book={jacket} sizes="(min-width: 34rem) 30rem, 90vw" />
           {drawing && <p className="tale-cover-wait" role="status"><Paintbrush size={20} strokeWidth={2.4} aria-hidden="true" />{c.coverDrawing}</p>}
@@ -689,7 +749,7 @@ function OwnTaleSheet({ uid, onClose, onCreated }: Props) {
           {painted ? <RefreshCw size={19} strokeWidth={2.4} aria-hidden="true" /> : <Paintbrush size={19} strokeWidth={2.4} aria-hidden="true" />}
           {painted ? c.coverMore(COVERS_PER_BOOK - painted) : c.coverDraw}
         </button>}
-        {(coverNote || !ownTaleServer) && <p className="tale-note" data-tone="info" role="status">{coverNote ?? c.coverOffline}</p>}
+        {!onDeviceBooks && (coverNote || !ownTaleServer) && <p className="tale-note" data-tone="info" role="status">{coverNote ?? c.coverOffline}</p>}
 
         <fieldset className="tale-simple">
           <legend className="tale-label">{c.coverSimple}</legend>

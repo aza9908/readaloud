@@ -1,5 +1,5 @@
 /* English: system permission prompts. */
-"NSMicrophoneUsageDescription" = "The microphone lets your child read aloud, retell stories and talk to Bookser. Audio is sent to Bookser’s server for speech recognition.";
-"NSSpeechRecognitionUsageDescription" = "Bookser uses speech recognition to highlight words as your child reads, help with pronunciation and respond to your child.";
-"NSCameraUsageDescription" = "Photograph book pages to read them in Bookser. Photos are sent to the server to recognize the text. You can save the first photo as a cover.";
-"NSPhotoLibraryUsageDescription" = "Choose page photos for text recognition on the server or a picture for a reward. Book covers and reward pictures are saved in your family account.";
+"NSMicrophoneUsageDescription" = "The microphone lets you read aloud, retell a story and talk to Bookser. Bookser’s server processes your speech.";
+"NSSpeechRecognitionUsageDescription" = "Speech recognition is needed to follow which word your child is reading right now.";
+"NSCameraUsageDescription" = "Take a photo of a book page to recognize its text on this device and read it in Bookser.";
+"NSPhotoLibraryUsageDescription" = "Photo access lets you pick photos of your book's pages or a picture for a reward.";

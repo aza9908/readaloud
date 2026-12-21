@@ -142,11 +142,25 @@ export function createStore(db) {
   const revision = db.prepare("UPDATE store_revision SET revision=revision+1 RETURNING revision");
   const view = row => ({ path: row.path, data: JSON.parse(row.body), revision: row.revision });
 
+  // Never expose a family display name, user-supplied picture or other fields
+  // to a different family. Transform before filtering, including legacy rows.
+  const profileIds = db.prepare("SELECT path FROM documents WHERE collection=? AND owner=?");
+  const visibleRank = (row, own) => {
+    const {name, avatar, coins} = row.data;
+    if (own) return {...row, data:{name, avatar, coins}};
+    // An opaque public label, independent of the reader's name or age.
+    let value = 17;
+    for (const char of row.path) value = (value*31 + char.charCodeAt(0)) % 90000;
+    return {...row, data:{name:"Bookser · "+(10000+value), avatar:["🦁","🐬","🦊","🐼","🦄","🐸"][value%6],
+      coins:Number.isSafeInteger(coins) ? coins : 0}};
+  };
+
   function document(uid, path) {
     const parts = pathParts(path, false);
     authorize(parts, uid);
     const row = read.get(path);
     if (row && parts[0] === "books" && row.owner !== null && row.owner !== uid) throw denied();
+    if (row && parts[0] === "leaderboard") return visibleRank(view(row), !!read.get("users/"+uid+"/profiles/"+parts[1]));
     return row ? view(row) : { path, data: null, revision: 0 };
   }
 
@@ -157,6 +171,10 @@ export function createStore(db) {
     if (!Array.isArray(filters) || filters.length > 8 || !Number.isInteger(limit) || limit < 0 || limit > 5000) throw bad();
     const conditions = filters.map(filter => ({ keys: fieldParts(filter.field), value: filter.value }));
     let rows = (parts[0] === "books" ? listBooks.all(uid) : list.all(path)).map(view);
+    if (parts[0] === "leaderboard") {
+      const own = new Set(profileIds.all("users/"+uid+"/profiles",uid).map(p=>p.path.split("/").at(-1)));
+      rows = rows.map(row=>visibleRank(row,own.has(row.path.slice("leaderboard/".length))));
+    }
     rows = rows.filter(row => conditions.every(c => fieldValue(row.data, c.keys) === c.value));
     if (sort) {
       const keys = fieldParts(sort.field);

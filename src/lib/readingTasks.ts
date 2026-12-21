@@ -1,3 +1,4 @@
+import { childSafe } from "../../server/shyraq-talk.mjs";
 import { readingPair } from "./readingPairs";
 import { passagesFor, readingPlan, validItem, type Slot } from "../../server/readingPlan.mjs";
 import { contentWords as foldedWords, normalizeWord, storySentences, type StoryQuestion } from "../../server/retellGrade.mjs";
@@ -174,7 +175,7 @@ export function buildTasks(input: StoryInput, glossary: GlossaryEntry[] = [], it
         pictures: Object.fromEntries(choices.map(x => [x.label, x.src])) };
     }
     const item = items[i];
-    if (validItem(item, slot, parts, () => true)) {
+    if (validItem(item, slot, parts, s => childSafe(s) && !/@|www\.|(?:\d[ ().-]*){7}/iu.test(s))) {
       return make(item.question, item.answer, [item.wrongOne, item.wrongTwo], parts[item.passage],
         ["meaning", "synonym", "antonym", "word", "compare"].includes(task) ? parts[item.passage] : undefined, item.otherText);
     }

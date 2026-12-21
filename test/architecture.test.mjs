@@ -142,7 +142,7 @@ console.log("\n── 4. Секреты не попадают в клиент �
   check("import.meta.env не используется целиком", wholeEnv.length === 0, wholeEnv.join(", "));
 
   // Имена переменных, которые живут только в /etc/bookser-*.env на VPS и в секретах Actions.
-  const serverOnly = /GEMINI_API_KEY|TELEGRAM_BOT_TOKEN|ELEVENLABS_API_KEY|REVENUECAT_WEBHOOK_AUTH|VITE_REVENUECAT_TEST_API_KEY|VPS_PASSWORD|VPS_SSH_KEY|xi-api-key/;
+  const serverOnly = /OPENAI_API_KEY|GEMINI_API_KEY|TELEGRAM_BOT_TOKEN|ELEVENLABS_API_KEY|REVENUECAT_WEBHOOK_AUTH|VITE_REVENUECAT_TEST_API_KEY|VPS_PASSWORD|VPS_SSH_KEY|xi-api-key/;
   const serverOnlyInClient = [...sources.entries()].filter(([, src]) => serverOnly.test(src)).map(([f]) => f);
   check("серверные переменные окружения не упоминаются в клиенте", serverOnlyInClient.length === 0, serverOnlyInClient.join(", "));
 

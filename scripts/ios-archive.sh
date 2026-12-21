@@ -48,6 +48,8 @@ fi
 [ -n "${CHECK_ONLY:-}" ] && exit 0
 
 if [ -z "${SKIP_WEB:-}" ]; then
+  log "check continuous reading and unspoken pronouns"
+  node --import tsx --test test/englishReading.test.mjs test/readingMotion.test.mjs test/verifiedReading.test.mjs
   log "web build + cap sync ios (npm run ios:sync)"
   npm run ios:sync
 fi

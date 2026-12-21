@@ -27,3 +27,14 @@ REVENUECAT_WEBHOOK_AUTH=a long random string
 ```
 
 Use the Actions secrets of the same names and redeploy, or set both directly in the root-only file. Empty deploy values preserve existing keys. For a manual installation reinstall the unit, then `systemctl daemon-reload` and restart the service. In RevenueCat → Integrations → Webhooks set the URL to `https://bookser.airl.kz/api/bookser/revenuecat` and the Authorization header to the same random string. Without these keys the paywall still works and asks RevenueCat directly.
+
+## Bookser reading assistance on GPT-5.4 mini
+
+The family profile, selected name, reading progress and coins stay in Bookser. Other families receive a generated leaderboard alias. Raw dialogue, retellings and quiz answers are handled by the device in the iOS candidate. The server's legacy chat and assessment routes also keep their provider disconnected, including when a legacy ZDR flag is present. Local assessment is approximate. Private books are never model prompts.
+
+The authenticated endpoint `retell/material` takes only one public catalogue key. It selects fixed topics, vocabulary or built-in book passages from server-side editorial data. The only provider-capable path is this editorial service. No incoming HTTP headers, profile fields, audio, conversation history, submitted text, identifiers or answers should be added to a model request. Responses use `store: false` and moderation. This does not enable Zero Data Retention. Treat topic selection as potentially sensitive even without an identifier. Prefer offline materials unless the processing has been reviewed.
+
+- In the repository root run `npm run test:private-reading` with no key. Run `node scripts/pack-reading.mjs` before packaging the server and include the generated `server/reading-public.json` in the server distribution. A catalogue change requires review and an updated integrity check. Never generate it from imported books.
+- Default to offline materials. Optional editorial inference requires both `BOOKSER_PUBLIC_MATERIALS=1` and a server-only production `OPENAI_API_KEY`. Never put a key into Vite, the iPhone project or logs. A test key is not a production credential. Failure, missing configuration or invalid output must preserve local assistance.
+- Review the [guidance for young users](https://developers.openai.com/api/docs/guides/safety-checks/under-18-api-guidance) and permissions before activation. Voice recognition on Bookser and narration through ElevenLabs have separate data flows. Never send a child's personal information to an external model by enabling an environment flag.
+- The iOS candidate uses Apple Vision for supported photo languages. It has no remote fallback for photos, proofreading or generated covers. The website still has separate legacy Gemini import routes. Keep these away from a child-facing launch until replaced and reviewed. Do not deploy this local candidate as a web release.

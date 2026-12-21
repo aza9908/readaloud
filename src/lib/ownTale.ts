@@ -5,6 +5,9 @@
  * both are optional: elsewhere, offline, past the daily allowance or on any failure they answer
  * { offline: true } and the sheet saves the tale as it is, with the drawn BookJacket cover.
  */
+import {registerPlugin} from "@capacitor/core";
+import {isIOSApp} from "./platform";
+import {devicePage} from "./devicePage";
 import { LOCAL_DATA, localRequest } from "./localData";
 import { pagePhotoBlob } from "./pagePhotos";
 import type { TaleChange } from "./talePrep";
@@ -16,10 +19,12 @@ export interface ProofreadResult { changes: TaleChange[]; checkedPages: number; 
 export interface CoverResult { image?: string; offline: boolean; reason?: OfflineReason }
 
 /** Is there a server to ask at all? Without it the sheet does not offer the buttons as working. */
-export const ownTaleServer = LOCAL_DATA;
+export const onDeviceBooks = import.meta.env.VITE_IOS_DEVICE_BOOKS === "1" || isIOSApp;
+const scanner = registerPlugin<Parameters<typeof devicePage>[2]>("BookserPageReader");
+export const ownTaleServer = LOCAL_DATA && !onDeviceBooks;
 
 export async function proofreadTale(language: Language, pages: string[]): Promise<ProofreadResult> {
-  if (!LOCAL_DATA) return { changes: [], checkedPages: 0, offline: true, reason: "unavailable" };
+  if (!ownTaleServer) return { changes: [], checkedPages: 0, offline: true, reason: "unavailable" };
   try {
     const value = await localRequest<ProofreadResult>("books/proofread", { language, pages }, AbortSignal.timeout(65000));
     if (!value || !Array.isArray(value.changes)) throw new Error("malformed");
@@ -31,7 +36,7 @@ export async function proofreadTale(language: Language, pages: string[]): Promis
 }
 
 export async function drawCover(args: { language: Language; title: string; firstPage: string; draftId: string; variant: number }): Promise<CoverResult> {
-  if (!LOCAL_DATA) return { offline: true, reason: "unavailable" };
+  if (!ownTaleServer) return { offline: true, reason: "unavailable" };
   try {
     const value = await localRequest<CoverResult>("books/cover", args, AbortSignal.timeout(80000));
     if (value?.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(value.image)) {
@@ -77,7 +82,7 @@ export interface PageReading {
   /** Swearing or adult words (taleSafety): the page is refused. */
   unsafe?: boolean;
   offline: boolean;
-  reason?: OfflineReason | "too-big";
+  reason?: OfflineReason | "too-big" | "language";
 }
 
 /** Long side of a page photo sent for reading: enough for small print, about 200–500 KB as JPEG. */
@@ -145,9 +150,10 @@ export async function shrinkPhoto(source: Blob | HTMLCanvasElement): Promise<str
 }
 
 /** Reads one page photo on the server. Offline, past the allowance or on failure: { offline: true }. */
-export async function readPagePhoto(image: string, draftId: string): Promise<PageReading> {
+export async function readPagePhoto(image: string, draftId: string, language:Language): Promise<PageReading> {
+  if(onDeviceBooks) return devicePage(image,language,scanner);
   const empty = { text: "", language: null, hasText: false, mature: false };
-  if (!LOCAL_DATA) return { ...empty, offline: true, reason: "unavailable" };
+  if (!ownTaleServer) return { ...empty, offline: true, reason: "unavailable" };
   // AbortSignal.timeout isn't present on all supported iOS 15 versions.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);

@@ -27,13 +27,13 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Снимите страницы книги, чтобы читать её в Bookser. Фото отправляются на сервер для распознавания текста. Первое фото можно сохранить как обложку.</string>
+	<string>Сфотографируйте страницу книги, чтобы распознать текст на этом устройстве и читать его в Bookser.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Выберите фото страниц для распознавания текста на сервере или картинку для награды. Обложка и картинка награды сохраняются в семейном аккаунте.</string>
+	<string>Доступ к фото нужен, чтобы выбрать фото страниц своей книги или картинку для награды.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Микрофон нужен для чтения вслух, пересказа и разговора с Bookser. Звук передаётся на сервер Bookser для распознавания речи.</string>
+	<string>Микрофон нужен для чтения вслух, пересказа и разговора с Bookser. Сервер Bookser распознаёт речь.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Bookser распознаёт речь, чтобы подсвечивать прочитанные слова, помогать с произношением и отвечать ребёнку.</string>
+	<string>Распознавание речи нужно, чтобы понимать, какое слово ребёнок читает прямо сейчас.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -47,16 +47,12 @@
 					<string>Default Configuration</string>
 					<key>UISceneDelegateClassName</key>
 					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-					<key>UISceneStoryboardFile</key>
-					<string>Main</string>
 				</dict>
 			</array>
 		</dict>
 	</dict>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>

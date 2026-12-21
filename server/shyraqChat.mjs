@@ -1,12 +1,13 @@
+import { privateConversation } from "./privateConversation.mjs";
 import { childSafe, completeSentences, fitReply, recentOpeners, scriptedTurn, trimSpoken, VOICE_MOODS } from "./shyraq-talk.mjs";
 import { factLines } from "./shyraq-memory.mjs";
 import { RequestError } from "./store.mjs";
 
 /**
- * Free conversation with Shyraq through Gemini Flash.
+ * Conversation with Bookser. The worker chooses the server-side provider.
  *
  * Only the child's question and the story context leave the server: no name, uid, age
- * or account. The key lives in /etc/bookser-data.env (GEMINI_API_KEY) and never reaches
+ * or account. The key lives in /etc/bookser-data.env and never reaches
  * the browser. Without a key the route answers 503 and the app falls back to Shyraq's
  * built-in replies (shyraq-talk.mjs, the same rules as here). Each family gets a small daily
  * allowance so a child cannot run up the bill by chatting all evening.
@@ -222,11 +223,11 @@ function spokenKazakh(text) {
 }
 
 // gemini-2.5-flash answered reliably in Kazakh in testing; the "latest" alias was often overloaded (503).
-export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now(), counters }) {
+export function shyraqChat({ localOnly = false, provider, apiKey, model = "gemini-2.5-flash", fallback = "gemini-flash-latest", fetcher = fetch, now = () => Date.now(), counters }) {
   // `counters`: shared by every data server process (counters.mjs); one process keeps a Map.
   const used = counters ?? new Map();
   return async (uid, body) => {
-    if (!apiKey) throw new RequestError(503, "chat-unavailable");
+    if (!localOnly && !provider && !apiKey) throw new RequestError(503, "chat-unavailable");
     const language = Object.hasOwn(languages, body.language) ? body.language : null;
     const question = typeof body.question === "string" ? body.question.trim().slice(0, 300) : "";
     if (!language || !question) throw new RequestError(400, "invalid-argument");
@@ -246,6 +247,10 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
     used.set(key, count + 1);
     used.set("*/" + day, total + 1);
 
+    if (localOnly) {
+      const {text,mood} = privateConversation(turn);
+      return {answer:text, mood, scripted:true};
+    }
     const context = chatContext(body);
     const instruction = chatInstruction(language, { book: !!clip(body.title) || !!clip(body.page), scene: !!clip(body.scene) });
 
@@ -256,6 +261,21 @@ export function shyraqChat({ apiKey, model = "gemini-2.5-flash", fallback = "gem
       ? [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + earlier[0].parts[0].text }] }, ...earlier.slice(1),
         { role: "user", parts: [{ text: "Child: " + question }] }]
       : [{ role: "user", parts: [{ text: (context ? context + "\n\n" : "") + "Child: " + question }] }];
+    if (provider) {
+      try {
+        const result = await provider.json({ system: instruction +
+          " If the child is worried, acknowledge the feeling and offer one small step. Never shame, mock or call the child a coward." +
+          " For a story question check who did what, which object each description refers to, and the timeline against the page. Correct a false premise gently. Never invent events to agree with it.", turns: contents,
+          schema: REPLY_SCHEMA, budget: 400, timeout: 10000 });
+        const text = language === "kk" ? spokenKazakh(result.text) : result.text;
+        if (!text?.trim() || !childSafe(text)) throw new Error("unsafe");
+        const fit = fitReply(text, turn);
+        return { answer: fit.text, mood: fit.mood ?? result.mood };
+      } catch {
+        const own = scriptedTurn(turn);
+        return { answer: own.text, mood: own.mood, scripted: true };
+      }
+    }
     const request = name => JSON.stringify({
       systemInstruction: { parts: [{ text: instruction }] },
       contents,

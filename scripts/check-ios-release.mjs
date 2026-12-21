@@ -6,12 +6,13 @@ import { existsSync, readFileSync } from "node:fs";
 const env = loadEnv("production", process.cwd(), "VITE_");
 const errors = [];
 const key = (env.VITE_REVENUECAT_IOS_API_KEY ?? "").trim();
-if (!/^appl_[A-Za-z0-9]+$/.test(key)) {
+const billing = env.VITE_IOS_BILLING_ENABLED === "1";
+if (billing && !/^appl_[A-Za-z0-9]+$/.test(key)) {
   errors.push("VITE_REVENUECAT_IOS_API_KEY: нужен публичный ключ App Store (appl_…) из RevenueCat.");
 }
 
 for (const name of ["VITE_PRIVACY_URL", "VITE_TERMS_URL"]) {
-  const value = (env[name] ?? "").trim();
+  const value = (env[name] || (name === "VITE_PRIVACY_URL" ? "https://bookser-app-2026.web.app/privacy" : "")).trim();
   if (name === "VITE_TERMS_URL" && !value) continue; // Standard Apple EULA.
   try {
     const url = new URL(value);
@@ -28,13 +29,24 @@ for (const name of [
   if (!(env[name] ?? "").trim()) errors.push(`${name}: настройка Firebase не заполнена.`);
 }
 
+// build-ios sets these flags in its own process after this preflight.
+const buildScript = readFileSync("scripts/build-ios.mjs", "utf8");
+for (const flag of ["VITE_IOS_DEVICE_BOOKS", "VITE_BOOKSER_LOCAL_DATA", "VITE_APPLE_SIGN_IN", "VITE_KAZAKH_ASR"]) {
+  if (!buildScript.includes(flag + ': "1"')) errors.push(flag + ": сборка iOS должна включать эту настройку.");
+}
 const project = readFileSync("ios/App/App.xcodeproj/project.pbxproj", "utf8");
-if (!/com\.apple\.InAppPurchase\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project)) {
+if (billing && !/com\.apple\.InAppPurchase\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project)) {
   errors.push("Xcode: включите In-App Purchase в Signing & Capabilities.");
 }
 
+if (!existsSync("ios/App/App/PrivacyInfo.xcprivacy") || !project.includes("PrivacyInfo.xcprivacy in Resources")) {
+  errors.push("Добавьте PrivacyInfo.xcprivacy в ресурсы приложения.");
+}
+if (!readFileSync("ios/App/App/SceneDelegate.swift", "utf8").includes("registerPluginInstance(BookserPageReaderPlugin())")) {
+  errors.push("Нет регистрации BookserPageReader для локального чтения фотографий.");
+}
 if (!existsSync("ios/App/App/GoogleService-Info.plist")) {
-  errors.push("ios/App/App/GoogleService-Info.plist: положите файл из Firebase (iOS-приложение kz.bookser.app, в git не коммитить) или соберите с GOOGLE_SERVICE_INFO=путь sh scripts/ios-archive.sh, иначе вход через Apple и Google в приложении не работает. См. docs/appstore/RELEASE-2.1.0.md.");
+  errors.push("ios/App/App/GoogleService-Info.plist: скачайте из Firebase (iOS-приложение kz.bookser.app), иначе вход через Apple и Google в приложении не работает. См. docs/APP_STORE.md, раздел 7.");
 }
 if (!/com\.apple\.SignInWithApple\s*=\s*\{\s*enabled\s*=\s*1\s*;/.test(project)) {
   errors.push("Xcode: включите Sign in with Apple в Signing & Capabilities (правило 4.8).");
@@ -46,10 +58,6 @@ const plist = readFileSync("ios/App/App/Info.plist", "utf8");
 for (const name of ["NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription", "NSCameraUsageDescription", "NSPhotoLibraryUsageDescription"]) {
   if (!new RegExp(`<key>${name}</key>\\s*<string>[^<]{10,}</string>`).test(plist)) errors.push(`Info.plist: нет текста ${name}.`);
 }
-if (!existsSync("ios/App/App/PrivacyInfo.xcprivacy") || !project.includes("PrivacyInfo.xcprivacy in Resources")) {
-  errors.push("ios/App/App/PrivacyInfo.xcprivacy: манифест конфиденциальности должен быть в ресурсах приложения.");
-}
-if (!/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/.test(plist)) errors.push("Info.plist: ITSAppUsesNonExemptEncryption = false.");
 if (/NSAllowsArbitraryLoads<\/key>\s*<true\/>|NSAllowsArbitraryLoadsInWebContent<\/key>\s*<true\/>/.test(plist)) {
   errors.push("Info.plist: App Transport Security отключён (NSAllowsArbitraryLoads).");
 }
@@ -58,5 +66,6 @@ if (errors.length) {
   console.error("Сборка для App Store ещё не настроена:\n" + errors.map((e) => `  • ${e}`).join("\n"));
   process.exitCode = 1;
 } else {
-  console.log("Локальные настройки релиза заполнены. Перед загрузкой проверьте команду Apple, продукты и offering в RevenueCat, покупку и восстановление на iPhone.");
+  console.log(billing ? "Локальные настройки релиза заполнены. Перед загрузкой проверьте команду Apple, продукты и offering в RevenueCat, покупку и восстановление на iPhone."
+    : "Статические настройки бесплатной версии заполнены. Подпись и проверка на iPhone выполняются отдельно.");
 }

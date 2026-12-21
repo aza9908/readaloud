@@ -14,7 +14,7 @@ import ops from "./ops.cjs";
 const { createMetrics, processMetrics, createLogger } = ops;
 /** Route names for metrics; anything else is counted as "other" so a scan cannot grow the label set. */
 const ROUTES = new Set(["session", "auth/guest", "auth/exchange", "auth/telegram", "auth/select", "auth/confirm", "auth/logout",
-  "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover", "books/ocr",
+  "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "retell/material", "books/proofread", "books/cover", "books/ocr",
   "talk/telemetry", "subscription", "subscription/sync", "transfer/issue", "transfer/redeem", "checkpoint", "store", "revenuecat"]);
 
 const primary = "https://bookser.airl.kz";
@@ -134,7 +134,9 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "books/proofread", "books/cover", "books/ocr"].includes(route) && !current) throw unauthorized();
+      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "retell/material", "books/proofread", "books/cover", "books/ocr"].includes(route) && !current) throw unauthorized();
+      // iOS reads photos on device. No implicit server OCR, correction or image generation.
+      if (fromApp && route.startsWith("books/")) throw new RequestError(403, "device-only");
       const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : route === "books/ocr" ? 1500000 : 32768);
       let result;
       switch (route) {
@@ -177,6 +179,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         // Retelling and questions after a book: the same session rule as the chat, its own daily allowance.
         case "retell/evaluate":
         case "retell/questions":
+        case "retell/material":
         case "retell/check": result = await retell(current.user.uid, route.slice("retell/".length), body); break;
         // A parent's own tale: proofreading and a drawn cover, each with its own daily allowance.
         case "books/proofread":
