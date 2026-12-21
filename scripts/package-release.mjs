@@ -25,7 +25,12 @@ console.log(`Packed the public site as /bookser-web.tar.gz (${sha})`);
 // outside the public mirror tarball and out of Capacitor builds.
 if (process.env.GITHUB_REF === "refs/heads/deploy/vps") {
   const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: root, encoding: "utf8" });
-  const mode = subject.startsWith("[web-only] ") ? "web-only" : "full";
+  const mode = subject.startsWith("[web-only] ") ? "web-only"
+    : subject.startsWith("[web-data] ") ? "web-data" : "full";
+  if (mode === "web-data") {
+    // The VPS packer excludes server/test. Transfer only the synthetic OCR check.
+    cpSync(join(root, "server/test/localOcr.test.mjs"), join(root, "server/deploy/ocr-check.mjs"));
+  }
   writeFileSync(join(root, "dist", ".bookser-release-mode"), mode);
   console.log("VPS release mode:", mode);
 }

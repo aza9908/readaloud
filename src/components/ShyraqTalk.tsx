@@ -5,7 +5,7 @@ import { Hand, MessageCircle, Mic, Sparkles, Volume2 } from "lucide-react";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
-import { LOCAL_DATA, localRequest } from "@/lib/localData";
+import { privateReply } from "@/lib/privateReply";
 import { ConversationFlame, conversationTones, flameTone } from "@/lib/flameResponse";
 import { VoiceCapture } from "@/lib/voiceCapture";
 import { CHAT_TIMEOUT_MS, LISTEN_LIMITS, reduceTalk, startSession, talkLines, talkQuestion, TRANSCRIBE_TIMEOUT_MS, type TalkEffect, type TalkEvent, type TalkSession, type TalkTurn } from "@/lib/talkSession";
@@ -13,7 +13,7 @@ import { failureCode, reportTalkTurn } from "@/lib/talkTelemetry";
 import { reapplyAudioSession, useForRecording } from "@/lib/audioSession";
 import { practiceLines, practicePool, type SpeechPart } from "@/lib/wordPractice";
 import { ShyraqAvatar, type ShyraqMood } from "./ShyraqAvatar";
-import { getBookserReply, readingRequest, retryCopy, type ChatResponse } from "@/lib/bookserConversation";
+import { readingRequest, retryCopy } from "@/lib/bookserConversation";
 import { loadFacts, saveFacts, type ChildFact } from "@/lib/aboutMe";
 
 /** The voice Shyraq speaks with: the page's guide voice, shared so he never talks over himself. */
@@ -211,7 +211,7 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
       case "ask":
         listening.current?.abort();
         listening.current = undefined;
-        void answer(effect.question, effect.history, effect.turn, effect.facts);
+        void answer(effect.question, effect.history, effect.turn);
         return;
       case "end":
         voice.stop();
@@ -312,21 +312,18 @@ export function ShyraqTalk({ language, bookLanguage = language, voice, capture, 
     if (live.current.state !== "thinking") reportTalkTurn({ cause: "ok", language, ...timing.current });
   }
 
-  /** Use the same conversation endpoint for speech and text. Cancel a turn
+  /** Use the same local reply path for speech and text. Cancel a turn
    * when leaving the conversation or starting practice. */
-  async function answer(question: string, history: TalkTurn[], turn: number, facts: ChildFact[]) {
+  async function answer(question: string, history: TalkTurn[], turn: number) {
     setNotice("");
-    const scene = context?.scene?.trim() || undefined;
-    const body = { language, question, title: context?.title, page: context?.page, word: context?.word, scene, history, facts };
+    const body = { language, question, page: context?.page, word: context?.word, history };
     const report = { language, ...timing.current, historyTurns: history.length, hasPage: !!context?.page };
     const asked = performance.now();
     pending.current?.abort();
     const request = pending.current = new AbortController();
     const timer = window.setTimeout(() => request.abort(), CHAT_TIMEOUT_MS);
     try {
-      const reply = await getBookserReply(body, () => LOCAL_DATA
-        ? localRequest<ChatResponse>("shyraq/chat", body, request.signal)
-        : Promise.reject({ code: "no-server" }));
+      const reply = await privateReply(body);
       if (!alive.current || pending.current !== request || live.current.turn !== turn || live.current.state !== "thinking") return;
       reportTalkTurn({ ...report, cause: "ok", chatMs: performance.now() - asked,
         turnaroundMs: heardAt.current ? performance.now() - heardAt.current : undefined });

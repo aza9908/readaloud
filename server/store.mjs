@@ -133,7 +133,7 @@ export function documentOwner(path, value) {
 
 export function createStore(db) {
   const read = db.prepare("SELECT path, owner, body, revision FROM documents WHERE path=?");
-  const list = db.prepare("SELECT path, body, revision FROM documents WHERE collection=? ORDER BY path");
+  const list = db.prepare("SELECT path, owner, body, revision FROM documents WHERE collection=? ORDER BY path");
   const listBooks = db.prepare("SELECT path, body, revision FROM documents WHERE collection='books' AND (owner=? OR owner IS NULL) ORDER BY path");
   const save = db.prepare(`INSERT INTO documents VALUES (?,?,?,?,?) ON CONFLICT(path) DO UPDATE SET
     owner=excluded.owner, body=excluded.body, revision=excluded.revision`);
@@ -142,11 +142,46 @@ export function createStore(db) {
   const revision = db.prepare("UPDATE store_revision SET revision=revision+1 RETURNING revision");
   const view = row => ({ path: row.path, data: JSON.parse(row.body), revision: row.revision });
 
+  // Never expose a family display name, user-supplied picture or other fields
+  // to a different family. Transform before filtering, including legacy rows.
+  const profileIds = db.prepare("SELECT path FROM documents WHERE collection=? AND owner=?");
+  // Only legacy ranks lack a bound family. Resolve against exact profile paths
+  // and the same rank revision, never against names or client-supplied owners.
+  const legacyFamilies = db.prepare(`SELECT p.owner FROM documents AS p
+    JOIN documents AS r ON r.path=? AND r.revision=? AND r.owner IS NULL
+    WHERE p.collection GLOB 'users/*/profiles' AND p.path='users/'||p.owner||'/profiles/'||? LIMIT 2`);
+  function rankOwner(row, id) {
+    if (row.owner !== null) return row.owner;
+    const families = legacyFamilies.all(row.path, row.revision, id);
+    return families.length === 1 ? families[0].owner : null;
+  }
+  // Freeze the old association BEFORE adding or removing a matching profile.
+  // An empty owner is not a valid uid. Keep disputed or orphaned rows masked
+  // even if only a single (possibly unrelated) family remains afterwards.
+  const bindRank = db.prepare("UPDATE documents SET owner=? WHERE path=? AND owner IS NULL");
+  function pinLegacyRank(id) {
+    const row = read.get("leaderboard/" + id);
+    if (row?.owner === null) bindRank.run(rankOwner(row, id) ?? "", row.path);
+  }
+  const visibleRank = (row, own) => {
+    const {name, avatar, coins} = row.data;
+    if (own) return {...row, data:{name, avatar, coins}};
+    // An opaque public label, independent of the reader's name or age.
+    let value = 17;
+    for (const char of row.path) value = (value*31 + char.charCodeAt(0)) % 90000;
+    return {...row, data:{name:"Bookser · "+(10000+value), avatar:["🦁","🐬","🦊","🐼","🦄","🐸"][value%6],
+      coins:Number.isSafeInteger(coins) ? coins : 0}};
+  };
+
   function document(uid, path) {
     const parts = pathParts(path, false);
     authorize(parts, uid);
     const row = read.get(path);
     if (row && parts[0] === "books" && row.owner !== null && row.owner !== uid) throw denied();
+    if (row && parts[0] === "leaderboard") {
+      const profile = read.get(`users/${uid}/profiles/${parts[1]}`);
+      return visibleRank(view(row), profile?.owner === uid && rankOwner(row, parts[1]) === uid);
+    }
     return row ? view(row) : { path, data: null, revision: 0 };
   }
 
@@ -156,7 +191,14 @@ export function createStore(db) {
     authorize(parts, uid);
     if (!Array.isArray(filters) || filters.length > 8 || !Number.isInteger(limit) || limit < 0 || limit > 5000) throw bad();
     const conditions = filters.map(filter => ({ keys: fieldParts(filter.field), value: filter.value }));
-    let rows = (parts[0] === "books" ? listBooks.all(uid) : list.all(path)).map(view);
+    let rows = parts[0] === "books" ? listBooks.all(uid) : list.all(path);
+    if (parts[0] === "leaderboard") {
+      const own = new Set(profileIds.all("users/"+uid+"/profiles",uid).map(p=>p.path.split("/").at(-1)));
+      rows = rows.map(row => {
+        const id = row.path.slice("leaderboard/".length);
+        return visibleRank(view(row), own.has(id) && rankOwner(row, id) === uid);
+      });
+    } else rows = rows.map(view);
     rows = rows.filter(row => conditions.every(c => fieldValue(row.data, c.keys) === c.value));
     if (sort) {
       const keys = fieldParts(sort.field);
@@ -186,8 +228,10 @@ export function createStore(db) {
         // A family's own book: delete it, or rename it (an update of the title alone); nothing else changes.
         const rename = kind === "update" && object(data) && Object.keys(data).length === 1 && typeof data.title === "string";
         if (parts[0] === "books" && row && (row.owner !== uid || (kind !== "delete" && !rename))) throw denied();
-        // A leaderboard row is one child's public name, picture and coins: only that child's family may write it.
-        if (parts[0] === "leaderboard" && !read.get(`users/${uid}/profiles/${parts[1]}`)) throw denied();
+        if (parts[0] === "leaderboard" && (read.get(`users/${uid}/profiles/${parts[1]}`)?.owner !== uid ||
+          (row && rankOwner(row, parts[1]) !== uid))) throw denied();
+        if (parts[0] === "users" && parts.length === 4 && parts[2] === "profiles" &&
+          (row ? kind === "delete" : kind === "set")) pinLegacyRank(parts[3]);
         if (kind === "delete") { remove.run(path); continue; }
         if (!object(data) || (kind !== "set" && kind !== "update")) throw bad();
         if (!row && kind === "update") throw new RequestError(404, "not-found");
@@ -202,7 +246,7 @@ export function createStore(db) {
         if (parts[0] === "users" && parts.length === 2) checkParentAccess(value);
         const body = JSON.stringify(value);
         if (Buffer.byteLength(body) > 1024 * 1024) throw new RequestError(413, "document-too-large");
-        save.run(path, parts.slice(0, -1).join("/"), documentOwner(path, value), body, next);
+        save.run(path, parts.slice(0, -1).join("/"), parts[0] === "leaderboard" ? uid : documentOwner(path, value), body, next);
       }
     });
   }
@@ -210,7 +254,7 @@ export function createStore(db) {
   function erase(uid) {
     const prefix = `users/${uid}/profiles`;
     const readers = new Set(list.all(prefix).map(row => row.path.slice(prefix.length + 1)));
-    for (const id of readers) remove.run("leaderboard/" + id);
+    for (const id of readers) pinLegacyRank(id); // eraseOwned below removes only this family's ranks.
     // A match is shared with other children. Keep it and take out this child's name and picture.
     for (const row of readers.size ? list.all("matches") : []) {
       const match = JSON.parse(row.body);

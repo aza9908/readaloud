@@ -1,3 +1,4 @@
+import { materials } from "@/lib/publicReading";
 import { skillsCopy } from "@/lib/literacy";
 import { RoomSheet } from "./RoomControls";
 import { BookserIcon } from "@/components/BookserIcon";
@@ -5,7 +6,7 @@ import { BookserIcon } from "@/components/BookserIcon";
  * RetellDialog — «Перескажи своими словами».
  * Appears after the child finishes a chunk of pages, and at the end of a book before Shyraq's
  * questions. The child speaks a retelling; it is transcribed, then checked by meaning
- * (src/lib/retell.ts: Gemini on the Bookser server, the offline grader anywhere else).
+ * (src/lib/retell.ts, on device).
  * The result card shows stars, the story points the child told, one point to remember,
  * and Shyraq says the feedback aloud.
  */
@@ -206,6 +207,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, guideL
   const active = useRef(true);
   const submitting = useRef(false);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  useEffect(() => { if(open) materials.warm(language,chunkText); }, [open,language,chunkText]);
   if (!open) return null;
 
   const finish = async () => {

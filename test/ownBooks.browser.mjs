@@ -1,6 +1,5 @@
-// «Мои книги» end to end on the VPS build with Gemini and the voice mocked: home's «Сканировать книгу» opens
-// the camera step in one tap; on the shelf the add card leads «Мои книги». A child photographs
-// pages (no parent code), one photo has no text and is removed, the pages are read on the server,
+// «Мои книги» on the VPS build with local OCR and voice mocked. A parent approves each draft,
+// chooses photos, removes the page with no text, and reviews the transcript. It is then
 // checked and saved; the three-way chooser of the new book opens at once; the book appears in «Мои книги»
 // for this family only; «Слушаю Bookser» voices the open page with the word lit; «Читаю сам» has no microphone
 // and ends with questions that pay no coins. Run after `VITE_KAZAKH_ASR=1 VITE_BOOKSER_LOCAL_DATA=1 npx vite build`:
@@ -13,7 +12,9 @@ import { join } from "node:path";
 import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
-import { booksService } from "../server/books.mjs";
+import { webBooks } from "../server/webBooks.mjs";
+import { passParentGate, PARENT_CODE } from "./parentCode.browser.mjs";
+import { createHash } from "node:crypto";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
 
 const engine = process.argv[2] ?? "chromium";
@@ -25,7 +26,7 @@ const dir = await mkdtemp(join(tmpdir(), "bookser-own-books-"));
 const file = join(dir, "records.sqlite");
 const db = openDatabase(file);
 createStore(db).commit(uid, [], [
-  { kind: "set", path: `users/${uid}`, data: {} },
+  { kind: "set", path: `users/${uid}`, data: { parentPinHash: createHash("sha256").update(`bookser:${uid}:${PARENT_CODE}`).digest("hex") } },
   { kind: "set", path: `users/${uid}/profiles/reader`, data: { name: "Айша", age: 8, defaultLanguage: "ru", avatar: "🦊", coins: 5, totalWords: 0, totalMs: 0, booksCompleted: 0, createdAt: Date.now() } },
 ]);
 // Another family's book must never show up here.
@@ -40,17 +41,18 @@ const PAGES = [
 ];
 let read = 0;
 const sentPictures = [];
-const gemini = async (url, init) => {
-  const body = JSON.parse(init.body);
-  const picture = body.contents?.[0]?.parts?.find(part => part.inlineData)?.inlineData;
-  if (picture) {
-    sentPictures.push(picture.mimeType);
-    const value = read++ === 2 ? { hasText: false, text: "", language: "other", mature: false } : { hasText: true, text: PAGES[read - 1], language: "ru", mature: false };
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] }));
-  }
-  if (body.generationConfig?.responseModalities) return new Response("busy", { status: 503 });
-  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ changes: [] }) }] } }] }));
+const recognize = async picture => {
+  sentPictures.push(picture.mimeType);
+  const text = PAGES[read++] ?? "";
+  return { hasText: !!text, text, language: text ? "ru" : "other" };
 };
+async function approve(page, sheet) {
+  await passParentGate(page, sheet);
+  assert.equal(await sheet.locator('input[capture]').count(), 0);
+  await sheet.locator("details summary").click();
+  await sheet.getByRole("button", { name: "Разрешаю для этой книги" }).click();
+  assert.equal(sentPictures.length, 0);
+}
 
 // A short WAV for Shyraq's narration.
 function wav(seconds = 1.2, rate = 16000) {
@@ -63,7 +65,7 @@ function wav(seconds = 1.2, rate = 16000) {
 }
 const voice = wav();
 
-const app = createApp({ file, origin: base, books: booksService({ apiKey: "test-key", fetcher: gemini }), verifyIdentity: async token => {
+const app = createApp({ file, origin: base, books: webBooks({ recognize }), verifyIdentity: async token => {
   if (token === "fixture-guest") return { uid, isAnonymous: true };
   throw new RequestError(401, "unauthenticated");
 } });
@@ -94,7 +96,7 @@ try {
     await page.screenshot({ path: join(shots, `${name}.png`) });
   };
 
-  // 0. Home: «Добавить» in the dock, on the first screen, opens the photo step in one tap.
+  // 0. Home: «Добавить» in the dock, on the first screen, leads to the parent gate.
   await page.goto(base + "/home?profile=reader");
   const scan = page.getByRole("button", { name: "Добавить", exact: true });
   await scan.waitFor({ timeout: 60000 });
@@ -105,12 +107,13 @@ try {
   await shot("0-home-scan");
   await scan.click();
   const homeSheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
+  await approve(page, homeSheet);
   await homeSheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
-  assert.equal(await homeSheet.locator('input[type="file"][capture="environment"]').count(), 1, "the camera step opens directly");
+  assert.equal(await homeSheet.locator('input[type="file"][capture="environment"]').count(), 1, "the camera is available after approval");
   await page.keyboard.press("Escape");
   await homeSheet.waitFor({ state: "hidden" });
 
-  // 1. The shelf: «Добавить» is always in the dock, on the first screen, no parent code.
+  // 1. The shelf: «Добавить» is always in the dock, on the first screen, a fresh approval is needed.
   await page.goto(base + "/library?profile=reader");
   const add = page.getByRole("button", { name: "Добавить", exact: true });
   await add.waitFor();
@@ -121,8 +124,8 @@ try {
   await shot("1-shelf-add");
   await add.click();
   const sheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
+  await approve(page, sheet);
   await sheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
-  assert.equal(await page.getByText("Введите код", { exact: false }).count(), 0, "no parent code to add a book");
 
   // 2. Photos: three pages, camera input with capture; order and remove; progress per page.
   const camera = sheet.locator('input[type="file"][capture="environment"]');
@@ -137,7 +140,7 @@ try {
   await sheet.locator(".tale-sources button").filter({ hasText: "Файл" }).click();
   await sheet.locator(".tale-file input").setInputFiles({ ...photos[2], name: "page", mimeType: "application/octet-stream" });
   await rows.nth(2).waitFor();
-  assert.equal(sentPictures.length, 0, "no picture is sent before the child requests OCR");
+  assert.equal(sentPictures.length, 0, "no picture is sent before the parent requests OCR");
   await sheet.getByRole("button", { name: "Страницу 2 позже", exact: true }).click();
   await sheet.getByRole("button", { name: "Страницу 2 раньше", exact: true }).click();
   await shot("2-camera");
@@ -145,6 +148,9 @@ try {
   await sheet.getByText("Здесь нет текста", { exact: true }).waitFor();
   await sheet.getByLabel("Текст со страницы 2").waitFor();
   assert.deepEqual(sentPictures, ["image/jpeg", "image/jpeg", "image/jpeg"], "photos are shrunk to JPEG before upload");
+  assert.equal(await sheet.getByRole("button", { name: "Дальше: проверить текст" }).count(), 0, "blank pages must not disappear silently");
+  await sheet.getByLabel("Текст со страницы 3").fill("Дополнение");
+  await sheet.getByRole("button", { name: "Дальше: проверить текст" }).waitFor();
   await sheet.getByRole("button", { name: "Убрать страницу 3", exact: true }).click();
   await sheet.getByLabel("Текст со страницы 1").fill(PAGES[0].replace("Колючка", "Колючка-Пушок"));
   await sheet.getByLabel("Текст со страницы 1").scrollIntoViewIfNeeded();
@@ -160,9 +166,14 @@ try {
   await shot("4-review-text");
   await sheet.getByRole("button", { name: "Дальше: страницы", exact: true }).click();
   await sheet.getByRole("button", { name: "Дальше: обложка", exact: true }).click();
-  // The first page photo is offered as a cover even when painting is unavailable.
-  await sheet.getByRole("button", { name: "Обложка с фото", exact: true }).waitFor();
+  // Explicit opt-in is required to save the first photograph as a jacket.
+  const cover = sheet.getByRole("button", { name: "Обложка с фото", exact: true });
+  await cover.waitFor();
+  assert.equal(await cover.getAttribute("aria-pressed"), "false");
+  await cover.click();
+  assert.equal(await cover.getAttribute("aria-pressed"), "true");
   await sheet.getByRole("button", { name: "Добавить в библиотеку", exact: true }).click();
+  await passParentGate(page, page.getByRole("dialog", { name: "Как будем читать?" }));
   await sheet.waitFor({ state: "hidden" });
 
   const books = await (await post("store", { kind: "query", query: { path: "books" } })).json();

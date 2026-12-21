@@ -21,3 +21,6 @@ build-artifacts/
 /public/shyrak/intro-story-720.mp4
 /public/shyrak/intro-story-1080.mp4
 /public/shyrak/intro-story-2160-hevc.mp4
+/server/reading-public.json
+
+/ios/App/App/GoogleService-Info.plist

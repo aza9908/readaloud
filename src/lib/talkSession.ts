@@ -3,7 +3,7 @@
  *
  * Pure and tested. The screen feeds it events (the child spoke, the answer came, Shyraq finished
  * talking, a tap, the exit button) and it answers with the next state and the effects to run:
- * say a line, open the microphone, ask the model, end. No audio and no network live here, so the
+ * say a line, open the microphone, ask Bookser, end. No audio and no network live here, so the
  * whole loop — greeting, listening, thinking, speaking, barge-in, two silences and goodbye — can
  * be checked in Node.
  *
@@ -19,10 +19,9 @@
  *    he says a word slowly, listens, checks it with hearWord and goes on, hands-free as ever;
  *    five words, a summary, and back to chatting.
  *  - Every line carries a mood for the voice (cheerful greeting, gentle "say it again", the
- *    model's own mood for its answer), so Shyraq's intonation follows what he says.
+ *    reply mood for its answer), so Shyraq's intonation follows what he says.
  *  - What the child says about themselves ("у меня есть кот Барсик") becomes a fact (aboutMe.ts):
- *    the session keeps them, each question to the model carries them, the screen saves them on
- *    the device.
+ *    the session keeps them on the device, outside the public library requests.
  */
 import type { Language } from "./types";
 import { talkGreetings } from "./guideClips";
@@ -344,7 +343,7 @@ export function reduceTalk(session: TalkSession, event: TalkEvent, context: Talk
       const facts = rememberTurn(session.facts ?? [], question, context.language);
       return {
         session: { ...session, state: "thinking", silences: 0, failures: 0, retryQuestion: undefined, turn, history, facts, saying: [], heard: question, trouble: undefined, offerMore: false },
-        // The model sees the turns before this question; the question itself travels separately.
+        // Local conversation uses the turns before this question; the question itself travels separately.
         effects: [{ kind: "ask", question, history: session.history, turn, facts }],
       };
     }

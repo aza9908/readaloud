@@ -6,11 +6,11 @@ import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useGuideVoice";
 import type { Language } from "@/lib/types";
 import { transcribePhrase } from "@/lib/speechService";
-import { LOCAL_DATA, localRequest } from "@/lib/localData";
+import { privateReply } from "@/lib/privateReply";
 import { CloseButton, RoomSheet } from "./RoomControls";
 import { ConversationFlame, flameTone } from "@/lib/flameResponse";
 import { ShyraqAvatar } from "./ShyraqAvatar";
-import { getBookserReply, readingRequest, retryCopy, type ChatResponse } from "@/lib/bookserConversation";
+import { readingRequest, retryCopy } from "@/lib/bookserConversation";
 import { capHistory, CHAT_TIMEOUT_MS, talkLines, type TalkTurn } from "@/lib/talkSession";
 import { shyraqCopy } from "@/lib/shyraqDialogCopy";
 
@@ -96,9 +96,7 @@ export function ShyraqDialog({ language, bookLanguage = language, profileId, wor
     const timer = window.setTimeout(() => request.abort(), CHAT_TIMEOUT_MS);
     const turn = { language, question, title, page, word, scene, history: history.current };
     try {
-      const reply = await getBookserReply(turn, () => LOCAL_DATA
-        ? localRequest<ChatResponse>("shyraq/chat", turn, request.signal)
-        : Promise.reject({ code: "no-server" }));
+      const reply = await privateReply(turn);
       if (pending.current !== request) return;
       if (!reply.guarded) history.current = capHistory([...turn.history, { role: "child", text: question }, { role: "shyraq", text: reply.text }]);
       flame.cue = reply.cue;

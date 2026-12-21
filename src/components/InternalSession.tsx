@@ -9,32 +9,32 @@ import { useParentAccess } from "./ParentAccess";
 
 const copy = {
   ru: {
-    title: "Тестирование Bookser",
-    limit: "Только для взрослых 18+. Используйте вымышленный профиль и свои материалы. Не вводите данные детей и не записывайте их голоса.",
-    audio: "Сервер Bookser распознаёт голос. Для озвучки текст может передаваться в ElevenLabs.",
-    ai: "Для ответов, проверки пересказа и работы с книгой Google Gemini может получать текст разговора, сведения из него, возраст из профиля, ответы, страницы и фотографии книги. Выбранная обложка сохраняется в библиотеке.",
-    agree: "Мне есть 18 лет. Разрешаю эту обработку на время проверки.",
-    start: "Подтвердить кодом", cancel: "Не разрешать и посмотреть интро",
+    title: "Родителям перед чтением",
+    limit: "Bookser сохранит профиль, имя, прогресс и монеты. Для рейтинга лучше выбрать псевдоним.",
+    audio: "При чтении вслух и разговоре сервер Bookser распознаёт голос. Для озвучивания текст может передаваться в ElevenLabs. Не называйте в разговоре адрес или телефон.",
+    ai: "Приложение проверяет пересказ и ответы на устройстве. OpenAI может получить готовую тему или отрывок из встроенной библиотеки для подготовки подсказок. Снимки страниц распознаются на устройстве.",
+    agree: "Я родитель или законный представитель. Разрешаю такую обработку на время этого сеанса.",
+    start: "Подтвердить родительским кодом", cancel: "Пока только посмотреть вступление",
   },
   kk: {
-    title: "Bookser сынақ нұсқасы",
-    limit: "Тек 18 жастан асқан ересектерге арналған. Ойдан шығарылған профиль мен өз материалдарыңызды пайдаланыңыз. Балалардың деректерін енгізбеңіз, дауысын жазбаңыз.",
-    audio: "Bookser сервері дауысты таниды. Дыбыстау үшін мәтін ElevenLabs қызметіне жіберілуі мүмкін.",
-    ai: "Сұрақтарға жауап беру, мазмұндаманы тексеру және кітаппен жұмыс істеу үшін Google Gemini қызметіне әңгіме мәтіні мен ондағы мәліметтер, профильдегі жас, жауаптар, кітап беттері мен фотосуреттері жіберілуі мүмкін. Таңдалған мұқаба кітапханада сақталады.",
-    agree: "Менің жасым 18-де немесе одан үлкен. Сынақ кезінде деректерді осылай өңдеуге келісемін.",
-    start: "Кодпен растау", cancel: "Рұқсат бермей, кіріспені көру",
+    title: "Оқуды бастамас бұрын ата-анаға",
+    limit: "Bookser профильді, есімді, оқу нәтижесін және тиындарды сақтайды. Рейтинг үшін бүркеншік ат таңдаған дұрыс.",
+    audio: "Дауыстап оқығанда және сөйлескенде Bookser сервері дауысты таниды. Дыбыстау үшін мәтін ElevenLabs қызметіне жіберілуі мүмкін. Мекенжайыңыз бен телефон нөміріңізді айтпаңыз.",
+    ai: "Қолданба мазмұндама мен жауаптарды осы құрылғыда тексереді. Көмекші материалдар әзірлеу үшін OpenAI қызметіне дайын тақырып немесе қолданба кітапханасынан үзінді жіберілуі мүмкін. Суреттегі мәтін құрылғыда танылады.",
+    agree: "Мен баланың ата-анасымын немесе заңды өкілімін. Осы сеанс кезінде деректерді осылай өңдеуге келісемін.",
+    start: "Ата-ана кодымен растау", cancel: "Тек кіріспені көру",
   },
   en: {
-    title: "Test Bookser",
-    limit: "Adults 18+ only. Use a fictional profile and your own materials. Do not enter children’s data or record their voices.",
-    audio: "Bookser’s server processes speech. Text may go to ElevenLabs for narration.",
-    ai: "To answer questions, check retellings and process books, Google Gemini may receive transcripts, details from conversations, profile age, answers, book text and page photos. The selected cover is saved in the library.",
-    agree: "I’m at least 18 and allow this processing for this test session.",
-    start: "Confirm with PIN", cancel: "Decline and watch the intro",
+    title: "Before you read together",
+    limit: "Bookser saves the profile, name, reading progress and coins. Choose a nickname for the leaderboard.",
+    audio: "Bookser’s server processes speech for reading aloud and conversations. Text may go to ElevenLabs for narration. Please leave addresses and phone numbers out of the conversation.",
+    ai: "This device checks retellings and answers. OpenAI may receive preset topics or text from the built-in library to prepare hints. Page photos are read on this device.",
+    agree: "I’m a parent or legal guardian and allow this processing for this session.",
+    start: "Confirm with parent PIN", cancel: "Watch the intro only",
   },
 };
 
-// Only mounted inside the native internal build, keyed by the signed-in family.
+// A parent must approve this session again after a family change or expiry.
 export function InternalSession({ replay, children }: { replay: () => void; children: ReactNode }) {
   const { language, setLanguage } = useGuidePreferences();
   const { lock } = useParentAccess();
@@ -42,31 +42,34 @@ export function InternalSession({ replay, children }: { replay: () => void; chil
   const [agreed, agree] = useState(false);
   const c = copy[language];
   useLayoutEffect(() => {
-    if (stage !== "active") return;
-    const session = beginReview();
+    const session = stage === "active" ? beginReview() : undefined;
     let hidden: number | undefined;
     function stop() {
-      endReview(session);
+      if (session) endReview(session);
       lock();
       agree(false);
       setStage("notice");
     }
     function visibility() {
       if (document.hidden) hidden = Date.now();
-      else if (hidden !== undefined && Date.now() - hidden >= BACKGROUND_GRACE_MS) stop();
+      else if (hidden !== undefined) {
+        const elapsed = Date.now() - hidden;
+        hidden = undefined;
+        if (elapsed < 0 || elapsed >= BACKGROUND_GRACE_MS) stop();
+      }
     }
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("pagehide", stop);
     window.addEventListener("bookser:end-review", stop);
     return () => {
-      endReview(session);
+      if (session) endReview(session);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("pagehide", stop);
       window.removeEventListener("bookser:end-review", stop);
     };
   }, [stage, lock]);
   if (stage === "active") return <>{children}</>;
-  if (stage === "pin") return <ParentGate purpose="review" onCancel={() => setStage("notice")}
+  if (stage === "pin") return <ParentGate purpose="review" onCancel={() => { agree(false); setStage("notice"); }}
     onUnlocked={() => { if (agreed) setStage("active"); }} />;
   return <main className="fixed inset-0 overflow-y-auto bg-[#fff6e6] text-[#3c2519]" lang={language}
     style={{ padding: "calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))" }}>
@@ -83,7 +86,7 @@ export function InternalSession({ replay, children }: { replay: () => void; chil
           <input className="w-6 h-6 shrink-0 accent-[#376535]" type="checkbox" checked={agreed}
             onChange={event => agree(event.target.checked)} />{c.agree}
         </label>
-        <button className="btn-primary w-full" disabled={!agreed} onClick={() => setStage("pin")}>{c.start}</button>
+        <button className="btn-primary w-full h-auto min-h-12 whitespace-normal py-3" disabled={!agreed} onClick={() => setStage("pin")}>{c.start}</button>
         <button className="min-h-12 underline font-bold" onClick={replay}>{c.cancel}</button>
       </div>
     </div>

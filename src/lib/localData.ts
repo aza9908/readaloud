@@ -20,6 +20,8 @@ export async function localRequest<T>(route: string, data?: unknown, signal?: Ab
     ...(data !== undefined && { method: "POST", body: JSON.stringify(data) }),
   });
   const result = await response.json().catch(() => null);
+  // Discard replies delivered after the tester left or switched families.
+  if (!reviewPermits(isIOSApp, route, review)) throw new LocalDataError(403, "review-required");
   if (!response.ok || result === null) throw new LocalDataError(response.status, result?.code ?? "unavailable");
   if (typeof result.token === "string") {
     if (result.token !== key) await saveSessionKey(result.token);

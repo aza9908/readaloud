@@ -1,4 +1,4 @@
-// This build is for supervised internal testing. No persisted permission,
+// One parental approval per iOS family session. No persisted permission,
 // and no reusing an approval across sessions, including in-flight work.
 let active: symbol | undefined;
 export const beginReview = () => active = Symbol();
@@ -8,7 +8,7 @@ export function endReview(session: symbol) {
 export const reviewSession = () => active;
 export function reviewPermits(nativeIOS: boolean, route: string, session: symbol | undefined) {
   if (!nativeIOS || !/^(?:shyraq\/chat|books\/|retell\/)/.test(route)) return true;
-  return !!session && active === session;
+  return route === "retell/material" && !!session && active === session;
 }
 
-export const stopReviewLabel = { ru: "Завершить тестирование", kk: "Сынақты аяқтау", en: "End test session" };
+export const stopReviewLabel = { ru: "Завершить сеанс чтения", kk: "Оқу сеансын аяқтау", en: "End reading session" };

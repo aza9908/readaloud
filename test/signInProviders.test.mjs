@@ -517,18 +517,18 @@ test("Telegram retries a failed widget, uses the page language and ignores cance
 
 import { beginReview, endReview, reviewPermits, reviewSession } from "../src/lib/reviewSession.ts";
 
-test("iOS Gemini requests need a current adult test session, including after an account switch", () => {
-  const routes = ["shyraq/chat", "retell/questions", "retell/evaluate", "retell/check", "books/ocr", "books/cover", "books/proofread"];
+test("iOS permits only catalogue access after parent approval, never private content, including after an account switch", () => {
+  const routes = ["shyraq/chat", "retell/material", "retell/questions", "retell/evaluate", "retell/check", "books/ocr", "books/cover", "books/proofread"];
   for (const route of routes) {
     const before = reviewSession();
     assert.equal(reviewPermits(true, route, before), false);
     const first = beginReview();
     assert.equal(reviewPermits(true, route, before), false);
-    assert.equal(reviewPermits(true, route, first), true);
+    assert.equal(reviewPermits(true, route, first), route === "retell/material");
     const second = beginReview();
     endReview(first);
     assert.equal(reviewPermits(true, route, first), false);
-    assert.equal(reviewPermits(true, route, second), true);
+    assert.equal(reviewPermits(true, route, second), route === "retell/material");
     endReview(second);
     assert.equal(reviewPermits(true, route, second), false);
     assert.equal(reviewPermits(false, route, undefined), true);

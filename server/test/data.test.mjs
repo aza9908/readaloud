@@ -153,7 +153,13 @@ test("a family writes only its own child's leaderboard row", async t => {
   tree.commit(user, [], [{ kind: "set", path: profile, data: { name: "Test reader" } }]);
   const row = { name: "Test reader", avatar: "av:fox", coins: 10 };
   tree.commit(user, [], [{ kind: "set", path: "leaderboard/saved-profile", data: row }]);
-  assert.equal(tree.document("other-family", "leaderboard/saved-profile").data.coins, 10);
+  const visible = tree.document("other-family", "leaderboard/saved-profile").data;
+  assert.equal(visible.coins, 10);
+  assert.match(visible.name, /^Bookser · [0-9]{5}$/);
+  assert.notEqual(visible.avatar, row.avatar);
+  assert.deepEqual(tree.collection("other-family", {path:"leaderboard"})[0].data,visible);
+  assert.equal(tree.collection("other-family", {path:"leaderboard",filters:[{field:"name",value:row.name}]}).length,0);
+  assert.equal(tree.collection(user, {path:"leaderboard"})[0].data.name,row.name);
   assert.throws(() => tree.commit("other-family", [], [{ kind: "set", path: "leaderboard/saved-profile", data: { ...row, name: "Hacked" } }]),
     error => error.status === 403);
   assert.throws(() => tree.commit("other-family", [], [{ kind: "delete", path: "leaderboard/saved-profile" }]), error => error.status === 403);

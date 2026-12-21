@@ -33,6 +33,9 @@ case "$mode" in
     publish_site
     echo "Published static files only"
     exit 0 ;;
+  web-data)
+    source "$WORK/server/deploy/web-data.sh"
+    exit 0 ;;
   full) ;;
   *) echo "Invalid release mode" >&2; exit 1 ;;
 esac

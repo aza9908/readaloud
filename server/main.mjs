@@ -4,9 +4,8 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { createApp, firebaseIdentity } from "./app.mjs";
 import { telegramIdentity } from "./telegram.mjs";
-import { shyraqChat } from "./shyraqChat.mjs";
-import { retellService } from "./retell.mjs";
-import { booksService } from "./books.mjs";
+import { configuredReadingServices } from "./readingAI.mjs";
+import { webBooks } from "./webBooks.mjs";
 import { fetchSubscriber } from "./subscriptions.mjs";
 import { sharedCounters } from "./counters.mjs";
 import { storageSettings } from "./storage.mjs";
@@ -79,13 +78,9 @@ function runWorker() {
     verifyIdentity: firebaseIdentity(auth),
     // Telegram Login needs the bot token in /etc/bookser-data.env; without it the route answers 503.
     verifyTelegram: telegramIdentity(process.env.TELEGRAM_BOT_TOKEN),
-    // Gemini Flash for free conversation with Shyraq; without GEMINI_API_KEY the app uses built-in replies.
-    chat: shyraqChat({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined, counters: counters("chat_allowance") }),
-    // Retelling and questions checked by meaning; without the key the offline grader answers.
-    retell: retellService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined, counters: counters("retell_allowance") }),
-    // Own tales: proofreading and drawn covers; without the key the app saves without them.
-    books: booksService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined,
-      imageModel: process.env.GEMINI_IMAGE_MODEL || undefined, counters: counters("books_allowance") }),
+    ...configuredReadingServices(process.env, counters),
+    // Web imports use local OCR. Native imports are processed on the device.
+    books: webBooks({ counters: counters("books_allowance") }),
     billing: {
       subscriber: revenueCatKey && fetchSubscriber(revenueCatKey),
       webhookAuth: process.env.REVENUECAT_WEBHOOK_AUTH,

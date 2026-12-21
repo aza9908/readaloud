@@ -3,9 +3,8 @@
  *
  * Facts the child states while talking ("у меня есть кот Барсик", "мне семь лет") are picked out
  * by extractFacts (server/shyraq-memory.mjs, shared with the server's checks), capped at
- * MAX_FACTS and kept per profile in localStorage under `bookser.aboutMe.<profileId>`. They travel
- * with each chat request so Shyraq can come back to them, and are never stored on the server or
- * in Firestore. A broken or foreign value in storage is dropped, never trusted.
+ * MAX_FACTS and kept per profile in localStorage under `bookser.aboutMe.<profileId>`. This local memory is never
+ * attached to editorial requests. A broken or foreign value in storage is dropped, never trusted.
  */
 import { cleanFacts, extractFacts, mergeFacts, MAX_FACTS, type ChildFact } from "../../server/shyraq-memory.mjs";
 import type { Language } from "./types";

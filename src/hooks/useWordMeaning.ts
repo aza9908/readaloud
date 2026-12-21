@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GlossaryTarget } from "@/components/GlossaryBubble";
 import { glossaryFor, glossaryIndex, type GlossaryEntry } from "@/lib/glossary";
-import { LOCAL_DATA, localRequest } from "@/lib/localData";
-import { localMeaning, lookupWord, meaningFromReply, meaningRequest } from "@/lib/wordMeaning";
+import { materials } from "@/lib/publicReading";
+import { localMeaning, lookupWord, meaningFromReply } from "@/lib/wordMeaning";
 import type { Book } from "@/lib/types";
 
 export function useWordMeaning(book: Book | null | undefined, page: number, words: string[]) {
@@ -25,15 +25,13 @@ export function useWordMeaning(book: Book | null | undefined, page: number, word
   useEffect(() => {
     if (!language || !gloss || gloss.entry || gloss.error) return;
     const { word } = gloss;
-    const body = meaningRequest(word, language);
     const fail = (error: "failed" | "limited") => setGloss(current => current === gloss ? { ...current, error } : current);
-    if (!LOCAL_DATA || !body) { fail("failed"); return; }
     const request = new AbortController();
     // A quick second tap cancels the first before it uses the family's daily allowance.
     const timer = window.setTimeout(async () => {
       const timeout = window.setTimeout(() => request.abort(), 15000);
       try {
-        const reply = await localRequest<{ answer?: string; scripted?: boolean }>("shyraq/chat", body, request.signal);
+        const reply = { answer: await materials.definition(language,word) };
         if (request.signal.aborted) { fail("failed"); return; }
         const entry = meaningFromReply(word, language, reply);
         if (!entry) { fail("failed"); return; }

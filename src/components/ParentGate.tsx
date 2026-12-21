@@ -97,7 +97,7 @@ export function ParentGate({ onUnlocked, onCancel, purpose = "dashboard" }: Prop
     // A late biometric result must not reopen a cancelled prompt. Setting
     // the first code or approving one story never opens the family dashboard.
     if (!mounted.current || document.hidden) return;
-    if (purpose !== "setup" && purpose !== "upload" && purpose !== "review" && purpose !== "arena") parent.unlock();
+    if (purpose !== "setup" && purpose !== "upload" && purpose !== "share" && purpose !== "review" && purpose !== "arena") parent.unlock();
     onUnlocked?.();
   };
 

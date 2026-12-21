@@ -53,7 +53,8 @@ import { pageWordOffsets, positionPercent } from "@/lib/readingProgress";
 import { pageIllustrations } from "@/lib/pageIllustrations";
 import { StoryScene } from "@/components/StoryScene";
 import { RoomSheet } from "@/components/RoomControls";
-import { ChevronLeft, ChevronRight, Bookmark, Ear, Mic, Pause, SkipForward, RotateCcw, Share2, Volume2, Star, Flame, BookA, Flag, Coins } from "lucide-react";
+import { ShareReadingResult } from "@/components/ShareReadingResult";
+import { ChevronLeft, ChevronRight, Bookmark, Ear, Mic, Pause, SkipForward, RotateCcw, Volume2, Star, Flame, BookA, Flag, Coins } from "lucide-react";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { TrickyWordsSheet } from "@/components/TrickyWordsSheet";
 import { pickTrickyWords, plainWord } from "@/lib/trickyWords";
@@ -708,21 +709,6 @@ function ReadingSessionPage() {
     onProgress: handleProgress,
   });
 
-  // Поделиться результатом: Web Share API на телефоне, иначе копирование.
-  const shareResult = useCallback(async () => {
-    const wpm = reader.wpm || latestSnapRef.current.wpm || 0;
-    const text = ui.shareText(profile?.name ?? ui.someone, book?.title ?? "", wpm) + " 📚";
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: "Bookser", text });
-      } else {
-        await navigator.clipboard.writeText(text);
-        toast({ icon: "📋", title: ui.copied, description: ui.copiedHint });
-      }
-    } catch {
-      /* пользователь отменил — это не ошибка */
-    }
-  }, [reader, profile, book, toast, ui]);
   const readerRef = useRef(reader);
   readerRef.current = reader;
 
@@ -1452,9 +1438,7 @@ function ReadingSessionPage() {
             <button className="btn-primary reader-go finish-go" onClick={() => navigate(`/library?profile=${profileId}`)}>
               {ui.go} <ChevronRight size={26} strokeWidth={2.6} aria-hidden="true" />
             </button>
-            <button type="button" className="bar-link finish-share" onClick={() => void shareResult()}>
-              <Share2 size={16} strokeWidth={2.4} aria-hidden="true" />{ui.share}
-            </button>
+            <ShareReadingResult key={sessionId} language={guideLanguage} wpm={reader.wpm || latestSnapRef.current.wpm || 0} />
           </RoomSheet>
         </>
       )}

@@ -1,19 +1,20 @@
-// «Своя сказка» end to end on the VPS build with Gemini mocked: parent code, paste with language
-// detection, DOCX, Wikisource, pages by band, inline edit, proofreading, painted covers, saving,
+// «Своя сказка» end to end on the VPS build with Bookser OCR: parent code, paste with language
+// detection, DOCX, Wikisource, pages by band, inline edit, illustrated covers, saving,
 // the unsafe-text block. Run after `VITE_KAZAKH_ASR=1 VITE_BOOKSER_LOCAL_DATA=1 npx vite build`:
 //   node test/ownTale.browser.mjs [chromium|webkit]       SCREENS=screens saves 390×844 screenshots.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { strToU8, zipSync } from "fflate";
 import { chromium, webkit, devices } from "playwright-core";
 import { preview } from "vite";
 import { createApp } from "../server/app.mjs";
-import { booksService } from "../server/books.mjs";
+import { webBooks } from "../server/webBooks.mjs";
 import { createStore, openDatabase, RequestError } from "../server/store.mjs";
+import { passParentGate, PARENT_CODE } from "./parentCode.browser.mjs";
 
 const engine = process.argv[2] ?? "chromium";
 const shots = process.env.SCREENS;
@@ -29,31 +30,10 @@ createStore(db).commit(uid, [], [
 ]);
 db.close();
 
-// Gemini, mocked: two corrections for the tale below, and the app's own art as "painted" covers.
-const art = await Promise.all(["src/assets/reading-pages/foxhare-2.webp", "src/assets/worlds/turnip-garden-720.webp", "src/assets/reading-pages/kolobok-1.webp"]
-  .map(async path => (await readFile(path)).toString("base64")));
-let painted = 0;
+// No text-only workflows send drafts to processing services.
 const asked = [];
-const gemini = async (url, init) => {
-  const body = JSON.parse(init.body);
-  asked.push(url.match(/models\/([^:]+)/)[1]);
-  if (body.generationConfig.responseModalities) {
-    await new Promise(resolve => setTimeout(resolve, 400));
-    const data = art[painted++ % art.length];
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "image/webp", data } }] } }] }));
-  }
-  const changes = [
-    { original: "жили были", corrected: "жили-были", kind: "punctuation" },
-    { original: "хитрая лиса", corrected: "хитрая лиса", kind: "spelling" },
-    { original: "избушку лубяную", corrected: "избушку лубяную", kind: "spelling" },
-    { original: "растаяла", corrected: "растаяла", kind: "spelling" },
-    { original: "пашёл зайчик", corrected: "пошёл зайчик", kind: "spelling" },
-    { original: "весна красна", corrected: "весна-красна", kind: "punctuation" },
-  ];
-  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ changes }) }] } }] }));
-};
-
-const app = createApp({ file, origin: base, books: booksService({ apiKey: "test-key", fetcher: gemini }), verifyIdentity: async (token) => {
+const books = webBooks();
+const app = createApp({ file, origin: base, books: (...args) => { asked.push(args[1]); return books(...args); }, verifyIdentity: async (token) => {
   if (token === "fixture-guest") return { uid, isAnonymous: true };
   throw new RequestError(401, "unauthenticated");
 } });
@@ -98,11 +78,23 @@ try {
   };
   const sheet = page.getByRole("dialog", { name: "Добавить свою книгу" });
   const button = (name, scope = sheet) => scope.getByRole("button", { name, exact: true });
+  const consent = async dialog => {
+    const before = asked.length;
+    await dialog.locator("details summary").click();
+    const notice = await dialog.locator("details").innerText();
+    assert.match(notice, /Bookser/);
+    assert.doesNotMatch(notice, /Google Gemini/);
+    assert.equal(await dialog.locator("input[capture]").count(), 0);
+    await dialog.locator("details button").click();
+    await dialog.locator("input[capture]").waitFor({ state: "attached" });
+    assert.equal(asked.length, before, "permission alone never sends material");
+  };
 
   await page.goto(base + "/library?profile=reader");
-  await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
-  // A child adds a book without the parent code (owner, 2026-12-17); photos come first.
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await passParentGate(page, sheet);
   await sheet.getByText("Своя сказка", { exact: true }).waitFor();
+  await consent(sheet);
   await sheet.getByRole("button", { name: "Сфотографировать", exact: true }).waitFor();
   await shot("1-start");
   await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
@@ -136,56 +128,45 @@ try {
   await button("Следующая страница").click();
   await sheet.getByText(/^Стр\. 2 из \d+$/).waitFor();
   await button("Предыдущая страница").click();
-  await firstPage.fill(first.replace("В лесу", "В густом лесу"));
+  await firstPage.fill(first.replace("В лесу жили были", "В густом лесу жили-были"));
 
-  // Proofreading: exact, small corrections only; each accepted or rejected.
-  await button("Проверить текст").click();
-  const changes = sheet.locator(".tale-changes li");
-  await changes.first().waitFor();
-  assert.equal(await changes.count(), 3, "unchanged suggestions are dropped on the server");
-  await changes.first().scrollIntoViewIfNeeded();
-  await shot("4-proofread");
-  await changes.nth(0).getByRole("button", { name: "Принять" }).click();
-  await changes.nth(1).getByRole("button", { name: "Оставить как было" }).click();
-  await changes.nth(2).getByRole("button", { name: "Принять" }).click();
+  assert.equal(await sheet.locator(".tale-changes, #tale-proof-title").count(), 0);
   assert.match(await firstPage.inputValue(), /В густом лесу жили-были лиса да заяц/);
   await button("Дальше: обложка").click();
 
-  // 3. Cover: one painted straight away, another on request, a simple one always there.
-  const variants = sheet.getByRole("group", { name: "Обложка" });
-  await button("Обложка 1", variants).waitFor();
-  await sheet.locator('.tale-cover-stage .book-jacket[data-kind="photo"] img').evaluate(img => img.decode());
-  await shot("5-cover");
-  await button("Ещё вариант (2)").click();
-  await button("Обложка 2", variants).waitFor();
-  assert.equal(await button("Обложка 2", variants).getAttribute("aria-pressed"), "true");
+  // 3. Pick an illustrated jacket locally without transmitting a title or page.
+  assert.equal(await sheet.locator(".tale-cover-variants").count(), 0);
   await button("Ракета").click();
   assert.equal(await button("Ракета").getAttribute("aria-pressed"), "true");
   await sheet.locator('.tale-cover-stage .book-jacket[data-art="rocket-garden"] img').evaluate(img => img.decode());
-  await button("Обложка 1", variants).click();
-  await sheet.locator('.tale-cover-stage .book-jacket[data-kind="photo"] img').evaluate(img => img.decode());
   await shot("6-cover-variants");
   await button("Добавить в библиотеку").click();
   await sheet.waitFor({ state: "hidden" });
 
-  // Saved for this family only, with the band, the edits and a WebP cover.
+  // Saved for this family only, with the band, the edits and a local jacket.
   const books = (await (await post("store", { kind: "query", query: { path: "books" } })).json());
   const saved = books.find(row => row.data.title === "Заюшкина избушка")?.data;
   assert.ok(saved, "the tale is in the family's books");
   assert.equal(saved.ownerId, uid);
   assert.equal(saved.band, "6-7");
   assert.equal(saved.language, "ru");
-  assert.match(saved.coverUrl, /^data:image\/(webp|jpeg);base64,/);
+  assert.equal(saved.coverUrl, null);
+  assert.equal(saved.coverEmoji, "🚀");
   assert.match(saved.pages[0], /^В густом лесу жили-были лиса да заяц\./);
   const all = saved.pages.join(" ");
-  assert.ok(all.includes("весна-красна") && all.includes("пашёл зайчик"), "the accepted change is in, the rejected one is not");
+  assert.ok(all.includes("пашёл зайчик"), "an unedited word was not silently rewritten");
   assert.ok(all.includes("— Петух, петух, помоги мне!"), "dialogue dashes and spaces are cleaned");
   assert.ok(saved.pages.join("\n").includes("«Ку-ка-ре-ку!"), "quotes are «ёлочки»");
-  assert.deepEqual([...new Set(asked)], ["gemini-2.5-flash", "gemini-3.1-flash-lite-image"]);
-  await page.locator(".book-jacket[data-kind=photo]").first().waitFor();
+  assert.deepEqual(asked, []);
+  const modes = page.getByRole("dialog", { name: "Как будем читать?" });
+  await modes.waitFor();
+  await page.keyboard.press("Escape");
+  await modes.waitFor({ state: "hidden" });
 
   // Kazakh is recognised by its letters; a DOCX file and Wikisource fill the text.
-  await page.getByRole("button", { name: "Добавить свою книгу", exact: true }).click();
+  await page.getByRole("button", { name: "Добавить", exact: true }).click();
+  await passParentGate(page, sheet);
+  assert.equal(await sheet.locator("input[capture]").count(), 0, "a second book has no inherited approval");
   await button("Текст", sheet.getByRole("group", { name: "Откуда сказка" })).click();
   await sheet.getByLabel("Текст сказки").fill("Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті.");
   assert.equal(await button("Қазақша", languages).getAttribute("aria-pressed"), "true");
@@ -226,11 +207,11 @@ try {
   // The sheet in Kazakh and English: the same three steps in the parent's interface language.
   const tales = {
     kk: { text: "Ерте, ерте, ертеде бір түлкі өмір сүріпті. Ол орманда қырғауылды көріпті. Түлкі қырғауылға жақындап, оған әдемі сөздер айтыпты. Қырғауыл ағаштың басына ұшып кетіпті. Түлкі қарап тұра беріпті.",
-      title: "Түлкі мен қырғауыл", textSource: "Мәтін", add: "Өз кітабымды қосу", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
-      fits: /балаларға лайық$/, cover: "Әрі қарай: мұқаба", first: "1-мұқаба", proof: "Мәтінді тексеру", none: "Қате табылмады." },
+      title: "Түлкі мен қырғауыл", textSource: "Мәтін", add: "Қосу", dialog: "Өз кітабыңызды қосу", digits: "Код сандары", rights: /Бұл менің ертегім/, next: "Әрі қарай: беттер",
+      fits: /балаларға лайық$/, cover: "Әрі қарай: мұқаба" },
     en: { text: "Once upon a time a little red hen found some grains of wheat. “Who will help me plant the wheat?” she asked. “Not I,” said the cat. “Not I,” said the dog. So she planted it herself.",
-      title: "The Little Red Hen", textSource: "Text", add: "Add my own book", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
-      fits: /^Good for ages/, cover: "Next: cover", first: "Cover 1", proof: "Check the text", none: "No mistakes found." },
+      title: "The Little Red Hen", textSource: "Text", add: "Add", dialog: "Add your own book", digits: "Code digits", rights: /This is my own tale/, next: "Next: pages",
+      fits: /^Good for ages/, cover: "Next: cover" },
   };
   for (const [ui, copy] of Object.entries(tales)) {
     const other = await browser.newContext({ ...devices["iPhone 13"], defaultBrowserType: undefined, reducedMotion: "reduce" });
@@ -246,6 +227,9 @@ try {
     await tab.goto(base + "/library?profile=reader");
     await tab.getByRole("button", { name: copy.add, exact: true }).click();
     const own = tab.getByRole("dialog", { name: copy.dialog });
+    const pad = tab.getByRole("group", { name: copy.digits, exact: true });
+    for (const digit of PARENT_CODE) await button(digit, pad).click();
+    await consent(own);
     await own.getByRole("button", { name: copy.textSource, exact: true }).click();
     await own.locator("textarea").fill(copy.text);
     await own.locator("#tale-title").fill(copy.title);
@@ -253,17 +237,17 @@ try {
     await own.getByText(copy.rights).click();
     await own.getByRole("button", { name: copy.next, exact: true }).click();
     assert.match(await own.locator(".tale-fits").textContent(), copy.fits);
-    await own.getByRole("button", { name: copy.proof, exact: true }).click();
-    await own.getByText(copy.none, { exact: true }).waitFor();
+    assert.equal(await own.locator("#tale-proof-title").count(), 0);
     if (shots) await tab.screenshot({ path: join(shots, `own-tale-${ui}-pages.png`) });
     await own.getByRole("button", { name: copy.cover, exact: true }).click();
-    await own.getByRole("button", { name: copy.first, exact: true }).waitFor();
-    await own.locator('.tale-cover-stage .book-jacket[data-kind="photo"] img').evaluate(img => img.decode());
+    await own.locator(".tale-cover-stage .book-jacket img").evaluate(img => img.decode());
+    assert.equal(await own.locator(".tale-cover-variants").count(), 0);
+    assert.deepEqual(asked, []);
     if (shots) await tab.screenshot({ path: join(shots, `own-tale-${ui}-cover.png`) });
     await other.close();
   }
   assert.deepEqual(errors, []);
-  console.log(engine, "own tale: paste, DOCX, Wikisource, pages by band, proofreading, painted covers, saving and the unsafe block passed");
+  console.log(engine, "own tale: paste, DOCX, Wikisource, pages by band, illustrated covers, saving and the unsafe block passed");
 } finally {
   await browser.close();
   await new Promise(resolve => vite.httpServer.close(resolve));
