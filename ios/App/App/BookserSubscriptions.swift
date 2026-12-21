@@ -9,9 +9,13 @@ import Capacitor
 final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "BookserSubscriptionsPlugin"
     let jsName = "BookserSubscriptions"
-    let pluginMethods = ["status", "offer", "purchase", "restore", "manage"].map {
-        CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
-    }
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "offer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise),
+    ]
     private static let monthly = "bookser_pro_monthly"
     private var updates: Task<Void, Never>?
     @MainActor private var displayed: Product?
