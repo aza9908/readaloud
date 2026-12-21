@@ -1,0 +1,121 @@
+name: Bookser guest subscription screen
+on:
+  push:
+    branches: [review/ios-21-simulator]
+    paths: ['.github/workflows/bookser-simulator.yml']
+permissions:
+  contents: read
+jobs:
+  screen:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Choose a simulator with iOS 26
+        run: |
+          set -euo pipefail
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - "$RUNNER_TEMP/devices.json" <<'PY'
+          import os, json, sys
+          available=json.load(open(sys.argv[1]))["devices"]
+          devices=[d for runtime, entries in sorted(available.items(), reverse=True)
+                   if "SimRuntime.iOS-26-" in runtime for d in entries if d["isAvailable"]]
+          device=next(d for d in devices if d["name"] in ("iPhone 17 Pro Max","iPhone 16 Pro Max"))
+          print(device["name"])
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              print("DEVICE="+device["udid"],file=f)
+          PY
+      - name: Sync iOS production web assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run ios:sync
+          grep -q bookser_pro_monthly ios/App/App/public/assets/index-*.js
+      - name: Add a UI test target in the ephemeral checkout only
+        working-directory: ios/App
+        run: |
+          set -euo pipefail
+          cat > GuestReview.swift <<'SWIFT'
+          import XCTest
+          final class GuestReview: XCTestCase {
+              @MainActor
+              func testGuestSubscription() {
+                  continueAfterFailure = false
+                  XCUIDevice.shared.orientation = .portrait
+                  let app = XCUIApplication()
+                  app.launchArguments = ["-AppleLanguages", "(ru)", "-AppleLocale", "ru_KZ"]
+                  app.launch()
+                  func find(_ labels: [String]) -> XCUIElement {
+                      let predicate = NSPredicate(format: "label IN[c] %@", labels)
+                      return app.descendants(matching: .any).matching(predicate).firstMatch
+                  }
+                  let skip = find(["Пропустить", "Skip", "Өткізу"])
+                  if skip.waitForExistence(timeout: 18) && skip.isHittable { skip.tap() }
+                  let guest = find(["Продолжить как гость","Continue as a guest","Қонақ ретінде жалғастыру"])
+                  XCTAssertTrue(guest.waitForExistence(timeout: 55), "Guest login not available")
+                  guest.tap()
+                  let plans = find(["Выбрать тариф", "Choose a plan", "Тариф таңдау"])
+                  XCTAssertTrue(plans.waitForExistence(timeout: 55), "Subscription screen not reached")
+                  XCTAssertTrue(find(["Восстановить покупки", "Restore purchases", "Сатып алуларды қалпына келтіру"]).waitForExistence(timeout: 10))
+                  XCTAssertFalse(find(["Повторить","Retry","Қайталау"]).exists)
+                  XCTAssertTrue(plans.isEnabled)
+                  let shot = XCTAttachment(data: XCUIScreen.main.screenshot().pngRepresentation, uniformTypeIdentifier: "public.png")
+                  shot.name = "BookserProGuest"
+                  shot.lifetime = .keepAlways
+                  add(shot)
+              }
+          }
+          SWIFT
+          ruby -rxcodeproj -e 'puts Xcodeproj::VERSION' || gem install xcodeproj -v 1.27.0 --no-document
+          ruby <<'RUBY'
+          require 'xcodeproj'
+          p = Xcodeproj::Project.open('App.xcodeproj')
+          app = p.targets.find { |t| t.name == 'App' }
+          tests = p.new_target(:ui_test_bundle, 'GuestReview', :ios, '15.0')
+          tests.add_dependency(app)
+          tests.add_file_references([p.main_group.new_file('GuestReview.swift')])
+          tests.build_configurations.each do |c|
+            c.build_settings.merge!('GENERATE_INFOPLIST_FILE'=>'YES', 'PRODUCT_BUNDLE_IDENTIFIER'=>'kz.bookser.app.GuestReview', 'SWIFT_VERSION'=>'5.0', 'TEST_TARGET_NAME'=>'App', 'TARGETED_DEVICE_FAMILY'=>'1,2')
+          end
+          p.save
+          scheme = Xcodeproj::XCScheme.new
+          scheme.add_build_target(app)
+          scheme.add_build_target(tests, false)
+          scheme.add_test_target(tests)
+          scheme.set_launch_target(app)
+          scheme.save_as(p.path, 'GuestReview', true)
+          RUBY
+      - name: Capture the guest offer without starting a purchase
+        run: |
+          set -euo pipefail
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcodebuild -quiet test -project ios/App/App.xcodeproj -scheme GuestReview \
+            -destination "platform=iOS Simulator,id=$DEVICE" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Guest.xcresult" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" -testLanguage ru -testRegion KZ
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Guest.xcresult" --output-path "$RUNNER_TEMP/GuestShots"
+          python3 - <<'PY'
+          import pathlib, os, json, shutil, struct
+          folder=pathlib.Path(os.environ["RUNNER_TEMP"])/"GuestShots"
+          shots=[a for item in json.loads((folder/"manifest.json").read_text()) for a in item["attachments"]
+                 if a.get("suggestedHumanReadableName","").startswith("BookserProGuest")]
+          assert len(shots)==1
+          source=folder/shots[0]["exportedFileName"]
+          data=source.read_bytes()
+          assert data.startswith(b"\x89PNG\r\n\x1a\n") and struct.unpack(">II",data[16:24]) == (1320,2868)
+          shutil.copyfile(source,"Bookser-Pro-Guest.png")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bookser-iPhone-subscription-review
+          path: Bookser-Pro-Guest.png
+          retention-days: 3
+          if-no-files-found: error
