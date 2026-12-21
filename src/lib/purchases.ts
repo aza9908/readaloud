@@ -96,6 +96,7 @@ export interface SubscriptionStatus {
   /** Когда закончится оплаченный (или пробный) период, мс; null — бессрочно. */
   expiresAt: number | null;
   willRenew: boolean;
+  renewalKnown?: boolean;
   isTrial: boolean;
   /** Карта не прошла, Apple ещё пытается списать. */
   billingIssue: boolean;

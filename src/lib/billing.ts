@@ -416,7 +416,7 @@ export interface SubscriptionCardInput {
   /** Задан ли ключ RevenueCat (только в iOS-приложении бывает true). */
   billingEnabled: boolean;
   /** Что известно о подписке от магазина; null — ещё не спрашивали или не настроено. */
-  status: { active: boolean; expiresAt: number | null; willRenew: boolean; isTrial: boolean } | null;
+  status: { active: boolean; expiresAt: number | null; willRenew: boolean; renewalKnown?: boolean; isTrial: boolean } | null;
   /** Магазин не ответил. */
   storeFailed: boolean;
   /** Конец пилота, мс; null — пилота нет. */
@@ -459,6 +459,7 @@ export function describeSubscriptionCard(i: SubscriptionCardInput, language: Lan
     const until = i.status.expiresAt ? date(i.status.expiresAt) : null;
     const status = !until ? label("Бессрочный доступ", "Мерзімсіз қолжетімділік", "Lifetime access")
       : i.status.isTrial ? label(`Пробный период до ${until}`, `Сынақ мерзімі ${until} дейін`, `Trial ends on ${until}`)
+      : i.status.renewalKnown === false ? label(`Подписка действует до ${until}`, `Жазылым ${until} дейін белсенді`, `Active until ${until}`)
       : i.status.willRenew ? label(`Подписка действует, продлится ${until}`, `Жазылым белсенді. Ұзартылатын күні — ${until}`, `Renews on ${until}`)
       : label(`Подписка действует до ${until}, не продлится`, `Жазылым ${until} дейін белсенді, ұзартылмайды`, `Active until ${until}. Won’t renew`);
     return { plan, price, status, action: i.platform === "ios" ? "manage" : "web-howto",

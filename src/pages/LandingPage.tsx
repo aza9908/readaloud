@@ -54,6 +54,7 @@ const labels = {
 
 export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
+  const monthly = isNativeApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
   // The direct account picker can start while Bookser checks the session.
   // Guest creation and redirects still wait for that check.
   const busy = auth.loading || auth.busy;
@@ -171,7 +172,11 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
           {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}
           <div className="guide-bubble" data-speaking={speaking ? "true" : undefined}>
             <h1 id="welcome-title" className={intro && (speaking || asked) ? "sr-only" : undefined}>{intro ? c.hello : c.parent}</h1>
-            {!intro && <p>{isNativeApp ? c.appCopy : apple ? c.parentCopyApple : c.parentCopy}</p>}
+            {!intro && <p>{monthly ? {
+              ru: "Для чтения нужна ежемесячная подписка Bookser Pro. Продолжите как гость или войдите через Apple или Google.",
+              kk: "Оқу үшін ай сайынғы Bookser Pro жазылымы қажет. Қонақ ретінде жалғастырыңыз немесе Apple не Google арқылы кіріңіз.",
+              en: "Reading requires a monthly Bookser Pro subscription. Continue as a guest or sign in with Apple or Google.",
+            }[language] : isNativeApp ? c.appCopy : apple ? c.parentCopyApple : c.parentCopy}</p>}
             {intro && speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
               {phrases.map((phrase, order) => <span key={speaking + order} className="guide-phrase" data-on={order === 0 ? "" : undefined}>
                 {phrase.map(({ word, index }) => <span key={index} data-k={index}>{word} </span>)}
@@ -208,7 +213,7 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
                 ? <>
                   <ProviderButtons apple language={language} busy={providerBusy} login={login} primary />
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
-                  <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
+                  <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{monthly ? { ru: "Продолжить как гость", kk: "Қонақ ретінде жалғастыру", en: "Continue as a guest" }[language] : c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
                 </>
                 : <>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}

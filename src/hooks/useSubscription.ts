@@ -21,6 +21,7 @@ import { billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, type 
  * открываем приложение). Без этого зависший запрос держал бы заставку вечно.
  */
 const STORE_TIMEOUT_MS = 12_000;
+const directApple = import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -42,6 +43,7 @@ function readCache(uid: string): EntitlementRecord | null {
 }
 
 function writeCache(uid: string, s: SubscriptionStatus) {
+  if (directApple) return; // StoreKit maintains its own verified offline state.
   try {
     localStorage.setItem(SUBSCRIPTION_CACHE_KEY, JSON.stringify({ uid, active: s.active, expiresAt: s.expiresAt }));
   } catch {
@@ -95,7 +97,7 @@ export function useSubscription(uid: string | null) {
   }, [uid]);
 
   useEffect(() => {
-    if (!billingEnabled || !uid) return;
+    if (!billingEnabled || !uid || directApple) return;
     let disposed = false;
     // Нет сети или сервер ещё не обновлён — опираемся на RevenueCat.
     void localRequest<{ record: EntitlementRecord | null }>("subscription", {})
@@ -104,7 +106,7 @@ export function useSubscription(uid: string | null) {
     return () => { disposed = true; };
   }, [uid]);
 
-  const cached = useMemo(() => (uid ? readCache(uid) : null), [uid]);
+  const cached = useMemo(() => (uid && !directApple ? readCache(uid) : null), [uid]);
   const store: StoreAnswer = answer?.uid === uid ? answer.store : "pending";
   const now = Date.now();
   const access: Access = !uid
@@ -114,7 +116,7 @@ export function useSubscription(uid: string | null) {
         store,
         serverActive: server?.uid === uid && isRecordActive(server.record, now),
         cachedActive: isRecordActive(cached, now),
-        pilotActive: isPilotActive(PILOT_UNTIL, now),
+        pilotActive: !directApple && isPilotActive(PILOT_UNTIL, now),
       });
 
   // Перепроверяем при возвращении в приложение:
@@ -127,6 +129,15 @@ export function useSubscription(uid: string | null) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [uid, check]);
+
+  // A long reading session can span a renewal or an expiration.
+  useEffect(() => {
+    const expiry = answer?.status?.expiresAt;
+    if (!directApple || !uid || answer?.uid !== uid || !expiry || !answer.status?.active) return;
+    const delay = Math.max(60000, Math.min(2147483647, expiry - Date.now() + 1500));
+    const timer = setTimeout(() => { void check(uid); }, delay);
+    return () => clearTimeout(timer);
+  }, [uid, check, answer]);
 
   /** После покупки статус уже известен — открываем сразу, без повторного запроса. */
   const markSubscribed = useCallback((status: SubscriptionStatus) => {

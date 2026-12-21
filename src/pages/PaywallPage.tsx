@@ -148,7 +148,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
       <main className="flex-1 flex flex-col justify-center px-6 pb-8">
         <div className="w-full max-w-sm mx-auto animate-fade-up">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500 mb-3">
-            {c.title}
+            {import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1" ? "Bookser Pro" : c.title}
           </p>
           <h1 className="font-display font-extrabold text-[2.1rem] leading-[1.05] tracking-[-0.02em] text-ink dark:text-white">
             {c.headline}
@@ -300,7 +300,7 @@ function PlanPicker({
           </button>
         </div>
         <h1 className="justify-self-center font-display font-extrabold text-lg text-ink dark:text-white">
-          {c.choose}
+          {import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1" ? "Bookser Pro" : c.choose}
         </h1>
         <span />
       </header>

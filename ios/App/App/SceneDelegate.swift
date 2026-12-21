@@ -8,6 +8,7 @@ private final class BookserBridgeViewController: BookserViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(BookserPageReaderPlugin())
+        bridge?.registerPluginInstance(BookserSubscriptionsPlugin())
     }
 }
 

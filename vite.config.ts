@@ -10,7 +10,14 @@ const BUILD_ID = new Date().toISOString().slice(0, 16).replace("T", " ");
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   plugins: [react()],
-  resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  resolve: { alias: [
+    // Only native distribution builds select StoreKit. The web and the explicit
+    // RevenueCat Test Store retain their original purchase implementation.
+    ...(process.env.VITE_IOS_STOREKIT_MONTHLY === "1" ? [
+      { find: "@/lib/purchases", replacement: path.resolve(__dirname, "src/lib/appleMonthly.ts") },
+    ] : []),
+    { find: "@", replacement: path.resolve(__dirname, "src") },
+  ] },
   build: {
     rollupOptions: {
       output: {
