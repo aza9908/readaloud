@@ -1,0 +1,235 @@
+name: Bookser iOS screenshot QA
+on:
+  push:
+    branches: [review/bookser-21-store-captures]
+    paths: ['.github/workflows/bookser-captures.yml']
+permissions:
+  contents: read
+jobs:
+  portraits:
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, ipad]
+    runs-on: macos-15
+    timeout-minutes: 16
+    env:
+      MODEL: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare a local iOS simulator and the release UI
+        run: |
+          set -euo pipefail
+          export DEVELOPER_DIR="$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          python3 - "$RUNNER_TEMP/devices.json" <<'PY'
+          import os, json, sys
+          available=json.load(open(sys.argv[1]))["devices"]
+          devices=[d for runtime, entries in sorted(available.items(), reverse=True)
+                   if "SimRuntime.iOS-26-" in runtime for d in entries if d["isAvailable"]]
+          print(sorted(set(d['name'] for d in devices)))
+          phone=os.environ['MODEL']=='iphone'
+          device=next(d for d in devices if (d['name'] in ['iPhone 17 Pro','iPhone 16 Pro','iPhone 17'] if phone else 'iPad Pro' in d['name'] and '13-inch' in d['name']))
+          print(device["name"])
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              print("DEVICE="+device["udid"],file=f)
+          PY
+      - name: Build the shared iOS interface without changing the release sources
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$DEVICE" || xcrun simctl list devices booted | grep -F "$DEVICE"
+          npm ci --no-audit --no-fund
+          VITE_BOOKSER_LOCAL_DATA=1 VITE_IOS_DEVICE_BOOKS=1 VITE_KAZAKH_ASR=1 VITE_APPLE_SIGN_IN=1 VITE_IOS_BILLING_ENABLED=1 VITE_IOS_STOREKIT_MONTHLY=1 npx vite build > "$RUNNER_TEMP/vite.log"
+          tail -2 "$RUNNER_TEMP/vite.log"
+      - name: Seed a temporary isolated preview with Bookser test data
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          src=Path("test/fixtures/localApp.mjs").read_text()
+          src=src[:src.index("  const browser = engine")]
+          src=src[:src.index('    { kind: "set", path: "books/ru-tale"')] + src[src.index('    ...(books || []),'):]
+          src=src.replace("totalWords: 0, totalMs: 0, booksCompleted: 0", "totalWords: 930, totalMs: 930000, booksCompleted: 5").replace('coins: 12,','coins: 84,')
+          Path("test/fixtures/store-preview.mjs").write_text(src)
+          PY
+          cat >> test/fixtures/store-preview.mjs <<'JS'
+          }
+          const titles=JSON.parse(await readFile("src/lib/starterBooks.json","utf8"));
+          const records=titles.map(b=>({kind:"set",path:"books/"+b.id,data:{ownerId:uid,isCustom:true,language:b.language,title:b.title,pages:b.pages,band:b.band||"6-7",coverEmoji:b.coverEmoji||"📚",coverUrl:null,level:"custom",ageMin:6,ageMax:7,createdAt:Date.now(),estimatedMinutes:3,totalWords:b.pages.join(" ").split(/\s+/).length}}));
+          await start({books:records});
+          console.log("Bookser test data ready");
+          JS
+          cat > dist/snapshot-login.html <<'HTML'
+          <!doctype html><meta charset="utf-8"><script>
+          (async()=>{
+            const params=new URLSearchParams(location.search);
+            const r=await fetch('/api/bookser/auth/exchange',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:'fixture-guest'})});
+            if(!r.ok)throw Error('Test profile unavailable');
+            localStorage.setItem('bookser.onboarding','off');
+            localStorage.setItem('bookser.shyrak.intro','narrated-1');
+            localStorage.setItem('bookser.guide.preferences',JSON.stringify({language:params.get('lang'),spoken:false,effects:false,warmup:false}));
+            localStorage.setItem('theme',params.get('theme'));
+            const route=params.get('screen');
+            if(/^\/[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(route))location.replace(route+'?profile=kid');
+          })()
+          </script>
+          HTML
+      - name: Build a simulator-only WKWebView test host with Bookser safe areas
+        run: |
+          set -euo pipefail
+          mkdir Portraits.app
+          cat > Portraits.app/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+          <key>CFBundleIdentifier</key><string>kz.bookser.uitest.portraits</string>
+          <key>CFBundleName</key><string>Bookser</string>
+          <key>CFBundleExecutable</key><string>Portraits</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>CFBundleShortVersionString</key><string>2.1.0</string>
+          <key>LSRequiresIPhoneOS</key><true/>
+          <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+          <key>UILaunchScreen</key><dict/>
+          <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+          <key>UIRequiresFullScreen</key><true/>
+          <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+          </dict></plist>
+          PLIST
+          cat > Portraits.swift <<'SWIFT'
+          import UIKit
+          import WebKit
+          final class Stage: UIViewController {
+              override var preferredStatusBarStyle: UIStatusBarStyle { view.overrideUserInterfaceStyle == .dark ? .lightContent : .darkContent }
+          }
+          @main final class Screens: UIResponder, UIApplicationDelegate, WKScriptMessageHandler {
+              var window: UIWindow?
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions opts: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let root = Stage()
+                  let win = UIWindow(frame: UIScreen.main.bounds)
+                  window = win
+                  win.rootViewController = root
+                  let settings = WKWebViewConfiguration()
+                  settings.allowsInlineMediaPlayback = true
+                  settings.mediaTypesRequiringUserActionForPlayback = []
+                  settings.userContentController.add(self, name:"captureReady")
+                  let flags = ProcessInfo.processInfo.environment
+                  let route = flags["SHOT_ROUTE"] ?? "/library"
+                  let theme = flags["SHOT_THEME"] ?? "light"
+                  let language = flags["SHOT_LANGUAGE"] ?? "ru"
+                  let action = flags["SHOT_ACTION"] ?? "none"
+                  let test = #"""
+                  (async()=>{
+                    if(location.pathname.includes("snapshot-login"))return;
+                    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                    const get=async q=>{for(let i=0;i<58;i++){const el=document.querySelector(q);if(el)return el;await wait(100)}};
+                    const action="\#(action)";
+                    const target=location.pathname.startsWith("/read/")?".karaoke-word":({"/home":".sh-hud","/heroes":".shop-collection","/progress":".kid-stats","/library":".sh-shelf-switch","/profiles":"main"}[location.pathname]||"main");
+                    await get(target);
+                    await document.fonts.ready;
+                    await wait(900);
+                    const dismiss=document.querySelectorAll(".reward-sheet button");if(dismiss.length)dismiss[dismiss.length-1].click();
+                    if(action==="scene"||action==="solved"){
+                      (await get(".scene-explore-trigger"))?.click();
+                      await wait(800);
+                      if(action==="solved")Array.from(document.querySelectorAll(".scene-answers button")).find(x=>x.textContent.includes("Мышка"))?.click();
+                    }
+                    if(action==="quest")(await get(".sh-scroll,button.sh-task"))?.click();
+                    if(action==="level")(await get("button.sh-level"))?.click();
+                    if(action==="skins"){(await get(".sh-market-button"))?.click();await wait(350);(await get("#sh-tab-skins"))?.click();}
+                    await document.fonts.ready;
+                    await wait(1320);
+                    window.webkit.messageHandlers.captureReady.postMessage(document.body.innerText.slice(0,100));
+                  })()
+                  """#
+                  settings.userContentController.addUserScript(WKUserScript(source:test,injectionTime:.atDocumentEnd,forMainFrameOnly:true))
+                  let web = WKWebView(frame:win.bounds, configuration:settings)
+                  web.scrollView.contentInsetAdjustmentBehavior = .never
+                  web.autoresizingMask = [.flexibleHeight,.flexibleWidth]
+                  root.view.overrideUserInterfaceStyle = theme == "dark" ? .dark : .light
+                  root.view.addSubview(web)
+                  win.makeKeyAndVisible()
+                  let url = URL(string:"http://127.0.0.1:4311/snapshot-login.html?screen=\(route)&theme=\(theme)&lang=\(language)")!
+                  web.load(URLRequest(url:url))
+                  return true
+              }
+              func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+                  let dest = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("ready")
+                  try? String(describing:message.body).write(to:dest,atomically:true,encoding:.utf8)
+              }
+          }
+          SWIFT
+          xcrun --sdk iphonesimulator swiftc -parse-as-library -target "$(uname -m)-apple-ios17.0-simulator" -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" Portraits.swift -o Portraits.app/Portraits
+          codesign --force --sign - Portraits.app
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" Portraits.app
+          xcrun simctl status_bar "$DEVICE" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+      - name: Capture illustrated pages and exercises in portrait orientation
+        run: |
+          set -euo pipefail
+          node test/fixtures/store-preview.mjs > "$RUNNER_TEMP/testserver.log" 2>&1 &
+          SERVER=$!
+          trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+          for i in {1..40};do curl -fsS http://127.0.0.1:4311/snapshot-login.html >/dev/null && break; sleep 1; done
+          cat "$RUNNER_TEMP/testserver.log"
+          mkdir -p shots
+          python3 -u - <<'PY'
+          import subprocess as sp, time, os, pathlib, struct
+          device=os.environ["DEVICE"]
+          bundle="kz.bookser.uitest.portraits"
+          def sim(*args,env=None):
+              return sp.check_output(["xcrun","simctl",*args],env=env,text=True).strip()
+          shots=[
+              ("fire","/read/bookser-library-original-ru-ogonek","ru","light","none"),
+              ("forest","/read/bookser-library-folk-ru-lisa-i-zhuravl","ru","light","none"),
+              ("house","/read/starter-ru-teremok","ru","light","scene"),
+              ("books","/library","ru","light","none"),
+              ("home","/home","ru","light","none"),
+              ("quest","/read/bookser-library-folk-ru-kurochka-ryaba","ru","light","quest"),
+              ("stars","/read/starter-ru-kolobok","ru","dark","scene"),
+              ("kazakh","/read/bookser-library-folk-kk-bauyrsaq","kk","light","none"),
+              ("reward","/progress","ru","light","none"),
+              ("companion","/home","ru","light","level"),
+              ("evening","/read/bookser-library-folk-ru-kurochka-ryaba","ru","dark","none"),
+              ("custom","/home","ru","dark","skins"),
+              ("bear","/read/starter-en-the-bear-who-loved-books","en","light","scene"),
+              ("turnip","/read/bookser-library-folk-en-enormous-turnip","en","light","none"),
+              ("english","/library","en","light","none"),
+              ("solutions","/read/starter-ru-teremok","ru","light","solved"),
+              ("heroes","/heroes","ru","light","none"),
+              ("reading","/read/starter-ru-teremok","ru","light","none"),
+              ("sky","/read/starter-en-stars-and-rockets","en","dark","none"),
+          ]
+          from pathlib import Path
+          from hashlib import sha256
+          seen=set()
+          for i,(name,path,lang,theme,action) in enumerate(shots):
+              signal=Path(sim("get_app_container",device,bundle,"data"))/"Documents"/"ready"
+              signal.unlink(missing_ok=True)
+              e=dict(os.environ,SIMCTL_CHILD_SHOT_ROUTE=path,SIMCTL_CHILD_SHOT_LANGUAGE=lang,SIMCTL_CHILD_SHOT_THEME=theme,SIMCTL_CHILD_SHOT_ACTION=action)
+              sim("launch","--terminate-running-process",device,bundle,env=e)
+              for _ in range(75):
+                  if signal.is_file(): break
+                  time.sleep(.2)
+              print(name, signal.read_text().replace("\n"," ") if signal.is_file() else "timed out")
+              f=Path("shots")/(name+".png")
+              sim("io",device,"screenshot","--type=png",str(f))
+              data=f.read_bytes()
+              digest=sha256(data).hexdigest()
+              print(struct.unpack(">II",data[16:24]),len(data))
+              if digest in seen: f.unlink()
+              seen.add(digest)
+              if i>1 and not signal.is_file():break
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bookser-portraits-${{ matrix.device }}
+          path: shots/*.png
+          retention-days: 3
+          if-no-files-found: warn
