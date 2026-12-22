@@ -1,0 +1,78 @@
+name: Bookser WebKit interface QA
+on:
+  push:
+    branches: [review/bookser-21-store-captures]
+    paths: ['.github/workflows/bookser-webkit.yml']
+permissions:
+  contents: read
+jobs:
+  interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the Bookser interface and run the local test fixture
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          VITE_BOOKSER_LOCAL_DATA=1 VITE_IOS_DEVICE_BOOKS=1 VITE_KAZAKH_ASR=1 VITE_APPLE_SIGN_IN=1 VITE_IOS_BILLING_ENABLED=1 VITE_IOS_STOREKIT_MONTHLY=1 npx vite build > "$RUNNER_TEMP/vite.log"
+          sed -i '/^    { kind: "set", path: "books\/ru-tale"/,/pageCount: pagesRu.length, positionPct: 12 } },/d; s/totalWords: 0, totalMs: 0, booksCompleted: 0/totalWords: 930, totalMs: 930000, booksCompleted: 5/; s/coins: 12,/coins: 84,/' test/fixtures/localApp.mjs
+          cat > capture-test.mjs <<'JS'
+          import {start,base} from './test/fixtures/localApp.mjs';
+          import {readFile,mkdir} from 'node:fs/promises';
+          const uid='ux-fixture';
+          const titles=JSON.parse(await readFile("src/lib/starterBooks.json","utf8"));
+          const records=titles.map(b=>({kind:"set",path:"books/"+b.id,data:{ownerId:uid,isCustom:true,language:b.language,title:b.title,pages:b.pages,band:b.band||"6-7",coverEmoji:b.coverEmoji||"📚",coverUrl:null,level:"custom",ageMin:6,ageMax:7,createdAt:Date.now(),estimatedMinutes:3,totalWords:b.pages.join(" ").split(/\s+/).length}}));
+          const h=await start({books:records,engine:process.env.ENGINE||'chromium'});
+          const devices={iphone:{width:440,height:956,scale:3},ipad:{width:1032,height:1376,scale:2}};
+          const shots=[["fire","/read/bookser-library-original-ru-ogonek","ru","light","none"],["forest","/read/bookser-library-folk-ru-lisa-i-zhuravl","ru","light","none"],["house","/read/starter-ru-teremok","ru","light","scene"],["books","/library","ru","light","none"],["home","/home","ru","light","none"],["quest","/read/bookser-library-folk-ru-kurochka-ryaba","ru","light","quest"],["stars","/read/starter-ru-kolobok","ru","dark","scene"],["kazakh","/read/bookser-library-folk-kk-bauyrsaq","kk","light","none"],["reward","/progress","ru","light","none"],["companion","/home","ru","light","level"],["evening","/read/bookser-library-folk-ru-kurochka-ryaba","ru","dark","none"],["custom","/home","ru","dark","skins"],["bear","/read/starter-en-the-bear-who-loved-books","en","light","scene"],["turnip","/read/bookser-library-folk-en-enormous-turnip","en","light","none"],["english","/library","en","light","none"],["solutions","/read/starter-ru-teremok","ru","light","solved"],["heroes","/heroes","ru","light","none"],["reading","/read/starter-ru-teremok","ru","light","none"],["sky","/read/starter-en-stars-and-rockets","en","dark","none"]];
+          try {
+          await Promise.all(Object.entries(devices).map(async([device,size])=>{
+            await mkdir("shots/"+device,{recursive:true});
+            for(const [name,path,language,theme,action] of shots){
+              const s=await h.open({...size,dark:theme==='dark',touch:true,reducedMotion:'no-preference',prefs:{language,spoken:false,warmup:false,effects:false}});
+              const {page,context}=s;
+              try {
+                await context.addInitScript(()=>{localStorage.setItem('bookser.onboarding','off');localStorage.setItem('bookser.shyrak.intro','narrated-1')});
+                page.on('dialog', d=>d.dismiss());
+                await page.goto(base+path+'?profile=kid',{waitUntil:'domcontentloaded'});
+                const selector=path.startsWith('/read/')?'.karaoke-word':({'/home':'.sh-hud','/library':'.sh-shelf-switch','/progress':'.kid-stats','/heroes':'.shop-collection'})[path];
+                await page.locator(selector).first().waitFor({timeout:6500}).catch(()=>{});
+                await page.evaluate(()=>document.fonts.ready);
+                await page.waitForTimeout(520);
+                const tap=async selector=>page.locator(selector).first().click({timeout:1400}).catch(()=>{});
+                for(const sheet of ['.reward-sheet button','.room-sheet .btn-ghost']){
+                   const el=page.locator(sheet).last();if(await el.isVisible())await el.click({timeout:1200}).catch(()=>{});
+                }
+                if(action==='scene'||action==='solved'){await tap('.scene-explore-trigger');if(action==='solved')await tap('.scene-answers button:has-text("Мышка")');}
+                if(action==='level')await tap('button.sh-level');
+                if(action==='quest')await tap('.sh-scroll,button.sh-task');
+                if(action==='skins'){await tap('.sh-market-button');await tap('#sh-tab-skins');}
+                await page.waitForTimeout(1250);
+                await page.evaluate(()=>document.fonts.ready);
+                console.log(device,name,(await page.locator('body').innerText()).slice(0,85).replaceAll('\n',' '));
+                await page.screenshot({path:'shots/'+device+'/'+name+'.png',animations:'disabled',timeout:9000});
+              }catch(e){console.log(name,e.message.slice(0,100))}finally{await context.close()}
+            }
+          }));
+          } finally {await h.stop()}
+          JS
+          export CHROME="$(command -v google-chrome)"
+          if npx playwright-core install --with-deps webkit > "$RUNNER_TEMP/engine.log" && ENGINE=webkit node capture-test.mjs; then echo WebKit; else ENGINE=chromium node capture-test.mjs; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-iphone
+          path: shots/iphone/*.png
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-ipad
+          path: shots/ipad/*.png
+          retention-days: 3
