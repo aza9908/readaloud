@@ -1,0 +1,101 @@
+name: Bookser iOS · TestFlight
+run-name: Bookser iOS · run ${{ github.run_number }} · ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [ios-testflight]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bookser-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  bookser:
+    if: github.repository == 'aza9908/readaloud' && github.ref == 'refs/heads/ios-testflight' && github.event_name == 'push'
+    runs-on: macos-15
+    timeout-minutes: 50
+    environment: bookser-testflight
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Choose Xcode and build number
+        id: release
+        env:
+          DELIVERY: ${{ vars.BOOKSER_DELIVERY || 'check' }}
+          IOS_VERSION: ${{ vars.BOOKSER_IOS_VERSION || '2.1.1' }}
+        run: |
+          set -euo pipefail
+          case "$DELIVERY" in check|sign|testflight) ;; *) echo "::error::Invalid BOOKSER_DELIVERY"; exit 1 ;; esac
+          [[ "$IOS_VERSION" =~ ^[1-9][0-9]{0,3}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]
+          BUILD_NUMBER=$((21 + GITHUB_RUN_NUMBER))
+          echo "mode=$DELIVERY" >> "$GITHUB_OUTPUT"
+          echo "IOS_VERSION=$IOS_VERSION" >> "$GITHUB_ENV"
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/bookser-build" >> "$GITHUB_ENV"
+          XCODE="$(ls -d /Applications/Xcode_2[67]*.app | grep -E '/Xcode_2[67](\.[0-9]+)*\.app$' | sort -V | tail -1)"
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          xcodebuild -version
+          SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          test "${SDK%%.*}" -ge 26
+          echo "### Bookser $IOS_VERSION ($BUILD_NUMBER) · $DELIVERY · SDK $SDK" >> "$GITHUB_STEP_SUMMARY"
+          sed -i '' -E "s/MARKETING_VERSION = [0-9.]+;/MARKETING_VERSION = $IOS_VERSION;/g" ios/App/App.xcodeproj/project.pbxproj
+          grep -Fq "MARKETING_VERSION = $IOS_VERSION;" ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Check Firebase for native sign-in
+        env:
+          CONFIG_B64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_PLIST_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$CONFIG_B64" || { echo "::error::Missing IOS_GOOGLE_SERVICE_INFO_PLIST_B64"; exit 1; }
+          printf '%s' "$CONFIG_B64" | base64 --decode > "$RUNNER_TEMP/GoogleService-Info.plist"
+          plutil -lint -s "$RUNNER_TEMP/GoogleService-Info.plist"
+
+      - name: Test reading, StoreKit and build the device archive
+        run: |
+          set -euo pipefail
+          unset TEAM_ID SKIP_WEB CHECK_ONLY
+          GOOGLE_SERVICE_INFO="$RUNNER_TEMP/GoogleService-Info.plist" sh scripts/ios-archive.sh
+          python3 scripts/ios-build-report.py "$OUT/Bookser.xcarchive" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate archive, entitlements and export options
+        env:
+          DELIVERY: ${{ steps.release.outputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/bookser-archive.py
+          if [[ "$DELIVERY" == check ]]; then
+            echo "::notice::Check only. No Apple distribution signing or upload attempted."
+            echo "Archive verified. **Check only** — no Apple distribution signing or upload." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Apple cloud signing and optional TestFlight delivery
+        if: steps.release.outputs.mode == 'sign' || steps.release.outputs.mode == 'testflight'
+        env:
+          DELIVERY: ${{ steps.release.outputs.mode }}
+          KEY_ID: ${{ secrets.BOOKSER_ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.BOOKSER_ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.BOOKSER_ASC_PRIVATE_KEY }}
+        run: /bin/bash scripts/ci/bookser-sign.sh
+
+      - name: Remove temporary files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/GoogleService-Info.plist" ios/App/App/GoogleService-Info.plist
+          rm -rf "$RUNNER_TEMP/bookser-build" "$RUNNER_TEMP/bookser-signing"
