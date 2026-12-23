@@ -6,6 +6,7 @@ import { createApp, firebaseIdentity } from "./app.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { configuredReadingServices } from "./readingAI.mjs";
 import { booksService } from "./books.mjs";
+import { classroomGrants } from "./classroom.mjs";
 import { fetchSubscriber } from "./subscriptions.mjs";
 import { sharedCounters } from "./counters.mjs";
 import { storageSettings } from "./storage.mjs";
@@ -82,6 +83,7 @@ function runWorker() {
     // Own tales: proofreading and drawn covers; without the key the app saves without them.
     books: booksService({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || undefined,
       imageModel: process.env.GEMINI_IMAGE_MODEL || undefined, counters: counters("books_allowance") }),
+    classroom: { grantFor: classroomGrants(process.env.BOOKSER_CLASSROOM_GRANTS_JSON) },
     billing: {
       subscriber: revenueCatKey && fetchSubscriber(revenueCatKey),
       webhookAuth: process.env.REVENUECAT_WEBHOOK_AUTH,

@@ -3,8 +3,8 @@ import UIKit
 import StoreKit
 import Capacitor
 
-/// The Apple account holds the purchase. No receipt, parent credentials or reader
-/// profile leaves StoreKit. This bridge only sells the single monthly product.
+/// Family subscriptions remain device-verified. Education purchases are bound
+/// to a server-issued teacher UUID. Only the transaction ID goes to the API.
 @objc(BookserSubscriptionsPlugin)
 final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "BookserSubscriptionsPlugin"
@@ -15,8 +15,15 @@ final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "educationOffers", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "buyEducation", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restoreEducation", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "confirmEducation", returnType: CAPPluginReturnPromise),
     ]
     private static let monthly = "bookser_pro_monthly"
+    private static let education = ["bookser_class_monthly", "bookser_school_monthly"]
+    @MainActor private var teacherOffers: [String: Product] = [:]
+    @MainActor private var teacherAccount: UUID?
     private var updates: Task<Void, Never>?
     @MainActor private var displayed: Product?
     @MainActor private var busy = false
@@ -26,8 +33,13 @@ final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
         updates = Task { @MainActor [weak self] in
             for await result in StoreKit.Transaction.updates {
                 guard !Task.isCancelled else { return }
-                guard case .verified(let transaction) = result,
-                      transaction.productID == Self.monthly else { continue }
+                guard case .verified(let transaction) = result else { continue }
+                if Self.education.contains(transaction.productID) {
+                    // The backend must accept the transaction before finish().
+                    self?.notifyListeners("educationChanged", data: [:])
+                    continue
+                }
+                guard transaction.productID == Self.monthly else { continue }
                 self?.notifyListeners("changed", data: [:])
                 await transaction.finish()
             }
@@ -35,6 +47,118 @@ final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     deinit { updates?.cancel() }
+
+    @objc func educationOffers(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let account = UUID(uuidString: call.getString("account") ?? "") else {
+                call.reject("Missing teacher account.", "UNAVAILABLE")
+                return
+            }
+            do {
+                let available = try await Product.products(for: Self.education)
+                var offers: [[String: String]] = []
+                teacherOffers.removeAll()
+                teacherAccount = account
+                for product in available {
+                    guard Self.education.contains(product.id), product.type == .autoRenewable,
+                          let period = product.subscription?.subscriptionPeriod,
+                          period.unit == .month, period.value == 1, product.price > 0 else { continue }
+                    teacherOffers[product.id] = product
+                    offers.append(["productId": product.id, "price": product.displayPrice,
+                                   "currency": product.priceFormatStyle.currencyCode,
+                                   "amount": NSDecimalNumber(decimal: product.price).stringValue])
+                }
+                call.resolve(["offers": offers])
+            } catch { call.reject("Unable to load education plans.", "STORE_ERROR") }
+        }
+    }
+
+    @MainActor private func educationResult(_ call: CAPPluginCall, _ tx: StoreKit.Transaction, _ account: UUID) {
+        guard Self.education.contains(tx.productID), tx.productType == .autoRenewable,
+              tx.revocationDate == nil, !tx.isUpgraded, tx.appAccountToken == account else {
+            call.reject("Sign in with the original teacher account.", "ACCOUNT")
+            return
+        }
+        call.resolve(["transactionId": String(tx.id), "productId": tx.productID])
+    }
+
+    @objc func buyEducation(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard !busy, let account = UUID(uuidString: call.getString("account") ?? ""),
+                  account == teacherAccount, let id = call.getString("productId"),
+                  let item = teacherOffers[id], item.displayPrice == call.getString("price") else {
+                call.reject("Refresh the teacher plans.", "UNAVAILABLE")
+                return
+            }
+            busy = true
+            defer { busy = false }
+            for await result in StoreKit.Transaction.currentEntitlements {
+                guard case .verified(let existing) = result, Self.education.contains(existing.productID),
+                      existing.revocationDate == nil, !existing.isUpgraded else { continue }
+                guard existing.appAccountToken == account else {
+                    call.reject("Another teacher already has this purchase.", "ACCOUNT")
+                    return
+                }
+                if existing.productID == id {
+                    educationResult(call, existing, account)
+                    return
+                }
+            }
+            do {
+                switch try await item.purchase(options: [.appAccountToken(account)]) {
+                case .success(.verified(let tx)):
+                    guard tx.productID == item.id else {
+                        call.reject("Unexpected product.", "UNVERIFIED")
+                        return
+                    }
+                    educationResult(call, tx, account)
+                case .success(.unverified(_, _)): call.reject("Unverified purchase.", "UNVERIFIED")
+                case .pending: call.reject("Awaiting approval.", "PENDING")
+                case .userCancelled: call.resolve(["cancelled": true])
+                @unknown default: call.reject("Unknown result.", "STORE_ERROR")
+                }
+            } catch { call.reject("Unable to purchase.", "STORE_ERROR") }
+        }
+    }
+
+    @objc func restoreEducation(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard !busy, let account = UUID(uuidString: call.getString("account") ?? "") else {
+                call.reject("Teacher account unavailable.", "UNAVAILABLE")
+                return
+            }
+            busy = true
+            defer { busy = false }
+            if call.getBool("sync") == true {
+                do { try await AppStore.sync() }
+                catch { call.reject("Unable to restore.", "STORE_ERROR"); return }
+            }
+            for await result in StoreKit.Transaction.currentEntitlements {
+                guard case .verified(let tx) = result, Self.education.contains(tx.productID),
+                      tx.appAccountToken == account, tx.revocationDate == nil, !tx.isUpgraded else { continue }
+                educationResult(call, tx, account)
+                return
+            }
+            call.resolve(["empty": true])
+        }
+    }
+
+    @objc func confirmEducation(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let account = UUID(uuidString: call.getString("account") ?? ""),
+                  let id = call.getString("transactionId") else {
+                call.reject("Missing purchase.", "UNAVAILABLE")
+                return
+            }
+            for await result in StoreKit.Transaction.unfinished {
+                guard case .verified(let tx) = result, Self.education.contains(tx.productID),
+                      tx.appAccountToken == account, String(tx.id) == id else { continue }
+                await tx.finish()
+                break
+            }
+            call.resolve()
+        }
+    }
 
     /// currentEntitlements includes subscriptions in their billing grace period.
     /// Only verified, non-revoked Apple transactions may open the reading area.

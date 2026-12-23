@@ -1,11 +1,12 @@
 import { ageText, ageBandNote, PROFILE_COPY } from "@/lib/profileCopy";
 import { FREE_COPY } from "@/lib/freeReading";
+import { CLASS_ENTRY } from "@/lib/classEntry";
 import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { shyrakShell } from "@/lib/shell";
 import { entryPassed, passEntry } from "@/shyrak/state";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, BookOpen, ChevronRight, Coins, LockKeyhole, LogOut, Plus, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -70,6 +71,8 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
   const freeReading = !!onFreeProfileCreated;
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
+  const search = useSearch();
+  const student = LOCAL_DATA && user?.isAnonymous && new URLSearchParams(search).get("class") === "1";
   const apple = useAppleSignIn(!!user?.isAnonymous);
   useEffect(() => { if (user?.isAnonymous) prepareWebSignIn(); }, [user?.isAnonymous]);
   const localFamilies = "families" in authView ? authView.families : [];
@@ -100,6 +103,10 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
   function openReader(reader: FirstRunReader & { totalWords?: number; booksCompleted?: number }) {
     // Opening a child's shelf ends any parent unlock, whether the intro or the library comes next.
     parent.lock();
+    if (student) {
+      navigate("/classroom?profile=" + encodeURIComponent(reader.id));
+      return;
+    }
     if (freeReading) {
       navigate("/library?profile=" + encodeURIComponent(reader.id));
       return;
@@ -122,7 +129,7 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
   const [entry, setEntry] = useState(() => shyrakShell && !entryPassed());
   if (!user) return null;
   if (profiles === null) return <ReaderWelcome />;
-  if (!freeReading && entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
+  if (!freeReading && !student && entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
     <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }}>
       {(isIOSApp || (!isNativeApp && TELEGRAM_BOT_ID > 0)) && user.isAnonymous && "families" in authView && (
         <>
@@ -142,13 +149,13 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
     setSaving(true);
     setError("");
     // Inside the tap, so Shyraq may speak when the first run starts.
-    if (!freeReading && onboardingEnabled(localStorage)) voice.activate();
+    if (!freeReading && !student && onboardingEnabled(localStorage)) voice.activate();
     try {
       const id = await createProfile(user.uid, { name: name.trim(), age, avatar, defaultLanguage: language });
       onFreeProfileCreated?.(id);
       setCreating(false);
       setName("");
-      if (freeReading || onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
+      if (student || freeReading || onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
     } catch {
       setError(c.saveError);
     } finally {
@@ -186,7 +193,11 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
             ))}
           </div>
         )}
-        {LOCAL_DATA && user.isAnonymous && <GuestSignIn apple={apple} language={language} busy={busy} login={login} />}
+        {LOCAL_DATA && user.isAnonymous && !student && <GuestSignIn apple={apple} language={language} busy={busy} login={login} />}
+        {student && <div className="flex items-center flex-wrap justify-center gap-2">
+          <p>{CLASS_ENTRY[language].pick}</p>
+          <button className="bar-link" onClick={() => navigate("/profiles")}>← Bookser</button>
+        </div>}
         {authView.signingIn && <p role="status" className="sr-only">{c.signInHint}</p>}
         {authView.error && <p role="alert" className="text-sm">{authView.error}</p>}
         <ShyraqSays id="profiles-title" title={c.title} voice={voice}>
@@ -251,6 +262,9 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
           {/* Вход родителя отдельно от карточек детей и всегда через код:
               разрешение, оставшееся от прошлого раза, здесь сбрасывается. */}
           <div className="reader-parents">
+            {LOCAL_DATA && !student && <button className="world-secondary" onClick={() => {
+              parent.lock(); navigate(user.isAnonymous ? "/profiles?class=1" : "/classroom");
+            }}>{user.isAnonymous ? CLASS_ENTRY[language].room : CLASS_ENTRY[language].teacher}</button>}
             <button className="world-secondary" onClick={() => { parent.lock(); navigate(freeReading ? "/pro" : "/dashboard"); }}>
               <LockKeyhole size={19} aria-hidden="true" />{freeReading ? "Bookser Pro" : parentEntry[language].label}<ChevronRight size={17} aria-hidden="true" />
             </button>

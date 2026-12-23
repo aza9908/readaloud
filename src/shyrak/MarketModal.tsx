@@ -3,13 +3,13 @@
  * the tale shelf, and the parents' rewards (a request; coins go only when the parent approves,
  * `approveRewardRequest`). «Родителям» opens the parent area behind the parent code.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { BookOpen, Camera, ChevronRight, Gift } from "lucide-react";
 import { giftCopy } from "./flameGifts";
 import { useAuth } from "@/hooks/useAuth";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { getPendingRequests, getRewards, purchaseAvatar, requestReward } from "@/lib/firestore";
+import { getPendingRequests, getRewards, requestReward } from "@/lib/firestore";
 import { bandForBook } from "@/lib/readingLevel";
 import { prizeTitle } from "@/lib/parentDashboardCopy";
 import { LIBRARY_COPY, WISHES } from "@/lib/childCopy";
@@ -22,13 +22,10 @@ import { BookserIcon } from "@/components/BookserIcon";
 import { useGuidePreferences } from "@/components/GuidePreferences";
 import { useParentAccess } from "@/components/ParentAccess";
 import { useToast } from "@/components/Toast";
-import { successFeedback } from "@/lib/haptics";
 import type { Book, ChildProfile, Language, ParentReward } from "@/lib/types";
 import { isOwnBook } from "@/lib/myBooks";
 import { SHYRAK_COPY } from "./copy";
-import { SKINS, SKIN_PREFIX, type SkinId } from "./drawShyrak";
-import { saveWornSkin } from "./state";
-import { FlamePortrait } from "./FlamePortrait";
+import { MarketSkins } from "./SkinPractice";
 import { CloseX, Coin, CoinPill, GoldButton, Panel, PillTabs } from "./ui";
 import "./market-tales.css";
 
@@ -47,34 +44,9 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
   const parent = useParentAccess();
   const { language } = useGuidePreferences();
   const c = SHYRAK_COPY[language] ?? SHYRAK_COPY.ru;
-  const wishes = WISHES[language];
-  const toast = useToast();
   const [tab, setTab] = useState<Tab>("skins");
-  const [busy, setBusy] = useState<string | null>(null);
   const coins = profile.coins ?? 0;
   const uid = user?.uid;
-
-  const owned = useMemo(() => new Set(["classic", ...(profile.unlockedAvatars ?? [])
-    .filter(id => id.startsWith(SKIN_PREFIX)).map(id => id.slice(SKIN_PREFIX.length))]), [profile.unlockedAvatars]);
-
-  const wear = (id: SkinId) => { saveWornSkin(profile.id, id); onSkin(id); };
-  const buy = async (id: SkinId, price: number) => {
-    if (!uid || busy) return;
-    if (coins < price) { toast({ icon: "🪙", title: wishes.notEnough, description: wishes.read }); return; }
-    setBusy(id);
-    try {
-      const result = await purchaseAvatar(uid, profile.id, SKIN_PREFIX + id, price);
-      if (result.ok || result.reason === "already_owned") {
-        setProfile(current => current && { ...current, coins: result.coinsLeft ?? current.coins,
-          unlockedAvatars: Array.from(new Set([...(current.unlockedAvatars ?? []), SKIN_PREFIX + id])) });
-        wear(id);
-        successFeedback();
-        toast({ icon: "🔥", title: c.skinBought, description: c.skins[id] });
-      } else if (result.reason === "not_enough") {
-        toast({ icon: "🪙", title: wishes.notEnough, description: wishes.read });
-      }
-    } finally { setBusy(null); }
-  };
 
   const toParents = () => { parent.lock(); onClose(); navigate("/dashboard?profile=" + encodeURIComponent(profile.id)); };
 
@@ -92,19 +64,7 @@ export default function MarketModal({ open, onClose, profile, setProfile, books,
       {tab === "skins" && <button className="xp-link" type="button" onClick={onGifts} aria-haspopup="dialog">
         <Gift size={22} aria-hidden="true" />{giftCopy[language].title}<ChevronRight size={20} aria-hidden="true" />
       </button>}
-      {tab === "skins" && <ul className="sh-grid">
-        {SKINS.map(s => {
-          const have = owned.has(s.id), on = skin === s.id;
-          return <li key={s.id} className="sh-card" data-on={on || undefined}>
-            <span className="sh-card-art"><FlamePortrait skin={s.id} /></span>
-            <strong>{c.skins[s.id]}</strong>
-            <span className="sh-card-sub">{on ? c.skinWorn : c.skinNew}</span>
-            {on ? <span className="sh-worn">{c.wearing}</span>
-              : have ? <GoldButton onClick={() => wear(s.id)}>{c.wear}</GoldButton>
-              : <GoldButton disabled={busy === s.id} onClick={() => void buy(s.id, s.price)} aria-label={`${c.skins[s.id]} · ${s.price}`}><Coin />{s.price}</GoldButton>}
-          </li>;
-        })}
-      </ul>}
+      {tab === "skins" && <MarketSkins profile={profile} setProfile={setProfile} language={language} skin={skin} onSkin={onSkin} />}
       {tab === "tales" && <IllustrationAgeProvider value={readerIllustrationBand(profile.age)}>
         <Tales books={books} c={c} onRead={onRead} onAdd={onAddBook} language={language}
           shelf={() => { onClose(); navigate("/library?profile=" + encodeURIComponent(profile.id)); }} />

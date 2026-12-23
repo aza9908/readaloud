@@ -1,7 +1,7 @@
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { expectedWords } from "./expectedWords";
 import { ReadingStream } from "./readingStream";
-import { ReadingAudio } from "./readingAudio";
+import { MAX_PENDING_SECONDS, ReadingAudio } from "./readingAudio";
 import { pcm16Base64, prepareWaveRecorder, toPcm16 } from "./recordWave";
 import { transcribeReading } from "./speechService";
 import { useForRecording } from "./audioSession";
@@ -44,6 +44,7 @@ interface ReadingSession {
   active: number;
   retries: number;
   retryTimer?: number;
+  progressTimer?: number;
 }
 
 function freshSession(): ReadingSession {
@@ -64,6 +65,9 @@ interface Capture {
   source?: MediaStreamAudioSourceNode;
   node?: AudioWorkletNode | ScriptProcessorNode;
   inputTimer?: number;
+  monitorTimer?: number;
+  muted?: boolean;
+  route: number;
   /** Includes the warm-up and any old look still decoding during a page change. */
   requests: Set<AbortController>;
   retryAt: number;
@@ -89,10 +93,14 @@ async function untilAborted<T>(request: Promise<T>, signal: AbortSignal) {
 
 async function loadInputWorklet(context: AudioContext) {
   if (!context.audioWorklet || typeof AudioWorkletNode === "undefined") return false;
+  let timer: number | undefined;
   try {
-    await context.audioWorklet.addModule(workletUrl);
-    return true;
+    return await Promise.race([
+      context.audioWorklet.addModule(workletUrl).then(() => true),
+      new Promise<false>(resolve => { timer = window.setTimeout(() => resolve(false), 2200); }),
+    ]);
   } catch { return false; }
+  finally { window.clearTimeout(timer); }
 }
 
 /** A single microphone capture feeds the server until the child pauses. */
@@ -102,7 +110,14 @@ export class ServerReading {
 
   get canPrompt() {
     const run = this.capture;
-    return !run || (!run.offline && !run.inputPaused && !run.session.active && run.audio.canPrompt);
+    return !run || (!run.offline && !run.inputPaused && !run.muted && !run.session.active && run.audio.canPrompt);
+  }
+
+  private fail(run: Capture, message: string, fallback?: boolean) {
+    if (this.capture !== run) return;
+    // Retire the microphone and requests before the UI can start another capture.
+    this.stop();
+    run.events.failed(message, fallback);
   }
 
   // Optional live hints send a second, continuous PCM stream. Give the
@@ -123,6 +138,7 @@ export class ServerReading {
     const offline = () => {
       if (this.capture !== run || run.offline) return;
       run.offline = true;
+      run.route++;
       this.limitUpload(run);
       run.events.connection?.("offline");
       run.session.sent = undefined;
@@ -131,8 +147,7 @@ export class ServerReading {
       // Do not record offline or leave the microphone running indefinitely.
       run.offlineTimer = window.setTimeout(() => {
         if (this.capture !== run || !run.offline) return;
-        this.stop();
-        run.events.failed("Распознавание прервалось. Проверь связь и продолжи с выделенного слова.");
+        this.fail(run, "Распознавание прервалось. Проверь связь и продолжи с выделенного слова.");
       }, 6000);
     };
     const online = () => {
@@ -154,7 +169,7 @@ export class ServerReading {
 
   private beginHints(run: Capture, joiningSpeech = false) {
     const { events } = run;
-    if (run.limited || !events.hint || run.inputPaused || !run.stream) return;
+    if (run.limited || !events.hint || run.inputPaused || run.muted || !run.stream) return;
     run.quietFrames = run.voicedAfterDrop = 0;
     events.resetHint?.();
     const start = run.audio.tracker.clock;
@@ -179,7 +194,9 @@ export class ServerReading {
     // A new page/seek gets its own PCM chain and decoder slot. Keep Retry-After
     // on the capture so resetting cannot bypass a server's backpressure.
     window.clearTimeout(this.capture.session.retryTimer);
+    window.clearTimeout(this.capture.session.progressTimer);
     this.capture.session = freshSession();
+    for (const request of this.capture.requests) request.abort();
     if (!this.capture.offline) this.capture.events.connection?.(null);
     this.capture.hintRecoveryUsed = false;
     this.capture.audio.reset();
@@ -208,7 +225,11 @@ export class ServerReading {
       session: run.session.id, prevLength: 0, keep: 0, pcm: "", ...(expect.length ? { expect } : {}),
     }, warm.signal), warm.signal).then(() => {
       if (this.capture === run && !run.limited) run.audio.noteWarmup((performance.now() - started) / 1000);
-    }).catch(() => {}).finally(() => { window.clearTimeout(timer); run.requests.delete(warm); });
+    }).catch(() => {}).finally(() => {
+      window.clearTimeout(timer);
+      run.requests.delete(warm);
+      this.sendReady(run, run.events);
+    });
   }
 
   async start(events: ReadingEvents) {
@@ -216,7 +237,7 @@ export class ServerReading {
     const context = prepareWaveRecorder();
     if (!context) { events.failed("Не удалось включить микрофон. Попробуй ещё раз."); return; }
     const run: Capture = { context, events, audio: new ReadingAudio(context.sampleRate, this.language !== "en" ? events.retrying : undefined, true, this.language),
-      requests: new Set(), retryAt: 0, session: freshSession() };
+      requests: new Set(), retryAt: 0, route: 0, session: freshSession() };
     run.audio.onTentative = (words, settle, timing) => { if (this.capture === run) events.tentative?.(words, settle, timing); };
     if (events.frame) run.audio.tracker.onHop = (db, zcr, share, time) => {
       if (this.capture === run && !run.inputPaused) events.frame?.(db, Math.min(1, zcr * context.sampleRate / 16000), share, time);
@@ -235,7 +256,7 @@ export class ServerReading {
     this.watchConnection(run);
     if (!run.offline) this.warmup(run);
     const current = () => this.capture === run;
-    const fail = (message: string) => { if (current()) events.failed(message); };
+    const fail = (message: string) => this.fail(run, message);
     try {
       useForRecording(true, "reading");
       const permission = navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
@@ -248,6 +269,18 @@ export class ServerReading {
       this.beginHints(run);
       for (const track of stream.getAudioTracks()) {
         track.onended = () => fail("Микрофон отключился. Подключи его и продолжи чтение.");
+        const mute = () => {
+          if (!current() || run.muted) return;
+          run.muted = true;
+          this.resetReading();
+        };
+        track.onmute = mute;
+        track.onunmute = () => {
+          if (!current() || !run.muted) return;
+          run.muted = false;
+          this.beginHints(run);
+        };
+        if (track.muted) mute();
       }
       if (context.state !== "running") {
         let timer: number | undefined;
@@ -262,12 +295,27 @@ export class ServerReading {
       }
 
       const source = run.source = context.createMediaStreamSource(stream);
+      // A suspended WebKit audio graph may go silent *after* its first
+      // block without firing onended. Silence still supplies audio blocks.
+      let heartbeat = false;
+      const checkInput = () => {
+        if (!current()) return;
+        if (!run.inputPaused && !run.offline && !heartbeat) {
+          fail("Микрофон включён, но звук не поступает. Проверь выбранный вход.");
+          return;
+        }
+        heartbeat = false;
+        run.monitorTimer = window.setTimeout(checkInput, 3200);
+      };
       const receive = (samples: Float32Array) => {
         if (!current()) return;
         if (run.inputTimer !== undefined) {
           window.clearTimeout(run.inputTimer);
           run.inputTimer = undefined;
+          run.monitorTimer = window.setTimeout(checkInput, 3200);
         }
+        if (run.muted) return;
+        heartbeat = true;
         if (run.inputPaused || run.offline) return;
         if (!run.audio.push(samples)) {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
@@ -328,7 +376,7 @@ export class ServerReading {
   private sendReady(run: Capture, events: ReadingEvents) {
     // The server allows two looks per family. A stale request can drain while
     // the new page starts, but rapid seeks must never queue a third decode.
-    if (this.capture !== run || run.inputPaused || run.offline || run.session.retryTimer !== undefined ||
+    if (this.capture !== run || run.inputPaused || run.muted || run.offline || run.session.retryTimer !== undefined ||
         run.requests.size >= 2 || run.session.active >= (run.limited ? 1 : run.audio.looksAllowed) || performance.now() < run.retryAt) return;
     const snapshot = run.audio.snapshot(!run.limited);
     if (snapshot) void this.send(run, events, snapshot);
@@ -336,9 +384,16 @@ export class ServerReading {
 
   private async send(run: Capture, events: ReadingEvents, snapshot: NonNullable<ReturnType<ReadingAudio["snapshot"]>>) {
     const started = performance.now();
-    const { session } = run;
+    const { session, route } = run;
     const current = () => this.capture === run && run.session === session;
     session.active++;
+    // The audio-clock limit alone does not cover repeated brief outages,
+    // a suspended input stream, or an excessive Retry-After.
+    if (!snapshot.opening && session.progressTimer === undefined) {
+      session.progressTimer = window.setTimeout(() => {
+        if (current()) this.fail(run, "Связь замедлилась. Продолжи с выделенного слова.");
+      }, MAX_PENDING_SECONDS * 1000);
+    }
     const controller = new AbortController();
     run.requests.add(controller);
     // WebKit may not report link type or a Wi-Fi to cellular handoff.
@@ -386,6 +441,8 @@ export class ServerReading {
       if (controller.signal.aborted) throw new Error("Request cancelled");
       awaitingResponse = false;
       session.retries = 0;
+      window.clearTimeout(session.progressTimer);
+      session.progressTimer = undefined;
       events.connection?.(null);
       run.audio.accept(snapshot, result, (performance.now() - started) / 1000, events.transcript);
       nextReady = true;
@@ -394,10 +451,14 @@ export class ServerReading {
       run.audio.release(snapshot);
       // The server may not hold this window: the next look goes whole.
       if (session.sent?.id === sentId) session.sent = undefined;
-      if (run.offline) return;
       const { code, name, retryAfterMs } = (error ?? {}) as { code?: string; name?: string; retryAfterMs?: number };
-      const interrupted = awaitingResponse && (controller.signal.aborted ||
-        (!code && (name === "TypeError" || name === "NetworkError" || name === "AbortError")));
+      // Both radio events can fire before a queued rejection settles. A
+      // transport abort frees the slot on the new route, but a real service
+      // refusal (auth, quota, Retry-After) still applies across that change.
+      const refused = typeof code === "string" && code !== "resend";
+      if (!refused && route !== run.route) { nextReady = true; return; }
+      const interrupted = awaitingResponse && !refused && (controller.signal.aborted ||
+        name === "TypeError" || name === "NetworkError" || name === "AbortError");
       if (interrupted && snapshot.opening) {
         this.limitUpload(run);
         nextReady = true;
@@ -407,7 +468,7 @@ export class ServerReading {
         // Keep the same microphone and pending utterance. A fresh full
         // window repairs an interrupted delta chain without replaying credit.
         this.limitUpload(run);
-        events.connection?.("slow");
+        if (!run.offline) events.connection?.("slow");
         const wait = Math.max(interrupted ? [180, 700, 2000][session.retries] : 350 * 2 ** session.retries, retryAfterMs ?? 0);
         session.retries++;
         const delay = wait * (retryAfterMs ? 1 + Math.random() * 0.2 : 1);
@@ -415,9 +476,9 @@ export class ServerReading {
         session.retryTimer = window.setTimeout(() => {
           session.retryTimer = undefined;
           if (current()) this.sendReady(run, events);
-        }, delay);
+        }, Math.ceil(delay));
       } else {
-        events.failed(code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
+        this.fail(run, code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
           code === "resource-exhausted" ? "Время распознавания на этот месяц закончилось." :
           "Распознавание прервалось. Проверь связь и продолжи с выделенного слова.",
         !interrupted && !retryAfterMs && code !== "unauthenticated" && code !== "resource-exhausted" && code !== "busy");
@@ -429,12 +490,13 @@ export class ServerReading {
       run.requests.delete(controller);
       // The next window may already be ready. Free this slot before checking
       // so a successful reply need not wait for the next microphone callback.
-      if (nextReady && current()) this.sendReady(run, events);
+      if (nextReady || !current()) this.sendReady(run, events);
     }
   }
 
   private disconnect(run: Capture) {
     window.clearTimeout(run.inputTimer);
+    window.clearTimeout(run.monitorTimer);
     run.source?.disconnect();
     const node = run.node;
     if (!node) return;
@@ -450,10 +512,14 @@ export class ServerReading {
     if (!run) return;
     run.unwatch?.();
     window.clearTimeout(run.session.retryTimer);
+    window.clearTimeout(run.session.progressTimer);
     run.hints?.stop();
     for (const request of run.requests) request.abort();
     run.audio.reset();
-    run.stream?.getTracks().forEach(track => { track.onended = null; track.stop(); });
+    run.stream?.getTracks().forEach(track => {
+      track.onended = track.onmute = track.onunmute = null;
+      track.stop();
+    });
     useForRecording(false, "reading");
     this.disconnect(run);
     void run.context.close().catch(() => {});

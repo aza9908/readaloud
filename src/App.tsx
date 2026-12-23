@@ -3,6 +3,7 @@ import { WebUpdate } from "./components/WebUpdate";
 import { Route, Switch, Redirect, useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { freeDestination } from "@/lib/freeReading";
+import { classPath } from "@/lib/classEntry";
 import { useSubscription } from "@/hooks/useSubscription";
 import { isIOSApp, isNativeApp } from "@/lib/platform";
 import { InternalSession } from "@/components/InternalSession";
@@ -32,6 +33,7 @@ import IntroStory from "@/shyrak/IntroStory";
 import { markIntroSeen, startWithIntro } from "@/shyrak/state";
 
 const FreeShelf = lazy(() => import("@/pages/FreeShelf"));
+const ClassroomAccess = lazy(() => import("@/pages/ClassroomAccess"));
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
 // The default campfire shell draws its own home (src/shyrak); VITE_SHELL=classic keeps the old one.
@@ -88,6 +90,7 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
   const { user, loading } = auth;
   const [path, navigate] = useLocation();
   const { access, refresh, markSubscribed } = useSubscription(user?.uid ?? null);
+  const search = useSearch();
   const destination = bookserRedirect(window.location, loading, user, !LOCAL_DATA && stayOnLegacy(), guestAlreadyMoved(user?.uid));
   useEffect(() => {
     if (destination) window.location.replace(destination);
@@ -109,9 +112,11 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
   const limited = access === "locked" || access === "unreachable";
   const free = limited && isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
+  const classroom = LOCAL_DATA && classPath(path, new URLSearchParams(search));
   const offer = user && limited ? <PaywallPage user={user} unreachable={access === "unreachable"}
     onSubscribed={markSubscribed} onRetry={refresh}
-    onFree={free ? () => navigate(shelf, { replace: true }) : undefined} /> : null;
+    onFree={free ? () => navigate(shelf, { replace: true }) : undefined}
+    onClassroom={free && LOCAL_DATA ? () => navigate(user.isAnonymous ? "/profiles?class=1" : "/classroom") : undefined} /> : null;
   return (
     <ToastProvider>
       {user ? (
@@ -119,7 +124,9 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
         {limited && (!free || atWelcome) ? offer :
         <FamilyReaders uid={user.uid}>
           <SignInParentStep signedIn={!user.isAnonymous} replay={replay}>
-          {free ? <FreeRoutes path={path} offer={offer} /> :
+          {classroom ? <Suspense fallback={<ReaderWelcome />}>
+            <ClassroomAccess anonymous={user.isAnonymous} key={path + "?" + search} />
+          </Suspense> : free ? <FreeRoutes path={path} offer={offer} /> :
           <Switch>
             <Route path="/profiles"><ProfileSelectPage /></Route>
             <Route path="/pro"><Redirect to={shelf} /></Route>
@@ -166,6 +173,6 @@ function FreeRoutes({ path, offer }: { path: string; offer: ReactNode }) {
   return <Suspense fallback={<ChildSkeleton cards={3} />}>
     {destination === "self"
       ? <Route path="/read/:bookId/:mode"><BookModePage key={path + "?" + id} knownProfile={profiles.find(p => p.id === id)} /></Route>
-      : <FreeShelf profileId={id} />}
+      : <FreeShelf profileId={id} profile={profiles.find(p => p.id === id)} />}
   </Suspense>;
 }

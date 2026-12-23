@@ -7,7 +7,7 @@ import { UNKNOWN_WORD } from "./verifiedReading";
 
 const MAX_WINDOW_SECONDS = 7.2;
 const FINAL_PAUSE_SECONDS = 0.24;
-const MAX_PENDING_SECONDS = 14;
+export const MAX_PENDING_SECONDS = 14;
 // Seconds on the microphone clock. Two advances per capture keep the steady
 // cadence unchanged. Keep a full 400 ms opener: clipping it can lose “the”.
 const QUICK_REPLY = 0.2;

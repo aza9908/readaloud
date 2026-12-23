@@ -55,7 +55,7 @@ function ScenePicture({ sources }: { sources: (string | null | undefined)[] }) {
   return url ? <img key={image.srcSet ?? url} sizes={SCENE_SIZES} alt="" decoding="async" {...image} /> : null;
 }
 
-export default function BookModePage({ knownProfile }: { knownProfile?: ChildProfile }) {
+export default function BookModePage({ knownProfile, school = false }: { knownProfile?: ChildProfile; school?: boolean }) {
   const wide = useIsWideScreen();
   const { user } = useAuth();
   const params = useParams<{ bookId: string; mode: string }>();
@@ -199,7 +199,7 @@ export default function BookModePage({ knownProfile }: { knownProfile?: ChildPro
     </main>;
   }
   if (!user || !book || !profile) return <ChildSkeleton cards={1} />;
-  const shelf = "/library?profile=" + encodeURIComponent(profileId);
+  const shelf = (school ? "/class-library" : "/library") + "?profile=" + encodeURIComponent(profileId);
   const last = pageIndex + 1 >= book.pages.length;
 
   // Campfire shell: the page's picture full-bleed like the reader; own books fall back to their
@@ -269,7 +269,7 @@ export default function BookModePage({ knownProfile }: { knownProfile?: ChildPro
         <h2 id="mode-done-title" className="font-display font-extrabold">{m.doneTitle}</h2>
         {score && score.total > 0 && <p className="mode-score">{m.doneScore(score.correct, score.total)}</p>}
         <p>{m.coinsAloud}</p>
-        <button type="button" className="btn-primary w-full" onClick={() => navigate(`/read/${book.id}?profile=${encodeURIComponent(profileId)}`)}>{m.readAloudNow}</button>
+        <button type="button" className="btn-primary w-full" onClick={() => navigate(`/read/${book.id}?profile=${encodeURIComponent(profileId)}` + (school ? "&class=1" : ""))}>{m.readAloudNow}</button>
         <button type="button" className="btn-ghost w-full" onClick={() => navigate(shelf)}>{m.back}</button>
       </section>}
     </main>

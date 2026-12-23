@@ -34,6 +34,7 @@ import { FlameFinery } from "./FlameFinery";
 import { giftCopy, gifts, loadWardrobe, saveWardrobe, wearable, type Outfit } from "./flameGifts";
 import { SHYRAK_ASSETS } from "./assets";
 import { ShyrakSprite } from "./ShyrakSprite";
+import { ownedSkins } from "./skinPracticeData";
 import { CoinMedallion, MarketButton, FlameIcon, Hourglass, LevelBadge, RoundButton } from "./ui";
 import { saveSoundWanted, setFire, soundWanted } from "./fireSound";
 import { wornSkin } from "./state";
@@ -72,7 +73,7 @@ function ReaderHome({ profileId }: { profileId: string }) {
   const [quest, setQuest] = useState(false);
   const [sound, setSound] = useState(soundWanted);
   const [touched, setTouched] = useState(false);
-  const [skin, setSkin] = useState(() => wornSkin(profileId));
+  const [selectedSkin, setSkin] = useState(() => wornSkin(profileId));
   const [showGifts, setShowGifts] = useState(false);
   const [wardrobe, setWardrobe] = useState(() => loadWardrobe(profileId, 99));
   const [upload, setUpload] = useState(false);
@@ -98,6 +99,7 @@ function ReaderHome({ profileId }: { profileId: string }) {
   if (unavailable) return <ReaderUnavailable />;
   if (!profile || !sessions || !achievements) return <ChildSkeleton cards={2} />;
 
+  const skin = ownedSkins(profile).find(s => s.id === selectedSkin)?.id ?? "classic";
   const now = new Date();
   const today = readToday(sessions, dayKey(now));
   const goal = dailyGoalMinutes(profile.age);

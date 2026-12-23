@@ -1,0 +1,89 @@
+.skin-practice {
+  --sp-brown: #412817;
+  --sp-glow: #ffd885;
+  --sp-rule: color-mix(in srgb, currentColor 18%, transparent);
+  --sp-soft: color-mix(in srgb, currentColor 6%, transparent);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.skin-practice :is(button, summary) {
+  display: flex;
+  gap: .4rem;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.skin-practice button {
+  color: inherit;
+  background: var(--sp-soft);
+  border: 1px solid var(--sp-rule);
+  padding: .55rem .85rem;
+  border-radius: 1rem;
+  line-height: 1.25;
+}
+.skin-practice button:disabled { cursor: default; }
+.skin-practice button:focus-visible, .skin-practice summary:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.skin-practice svg { flex-shrink: 0; }
+.skin-practice .sp-primary {
+  color: var(--sp-brown);
+  background: linear-gradient(180deg, #ffe6ad, var(--sp-glow));
+  border-color: #dfa13f;
+  box-shadow: inset 0 -2px #ae731c30;
+}
+.skin-practice .sp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sp-market .sh-card .sp-actions { display: grid; margin-top: auto; }
+.sp-market .sp-actions button { min-width: 0; padding-inline: .35rem; }
+.skin-practice .sp-intro { margin: .3rem 0 .85rem; font-weight: 550; font-size: .93rem; }
+.skin-practice .sp-equipped, .skin-practice .sp-coins { display: flex; align-items: center; justify-content: center; gap: .25rem; font-weight: 700; }
+.skin-practice .sp-equipped { min-height: 44px; font-size: .9rem; }
+.skin-practice .sp-message { margin: .45rem 0; font-weight: 700; }
+.skin-practice .sp-message:empty { display: none; }
+.skin-practice.sp-shelf {
+  width: 100%;
+  min-width: 0;
+  padding: .55rem clamp(.75rem, 3vw, 1.25rem);
+  margin-block: 1rem;
+  color: var(--ink, inherit);
+  background: var(--surface, var(--sp-soft));
+  border: 1px solid var(--edge, var(--sp-rule));
+  border-radius: 1.25rem;
+  box-sizing: border-box;
+}
+.sp-shelf summary { list-style: none; border-radius: .75rem; gap: .65rem; }
+.sp-shelf summary::-webkit-details-marker { display: none; }
+.sp-shelf summary strong { flex: 1; }
+.sp-shelf .sp-face { display: block; width: 40px; flex-shrink: 0; background: var(--sp-brown); border-radius: 40%; }
+.sp-shelf[open] .sp-expand { transform: rotate(180deg); }
+.sp-shelf[open] summary { padding-bottom: .5rem; border-bottom: 1px solid var(--sp-rule); border-radius: 0; margin-bottom: .7rem; }
+.sp-shelf .sp-choices { display: flex; gap: clamp(.25rem, 1.3vw, .6rem); }
+.sp-shelf .sp-choices button {
+  position: relative;
+  padding: .15rem;
+  width: min(18%, 4.4rem);
+  min-width: 0;
+  background: radial-gradient(ellipse at 50% 30%, #56402b, #21170f);
+  color: white;
+  border: 2px solid transparent;
+}
+.sp-shelf .sp-choices button[aria-pressed="true"] { border-color: #f7b553; box-shadow: 0 0 0 2px #d68f3560; }
+.sp-shelf .sp-choices button > svg { position: absolute; bottom: .05rem; right: .05rem; background: #23190d; border-radius: 50%; padding: .175rem; box-sizing: content-box; }
+.sp-shelf .sp-choice, .skin-practice .sp-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+.sp-shelf .sp-choice { margin: .8rem 0 .35rem; }
+.sp-shelf .sp-choice p { font-size: .95rem; margin: .15rem 0; }
+.skin-practice .sp-exercise { display: grid; align-content: start; gap: .65rem; margin: .25rem auto .5rem; max-width: 38rem; }
+.skin-practice .sp-exercise p { margin: 0; }
+.skin-practice .sp-heading button { padding-inline: .25rem; background: none; border: none; }
+.skin-practice .sp-passage { padding: .85rem; font-size: 1.14rem; line-height: 1.65; border-radius: 1rem; background: var(--sp-soft); }
+.skin-practice .sp-passage [data-current] { color: var(--sp-brown); background: #ffe49c; border-radius: .25rem; }
+.skin-practice .sp-answers { display: grid; gap: .4rem; }
+.skin-practice .sp-answers button { text-align: start; justify-content: start; }
+.skin-practice button[data-right] { color: #18422e; background: #d2f2dc; border-color: #4e9065; opacity: 1; }
+.skin-practice button[data-wrong] { color: #7b2a22; background: #ffe4da; border-color: #af6657; }

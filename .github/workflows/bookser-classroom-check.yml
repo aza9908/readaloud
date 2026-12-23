@@ -1,0 +1,36 @@
+name: Bookser classroom and reading checks
+on:
+  push:
+    branches: [feature/bookser-free-reading-mobile]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bookser-classroom-check
+  cancel-in-progress: true
+
+jobs:
+  archive:
+    if: github.repository == 'aza9908/readaloud'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Test classrooms, reading and purchases, then archive without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset TEAM_ID SKIP_WEB CHECK_ONLY GOOGLE_SERVICE_INFO
+          export OUT="$RUNNER_TEMP/bookser-classroom"
+          export BUILD_NUMBER=$((21 + GITHUB_RUN_NUMBER))
+          xcodebuild -version
+          sh scripts/ios-archive.sh
+          test -f "$OUT/Bookser.xcarchive/Info.plist"

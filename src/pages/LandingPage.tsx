@@ -1,4 +1,6 @@
 import { FREE_COPY } from "@/lib/freeReading";
+import { CLASS_ENTRY } from "@/lib/classEntry";
+import { useLocation } from "wouter";
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
@@ -55,6 +57,7 @@ const labels = {
 
 export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
+  const [, navigate] = useLocation();
   const monthly = isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
   // The direct account picker can start while Bookser checks the session.
   // Guest creation and redirects still wait for that check.
@@ -211,6 +214,8 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
                   <ProviderButtons apple language={language} busy={providerBusy} login={login} primary />
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
                   <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{monthly ? { ru: "Продолжить как гость", kk: "Қонақ ретінде жалғастыру", en: "Continue as a guest" }[language] : c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
+                  {monthly && <button className="sign-in-provider sign-in-guest" disabled={busy}
+                    onClick={() => { navigate("/profiles?class=1"); void loginAsGuest(); }}>{CLASS_ENTRY[language].student}</button>}
                 </>
                 : <>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}

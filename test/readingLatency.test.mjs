@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { transform } from "esbuild";
 import { VerifiedReadingCursor } from "../src/lib/verifiedReading.ts";
-import { ReadingAudio } from "../src/lib/readingAudio.ts";
+import { MAX_PENDING_SECONDS, ReadingAudio } from "../src/lib/readingAudio.ts";
 import { expectedWords } from "../src/lib/expectedWords.ts";
 import { pcm16Base64, toPcm16 } from "../src/lib/recordWave.ts";
 
@@ -86,19 +86,22 @@ async function liveReader(t, frame, platform = {}) {
     return pending.promise;
   }
   const imports = {
-    "./readerMicrophone.worklet.js?worker&url": "", "./expectedWords": { expectedWords }, "./readingAudio": { ReadingAudio },
+    "./readerMicrophone.worklet.js?worker&url": "", "./expectedWords": { expectedWords }, "./readingAudio": { MAX_PENDING_SECONDS, ReadingAudio },
     "./recordWave": { pcm16Base64, toPcm16, prepareWaveRecorder }, "./speechService": { transcribeReading },
     "./audioSession": { useForRecording() {} },
     "./readingStream": { ReadingStream: platform.Stream },
   };
   const module = { exports: {} };
   runInNewContext(code, {
-    module, require: name => imports[name], crypto, AbortController, performance: platform.clock ?? performance,
+    // Keep Promise.race in the same realm as the fake transport. Assimilating
+    // a foreign promise adds a microtask and changes response/abort ordering.
+    module, require: name => imports[name], crypto, AbortController, Promise, performance: platform.clock ?? performance,
     window: Object.assign(platform.events ?? {}, { setTimeout, clearTimeout }),
     AudioWorkletNode: platform.worklet ? class {} : undefined,
     navigator: { connection: platform.connection, mediaDevices: { getUserMedia: async () => {
       await platform.permission?.();
-      return { getTracks: () => [], getAudioTracks: () => [] };
+      const tracks = platform.track ? [platform.track] : [];
+      return { getTracks: () => tracks, getAudioTracks: () => tracks };
     } } },
   });
   const client = new module.exports.ServerReading(platform.language ?? "ru");
@@ -112,6 +115,156 @@ async function liveReader(t, frame, platform = {}) {
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+for (const [language, word] of [["ru", "бабушка"], ["kk", "кітап"], ["en", "winter"]]) {
+  test(language + ": an instant route change replays a final once, even when both answers arrive together", async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const events = new EventTarget(), cursor = new VerifiedReadingCursor(), verified = [];
+    cursor.setPage([word, word], 0, language);
+    const { calls, speak, failures } = await liveReader(t, undefined, {
+      language, events, transcript(...args) { verified.push(args[0]); return cursor.confirm(...args).accepted; },
+    });
+    speak(.18);
+    speak(1, false);
+    assert.equal(calls.length, 1);
+    // The response is already queued as a microtask when the radio changes.
+    calls[0].resolve(answer([word, .02]));
+    events.dispatchEvent(new Event("offline"));
+    events.dispatchEvent(new Event("online"));
+    await settle();
+    assert.equal(cursor.cursor, 0);
+    assert.equal(calls.length, 2, "recover without waiting for another microphone block");
+    assert.equal(calls[1].body.pcm, calls[0].body.pcm);
+    calls[1].resolve(answer([word, .02]));
+    await settle();
+    assert.deepEqual(verified, [word]);
+    assert.equal(cursor.cursor, 1);
+    t.mock.timers.tick(1000);
+    assert.equal(calls.length, 2);
+    assert.deepEqual(failures, []);
+  });
+
+  test(language + ": a guide pause, a page turn and microphone loss retire all previous speech", async t => {
+    const track = { stop() { this.stopped = true; } };
+    const { client, calls, speak, heard, failures } = await liveReader(t, undefined, { language, track });
+    const phrase = () => { speak(.18); speak(1, false); };
+    phrase();
+    client.pauseInput(true);
+    assert.ok(calls[0].signal.aborted);
+    phrase();
+    assert.equal(calls.length, 1, "guide audio is excluded");
+    client.pauseInput(false);
+    phrase();
+    client.resetReading();
+    phrase();
+    await settle();
+    assert.ok(calls[1].signal.aborted);
+    assert.equal(calls.length, 3);
+    track.onended();
+    assert.ok(track.stopped && calls[2].signal.aborted);
+    for (const call of calls) call.resolve(answer([word, .02]));
+    await settle();
+    assert.deepEqual(heard, []);
+    assert.equal(failures.length, 1);
+  });
+}
+
+test("a microphone that stops delivering blocks after startup cannot leave a live cursor stuck", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const track = { stop() { this.stopped = true; } };
+  const { speak, calls, failures } = await liveReader(t, undefined, { track });
+  speak(.12);
+  t.mock.timers.tick(3300);
+  t.mock.timers.tick(3300);
+  assert.ok(track.stopped);
+  assert.equal(failures.length, 1);
+  assert.equal(calls.length, 0);
+});
+
+test("muting cancels the old phrase, resuming accepts only newly recorded speech", async t => {
+  const track = { stop() {} };
+  const { speak, calls, failures, heard } = await liveReader(t, undefined, { track });
+  speak(.18);
+  speak(1, false);
+  track.onmute();
+  assert.ok(calls[0].signal.aborted);
+  speak(1);
+  speak(1, false);
+  calls[0].resolve(answer(["первое", .02]));
+  await settle();
+  assert.equal(calls.length, 1);
+  track.onunmute();
+  speak(.18);
+  speak(1, false);
+  assert.equal(calls[1].body.prevLength, 0);
+  assert.notEqual(calls[1].body.session, calls[0].body.session);
+  calls[1].resolve(answer(["второе", .02]));
+  await settle();
+  assert.deepEqual(heard, ["второе", ""]);
+  assert.deepEqual(failures, []);
+});
+
+test("a hung microphone worklet falls back to the alternate audio processor", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const started = Promise.withResolvers();
+  const reader = liveReader(t, undefined, {
+    worklet: { addModule() { started.resolve(); return new Promise(() => {}); } },
+  });
+  await started.promise;
+  await settle();
+  t.mock.timers.tick(2300);
+  const { calls, speak, failures } = await reader;
+  speak(.4);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(failures, []);
+});
+
+test("repeated radio drops cannot keep replaying the same phrase indefinitely", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const events = new EventTarget(), track = { stop() { this.stopped = true; } };
+  const { speak, calls, heard, failures } = await liveReader(t, undefined, { events, track });
+  speak(.18);
+  speak(1, false);
+  for (let i = 0; i < 7; i++) {
+    events.dispatchEvent(new Event("offline"));
+    await settle();
+    t.mock.timers.tick(1900);
+    events.dispatchEvent(new Event("online"));
+    speak(.02, false);
+    await settle();
+  }
+  assert.equal(failures.length, 0);
+  assert.equal(calls.length, 8);
+  t.mock.timers.tick(800);
+  assert.ok(track.stopped);
+  assert.equal(failures.length, 1);
+  for (const call of calls) call.resolve(answer(["лишнее", .02]));
+  await settle();
+  assert.deepEqual(heard, []);
+  assert.ok(calls.every(call => call.signal.aborted));
+});
+
+test("a radio change cannot bypass a queued service refusal or server Retry-After", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const events = new EventTarget();
+  const { speak, calls, failures } = await liveReader(t, undefined, { events, clock: Date });
+  speak(.18);
+  speak(1, false);
+  calls[0].reject({ code: "busy", retryAfterMs: 2000 });
+  events.dispatchEvent(new Event("offline"));
+  events.dispatchEvent(new Event("online"));
+  await settle();
+  t.mock.timers.tick(1990);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(420);
+  assert.equal(calls.length, 2);
+  calls[1].reject({ code: "unauthenticated" });
+  events.dispatchEvent(new Event("offline"));
+  events.dispatchEvent(new Event("online"));
+  await settle();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(failures, ["Обнови страницу, чтобы продолжить чтение."]);
+});
 
 test("a failed cellular delta is retried in full and only a verified word moves the cursor", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -408,7 +561,9 @@ test("a new page starts during a stale decode, and repeated seeks respect the tw
   assert.equal(calls.length, 2, "no third request while two are still decoding");
   calls[0].reject({ code: "resend" });
   await settle();
-  assert.equal(calls.length, 2, "no full resend for the old page");
+  assert.ok(calls[0].signal.aborted && calls[1].signal.aborted, "both abandoned pages were cancelled");
+  assert.equal(calls.length, 3, "freeing a stale slot immediately drains the new page");
+  assert.notEqual(calls[2].body.session, calls[0].body.session, "no full resend for the old page");
   speak(0.02);
   assert.equal(calls.length, 3);
   assert.equal(new Set(calls.map(call => call.body.session)).size, 3);

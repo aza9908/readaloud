@@ -1,5 +1,6 @@
 import { SUBSCRIPTION_COPY } from "@/lib/subscriptionCopy";
 import { FREE_COPY } from "@/lib/freeReading";
+import { CLASS_ENTRY } from "@/lib/classEntry";
 import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { useEffect, useState } from "react";
@@ -39,9 +40,10 @@ interface Props {
   onSubscribed: (status: SubscriptionStatus) => void;
   onRetry: () => void;
   onFree?: () => void;
+  onClassroom?: () => void;
 }
 
-export default function PaywallPage({ user, unreachable, onSubscribed, onRetry, onFree }: Props) {
+export default function PaywallPage({ user, unreachable, onSubscribed, onRetry, onFree, onClassroom }: Props) {
   const { language } = useGuidePreferences();
   const c = SUBSCRIPTION_COPY[language];
   const parent = PARENT_COPY[language];
@@ -155,6 +157,10 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry, 
               <BookOpen size={20} aria-hidden="true" />{FREE_COPY[language].start}
             </button>
             <p className="mt-2 text-sm text-ink-soft">{FREE_COPY[language].note}</p>
+            {onClassroom && <button className="bar-link mt-2" disabled={stage === "busy" || restoring}
+              onClick={() => { lock(); onClassroom(); }}>
+              {user.isAnonymous ? CLASS_ENTRY[language].student : CLASS_ENTRY[language].teacher}
+            </button>}
           </div>}
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500 mb-3">
             {import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1" ? "Bookser Pro" : c.title}

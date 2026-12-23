@@ -20,7 +20,16 @@ type Bridge = {
   manage(): Promise<void>;
   addListener(event: "changed", callback: () => void): Promise<PluginListenerHandle>;
 };
-const store = registerPlugin<Bridge>("BookserSubscriptions");
+export type EducationOffer = { productId: string; price: string; currency: string; amount: string };
+type EducationResult = { transactionId?: string; productId?: string; empty?: boolean; cancelled?: boolean };
+type EducationBridge = {
+  educationOffers(input: { account: string }): Promise<{ offers: EducationOffer[] }>;
+  buyEducation(input: { account: string; productId: string; price: string }): Promise<EducationResult>;
+  restoreEducation(input: { account: string; sync: boolean }): Promise<EducationResult>;
+  confirmEducation(input: { account: string; transactionId: string }): Promise<void>;
+};
+const store = registerPlugin<Bridge & EducationBridge>("BookserSubscriptions");
+export const educationStore: EducationBridge = store;
 export const billingEnabled = isIOSApp && import.meta.env.VITE_IOS_BILLING_ENABLED === "1";
 export const subscriptionsLaunched = billingEnabled;
 
@@ -103,7 +112,7 @@ export async function openManageSubscription(uid: string, _language: Language, a
     if (approved()) window.open("https://apps.apple.com/account/subscriptions", "_blank", "noopener,noreferrer");
   }
 }
-// The only purchasable plan is shown on the localized parent screen. From
+// Only the family plan is shown on the localized parent screen. From
 // an unlocked dashboard the native sheet only manages an existing subscription.
 export async function presentNativePaywall(uid: string, language: Language, approved: Approval) {
   await openManageSubscription(uid, language, approved);

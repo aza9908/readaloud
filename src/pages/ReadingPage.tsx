@@ -115,13 +115,13 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export default function ReadingPage({ freeReading = false }: { freeReading?: boolean }) {
+export default function ReadingPage({ freeReading = false, school = false }: { freeReading?: boolean; school?: boolean }) {
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
-  return <ReadingSessionPage key={(params?.bookId || "")+"?"+search} freeReading={freeReading} />;
+  return <ReadingSessionPage key={(params?.bookId || "")+"?"+search} freeReading={freeReading} school={school} />;
 }
 
-function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
+function ReadingSessionPage({ freeReading, school }: { freeReading: boolean; school: boolean }) {
   const { user } = useAuth();
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
@@ -130,6 +130,7 @@ function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
 
   const bookId = params?.bookId ?? "";
   const profileId = new URLSearchParams(search).get("profile") ?? "";
+  const shelfPath = (school ? "/class-library" : "/library") + "?profile=" + encodeURIComponent(profileId);
 
   useEffect(respectManualScroll, [bookId, profileId]);
   useEffect(() => { window.scrollTo(0, 0); }, [bookId, profileId]);
@@ -423,7 +424,7 @@ function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
       setCompletionSave("idle");
       if (award.quiet) {
         readyToSave.current = false;
-        navigate("/library?profile=" + encodeURIComponent(profileId));
+        navigate(shelfPath);
         return;
       }
       setFinished(true);
@@ -1069,7 +1070,7 @@ function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
     if (!await persist(latestSnapRef.current, true)) {
       setSavingExit(false); toast({ title: ui.bookmarkError(ui.stop) }); return;
     }
-    navigate(to === "market" ? `/home?profile=${profileId}&market=1` : `/library?profile=${profileId}`);
+    navigate(to === "market" ? `/home?profile=${profileId}&market=1` : shelfPath);
   };
 
 
@@ -1436,7 +1437,7 @@ function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
               <p className="finish-note">{AWARD_EXPLANATION[awardInfo.reason][guideLanguage]}</p>
             )}
 
-            <button className="btn-primary reader-go finish-go" onClick={() => navigate(`/library?profile=${profileId}`)}>
+            <button className="btn-primary reader-go finish-go" onClick={() => navigate(shelfPath)}>
               {ui.go} <ChevronRight size={26} strokeWidth={2.6} aria-hidden="true" />
             </button>
             <ShareReadingResult key={sessionId} language={guideLanguage} wpm={reader.wpm || latestSnapRef.current.wpm || 0} />

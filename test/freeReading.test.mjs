@@ -69,6 +69,7 @@ const mocks = {
   "@/shyrak/state": "export const markIntroSeen = () => {}, startWithIntro = () => false",
   "@/components/ReadingWorld": 'export const BookserWordmark = () => "Bookser"',
   "@/components/ThemeToggle": "export const ThemeToggle = () => null",
+  "@/shyrak/SkinPractice": "export const SkinPractice = () => null",
   "@/components/DeleteAccountCard": "export const DeleteAccountCard = () => null",
   "@/lib/licensedLibrary": "export const libraryShelf = fixture.libraryShelf",
   "@/lib/purchases": "export const billingMessage = null, getSubscriptionStatus = null, loadCustomPaywall = null, preferredPaywall = null, presentNativePaywall = null, purchasePlan = null, restorePurchases = null",

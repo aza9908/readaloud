@@ -28,9 +28,21 @@ REVENUECAT_WEBHOOK_AUTH=a long random string
 
 Use the Actions secrets of the same names and redeploy, or set both directly in the root-only file. Empty deploy values preserve existing keys. For a manual installation reinstall the unit, then `systemctl daemon-reload` and restart the service. In RevenueCat → Integrations → Webhooks set the URL to `https://bookser.airl.kz/api/bookser/revenuecat` and the Authorization header to the same random string. Without these keys the paywall still works and asks RevenueCat directly.
 
+## Private classroom rounds
+
+`POST /api/bookser/classroom` uses the existing Bookser session. A signed-in teacher can manage one class or a school of up to ten classes with one administrative owner. Each class has 1–20 numbered seats. Access is checked again on every poll and mutation. A family Pro subscription grants no teacher permissions.
+
+The normal iOS billing route is `POST /api/bookser/classroom/billing`. For separately licensed schools, an operator may supply `BOOKSER_CLASSROOM_GRANTS_JSON` in the server environment and restart the service. It maps existing teacher UIDs to records containing `plan` (`class` or `school`), `expiresAt` (integer Unix milliseconds) and optional school `maxClasses` (1–10). Leave it unset when using only the App Store. A manual grant is independent of StoreKit and must be removed separately when its licence is withdrawn. Keep this mapping off client devices, source control and logs.
+
+A guest submits a reader profile ID and a single-use code. Creation and reissue return the code once. Only its digest is kept and it expires in 24 hours. The teacher approves the specific pending request. Revoke the seat before assigning it to someone else. Profile deletion clears that seat. Class or teacher deletion removes the class and its results.
+
+Every approved guest in a class sees the same short story for the round, in the language chosen by the teacher. The server measures elapsed time between the reader starting and finishing, rejects implausible speeds above 300 words per minute and scores three multiple-choice answers. Speech recognition is a separate service. The classroom endpoint relies on the app to signal completion and cannot independently attest that a reader spoke every word. It receives no audio or transcript and stores only the latest round's start time, pace and correct-answer count per seat. Other participants see seat numbers and aggregate results. Starting a new round clears the previous scores.
+
+Run `node --test server/test/classroom.test.mjs` for the in-memory SQLite and local HTTP checks with simulated purchase data.
+
 ## Bookser reading assistance on GPT-5.4 mini
 
-The family profile, selected name, reading progress and coins stay in Bookser. Other families receive a generated leaderboard alias. Raw dialogue, retellings and quiz answers are handled by the device in the iOS candidate. The server's legacy chat and assessment routes also keep their provider disconnected, including when a legacy ZDR flag is present. Local assessment is approximate. Private books are never model prompts.
+The family profile, selected name, reading progress and coins stay in Bookser. Other families receive a generated leaderboard alias. Raw dialogue, retellings and individual book quiz answers are handled by the device in the iOS candidate. Classroom rounds send three option indices to the Bookser server for grading. The server's legacy chat and assessment routes also keep their provider disconnected, including when a legacy ZDR flag is present. Local assessment is approximate. Private books are never model prompts.
 
 The authenticated endpoint `retell/material` takes only one public catalogue key. It selects fixed topics, vocabulary or built-in book passages from server-side editorial data. The only provider-capable path is this editorial service. No incoming HTTP headers, profile fields, audio, conversation history, submitted text, identifiers or answers should be added to a model request. Responses use `store: false` and moderation. This does not enable Zero Data Retention. Treat topic selection as potentially sensitive even without an identifier. Prefer offline materials unless the processing has been reviewed.
 
