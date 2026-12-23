@@ -19,6 +19,17 @@ build-artifacts/
 /build/ios-release/
 ios/App/App/GoogleService-Info.plist
 
+# The repository is public. Store Apple signing material outside the checkout.
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*.provisionprofile
+*.keychain-db
+*.ipa
+*.xcarchive/
+*.xcarchive.zip
+
 # Verified from source parts at build time
 /public/shyrak/intro-story-720.mp4
 /public/shyrak/intro-story-1080.mp4
