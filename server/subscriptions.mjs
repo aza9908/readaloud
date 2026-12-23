@@ -29,8 +29,9 @@ export function createSubscriptions(db, { subscriber, webhookAuth, entitlement =
   const save = db.prepare(`INSERT INTO subscriptions VALUES (?,?,?) ON CONFLICT(uid) DO UPDATE SET
     body=excluded.body, updated=excluded.updated`);
   const remove = db.prepare("DELETE FROM subscriptions WHERE uid=?");
-  const known = db.prepare(`SELECT 1 FROM documents WHERE owner=?1
-    UNION ALL SELECT 1 FROM browser_families WHERE uid=?1 LIMIT 1`);
+  // Separate positional arguments also work on Node 22.16 (numbered ?1 bindings do not).
+  const known = db.prepare(`SELECT 1 FROM documents WHERE owner=?
+    UNION ALL SELECT 1 FROM browser_families WHERE uid=? LIMIT 1`);
 
   function read(uid) {
     const row = find.get(uid);
@@ -44,7 +45,7 @@ export function createSubscriptions(db, { subscriber, webhookAuth, entitlement =
     // An Apple subscription outlives a deleted account. Check after the request so a deletion that
     // finished meanwhile stays final.
     return atomic(db, () => {
-      if (!known.get(uid)) return null;
+      if (!known.get(uid, uid)) return null;
       save.run(uid, JSON.stringify(record), Date.now());
       return record;
     });
@@ -65,7 +66,7 @@ export function createSubscriptions(db, { subscriber, webhookAuth, entitlement =
     const list = value => Array.isArray(value) ? value : [];
     const ids = new Set([event.app_user_id, event.original_app_user_id, ...list(event.aliases),
       ...list(event.transferred_from), ...list(event.transferred_to)].filter(familyId));
-    for (const uid of ids) if (known.get(uid)) await sync(uid);
+    for (const uid of ids) if (known.get(uid, uid)) await sync(uid);
   }
 
   return { read, refresh, receive, remove: uid => remove.run(uid) };

@@ -92,6 +92,27 @@ test("admission by expected wait: with BOOKSER_DECODE_MAX_WAIT_MS a look that wo
   assert.equal((await first).status, 200);
 });
 
+test("twenty readers sharing an address have separate verified reading budgets", async t => {
+  const { post } = await start(t);
+  for (let round = 0; round < 3; round++) {
+    const responses = await Promise.all(Array.from({ length: 20 }, (_, index) =>
+      post(look("round-" + round + "-" + index), "guest-" + index)));
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      await response.json();
+    }
+  }
+  // A flood from one authenticated account must not spend a classmate's budget.
+  let limited = false;
+  for (let n = 0; n < 45; n++) {
+    const response = await post(look("extra-" + n), "guest-1");
+    if (response.status === 429) { limited = true; break; }
+    await response.json();
+  }
+  assert.equal(limited, true);
+  assert.equal((await post(look("next"), "guest-2")).status, 200);
+});
+
 test("per-address and per-family token buckets refuse with 429 once spent", async (t) => {
   const { post } = await start(t, { config: { ipRate: 1, ipBurst: 2 } });
   assert.equal((await post(look("a1"), "family-a")).status, 200);

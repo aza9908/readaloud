@@ -10,7 +10,7 @@ ENV NODE_ENV=production \
     BOOKSER_DATA_HOST=0.0.0.0 \
     BOOKSER_DATA_PORT=8798 \
     BOOKSER_DATA_METRICS_PORT=9798
-RUN npm init -y >/dev/null && npm install --omit=dev --no-audit --no-fund firebase-admin@13.10.0 && \
+RUN npm init -y >/dev/null && npm install --omit=dev --no-audit --no-fund firebase-admin@13.10.0 @apple/app-store-server-library@4.0.0 && \
     mkdir -p /state && chown node:node /state
 COPY server/ ./
 RUN rm -rf test && printf '{"type":"module","private":true}\n' > package.json

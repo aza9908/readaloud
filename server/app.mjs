@@ -3,6 +3,9 @@ import { randomUUID } from "node:crypto";
 import { atomic, createStore, openDatabase, RequestError } from "./store.mjs";
 import { createSessions } from "./sessions.mjs";
 import { saveCheckpoint } from "./checkpoint.mjs";
+import { createClassrooms } from "./classroom.mjs";
+import { createClassBilling } from "./classroomBilling.mjs";
+import { createSandboxClassrooms } from "./classroomSandbox.mjs";
 import { createSubscriptions } from "./subscriptions.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { shyraqChat } from "./shyraqChat.mjs";
@@ -15,7 +18,8 @@ const { createMetrics, processMetrics, createLogger } = ops;
 /** Route names for metrics; anything else is counted as "other" so a scan cannot grow the label set. */
 const ROUTES = new Set(["session", "auth/guest", "auth/exchange", "auth/telegram", "auth/select", "auth/confirm", "auth/logout",
   "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "retell/material", "books/proofread", "books/cover", "books/ocr",
-  "talk/telemetry", "subscription", "subscription/sync", "transfer/issue", "transfer/redeem", "checkpoint", "store", "revenuecat"]);
+  "talk/telemetry", "subscription", "subscription/sync", "transfer/issue", "transfer/redeem", "checkpoint", "store", "revenuecat", "classroom", "classroom/billing",
+  "classroom/sandbox", "classroom/sandbox/billing"]);
 
 const primary = "https://bookser.airl.kz";
 const mirror = "https://readai-4f87b.web.app";
@@ -50,7 +54,7 @@ function send(res, status, value) {
   return res.end(JSON.stringify(value));
 }
 
-export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}), books = booksService({}),
+export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin = mirror, appOrigin = iphone, requireSnapshot = false, billing, classroom = {}, verifyTelegram = telegramIdentity(null), chat = shyraqChat({}), telemetry = talkTelemetry(), retell = retellService({}), books = booksService({}),
   metrics = createMetrics(), log = createLogger("data"), keepAliveMs = 5000, metricsToken = "" }) {
   const db = openDatabase(file);
   const state = { draining: false };
@@ -69,7 +73,13 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
   const sessions = createSessions(db, origin.startsWith("https:"));
   const store = createStore(db);
   const subscriptions = createSubscriptions(db, billing);
+  const classBilling = createClassBilling(db, classroom.billing);
+  const classrooms = createClassrooms(db, {
+    now: classroom.now,
+    grantFor: uid => classBilling.grantFor(uid) ?? classroom.grantFor?.(uid),
+  });
 
+  const sandbox = createSandboxClassrooms(db, { file, now: classroom.now, source: classroom.sandbox });
   const server = createServer({ requestTimeout: 18000, headersTimeout: 8000, keepAliveTimeout: keepAliveMs }, async (req, res) => {
     const path = req.url;
     if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
@@ -134,10 +144,13 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       if (req.method !== "POST" || !(fromApp || requestOrigin === (issue ? legacyOrigin : origin))) {
         throw new RequestError(403, "permission-denied");
       }
-      if (["store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "retell/material", "books/proofread", "books/cover", "books/ocr"].includes(route) && !current) throw unauthorized();
+      const sandboxRoute = route === "classroom/sandbox" || route === "classroom/sandbox/billing";
+      if (sandboxRoute && !fromApp) throw new RequestError(403, "device-only");
+      if (sandboxRoute && !current) throw unauthorized();
+      if (["classroom", "classroom/billing", "store", "checkpoint", "subscription", "subscription/sync", "account/delete", "shyraq/chat", "retell/evaluate", "retell/questions", "retell/check", "retell/material", "books/proofread", "books/cover", "books/ocr"].includes(route) && !current) throw unauthorized();
       // iOS reads photos on device. No implicit server OCR, correction or image generation.
-      if (fromApp && route.startsWith("books/")) throw new RequestError(403, "device-only");
-      const body = await readBody(req, route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : route === "books/ocr" ? 1500000 : 32768);
+      if ((fromApp && route.startsWith("books/")) || (!fromApp && route === "classroom/billing")) throw new RequestError(403, "device-only");
+      const body = await readBody(req, route === "classroom" || route === "classroom/billing" ? 2048 : route === "store" ? maxBody : route === "talk/telemetry" ? 2048 : route === "books/proofread" ? 131072 : route === "books/ocr" ? 1500000 : 32768);
       let result;
       switch (route) {
         case "auth/guest":
@@ -169,7 +182,7 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
           // The request names its family, so a second tab cannot erase whichever one is open now.
           if (body.uid !== uid) throw new RequestError(409, "conflict");
           if (!isAnonymous && (await proveAccount(body)).uid !== uid) throw unauthorized();
-          atomic(db, () => { store.erase(uid); subscriptions.remove(uid); sessions.forget(uid); });
+          atomic(db, () => { classrooms.remove(uid); classBilling.remove(uid); sandbox?.remove(uid); store.erase(uid); subscriptions.remove(uid); sessions.forget(uid); });
           const rest = sessions.open(current.value);
           if (rest) result = { user: rest.user, families: rest.families };
           else result = sessions.signOut(null, deliver);
@@ -187,6 +200,14 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
         case "books/ocr": result = await books(current.user.uid, route.slice("books/".length), body); break;
         // Anonymous: no uid is passed on, only whether a session was there.
         case "talk/telemetry": result = telemetry(body, !!current); break;
+        case "classroom/sandbox":
+        case "classroom/sandbox/billing":
+          if (!sandbox) throw new RequestError(503, "billing-unavailable");
+          result = await sandbox.handle(current.user, body, route === "classroom/sandbox/billing",
+            () => sessions.appSession(req.headers)?.user.uid === current.user.uid);
+          break;
+        case "classroom": result = classrooms.handle(current.user, body); break;
+        case "classroom/billing": result = await classBilling.handle(current.user, body); break;
         case "subscription": result = { record: subscriptions.read(current.user.uid) }; break;
         case "subscription/sync": result = { record: await subscriptions.refresh(current.user.uid) }; break;
         case "transfer/issue": {
@@ -215,7 +236,12 @@ export function createApp({ file, verifyIdentity, origin = primary, legacyOrigin
       return send(res, 503, { code: "unavailable" });
     }
   });
-  server.on("close", () => { stopProcessMetrics(); db.close(); });
+  const renewClasses = setInterval(() => {
+    void sandbox?.refreshDue().catch(() => log("classroom.sandbox.refresh_failed", {}));
+    void classBilling.refreshDue().catch(() => log("classroom.billing.refresh_failed", {}));
+  }, 60000);
+  renewClasses.unref();
+  server.on("close", () => { clearInterval(renewClasses); stopProcessMetrics(); db.close(); });
   /** Requests being answered (graceful shutdown waits for them). */
   server.inflight = () => inflight;
   server.dataState = state;

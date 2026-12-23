@@ -150,6 +150,9 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
   const joinWindow = readingWindows();
   const byAddress = rateLimiter({ rate: config.ipRate, burst: config.ipBurst || Math.max(1, config.ipRate * 4) });
   const byFamily = rateLimiter({ rate: config.userRate, burst: config.userBurst || Math.max(1, config.userRate * 4) });
+  // A school may share one public IP. Cap each authenticated reader as
+  // well as applying the deployment's general account and queue limits.
+  const byReadingFamily = rateLimiter({ rate: 6, burst: 18 });
   const state = { ready: true, draining: false };
   // Decode seconds per request, smoothed: the expected wait for a decoder is queue / slots x this.
   let decodeEwma = 0.4;
@@ -273,7 +276,7 @@ function createSpeechServer({ verifyToken, usageFile, transcribe = recognize, pr
       // Per address first (cheap, before any token check), then per family once it is known.
       if (byAddress.take(clientAddress(req, config.trustedProxies))) throw reject("ip-rate", problem(429, "busy"));
       uid = await verifyToken(token, req.headers.cookie);
-      if (byFamily.take(uid)) throw reject("user-rate", problem(429, "busy"));
+      if (byFamily.take(uid) || (reading && byReadingFamily.take(uid))) throw reject("user-rate", problem(429, "busy"));
       // The node is going away: the next look goes to another node (nginx retries a 503 there).
       if (state.draining) throw reject("draining", overloaded(1));
       if (speak) {

@@ -1,0 +1,7 @@
+{
+  "name": "bookser-education-billing",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "dependencies": { "@apple/app-store-server-library": "4.0.0" }
+}

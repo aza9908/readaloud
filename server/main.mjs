@@ -6,6 +6,7 @@ import { createApp, firebaseIdentity } from "./app.mjs";
 import { telegramIdentity } from "./telegram.mjs";
 import { configuredReadingServices } from "./readingAI.mjs";
 import { webBooks } from "./webBooks.mjs";
+import { classroomGrants } from "./classroom.mjs";
 import { fetchSubscriber } from "./subscriptions.mjs";
 import { sharedCounters } from "./counters.mjs";
 import { storageSettings } from "./storage.mjs";
@@ -81,6 +82,7 @@ function runWorker() {
     ...configuredReadingServices(process.env, counters),
     // Web imports use local OCR. Native imports are processed on the device.
     books: webBooks({ counters: counters("books_allowance") }),
+    classroom: { grantFor: classroomGrants(process.env.BOOKSER_CLASSROOM_GRANTS_JSON) },
     billing: {
       subscriber: revenueCatKey && fetchSubscriber(revenueCatKey),
       webhookAuth: process.env.REVENUECAT_WEBHOOK_AUTH,

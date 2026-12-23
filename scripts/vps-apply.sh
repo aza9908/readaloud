@@ -36,6 +36,10 @@ case "$mode" in
   web-data)
     source "$WORK/server/deploy/web-data.sh"
     exit 0 ;;
+  classroom)
+    # Deliberately skip web publication, key rotation, model changes and full overlay.
+    # Do not pass unrelated deployment credentials to the classroom installer.
+    exec env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3 -I "$WORK/server/deploy/education.py" "$WORK" ;;
   full) ;;
   *) echo "Invalid release mode" >&2; exit 1 ;;
 esac

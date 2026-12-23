@@ -26,7 +26,14 @@ console.log(`Packed the public site as /bookser-web.tar.gz (${sha})`);
 if (process.env.GITHUB_REF === "refs/heads/deploy/vps") {
   const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: root, encoding: "utf8" });
   const mode = subject.startsWith("[web-only] ") ? "web-only"
-    : subject.startsWith("[web-data] ") ? "web-data" : "full";
+    : subject.startsWith("[web-data] ") ? "web-data"
+    : subject.startsWith("[classroom] ") ? "classroom" : "full";
+  if (mode === "classroom") {
+    execFileSync(process.execPath, ["--test", "server/test/classroom.test.mjs", "server/test/classroomBilling.test.mjs",
+      "server/test/rank-ownership.test.mjs", "server/test/webBooks.test.mjs"], { cwd: root, stdio: "inherit" });
+    execFileSync("python3", ["-IB", "server/test/education_deploy.py"], { cwd: root, stdio: "inherit" });
+    execFileSync(process.execPath, ["server/deploy/education-pack.mjs"], { cwd: root, stdio: "inherit" });
+  }
   if (mode === "web-data") {
     // The VPS packer excludes server/test. Transfer only the synthetic OCR check.
     cpSync(join(root, "server/test/localOcr.test.mjs"), join(root, "server/deploy/ocr-check.mjs"));
