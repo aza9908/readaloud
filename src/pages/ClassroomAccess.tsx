@@ -5,6 +5,7 @@ import { ParentGate } from "@/components/ParentGate";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { ReaderWelcome } from "./ProfileSelectPage";
+import { currentSeat } from "@/components/classroom/model";
 import { CLASS_ENTRY } from "@/lib/classEntry";
 import { useClassroom, type Student, type StudentAction } from "@/lib/classroom";
 import type { ChildProfile } from "@/lib/types";
@@ -23,6 +24,7 @@ export default function ClassroomAccess({ anonymous }: { anonymous: boolean }) {
   const parent = useParentAccess();
   const [plans, setPlans] = useState(false);
   const back = useCallback(() => setPlans(false), []);
+  useEffect(() => { if (!parent.unlocked) setPlans(false); }, [parent.unlocked]);
   // The newly created guest profile can arrive one polling interval later.
   const [wait, setWait] = useState(true);
   useEffect(() => {
@@ -52,7 +54,7 @@ function SchoolBooks({ profile, path }: { profile: ChildProfile; path: string })
   if (!data && !offline && !problem) return <ReaderWelcome />;
   // A short network handoff must not unmount a live reading session. An
   // explicit revocation, expiry or stale authorization closes the book.
-  if (data?.status !== "approved" || !data.expiresAt || data.expiresAt <= now || now - data.now > 30000) {
+  if (data?.status !== "approved" || !currentSeat(data, now)) {
     return <main className="world-shell py-10 space-y-4">
       <p role="alert">{c.closed}</p>
       <button className="world-primary" onClick={() => navigate(room, { replace: true })}>{c.room}</button>

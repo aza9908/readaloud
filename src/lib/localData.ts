@@ -10,18 +10,34 @@ export class LocalDataError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
 }
 
+// This is a routing decision, never a grant. Only Apple's sandbox verifier
+// may accept a test purchase, and only in the separate classroom database.
+async function classroomTarget(route: string, data: unknown) {
+  const { educationStore } = await import("./appleMonthly");
+  const app = await educationStore.educationEnvironment();
+  if (app.environment === "Production") return { route, data };
+  if (app.environment !== "Sandbox" || !app.proof) throw new LocalDataError(403, "unverified-app");
+  return {
+    route: route === "classroom" ? "classroom/sandbox" : "classroom/sandbox/billing",
+    data: { proof: app.proof, request: data },
+  };
+}
+
 export async function localRequest<T>(route: string, data?: unknown, signal?: AbortSignal, keepalive = false): Promise<T> {
   const review = reviewSession();
   const key = await sessionKey();
-  if (!reviewPermits(isIOSApp, route, review)) throw new LocalDataError(403, "review-required");
-  const response = await fetch(serverOrigin + "/api/bookser/" + route, {
+  if (!reviewPermits(isIOSApp, route, review, data)) throw new LocalDataError(403, "review-required");
+  const target = isIOSApp && (route === "classroom" || route === "classroom/billing")
+    ? await classroomTarget(route, data) : { route, data };
+  if (!reviewPermits(isIOSApp, route, review, data)) throw new LocalDataError(403, "review-required");
+  const response = await fetch(serverOrigin + "/api/bookser/" + target.route, {
     credentials: isNativeApp ? "omit" : "same-origin", cache: "no-store", redirect: "error", signal, keepalive,
     headers: { ...(key && { Authorization: "Bearer " + key }), ...(data !== undefined && { "Content-Type": "application/json" }) },
-    ...(data !== undefined && { method: "POST", body: JSON.stringify(data) }),
+    ...(data !== undefined && { method: "POST", body: JSON.stringify(target.data) }),
   });
   const result = await response.json().catch(() => null);
   // Discard replies delivered after the tester left or switched families.
-  if (!reviewPermits(isIOSApp, route, review)) throw new LocalDataError(403, "review-required");
+  if (!reviewPermits(isIOSApp, route, review, data)) throw new LocalDataError(403, "review-required");
   if (!response.ok || result === null) throw new LocalDataError(response.status, result?.code ?? "unavailable");
   if (typeof result.token === "string") {
     if (result.token !== key) await saveSessionKey(result.token);

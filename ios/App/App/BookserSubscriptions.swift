@@ -15,6 +15,7 @@ final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "educationEnvironment", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "educationOffers", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "buyEducation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restoreEducation", returnType: CAPPluginReturnPromise),
@@ -47,6 +48,37 @@ final class BookserSubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     deinit { updates?.cancel() }
+
+    /// Only the classroom uses this routing decision. Never guess production
+    /// when an AppTransaction is present but cannot be verified.
+    @objc func educationEnvironment(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard #available(iOS 16.0, *) else {
+                // iOS 15 has no AppTransaction. A sandbox receipt cannot be
+                // proven here, so it must never be sent to the live classroom.
+                guard Bundle.main.appStoreReceiptURL?.lastPathComponent == "receipt" else {
+                    call.reject("A production receipt is required on iOS 15.", "UNAVAILABLE")
+                    return
+                }
+                call.resolve(["environment": "Production"])
+                return
+            }
+            do {
+                let result = try await StoreKit.AppTransaction.shared
+                guard case .verified(let app) = result, app.bundleID == "kz.bookser.app" else {
+                    call.reject("Unverified app transaction.", "UNVERIFIED")
+                    return
+                }
+                if app.environment == .production {
+                    call.resolve(["environment": "Production"])
+                } else if app.environment == .sandbox {
+                    call.resolve(["environment": "Sandbox", "proof": result.jwsRepresentation])
+                } else {
+                    call.reject("Unsupported classroom environment.", "UNAVAILABLE")
+                }
+            } catch { call.reject("Unable to verify the classroom environment.", "UNAVAILABLE") }
+        }
+    }
 
     @objc func educationOffers(_ call: CAPPluginCall) {
         Task { @MainActor in

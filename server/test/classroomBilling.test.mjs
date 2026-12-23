@@ -19,7 +19,7 @@ async function setup(t) {
   } });
   const { account } = await service.handle(teacher, prepare);
   const purchase = { appAccountToken: account.toUpperCase(), originalTransactionId: "123456789",
-    productId: "bookser_class_monthly", type: "Auto-Renewable Subscription", inAppOwnershipType: "PURCHASED",
+    productId: "bookser_class_monthly", environment: "Production", type: "Auto-Renewable Subscription", inAppOwnershipType: "PURCHASED",
     status: 1, expiresDate: state.now + 30 * 24 * hour };
   state.rows = [purchase];
   return { service, state, purchase };
@@ -33,7 +33,7 @@ test("teachers need configured verification, a real account and an Apple subscri
   assert.equal(state.ids.length, 0);
   await service.handle(other, prepare);
   await assert.rejects(service.handle(other, sync), {code:"wrong-account"});
-  for (const change of [{productId:"bookser_pro_monthly"}, {type:"Consumable"}, {inAppOwnershipType:"FAMILY_SHARED"}, {appAccountToken:undefined}]) {
+  for (const change of [{environment:"Sandbox"}, {environment:undefined}, {productId:"bookser_pro_monthly"}, {type:"Consumable"}, {inAppOwnershipType:"FAMILY_SHARED"}, {appAccountToken:undefined}]) {
     state.now += 6000;
     state.rows = [{ ...purchase, ...change }];
     await assert.rejects(service.handle(teacher, sync), {code:"wrong-account"});
@@ -75,4 +75,58 @@ test("background renewal uses the original transaction, and a late response cann
   service.remove(teacher.uid);
   await assert.rejects(pending, {code:"conflict"});
   assert.equal(service.grantFor(teacher.uid), null);
+});
+
+test("a renewal is checked at expiry even after a recent check and is not immediately polled again", async t => {
+  const { service, state, purchase } = await setup(t);
+  purchase.expiresDate = state.now + 60000;
+  await service.handle(teacher, sync);
+  state.now += 59000;
+  await service.refreshDue();
+  assert.equal(state.ids.length, 1);
+  state.now += 1000;
+  assert.equal(service.grantFor(teacher.uid), null);
+  purchase.expiresDate = state.now + 30 * 24 * hour;
+  await Promise.all([service.refreshDue(), service.refreshDue()]);
+  assert.deepEqual(state.ids, [sync.transactionId, purchase.originalTransactionId]);
+  assert.equal(service.grantFor(teacher.uid).expiresAt, purchase.expiresDate);
+  state.now += 60000;
+  await service.refreshDue();
+  assert.equal(state.ids.length, 2);
+});
+
+test("unsuccessful payment retries stop after 30 days, but an explicit restore still works", async t => {
+  const { service, state, purchase } = await setup(t);
+  purchase.expiresDate = state.now + hour;
+  await service.handle(teacher, sync);
+  state.now += hour;
+  purchase.status = 3;
+  await service.refreshDue();
+  assert.equal(service.grantFor(teacher.uid), null);
+  state.now += 29 * 24 * hour;
+  await service.refreshDue();
+  assert.equal(state.ids.length, 3);
+  state.now += 24 * hour;
+  await service.refreshDue();
+  assert.equal(state.ids.length, 3);
+  purchase.status = 1;
+  purchase.expiresDate = state.now + 30 * 24 * hour;
+  assert.equal((await service.handle(teacher, sync)).grant.plan, "class");
+});
+
+test("legacy caches and sandbox grants never authorize a live classroom", async t => {
+  const db = openDatabase(":memory:");
+  t.after(() => db.close());
+  db.exec(`CREATE TABLE class_licenses (
+    uid TEXT PRIMARY KEY, account TEXT UNIQUE NOT NULL, original TEXT UNIQUE,
+    plan TEXT, expires INTEGER, checked INTEGER NOT NULL DEFAULT 0, attempted INTEGER NOT NULL DEFAULT 0
+  ) STRICT`);
+  const now = 1800000000000;
+  db.prepare("INSERT INTO class_licenses VALUES(?,?,?,?,?,?,?)")
+    .run(teacher.uid, "account", "123456", "school", now + hour, now, now);
+  const service = createClassBilling(db, { now: () => now, lookup: async () => [] });
+  assert.equal(service.grantFor(teacher.uid), null);
+  db.exec("UPDATE class_licenses SET verified_environment='Sandbox'");
+  assert.equal(service.grantFor(teacher.uid), null);
+  await assert.rejects(service.handle(teacher, {action:"prepare", environment:"Sandbox"}), {code:"bad-request"});
 });

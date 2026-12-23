@@ -52,7 +52,9 @@ const BookModePage = lazy(() => import("@/pages/BookModePage"));
 function SignInParentStep({ signedIn, children, replay }: { signedIn: boolean; children: ReactNode; replay: () => void }) {
   const { profiles } = useFamilyReaders();
   const { access } = useParentAccess();
-  if (isIOSApp) return <InternalSession replay={replay}>{children}</InternalSession>;
+  const [, navigate] = useLocation();
+  if (isIOSApp) return <InternalSession replay={replay}
+    onTeacher={signedIn && LOCAL_DATA ? () => navigate("/classroom") : undefined}>{children}</InternalSession>;
   if (signedIn && access === null) return <ParentGate purpose="setup" />;
   if (signedIn && (access === undefined || profiles === null)) return <ReaderWelcome />;
   if (needsSetupAtSignIn({ signedIn, pinHash: access?.pinHash, profileCount: profiles?.length ?? null })) {
@@ -113,20 +115,24 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
   const limited = access === "locked" || access === "unreachable";
   const free = limited && isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
   const classroom = LOCAL_DATA && classPath(path, new URLSearchParams(search));
+  // A signed-in educator can manage a class after their own PIN without
+  // claiming guardianship. This branch never mounts child reading routes.
+  const teacherOnly = isIOSApp && classroom && path === "/classroom" && user && !user.isAnonymous;
+  const classScreen = classroom && user ? <Suspense fallback={<ReaderWelcome />}>
+    <ClassroomAccess anonymous={user.isAnonymous} key={path + "?" + search} />
+  </Suspense> : null;
   const offer = user && limited ? <PaywallPage user={user} unreachable={access === "unreachable"}
     onSubscribed={markSubscribed} onRetry={refresh}
-    onFree={free ? () => navigate(shelf, { replace: true }) : undefined}
+    onFree={free ? () => navigate(shelf === "/profiles" ? "/" : shelf, { replace: true }) : undefined}
     onClassroom={free && LOCAL_DATA ? () => navigate(user.isAnonymous ? "/profiles?class=1" : "/classroom") : undefined} /> : null;
   return (
     <ToastProvider>
       {user ? (
         <ParentAccessProvider key={user.uid} uid={user.uid}>
-        {limited && (!free || atWelcome) ? offer :
+        {limited && !free ? offer : teacherOnly ? classScreen :
         <FamilyReaders uid={user.uid}>
           <SignInParentStep signedIn={!user.isAnonymous} replay={replay}>
-          {classroom ? <Suspense fallback={<ReaderWelcome />}>
-            <ClassroomAccess anonymous={user.isAnonymous} key={path + "?" + search} />
-          </Suspense> : free ? <FreeRoutes path={path} offer={offer} /> :
+          {classScreen ? classScreen : free ? <FreeRoutes path={path} offer={offer} /> :
           <Switch>
             <Route path="/profiles"><ProfileSelectPage /></Route>
             <Route path="/pro"><Redirect to={shelf} /></Route>
@@ -156,6 +162,8 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
 // Check every navigation, including a restored link or expiry of a subscription mid-book.
 function FreeRoutes({ path, offer }: { path: string; offer: ReactNode }) {
   const { profiles } = useFamilyReaders();
+  const parent = useParentAccess();
+  const [, navigate] = useLocation();
   const id = new URLSearchParams(useSearch()).get("profile");
   // Native profiles poll every 2.5 s. The server may have committed a new
   // profile before the first snapshot containing it reaches this screen.
@@ -164,15 +172,28 @@ function FreeRoutes({ path, offer }: { path: string; offer: ReactNode }) {
     if (createdId && profiles?.some(profile => profile.id === createdId)) setCreatedId(undefined);
   }, [profiles, createdId]);
   const destination = freeDestination(path);
-  if (destination === "offer") return <>{offer}</>;
+  const profile = profiles?.find(p => p.id === id);
+  const back = profile ? "/library?profile=" + encodeURIComponent(profile.id) : "/";
+  // A saved paid URL or an expired entitlement must never turn a child's
+  // session into a sales screen. Only the explicit, PIN-gated parent area
+  // can display plans, restore purchases or manage the account.
+  if (destination === "restricted") return <Redirect to={back} replace />;
+  if (destination === "parent") return parent.unlocked ? <>{offer}</>
+    : <ParentGate purpose="dashboard" onCancel={() => navigate(back, { replace: true })} />;
   if (destination === "profiles") return <ProfileSelectPage onFreeProfileCreated={setCreatedId} />;
   if (destination === "credits") return <Suspense fallback={null}><CreditsPage /></Suspense>;
   if (!profiles) return <ReaderWelcome />;
-  if (!id || (createdId !== id && !profiles.some(profile => profile.id === id))) return <Redirect to="/profiles" replace />;
+  if (destination === "shelf") {
+    // For a sole reader we can open a story in a single tap. Never guess
+    // which sibling is using a shared device or accept a stale family ID.
+    const reader = profile ?? (!id && profiles.length === 1 ? profiles[0] : undefined);
+    return <Suspense fallback={<ChildSkeleton cards={3} />}>
+      <FreeShelf profileId={reader?.id ?? (id === createdId ? createdId : undefined)} profile={reader} />
+    </Suspense>;
+  }
+  if (!id || (createdId !== id && !profile)) return <Redirect to="/profiles" replace />;
   if (destination === "aloud") return <ReadingPage freeReading />;
   return <Suspense fallback={<ChildSkeleton cards={3} />}>
-    {destination === "self"
-      ? <Route path="/read/:bookId/:mode"><BookModePage key={path + "?" + id} knownProfile={profiles.find(p => p.id === id)} /></Route>
-      : <FreeShelf profileId={id} profile={profiles.find(p => p.id === id)} />}
+    <Route path="/read/:bookId/:mode"><BookModePage key={path + "?" + id} knownProfile={profile} /></Route>
   </Suspense>;
 }

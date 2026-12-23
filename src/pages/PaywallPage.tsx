@@ -126,7 +126,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry, 
     return (
       <PlanPicker
         uid={user.uid}
-        onBack={() => { lock(); setStage("intro"); }}
+        onBack={() => { if (!onFree) lock(); setStage("intro"); }}
         onPurchased={(s) => void finish(s)}
         onRestore={() => void restore()}
         restoring={restoring}

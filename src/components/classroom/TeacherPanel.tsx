@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Flag, GraduationCap, KeyRound, Plus, School, Trash2, UsersRound } from "lucide-react";
-import { EDUCATION } from "@/lib/classPlans";
+import { Check, Copy, Flag, GraduationCap, KeyRound, Plus, Trash2, UsersRound } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import { DeleteAccountCard } from "@/components/DeleteAccountCard";
 import { LANGUAGES, type Language } from "@/lib/types";
 import { useClassroom, type Code, type Teacher, type TeacherAction } from "@/lib/classroom";
 import { copy, type Labels } from "./copy";
@@ -9,6 +10,7 @@ import { Clock, Notice, Results } from "./Shared";
 const query: TeacherAction = { action:"teacher" };
 export default function TeacherPanel({ language, onPlans }: { language:Language; onPlans:()=>void }) {
   const c = copy[language];
+  const { user } = useAuth();
   const state = useClassroom<Teacher, TeacherAction>(query);
   const { data, now, busy, send } = state;
   const [size, setSize] = useState("20");
@@ -42,12 +44,6 @@ export default function TeacherPanel({ language, onPlans }: { language:Language;
     <Notice c={c} state={state}/>
     {!active && data && <section className="cr-card cr-welcome">
       <GraduationCap className="cr-badge"/><h2>{c.pitch}</h2><p>{c.lead}</p>
-      <strong>{c.prices}</strong>
-      {EDUCATION.map(item => <div className="cr-plan" key={item.id}>
-        {item.plan === "class" ? <UsersRound/> : <School/>}
-        <div><strong>{c[item.plan]}</strong><p>{item.classes === 1 ? c.single : c.many}</p></div>
-        <b>{item.kzt.toLocaleString("ru-KZ")} ₸/{c.month}</b>
-      </div>)}
     </section>}
     {active && data && <>
       <section className="cr-card">
@@ -120,6 +116,7 @@ export default function TeacherPanel({ language, onPlans }: { language:Language;
       </>}
     </>}
     <button className={active ? "cr-secondary" : "cr-primary"} disabled={busy} onClick={onPlans}>{c.plans}</button>
+    {user && !user.isAnonymous && <DeleteAccountCard user={user}/>}
   </>;
 }
 

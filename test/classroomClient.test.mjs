@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanCode, validCode, step, standings, VerifiedPassage, remaining } from "../src/components/classroom/model.ts";
 import { copy } from "../src/components/classroom/copy.ts";
+import { reviewPermits, beginReview, endReview } from "../src/lib/reviewSession.ts";
 
 test("joining accepts one code without asking for a name or email", () => {
   assert.equal(cleanCode(" ACdw2- 55yXz "), "ACDW255YXZ");
@@ -10,7 +11,7 @@ test("joining accepts one code without asking for a name or email", () => {
 });
 test("no access during application, after revocation or outside the timed round", () => {
   const match = {startsAt:50, endsAt:100, state:"live", results:[]};
-  const pupil = {status:"approved", match, seat:1};
+  const pupil = {status:"approved", match, seat:1, now:40, expiresAt:200};
   assert.equal(step({...pupil,status:"pending"},75),"pending");
   assert.equal(step({...pupil,status:"none"},75),"none");
   assert.equal(step({...pupil,expiresAt:60},75),"none");
@@ -18,6 +19,9 @@ test("no access during application, after revocation or outside the timed round"
   assert.equal(step(pupil,51),"invite");
   Object.assign(match, {startedAt:60,text:"story"});
   assert.equal(step(pupil,70),"read");
+  assert.equal(step({...pupil, expiresAt:undefined},70),"none");
+  assert.equal(step({...pupil, expiresAt:70000, now:1},31000),"none");
+  assert.equal(step({...pupil, now:undefined},70),"none");
   match.questions = [{text:"?"}];
   assert.equal(step(pupil,80),"quiz");
   match.results.push({seat:2,correct:3});
@@ -42,4 +46,19 @@ test("comprehension ranks above pace, with incomplete readings last", () => {
 });
 test("all classroom controls have labels in RU, KK and EN", () => {
   for (const lang of ["kk","en"]) assert.deepEqual(Object.keys(copy[lang]).sort(),Object.keys(copy.ru).sort());
+});
+
+test("iOS student access needs this family's current parental consent, separate from teacher administration", () => {
+  assert.equal(reviewPermits(true, "classroom", undefined, {action:"teacher"}), true);
+  for (const action of ["student", "join", "begin", "read", "answer", "leave"]) {
+    const body = {action, profileId:"abc"};
+    assert.equal(reviewPermits(true, "classroom", undefined, body), false);
+    const session = beginReview();
+    assert.equal(reviewPermits(true, "classroom", session, body), true);
+    const second = beginReview();
+    assert.equal(reviewPermits(true, "classroom", session, body), false);
+    endReview(second);
+    assert.equal(reviewPermits(true, "classroom", second, body), false);
+    assert.equal(reviewPermits(false, "classroom", undefined, body), true);
+  }
 });

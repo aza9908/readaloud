@@ -23,6 +23,7 @@ type Bridge = {
 export type EducationOffer = { productId: string; price: string; currency: string; amount: string };
 type EducationResult = { transactionId?: string; productId?: string; empty?: boolean; cancelled?: boolean };
 type EducationBridge = {
+  educationEnvironment(): Promise<{ environment: "Production" } | { environment: "Sandbox"; proof: string }>;
   educationOffers(input: { account: string }): Promise<{ offers: EducationOffer[] }>;
   buyEducation(input: { account: string; productId: string; price: string }): Promise<EducationResult>;
   restoreEducation(input: { account: string; sync: boolean }): Promise<EducationResult>;

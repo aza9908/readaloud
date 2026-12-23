@@ -7,6 +7,11 @@ import { loadEnv } from "vite";
 // VITE_APPLE_SIGN_IN: в приложении есть вход через Google, поэтому по правилу 4.8 App Store
 // кнопка Apple обязательна. Провайдер Apple должен быть включён в Firebase Auth (docs/APP_STORE.md).
 const env = { ...process.env, VITE_BOOKSER_LOCAL_DATA: "1", VITE_KAZAKH_ASR: "1", VITE_APPLE_SIGN_IN: "1", VITE_IOS_DEVICE_BOOKS: "1",
+  // Vite loads legacy web URLs from .env.production. The iOS release uses the public Bookser Pro pages.
+  VITE_PRIVACY_URL: "https://aza9908.github.io/readaloud/bookser/privacy.html",
+  VITE_TERMS_URL: "https://aza9908.github.io/readaloud/bookser/terms.html",
+  VITE_SUPPORT_URL: "https://aza9908.github.io/readaloud/bookser/support.html",
+  VITE_SUPPORT_EMAIL: "serkulov@gmail.com",
   VITE_IOS_BILLING_ENABLED: "1", VITE_IOS_STOREKIT_MONTHLY: "1", VITE_PILOT_FREE_UNTIL: "" };
 if (process.argv.includes("--test-store")) {
   const key = (loadEnv("production", process.cwd(), "VITE_").VITE_REVENUECAT_TEST_API_KEY ?? "").trim();

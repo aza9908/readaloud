@@ -96,55 +96,65 @@ function matchView(room, rows, now, reader) {
   return match;
 }
 
-export function createClassrooms(db, { now = Date.now, grantFor = () => null } = {}) {
-  db.exec(`CREATE TABLE IF NOT EXISTS classrooms (
+export function createClassrooms(db, { now = Date.now, grantFor = () => null, sandbox = false } = {}) {
+  // The schema is fixed by server construction. SQLite resolves foreign
+  // keys and persistent trigger bodies inside the table's own schema.
+  const schema = sandbox ? "education_sandbox" : "main";
+  const rooms = schema + ".classrooms";
+  const roster = schema + ".classroom_seats";
+  const limits = schema + ".classroom_attempts";
+  const readers = sandbox ? "sandbox_profile_refs" : "documents";
+  db.exec(`CREATE TABLE IF NOT EXISTS ${rooms} (
     id TEXT PRIMARY KEY, teacher TEXT NOT NULL, number INTEGER NOT NULL CHECK(number BETWEEN 1 AND 10),
     match TEXT, seed TEXT, language TEXT, story INTEGER, starts INTEGER, ends INTEGER,
     UNIQUE(teacher,number)
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS classroom_seats (
+  CREATE TABLE IF NOT EXISTS ${roster} (
     room TEXT NOT NULL REFERENCES classrooms(id) ON DELETE CASCADE,
     seat INTEGER NOT NULL CHECK(seat BETWEEN 1 AND 20),
     invite TEXT UNIQUE, expires INTEGER,
-    reader TEXT UNIQUE REFERENCES documents(path) ON DELETE SET NULL,
+    reader TEXT UNIQUE REFERENCES ${readers}(path) ON DELETE SET NULL,
     request TEXT, approved INTEGER NOT NULL DEFAULT 0,
     started INTEGER, wpm INTEGER, correct INTEGER,
     PRIMARY KEY(room,seat)
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS classroom_attempts (
+  CREATE TABLE IF NOT EXISTS ${limits} (
     uid TEXT PRIMARY KEY, until_ms INTEGER NOT NULL, attempts INTEGER NOT NULL
   ) STRICT;
-  CREATE INDEX IF NOT EXISTS classroom_attempts_until ON classroom_attempts(until_ms);
-  CREATE TRIGGER IF NOT EXISTS classroom_forget_reader AFTER UPDATE OF reader ON classroom_seats
+  CREATE INDEX IF NOT EXISTS ${schema}.classroom_attempts_until ON classroom_attempts(until_ms);
+  CREATE TRIGGER IF NOT EXISTS ${schema}.classroom_forget_reader AFTER UPDATE OF reader ON classroom_seats
     WHEN NEW.reader IS NULL AND OLD.reader IS NOT NULL BEGIN
       UPDATE classroom_seats SET request=NULL,approved=0,started=NULL,wpm=NULL,correct=NULL
         WHERE room=NEW.room AND seat=NEW.seat;
     END;`);
-  const classes = db.prepare("SELECT * FROM classrooms WHERE teacher=? AND number<=? ORDER BY number");
-  const findRoom = db.prepare("SELECT * FROM classrooms WHERE id=?");
-  const seats = db.prepare("SELECT * FROM classroom_seats WHERE room=? ORDER BY seat");
-  const member = db.prepare("SELECT * FROM classroom_seats WHERE reader=?");
-  const profile = db.prepare("SELECT 1 FROM documents WHERE path=? AND owner=?");
-  const addClass = db.prepare("INSERT INTO classrooms(id,teacher,number) VALUES(?,?,?)");
-  const dropClass = db.prepare("DELETE FROM classrooms WHERE id=?");
-  const addSeat = db.prepare("INSERT INTO classroom_seats(room,seat) VALUES(?,?)");
-  const resetSeat = db.prepare("UPDATE classroom_seats SET reader=NULL,invite=NULL,expires=NULL WHERE room=? AND seat=?");
-  const invite = db.prepare("UPDATE classroom_seats SET invite=?,expires=? WHERE room=? AND seat=? AND reader IS NULL");
-  const invited = db.prepare("SELECT room,seat FROM classroom_seats WHERE invite=? AND expires>?");
-  const claim = db.prepare("UPDATE classroom_seats SET reader=?,request=?,invite=NULL,expires=NULL WHERE room=? AND seat=?");
-  const approve = db.prepare(`UPDATE classroom_seats SET approved=1
+  const classes = db.prepare(`SELECT * FROM ${rooms} WHERE teacher=? AND number<=? ORDER BY number`);
+  const findRoom = db.prepare(`SELECT * FROM ${rooms} WHERE id=?`);
+  const seats = db.prepare(`SELECT * FROM ${roster} WHERE room=? ORDER BY seat`);
+  const member = db.prepare(`SELECT * FROM ${roster} WHERE reader=?`);
+  const profile = db.prepare(`SELECT 1 FROM main.documents WHERE path=? AND owner=?`);
+  const addClass = db.prepare(`INSERT INTO ${rooms}(id,teacher,number) VALUES(?,?,?)`);
+  const dropClass = db.prepare(`DELETE FROM ${rooms} WHERE id=?`);
+  const addSeat = db.prepare(`INSERT INTO ${roster}(room,seat) VALUES(?,?)`);
+  const resetSeat = db.prepare(`UPDATE ${roster} SET reader=NULL,invite=NULL,expires=NULL WHERE room=? AND seat=?`);
+  const invite = db.prepare(`UPDATE ${roster} SET invite=?,expires=? WHERE room=? AND seat=? AND reader IS NULL`);
+  const invited = db.prepare(`SELECT room,seat FROM ${roster} WHERE invite=? AND expires>?`);
+  const claim = db.prepare(`UPDATE ${roster} SET reader=?,request=?,invite=NULL,expires=NULL WHERE room=? AND seat=?`);
+  const approve = db.prepare(`UPDATE ${roster} SET approved=1
     WHERE room=? AND seat=? AND reader IS NOT NULL AND approved=0 AND request=?`);
-  const clearResults = db.prepare("UPDATE classroom_seats SET started=NULL,wpm=NULL,correct=NULL WHERE room=?");
-  const openRound = db.prepare("UPDATE classrooms SET match=?,seed=?,language=?,story=?,starts=?,ends=? WHERE id=?");
-  const endRound = db.prepare("UPDATE classrooms SET ends=? WHERE id=?");
-  const begin = db.prepare("UPDATE classroom_seats SET started=? WHERE reader=?");
-  const read = db.prepare("UPDATE classroom_seats SET wpm=? WHERE reader=?");
-  const answer = db.prepare("UPDATE classroom_seats SET correct=? WHERE reader=?");
-  const eraseClasses = db.prepare("DELETE FROM classrooms WHERE teacher=?");
-  const eraseAttempts = db.prepare("DELETE FROM classroom_attempts WHERE uid=?");
-  const cleanup = db.prepare("DELETE FROM classroom_attempts WHERE until_ms<=?");
-  const attempt = db.prepare(`INSERT INTO classroom_attempts(uid,until_ms,attempts) VALUES(?,?,1)
+  const clearResults = db.prepare(`UPDATE ${roster} SET started=NULL,wpm=NULL,correct=NULL WHERE room=?`);
+  const openRound = db.prepare(`UPDATE ${rooms} SET match=?,seed=?,language=?,story=?,starts=?,ends=? WHERE id=?`);
+  const endRound = db.prepare(`UPDATE ${rooms} SET ends=? WHERE id=?`);
+  const begin = db.prepare(`UPDATE ${roster} SET started=? WHERE reader=?`);
+  const read = db.prepare(`UPDATE ${roster} SET wpm=? WHERE reader=?`);
+  const answer = db.prepare(`UPDATE ${roster} SET correct=? WHERE reader=?`);
+  const eraseClasses = db.prepare(`DELETE FROM ${rooms} WHERE teacher=?`);
+  const eraseAttempts = db.prepare(`DELETE FROM ${limits} WHERE uid=?`);
+  const cleanup = db.prepare(`DELETE FROM ${limits} WHERE until_ms<=?`);
+  const attempt = db.prepare(`INSERT INTO ${limits}(uid,until_ms,attempts) VALUES(?,?,1)
     ON CONFLICT(uid) DO UPDATE SET attempts=attempts+1 RETURNING attempts`);
+
+  const linkProfile = sandbox ? db.prepare(
+    "INSERT OR IGNORE INTO education_sandbox.sandbox_profile_refs(path) VALUES(?)") : null;
 
   function entitlement(uid, time) {
     const grant = checkedGrant(grantFor(uid));
@@ -228,6 +238,7 @@ export function createClassrooms(db, { now = Date.now, grantFor = () => null } =
       const result = /^[A-Z2-9]{10}$/.test(code) && invited.get(hash(code), time);
       if (!result || !accessible(findRoom.get(result.room), time)) fail(403, "invalid-code");
       if (row) resetSeat.run(row.room, row.seat);
+      linkProfile?.run(path);
       claim.run(path, randomUUID(), result.room, result.seat);
       row = member.get(path);
     }

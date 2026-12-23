@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { build } from "esbuild";
-import { FREE_BOOK_IDS, freeDestination, FREE_COPY } from "../src/lib/freeReading.ts";
+import { FREE_BOOK_IDS, freeDestination, FREE_COPY, freeStoryLink, afterReaderSelection } from "../src/lib/freeReading.ts";
 
 const all = JSON.parse(readFileSync("src/lib/libraryBooks.json", "utf8"));
 const libraryShelf = all.map(book => ({
@@ -26,14 +26,15 @@ test("only the exact free book routes allow microphone or silent reading", () =>
   for (const book of libraryShelf) {
     const path = "/read/" + book.id;
     const allowed = FREE_BOOK_IDS.includes(book.id);
-    assert.equal(freeDestination(path), allowed ? "aloud" : "offer");
-    assert.equal(freeDestination(path + "/self"), allowed ? "self" : "offer");
+    assert.equal(freeDestination(path), allowed ? "aloud" : "restricted");
+    assert.equal(freeDestination(path + "/self"), allowed ? "self" : "restricted");
     for (const suffix of ["/listen", "/self/extra", "-copy", "%2Fself", "/../self"]) {
-      assert.equal(freeDestination(path + suffix), "offer");
+      assert.equal(freeDestination(path + suffix), "restricted");
     }
   }
-  for (const path of ["/dashboard", "/arena", "/progress", "/heroes", "/pro", "/read/own-upload", "/read/"]) {
-    assert.equal(freeDestination(path), "offer");
+  assert.equal(freeDestination("/pro"), "parent");
+  for (const path of ["/dashboard", "/arena", "/progress", "/heroes", "/unrecognized", "/read/own-upload", "/read/"]) {
+    assert.equal(freeDestination(path), "restricted");
   }
 });
 
@@ -47,10 +48,15 @@ const mocks = {
   "@/components/InternalSession": 'export const InternalSession = ({children}) => fixture.consent ? children : "parent-consent"',
   "@/lib/appAddress": 'export const bookserRedirect = () => null, transferPath = "/transfer", bookserOrigin = "", oldBookserHost = ""',
   "@/components/Toast": "export const ToastProvider = ({children}) => children",
-  "@/components/FamilyReaders": 'export const FamilyReaders = ({children}) => children, useFamilyReaders = () => ({ profiles: [{id: "abc"}] })',
-  "@/components/ParentAccess": "export const ParentAccessProvider = ({children}) => children, useParentAccess = () => ({access: {}, unlocked: false})",
-  "@/components/ParentGate": "export const ParentGate = () => null",
+  "@/components/FamilyReaders": 'export const FamilyReaders = ({children}) => children, useFamilyReaders = () => ({ profiles: fixture.profiles })',
+  "@/components/ParentAccess": "export const ParentAccessProvider = ({children}) => children, useParentAccess = () => ({access: {}, unlocked: fixture.unlocked, captureApproval: () => () => !!fixture.unlocked})",
+  "@/components/ParentGate": 'export const ParentGate = ({purpose}) => "pin-" + purpose',
   "@/lib/parentGate": "export const needsSetupAtSignIn = () => false",
+  "@/components/classroom/StudentPanel": 'export default () => "student-zone"',
+  "@/lib/classroom": 'export const useClassroom = (query) => ({data: query.action === "teacher" ? {classes: []} : fixture.seat, now:1000})',
+  "@/lib/classPlans": 'export const EDUCATION = [{id:"bookser_class_monthly",plan:"class",kzt:19990},{id:"bookser_school_monthly",plan:"school",kzt:149990}], activateClassPlan = null, prepareClassPlans = null',
+  "@/lib/appleMonthly": 'export const openManageSubscription = null',
+  "./Classroom.css": "",
   "@/pages/LandingPage": 'export default () => "sign-in"',
   "@/pages/ProfileSelectPage": 'export default ({onFreeProfileCreated}) => onFreeProfileCreated ? "free-profiles" : "all-profiles"; export const ReaderWelcome = () => "checking"',
   "@/pages/LibraryPage": 'export default () => "full-library"',
@@ -75,13 +81,16 @@ const mocks = {
   "@/lib/purchases": "export const billingMessage = null, getSubscriptionStatus = null, loadCustomPaywall = null, preferredPaywall = null, presentNativePaywall = null, purchasePlan = null, restorePurchases = null",
 };
 
+for (const page of ["ProfileSelectPage", "ReadingPage", "BookModePage"]) mocks["./" + page] = mocks["@/pages/" + page];
+
 const result = await build({
   stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
     import { Router } from "wouter";
     import { renderToReadableStream } from "react-dom/server.browser";
     import App from "./src/App";
+    import EducationPlans from "./src/pages/EducationPlans";
     export async function render() {
-      const stream = await renderToReadableStream(<Router ssrPath={fixture.path}><App /></Router>);
+      const stream = await renderToReadableStream(<Router ssrPath={fixture.path}>{fixture.offersScreen ? <EducationPlans back={() => {}}/> : <App />}</Router>);
       await stream.allReady;
       return new Response(stream).text();
     }` },
@@ -90,7 +99,7 @@ const result = await build({
   define: { "import.meta.env": "fixture.env" },
   plugins: [{ name: "free-reading", setup(b) {
     b.onResolve({ filter: /.*/ }, ({ path }) => {
-      if (Object.hasOwn(mocks, path) || path.startsWith("@/pages/") && !["PaywallPage", "FreeShelf"].includes(path.split("/").at(-1))
+      if (Object.hasOwn(mocks, path) || path.startsWith("@/pages/") && !["PaywallPage", "FreeShelf", "ClassroomAccess"].includes(path.split("/").at(-1))
         || ["@/shyrak/ShyrakHome", "@/shyrak/IntroStory", "./FreeShelf.css"].includes(path)) return { path, namespace: "fixture" };
     });
     b.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ resolveDir: process.cwd(), contents: mocks[path] ?? "export default () => null" }));
@@ -99,7 +108,7 @@ const result = await build({
 
 const instantiate = new Function("module", "require", "fixture", "window", "location", result.outputFiles[0].text);
 function render(path, options = {}) {
-  const fixture = { path, language: "ru", ios: true, consent: true, libraryShelf,
+  const fixture = { path, language: "ru", ios: true, consent: true, libraryShelf, profiles: [{id: "abc"}],
     user: { uid: "family", isAnonymous: true }, access: "locked", env: { VITE_IOS_STOREKIT_MONTHLY: "1" }, ...options };
   const location = new URL(path, "https://localhost");
   const mod = { exports: {} };
@@ -107,17 +116,57 @@ function render(path, options = {}) {
   return mod.exports.render();
 }
 
-test("guest and signed-in families can choose free at launch, even if StoreKit fails", async () => {
+test("sign-in and relaunch open the three stories without pricing, including during StoreKit outages", async () => {
   for (const language of ["kk", "en", "ru"]) {
+    assert.doesNotMatch(FREE_COPY[language].welcome, /Bookser Pro|тариф|жазылым|subscription|₸/i);
     for (const access of ["locked", "unreachable"]) {
-      const html = await render("/index.html", { access, language, user: { uid: "abc", isAnonymous: access === "locked" } });
-      assert.ok(html.includes(FREE_COPY[language].start));
-      assert.ok(html.includes("Bookser Pro"));
-      assert.ok(html.includes(FREE_COPY[language].note));
+      for (const provider of ["guest", "apple", "google"]) {
+        const user = { uid: provider, isAnonymous: provider === "guest" };
+        for (const path of ["/", "/index.html"]) {
+          const html = await render(path, { access, language, user });
+          assert.ok(html.includes(FREE_COPY[language].title));
+          assert.ok(html.includes(FREE_COPY[language].parent));
+          assert.equal(html.match(/<li>/g)?.length, 3);
+          assert.doesNotMatch(html, /Bookser Pro|тариф|жазылым|subscription|₸|full-library|reports|pin-dashboard/i);
+          assert.ok(!html.includes(paid.title));
+        }
+      }
     }
   }
-  assert.ok(!(await render("/", { env: {} })).includes(FREE_COPY.ru.start));
+  assert.match(await render("/", { consent: false }), /parent-consent/);
+  assert.match(await render("/", { access: "checking" }), /checking/);
   assert.match(await render("/profiles"), /free-profiles/);
+  assert.match(await render("/profiles?class=1"), /free-profiles/);
+  assert.doesNotMatch(await render("/", { env: {} }), /Выбери сказку/);
+});
+
+test("new and shared families can pick a free book before choosing their reader", async () => {
+  for (const profiles of [[], [{id: "a"}, {id: "b"}]]) {
+    const html = await render("/", { profiles });
+    assert.equal(html.match(/<li>/g)?.length, 3);
+    assert.doesNotMatch(html, /Bookser Pro|₸|full-library|reports|pin-dashboard/);
+  }
+  for (const id of FREE_BOOK_IDS) for (const self of [true, false]) {
+    const pick = freeStoryLink(id, self);
+    assert.ok(pick.startsWith("/profiles?story="));
+    const read = afterReaderSelection(pick.split("?")[1], "abc");
+    assert.equal(read, freeStoryLink(id, self, "abc"));
+    assert.ok((await render(read)).includes((self ? "self-" : "microphone-") + id));
+  }
+  for (const story of [paid.id, "https://example.com", FREE_BOOK_IDS[0] + "/listen", "../pro", ""]) {
+    assert.equal(freeStoryLink(story, false, "abc"), "/");
+    assert.equal(afterReaderSelection("story=" + encodeURIComponent(story), "abc"), "/library?profile=abc");
+  }
+});
+
+test("only the unlocked parent area shows plans and restore after deliberate navigation", async () => {
+  assert.match(await render("/pro?profile=abc"), /pin-dashboard/);
+  assert.doesNotMatch(await render("/pro"), /Bookser Pro/);
+  assert.match(await render("/pro", { consent: false, unlocked: true }), /parent-consent/);
+  const approved = await render("/pro", { unlocked: true });
+  assert.match(approved, /Bookser Pro/);
+  assert.match(approved, /Восстановить покупки/);
+  assert.ok(approved.includes(FREE_COPY.ru.start));
 });
 
 test("a free reader sees all three stories and only those, with their language first", async () => {
@@ -144,9 +193,47 @@ test("deep links respect sign-in, parent consent, family membership and entitlem
     assert.ok((await render("/read/" + book.id + "/self?profile=abc")).includes("self-" + book.id));
   }
   const paidLink = "/read/" + paid.id + "?profile=abc";
-  assert.match(await render(paidLink), /Bookser Pro/);
-  assert.match(await render("/dashboard"), /Bookser Pro/);
+  for (const path of [paidLink, "/dashboard", "/arena", "/unknown", "/read/" + paid.id + "/self?profile=abc"]) {
+    assert.doesNotMatch(await render(path), /Bookser Pro|microphone-|self-bookser|full-library|reports|pin-dashboard/);
+  }
   assert.match(await render(paidLink, { access: "subscribed" }), /microphone-/);
   assert.match(await render("/library?profile=abc", { access: "subscribed" }), /full-library/);
   assert.match(await render("/library?profile=abc", { access: "open", ios: false }), /full-library/);
+});
+
+test("teacher dashboard requires its own PIN and offers no prices before choosing to view subscriptions", async () => {
+  const teacher = {uid:"adult", isAnonymous:false};
+  assert.match(await render("/classroom", {user:teacher, consent:false}), /pin-dashboard/);
+  const dashboard = await render("/classroom", {user:teacher, consent:false, unlocked:true});
+  assert.match(dashboard, /Кабинет учителя/);
+  assert.match(dashboard, /Тарифы и восстановление покупок/);
+  assert.doesNotMatch(dashboard, /₸|Bookser Pro|Education|student-zone/);
+  assert.match(await render("/class-library?profile=abc", {consent:false, user:teacher}), /parent-consent/);
+});
+
+test("class books require both current parental consent and an unexpired seat approval", async () => {
+  const student = "/classroom?profile=abc";
+  const room = "/class-library?profile=abc";
+  const read = "/read/" + paid.id + "?profile=abc&class=1";
+  const seat = {now:950, expiresAt:2000, status:"approved"};
+  for (const path of [student, room, read]) {
+    assert.match(await render(path, {seat, consent:false}), /parent-consent/);
+    assert.doesNotMatch(await render(path, {seat, consent:false}), /Bookser Pro|full-library|microphone-|student-zone/);
+  }
+  assert.match(await render(student), /student-zone/);
+  for (const invalid of [{status:"pending"}, {status:"none"}, {expiresAt:999}, {now:-40000}]) {
+    assert.match(await render(read, {seat:{...seat,...invalid}}), /Не удалось подтвердить доступ/);
+  }
+  assert.match(await render(room, {seat}), /Библиотека класса/);
+  assert.ok((await render(read, {seat})).includes("microphone-" + paid.id));
+});
+
+test("no fallback prices are shown while waiting for StoreKit, with separate billing disclosed in each language", async () => {
+  for (const [language,notice] of [["ru","Оплата списывается отдельно"],["kk","Төлем бөлек алынады"],["en","billed separately"]]) {
+    const html = await render("/classroom", {language,unlocked:true,offersScreen:true});
+    assert.ok(html.includes(notice));
+    assert.ok(html.includes("Bookser Pro"));
+    assert.ok(html.indexOf(notice) < html.indexOf("<article"));
+    assert.doesNotMatch(html, /₸|19 990|149 990/);
+  }
 });

@@ -30,7 +30,17 @@ jobs:
           set -euo pipefail
           unset TEAM_ID SKIP_WEB CHECK_ONLY GOOGLE_SERVICE_INFO
           export OUT="$RUNNER_TEMP/bookser-classroom"
-          export BUILD_NUMBER=$((21 + GITHUB_RUN_NUMBER))
+          export BUILD_NUMBER="$(awk '/CURRENT_PROJECT_VERSION =/ { gsub(/;/,"",$3); print $3; exit }' ios/App/App.xcodeproj/project.pbxproj)"
           xcodebuild -version
           sh scripts/ios-archive.sh
           test -f "$OUT/Bookser.xcarchive/Info.plist"
+          test ! -e "$OUT/Bookser.xcarchive/Products/Applications/App.app/GoogleService-Info.plist"
+          ditto -c -k --keepParent "$OUT/Bookser.xcarchive" "$OUT/Bookser-unsigned.zip"
+      - name: Keep only the unsigned candidate for local configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bookser-iOS-unsigned
+          path: ${{ runner.temp }}/bookser-classroom/Bookser-unsigned.zip
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0

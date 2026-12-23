@@ -18,7 +18,7 @@ export default function StudentPanel({ profileId, language, setReading }: {
   const state = useClassroom<Student, StudentAction>(query, profileId);
   const { data, now, send, busy } = state;
   const [code, setCode] = useState("");
-  const stage = data && (now - data.now > 30000 ? "none" : step(data, now));
+  const stage = data && step(data, now);
   const m = data?.status === "approved" ? data.match : null;
   const inProgress = stage === "read" || stage === "quiz";
   useEffect(() => { setReading(inProgress); }, [inProgress, setReading]);

@@ -12,7 +12,7 @@ if (billing && !/^appl_[A-Za-z0-9]+$/.test(key)) {
 }
 
 for (const name of ["VITE_PRIVACY_URL", "VITE_TERMS_URL"]) {
-  const value = (env[name] || (name === "VITE_PRIVACY_URL" ? "https://bookser-app-2026.web.app/privacy" : "")).trim();
+  const value = (env[name] || (name === "VITE_PRIVACY_URL" ? "https://aza9908.github.io/readaloud/bookser/privacy.html" : "")).trim();
   if (name === "VITE_TERMS_URL" && !value) continue; // Standard Apple EULA.
   try {
     const url = new URL(value);

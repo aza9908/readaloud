@@ -1,5 +1,5 @@
 import { ageText, ageBandNote, PROFILE_COPY } from "@/lib/profileCopy";
-import { FREE_COPY } from "@/lib/freeReading";
+import { afterReaderSelection, FREE_COPY } from "@/lib/freeReading";
 import { CLASS_ENTRY } from "@/lib/classEntry";
 import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
@@ -108,7 +108,7 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
       return;
     }
     if (freeReading) {
-      navigate("/library?profile=" + encodeURIComponent(reader.id));
+      navigate(afterReaderSelection(search, reader.id));
       return;
     }
     if (needsFirstRun({ totalWords: reader.totalWords ?? 0, booksCompleted: reader.booksCompleted ?? 0 },
@@ -266,7 +266,7 @@ export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProf
               parent.lock(); navigate(user.isAnonymous ? "/profiles?class=1" : "/classroom");
             }}>{user.isAnonymous ? CLASS_ENTRY[language].room : CLASS_ENTRY[language].teacher}</button>}
             <button className="world-secondary" onClick={() => { parent.lock(); navigate(freeReading ? "/pro" : "/dashboard"); }}>
-              <LockKeyhole size={19} aria-hidden="true" />{freeReading ? "Bookser Pro" : parentEntry[language].label}<ChevronRight size={17} aria-hidden="true" />
+              <LockKeyhole size={19} aria-hidden="true" />{parentEntry[language].label}<ChevronRight size={17} aria-hidden="true" />
             </button>
             <p>{freeReading ? FREE_COPY[language].more : parentEntry[language].hint}</p>
           </div>

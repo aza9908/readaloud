@@ -77,3 +77,55 @@ test("a class URL cannot elevate private uploads, reports or other routes",()=>{
     assert.equal(classPath(path,q),false);
   }
 });
+
+const routed = await build({
+  entryPoints:["src/lib/localData.ts"], platform:"node", format:"cjs", bundle:true, write:false,
+  define:{"import.meta.env.VITE_BOOKSER_LOCAL_DATA":'"1"'},
+  plugins:[{name:"routing",setup(b){
+    b.onResolve({filter:/^\.\/(appleMonthly|platform|appSession)$/},({path})=>({path,namespace:"fixture"}));
+    b.onLoad({filter:/.*/,namespace:"fixture"},()=>({contents:`
+      export const isIOSApp=true, isNativeApp=true, serverOrigin="https://bookser.invalid";
+      export const educationStore={educationEnvironment:async()=>f.inspect()};
+      export const sessionKey=async()=>"session", saveSessionKey=async()=>{};
+    `}));
+  }}],
+});
+function routing() {
+  const f={calls:[], inspect:()=>{throw Error("unverified");}};
+  const mod={exports:{}};
+  const fetch=async (url, init)=>{
+    f.calls.push([url.slice("https://bookser.invalid/api/bookser/".length),init.body&&JSON.parse(init.body)]);
+    return {ok:true,json:async()=>({})};
+  };
+  new Function("module","require","f","fetch",routed.outputFiles[0].text)(mod,createRequire(import.meta.url),f,fetch);
+  return {f, request:mod.exports.localRequest};
+}
+
+test("family requests never depend on AppTransaction, and unverified class requests never retry as live",async()=>{
+  const {f,request}=routing();
+  await request("session");
+  await request("auth/guest",{});
+  await assert.rejects(request("classroom",{action:"teacher"}),/unverified/);
+  f.inspect=()=>({environment:"Sandbox"});
+  await assert.rejects(request("classroom/billing",{action:"prepare"}),/unverified-app/);
+  f.inspect=()=>({environment:"Xcode",proof:"invalid"});
+  await assert.rejects(request("classroom",{action:"teacher"}),/unverified-app/);
+  assert.deepEqual(f.calls,[["session",undefined],["auth/guest",{}]]);
+});
+
+test("sandbox proof goes only to isolated education routes and cannot bypass parental approval",async()=>{
+  const {f,request}=routing();
+  const teacher={action:"teacher"},prepare={action:"prepare"};
+  f.inspect=()=>({environment:"Sandbox",proof:"test-proof"});
+  await request("classroom",teacher);
+  await request("classroom/billing",prepare);
+  await assert.rejects(request("classroom",{action:"student",profileId:"reader"}),/review-required/);
+  f.inspect=()=>({environment:"Production"});
+  await request("classroom",teacher);
+  await request("classroom/billing",prepare);
+  assert.deepEqual(f.calls,[
+    ["classroom/sandbox",{proof:"test-proof",request:teacher}],
+    ["classroom/sandbox/billing",{proof:"test-proof",request:prepare}],
+    ["classroom",teacher],["classroom/billing",prepare],
+  ]);
+});

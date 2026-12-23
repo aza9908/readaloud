@@ -351,13 +351,15 @@ test("iPhone credentials use the Firebase IDP API and preserve the raw nonce thr
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement, useEffect } from "react";
 import { PROFILE_COPY } from "../src/lib/profileCopy.ts";
+import { FREE_COPY } from "../src/lib/freeReading.ts";
+import { CLASS_ENTRY } from "../src/lib/classEntry.ts";
 import { GUIDE_SETTINGS_COPY } from "../src/lib/readerCopy.ts";
 import { LANGUAGES } from "../src/lib/types.ts";
 
 test("the full-size intro leads the welcome buttons, with Apple before Google on iPhone", async () => {
   const [buttons, welcome] = await Promise.all(["components/ProviderButtons", "pages/LandingPage"].map(async path =>
     (await transform(readFileSync(new URL("../src/" + path + ".tsx", import.meta.url), "utf8"), {
-      loader: "tsx", format: "cjs", jsx: "automatic",
+      loader: "tsx", format: "cjs", jsx: "automatic", define: { "import.meta.env.VITE_IOS_STOREKIT_MONTHLY": '"1"' },
     })).code));
   for (const language of ["ru", "kk", "en"]) for (const native of [true, false]) {
     const account = providers({ native });
@@ -365,7 +367,9 @@ test("the full-size intro leads the welcome buttons, with Apple before Google on
     const deps = {
       react: { ...nodeRequire("react"), useLayoutEffect: useEffect },
       "react/jsx-runtime": nodeRequire("react/jsx-runtime"), "lucide-react": nodeRequire("lucide-react"),
-      "@/lib/platform": { isNativeApp:native }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
+      wouter: { useLocation: () => ["/", () => {}] },
+      "@/lib/freeReading": { FREE_COPY }, "@/lib/classEntry": { CLASS_ENTRY },
+      "@/lib/platform": { isNativeApp:native, isIOSApp:native }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
       "@/lib/landingCopy": { LANDING: { [language]: { meet: "Bookser" } } },
       "@/components/LandingHero": { LandingHero:blank, LandingMore:blank },
       "@/lib/parentSignIn": account.flow, "@/lib/webIdentity": account.identity,
@@ -391,6 +395,9 @@ test("the full-size intro leads the welcome buttons, with Apple before Google on
     if (native) {
       assert.match(html,/guide-replay.*sign-in-apple[^>]*data-primary.*sign-in-google.*world-primary/s);
       assert.ok(html.includes(PROFILE_COPY[language].apple));
+      assert.ok(html.includes(FREE_COPY[language].welcome));
+      assert.ok(html.includes(CLASS_ENTRY[language].student));
+      assert.doesNotMatch(html, /Bookser Pro|тариф|жазылым|subscription|₸/i);
       for (const opt of LANGUAGES) assert.ok(html.includes(opt.label));
       assert.doesNotMatch(html,/apple-app-hint/);
     } else {

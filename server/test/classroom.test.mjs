@@ -234,7 +234,7 @@ test("iOS session routes, verified billing and account erasure share the same cl
       billing: { now: () => time, lookup: async id => {
         assert.equal(id, "123456");
         return [{ productId: "bookser_class_monthly", originalTransactionId: id, status: 1,
-          type: "Auto-Renewable Subscription", appAccountToken: account, inAppOwnershipType: "PURCHASED", expiresDate: expiresAt }];
+          environment: "Production", type: "Auto-Renewable Subscription", appAccountToken: account, inAppOwnershipType: "PURCHASED", expiresDate: expiresAt }];
       } },
     },
   });
@@ -282,4 +282,110 @@ test("iOS session routes, verified billing and account erasure share the same cl
   assert.equal((await child("classroom", { action: "student", profileId })).status, "none");
   await app("auth/exchange", login);
   assert.equal((await app("classroom", { action: "teacher" })).plan, null);
+});
+
+test("App Review and live classes, Apple IDs, codes and scores stay separate through the same iOS session", async t => {
+  const { mkdtempSync, rmSync, existsSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "bookser-classroom-test-"));
+  const file = join(dir, "library.sqlite");
+  t.after(() => rmSync(dir, {recursive:true, force:true}));
+  let sandboxAccount, primaryAccount, clock = time, pendingCheck, verificationStarted;
+  const verifying = new Promise(resolve => { verificationStarted = resolve; });
+  const purchase = (account, environment) => [{ appAccountToken: account, originalTransactionId: "77",
+    productId: "bookser_school_monthly", status: 1, environment, type: "Auto-Renewable Subscription",
+    inAppOwnershipType: "PURCHASED", expiresDate: expiresAt }];
+  const server = createApp({
+    file, verifyIdentity: async () => teacher,
+    classroom: {
+      now: () => clock,
+      billing: { now: () => clock, lookup: async id =>
+        purchase(primaryAccount, id === "77" ? "Production" : "Sandbox") },
+      sandbox: {
+        verifyApp: async proof => {
+          if (proof === "broken") throw Error("bad signature");
+          if (proof === "pending") await new Promise(resolve => { pendingCheck = resolve; verificationStarted(); });
+          return { receiptType: proof === "live" ? "Production" : "Sandbox",
+            bundleId: proof === "other" ? "wrong.app" : "kz.bookser.app" };
+        },
+        lookup: async id => purchase(sandboxAccount, id === "77" ? "Sandbox" : "Production"),
+      },
+    },
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  assert.ok(existsSync(file + ".education-sandbox.sqlite"));
+  const root = "http://127.0.0.1:" + server.address().port + "/api/bookser/";
+  function client() {
+    let key;
+    const send = async (route, body, expected = 200, origin = "capacitor://localhost") => {
+      const response = await fetch(root + route, {method:"POST", headers:{
+        Origin:origin, "Content-Type":"application/json", ...(key && {Authorization:"Bearer " + key}),
+      }, body:JSON.stringify(body)});
+      const json = await response.json();
+      assert.equal(response.status, expected, JSON.stringify(json));
+      if (json.token !== undefined) key = json.token;
+      return json;
+    };
+    const test = (request, status, proof = "sandbox") => send(
+      ["prepare","sync"].includes(request.action) ? "classroom/sandbox/billing" : "classroom/sandbox",
+      { proof, request }, status);
+    return { send, test };
+  }
+  const a = client(), b = client();
+  const teachers = { action:"teacher" }, students = {action:"student",profileId};
+  await a.test(teachers, 401);
+  await a.send("auth/exchange", { token:"proof", account:true });
+  const guest = (await b.send("auth/guest", {})).user;
+  await b.send("store", { kind:"commit", reads:[], writes:[set(guest)] });
+  for (const proof of ["broken","live","other"]) await a.test(teachers,403,proof);
+  await a.test(teachers,400,"");
+  await a.send("classroom/sandbox", { proof:"sandbox", request:teachers }, 403, "https://bookser.airl.kz");
+  await b.test({action:"prepare"},403);
+  sandboxAccount = (await a.test({action:"prepare"})).account;
+  primaryAccount = (await a.send("classroom/billing",{action:"prepare"})).account;
+  assert.notEqual(sandboxAccount,primaryAccount);
+  const wrong = {action:"sync",transactionId:"88"}, buy = {action:"sync",transactionId:"77"};
+  await a.test(wrong,403);
+  await a.send("classroom/billing",wrong,403);
+  clock += 6000;
+  assert.equal((await a.test(buy)).grant.plan,"school");
+  assert.equal((await a.send("classroom", teachers)).plan,null);
+  const create = {action:"create",size:1};
+  await a.send("classroom", create,403);
+  const sandboxClass = await a.test(create);
+  assert.equal((await a.send("classroom/billing",buy)).grant.plan,"school");
+  const liveClass = await a.send("classroom",create);
+  const joinClass = data => ({action:"join",profileId,code:data.codes[0].code});
+  await b.test(joinClass(liveClass),403);
+  await b.send("classroom",joinClass(sandboxClass),403);
+  await b.test(joinClass(sandboxClass));
+  assert.equal((await b.send("classroom",students)).status,"none");
+  const room = (await a.test(teachers)).classes[0];
+  assert.equal(room.seats[0].status,"pending");
+  assert.equal((await a.send("classroom", teachers)).classes[0].seats[0].status,"invited");
+  const approve = {action:"approve",seat:1,classId:room.id,requestId:room.seats[0].requestId};
+  await a.send("classroom",approve,403);
+  await a.test(approve);
+  assert.equal((await b.test(students)).status,"approved");
+  const start = await a.test({action:"start",classId:room.id,language:"ru"});
+  assert.ok(start.classes[0].match.id);
+  assert.equal((await a.send("classroom",teachers)).classes[0].match,null);
+  await b.send("store",{kind:"commit",reads:[],writes:[{kind:"delete",path:path(guest)},set(guest)]});
+  assert.equal((await b.test(students)).status,"none");
+  assert.equal((await a.test(teachers)).classes[0].seats[0].status,"empty");
+  const pending = b.test(students,401,"pending");
+  await Promise.race([verifying, pending]);
+  assert.ok(pendingCheck);
+  await b.send("auth/logout",{});
+  pendingCheck();
+  await pending;
+  await a.send("account/delete",{token:"proof",uid:teacher.uid});
+  await a.send("auth/exchange",{token:"proof",account:true});
+  assert.equal((await a.test(teachers)).plan,null);
+  assert.equal((await a.send("classroom",teachers)).plan,null);
+  assert.notEqual((await a.test({action:"prepare"})).account,sandboxAccount);
+  assert.notEqual((await a.send("classroom/billing",{action:"prepare"})).account,primaryAccount);
 });

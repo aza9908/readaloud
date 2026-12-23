@@ -3,8 +3,15 @@ import type { Result, Student } from "@/lib/classroom";
 export const cleanCode = (raw: string) => raw.toUpperCase().replace(/[\s-]/g, "");
 export const validCode = (raw: string) => /^[A-Z2-9]{10}$/.test(cleanCode(raw));
 
+// Short mobile handoffs can retain the last server verdict. A stale
+// authorization must close both the library and the live microphone.
+export function currentSeat(student: Student, now: number) {
+  return Number.isFinite(student.expiresAt) && (student.expiresAt ?? 0) > now &&
+    now >= student.now && now - student.now <= 30000;
+}
+
 export function step(student: Student, now: number) {
-  if (student.expiresAt != null && student.expiresAt <= now) return "none";
+  if (!currentSeat(student, now)) return "none";
   if (student.status !== "approved") return student.status;
   const m = student.match;
   if (!m) return "waiting";

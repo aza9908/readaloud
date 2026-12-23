@@ -1,6 +1,7 @@
 import { useLocation } from "wouter";
 import { useState } from "react";
 import { CLASS_ENTRY } from "@/lib/classEntry";
+import { LOCAL_DATA } from "@/lib/localData";
 import { useAuth } from "@/hooks/useAuth";
 import type { ChildProfile, Language } from "@/lib/types";
 import { SkinPractice } from "@/shyrak/SkinPractice";
@@ -8,21 +9,23 @@ import { BookOpen, ChevronLeft, ChevronRight, LockKeyhole, Mic } from "lucide-re
 import { BookserWordmark } from "@/components/ReadingWorld";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { FREE_BOOK_IDS, FREE_COPY } from "@/lib/freeReading";
+import { FREE_BOOK_IDS, FREE_COPY, freeStoryLink } from "@/lib/freeReading";
 import { libraryShelf } from "@/lib/licensedLibrary";
 import { LANGUAGES } from "@/lib/types";
 import "./FreeShelf.css";
 
 const stories = libraryShelf.filter(book => FREE_BOOK_IDS.includes(book.id));
 
-export default function FreeShelf({ profileId, profile, school = false }: { profileId: string; profile?: ChildProfile; school?: boolean }) {
+export default function FreeShelf({ profileId, profile, school = false }: { profileId?: string; profile?: ChildProfile; school?: boolean }) {
   const [, navigate] = useLocation();
   const { user } = useAuth();
   const { language } = useGuidePreferences();
   const [filter, setFilter] = useState<Language>(language);
   const c = FREE_COPY[language];
-  const reader = "?profile=" + encodeURIComponent(profileId);
-  const query = reader + (school ? "&class=1" : "");
+  const reader = profileId ? "?profile=" + encodeURIComponent(profileId) : "";
+  const read = (bookId: string, self: boolean) => navigate(school && profileId
+    ? "/read/" + bookId + (self ? "/self" : "") + reader + "&class=1"
+    : freeStoryLink(bookId, self, profileId));
   const books = school ? libraryShelf.filter(book => book.language === filter)
     : [...stories].sort((a, b) => Number(b.language === language) - Number(a.language === language));
   return <div className="world-shell free-shelf">
@@ -43,8 +46,9 @@ export default function FreeShelf({ profileId, profile, school = false }: { prof
           className={filter === option.value ? "world-primary" : "world-secondary"} onClick={() => setFilter(option.value)}>
           {option.label}
         </button>)}
-      </div> : user?.isAnonymous && <button className="world-secondary mb-4" onClick={() => navigate("/classroom" + reader)}>
-        {CLASS_ENTRY[language].room} <ChevronRight size={18} aria-hidden="true" />
+      </div> : LOCAL_DATA && user && <button className="world-secondary mb-4"
+        onClick={() => navigate(user.isAnonymous ? (reader ? "/classroom" + reader : "/profiles?class=1") : "/classroom")}>
+        {user.isAnonymous ? CLASS_ENTRY[language].room : CLASS_ENTRY[language].teacher} <ChevronRight size={18} aria-hidden="true" />
       </button>}
       {school && profile && <SkinPractice profile={profile} language={language} shop />}
       <ul className="free-stories">
@@ -57,19 +61,19 @@ export default function FreeShelf({ profileId, profile, school = false }: { prof
             <h2>{book.title}</h2>
           </div>
           <div className="free-actions">
-            <button aria-label={c.aloud + " · " + book.title} onClick={() => navigate("/read/" + book.id + query)}>
+            <button aria-label={c.aloud + " · " + book.title} onClick={() => read(book.id, false)}>
               <Mic size={17} aria-hidden="true" />{c.aloud}
             </button>
-            <button aria-label={c.self + " · " + book.title} onClick={() => navigate("/read/" + book.id + "/self" + query)}>
+            <button aria-label={c.self + " · " + book.title} onClick={() => read(book.id, true)}>
               <BookOpen size={17} aria-hidden="true" />{c.self}
             </button>
           </div>
         </li>)}
       </ul>
       {!school && profile && <SkinPractice profile={profile} language={language} shop />}
-      {!school && <button className="free-more" onClick={() => navigate("/pro" + query)}>
+      {!school && <button className="free-more" onClick={() => navigate("/pro" + reader)}>
         <LockKeyhole size={20} aria-hidden="true" />
-        <span><strong>Bookser Pro</strong>{c.more}</span>
+        <span><strong>{c.parent}</strong>{c.more}</span>
         <ChevronRight size={18} aria-hidden="true" />
       </button>}
     </main>
