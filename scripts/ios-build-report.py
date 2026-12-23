@@ -139,6 +139,23 @@ for needle in (b"books/ocr", b"books/proofread", b"books/cover", b"shyraq/chat",
         problems.append("Unexpected cloud route in the bundled web app")
 if hashlib.sha256((web / "shyrak/intro-story-ru.m4a").read_bytes()).hexdigest() != "9cad0768ebda90e3c1cf89cdc077e70e674120ea1ffa966b61c4df99542354ab":
     problems.append("Incorrect Russian intro audio")
+# Check the built app, including web chunks produced by the iOS build.
+for product in (b"bookser_pro_monthly", b"bookser_class_monthly", b"bookser_school_monthly"):
+    if not any(product in chunk for chunk in chunks):
+        problems.append("Missing StoreKit product in iOS web bundle: " + product.decode())
+for url in (b"https://aza9908.github.io/readaloud/bookser/privacy.html",
+            b"https://aza9908.github.io/readaloud/bookser/terms.html"):
+    if not any(url in chunk for chunk in chunks):
+        problems.append("Unexpected or missing Bookser policy URL: " + url.decode())
+privacy = Path(app) / "PrivacyInfo.xcprivacy"
+if privacy.is_file():
+    import plistlib
+    data = plistlib.loads(privacy.read_bytes()).get("NSPrivacyCollectedDataTypes", [])
+    purchases = [entry for entry in data if entry.get("NSPrivacyCollectedDataType") == "NSPrivacyCollectedDataTypePurchaseHistory"]
+    if len(purchases) != 1 or purchases[0].get("NSPrivacyCollectedDataTypeLinked") is not True or \
+            purchases[0].get("NSPrivacyCollectedDataTypeTracking") is not False or \
+            purchases[0].get("NSPrivacyCollectedDataTypePurposes") != ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]:
+        problems.append("Verify the education purchase-history disclosure in the compiled privacy manifest")
 print("\n## Checks\n")
 print("\n".join(f"- FAIL: {p}" for p in problems) if problems else "- all release checks passed")
 sys.exit(1 if problems else 0)

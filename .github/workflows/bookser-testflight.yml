@@ -15,7 +15,8 @@ concurrency:
 jobs:
   bookser:
     if: github.repository == 'aza9908/readaloud' && github.ref == 'refs/heads/ios-testflight' && github.event_name == 'push'
-    runs-on: macos-15
+    # Use the separate Intel runner pool to build the arm64 iPhone archive.
+    runs-on: macos-15-intel
     timeout-minutes: 50
     environment: bookser-testflight
     defaults:
