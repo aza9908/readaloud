@@ -69,7 +69,8 @@ export const stories: Record<Language, MiniStory[]> = {
 export const practiceCopy = {
   ru: {
     title: "Образы Bookser", open: "Задание", back: "К образам", more: "Ещё история", next: "Дальше", again: "Повторить",
-    intro: "Выбери образ и нажми «Задание». Тренировки не влияют на результат на арене.",
+    classic: "Обычный облик Bookser",
+    intro: "Открой образ за монеты и нажми «Задание». Тренировки не влияют на результат на арене.",
     benefit: { moon: "Читаем плавно", emerald: "Узнаём смысл слов", amethyst: "Собираем историю по порядку", gold: "Понимаем и пересказываем" },
     buy: (n: number) => `Открыть за ${n} монет`, error: "Не удалось открыть образ. Проверь связь и попробуй снова.",
     flow: "Читай вслух плавно. В конце предложения сделай паузу и нажми «Дальше».",
@@ -79,7 +80,8 @@ export const practiceCopy = {
   },
   kk: {
     title: "Bookser бейнелері", open: "Тапсырма", back: "Бейнелерге оралу", more: "Келесі әңгіме", next: "Келесі", again: "Қайталау",
-    intro: "Бейнені таңдап, «Тапсырма» түймесін бас. Жаттығулар аренадағы нәтижеге әсер етпейді.",
+    classic: "Bookser-дің бастапқы бейнесі",
+    intro: "Тиынға бейне ашып, «Тапсырма» түймесін бас. Жаттығулар аренадағы нәтижеге әсер етпейді.",
     benefit: { moon: "Мәнерлеп оқимыз", emerald: "Сөздің мағынасын табамыз", amethyst: "Оқиғаларды ретімен қоямыз", gold: "Түсініп, әңгімелеп береміз" },
     buy: (n: number) => `${n} тиынға ашу`, error: "Бейне ашылмады. Байланысты тексеріп, қайталап көр.",
     flow: "Дауыстап, бірқалыпты оқы. Әр сөйлемнің соңында кідіріп, «Келесі» түймесін бас.",
@@ -89,7 +91,8 @@ export const practiceCopy = {
   },
   en: {
     title: "Bookser skins", open: "Practice", back: "Back to skins", more: "Next story", next: "Next", again: "Try again",
-    intro: "Pick a skin and tap “Practice”. These activities do not affect your arena score.",
+    classic: "Bookser’s original look",
+    intro: "Unlock a skin with reading coins and tap “Practice”. These activities do not affect your arena score.",
     benefit: { moon: "Read smoothly", emerald: "Learn word meanings", amethyst: "Put events in order", gold: "Understand and retell" },
     buy: (n: number) => `Unlock for ${n} coins`, error: "Couldn’t unlock this skin. Check your connection and try again.",
     flow: "Read aloud smoothly. Pause at the end of each sentence and tap “Next”.",

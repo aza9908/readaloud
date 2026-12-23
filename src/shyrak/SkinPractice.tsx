@@ -27,11 +27,11 @@ interface MarketProps extends Props {
 
 // The shelf is intentionally self-contained. It cannot open the full Market.
 export function SkinPractice(props: Props) {
-  return <Collection {...props} key={props.profile.id} />;
+  return <Collection key={props.profile.id} {...props} />;
 }
 
 export function MarketSkins(props: MarketProps) {
-  return <Collection {...props} shop market key={props.profile.id} />;
+  return <Collection key={props.profile.id} {...props} shop market />;
 }
 
 function Collection({ profile: source, language, setProfile, shop, market, skin, onSkin }: Props & {
@@ -74,7 +74,10 @@ function Collection({ profile: source, language, setProfile, shop, market, skin,
       }
       const update = (current: ChildProfile | null) => grantSkin(current, profile.id, id, result.coinsLeft);
       if (setProfile) setProfile(update);
-      else setSaved({ base: source, value: update(profile)! });
+      else {
+        const value = update(profile);
+        if (value) setSaved({ base: source, value });
+      }
       wear(id);
       setNotice(c.skinBought + " " + c.skins[id]);
       successFeedback();
@@ -105,7 +108,7 @@ function Collection({ profile: source, language, setProfile, shop, market, skin,
         {SKINS.map(s => <li key={s.id} className="sh-card" data-on={worn === s.id || undefined}>
           <span className="sh-card-art"><FlamePortrait skin={s.id} /></span>
           <strong>{c.skins[s.id]}</strong>
-          <span className="sh-card-sub">{s.id === "classic" ? (worn === s.id ? c.skinWorn : c.skinNew) : copy.benefit[s.id]}</span>
+          <span className="sh-card-sub">{s.id === "classic" ? copy.classic : copy.benefit[s.id]}</span>
           <div className="sp-actions">{actions(s)}</div>
           {selected === s.id && notice && message}
         </li>)}
@@ -134,7 +137,7 @@ function Collection({ profile: source, language, setProfile, shop, market, skin,
         </button>)}
       </div>
       <div className="sp-choice">
-        <div><strong>{c.skins[item.id]}</strong>{item.id !== "classic" && <p>{copy.benefit[item.id]}</p>}</div>
+        <div><strong>{c.skins[item.id]}</strong><p>{item.id === "classic" ? copy.classic : copy.benefit[item.id]}</p></div>
         <div className="sp-actions">{actions(item)}</div>
       </div>
       {message}

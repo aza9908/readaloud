@@ -40,6 +40,32 @@ Every approved guest in a class sees the same short story for the round, in the 
 
 Run `node --test server/test/classroom.test.mjs` for the in-memory SQLite and local HTTP checks with simulated purchase data.
 
+### Education plans and deployment
+
+Use a separate App Store subscription group for education. Set School above Class so the two tiers are mutually exclusive. Do not move the family subscription. All three products renew monthly.
+
+| Product ID | Price in Kazakhstan | Access |
+| --- | ---: | --- |
+| `bookser_class_monthly` | 19 990 ₸ | One teacher, one class of up to 20 readers |
+| `bookser_school_monthly` | 149 990 ₸ | One school administrator, up to 10 classes of 20 readers |
+| `bookser_pro_monthly` | 2 990 ₸ | Existing family plan |
+
+Create and localize the education products, choose the exact available KZT price points, and submit both for review with the education build. StoreKit supplies the storefront price. If the configured KZT amount differs, the purchase button for that tier stays hidden. Leave Family Sharing off for education. The original teacher account owns the licence.
+
+The Docker image includes Apple's server SDK. For the systemd service, install `@apple/app-store-server-library@4.0.0` alongside the existing server dependencies in the release environment. Configure the following only in the service environment. Use files readable by the service identity and keep them outside the release tree.
+
+- `BOOKSER_IAP_ENVIRONMENT` must be `Sandbox` in the isolated test deployment or `Production` in the live deployment. Use separate databases. Production does not accept sandbox transactions.
+- `BOOKSER_IAP_KEY_FILE` is the path to the In-App Purchase private key. Configure its key ID in `BOOKSER_IAP_KEY_ID` and the issuer UUID in `BOOKSER_IAP_ISSUER_ID`.
+- `BOOKSER_IAP_ROOTS` is a comma-separated list of absolute paths to the Apple DER root certificates from [Apple PKI](https://www.apple.com/certificateauthority/). Permit outbound App Store Server API and certificate status checks.
+
+The server issues a random account UUID and binds verified transactions to it. It reads subscription status directly from Apple, validates the signed transaction and checks the product, account, expiry and revocations. Cached grants require a successful recheck within 24 hours. Pending purchases can be restored by the original teacher. With incomplete server configuration purchases remain unavailable. Never put private keys or teacher grants in client builds.
+
+Before enabling sales, check one purchase, a restore, an upgrade, an expired subscription and a refund using the test deployment. Verify that a different teacher cannot restore the original licence. Test the student flow with a fresh guest and the parental consent screen. Verify that joining is pending until explicit approval, and that revoking a seat closes the room and class library. Reissue a code if the one-time sheet was closed. Test each language, microphone interruption and a Wi-Fi to mobile handoff on an iPhone.
+
+### Shared networks
+
+Apply both the limits and location snippets from each of `server/deploy` and `speech/deploy` together when updating the single-host proxy. Verify the active configuration with `nginx -t` before reloading it. The class endpoint has a separate 40 requests/s address budget and the verified reading endpoint has 100 requests/s. Other routes keep their previous budgets. The speech service also limits a single authenticated family to 6 checks/s with a burst of 18. Class rounds omit the optional second audio stream. These limits are for one classroom behind a shared address. Measure the real decoder queue, upstream bandwidth and 429/503 counts before allowing multiple simultaneous classes on one network.
+
 ## Bookser reading assistance on GPT-5.4 mini
 
 The family profile, selected name, reading progress and coins stay in Bookser. Other families receive a generated leaderboard alias. Raw dialogue, retellings and individual book quiz answers are handled by the device in the iOS candidate. Classroom rounds send three option indices to the Bookser server for grading. The server's legacy chat and assessment routes also keep their provider disconnected, including when a legacy ZDR flag is present. Local assessment is approximate. Private books are never model prompts.

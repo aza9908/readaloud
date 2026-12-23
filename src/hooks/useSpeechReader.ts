@@ -43,6 +43,8 @@ export interface SpeechReaderOptions {
   markPage: string;
   lang: string;
   serverEnabled: boolean;
+  /** A group reading on shared Wi-Fi only needs verified transcription. */
+  liveHints?: boolean;
   fastHighlight?: boolean;
   onPageComplete: () => void;
   onWordsVerified: (indices: number[]) => number;
@@ -113,6 +115,7 @@ const NATIVE_IDLE_MS = 15000;
 
 export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const { words, lang, serverEnabled, onPageComplete, onWordsVerified, onProgress } = opts;
+  const liveHints = opts.liveHints !== false;
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [wordsRead, setWordsRead] = useState(0);
@@ -587,7 +590,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           return Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => alignerRef.current.wordAt(from + i));
         },
         resetHint: () => focusRef.current.resetStream(),
-        hint: (text, final, time) => {
+        hint: !liveHints ? undefined : (text, final, time) => {
           if (!active || !wantListeningRef.current || !listeningRef.current || guideSpeakingRef.current) return;
           focusRef.current.streamHint(text, final, time);
           aimFocus(focusRef.current.motionTarget);
@@ -782,7 +785,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, followCursor, aimFocus, showHeard, showNucleus, showTick, showLevel]);
+  }, [lang, language, supportsDevice, device, server, liveHints, followCursor, aimFocus, showHeard, showNucleus, showTick, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);

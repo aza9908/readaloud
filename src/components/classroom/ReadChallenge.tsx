@@ -22,7 +22,7 @@ export default function ReadChallenge({ match, busy, c, finish }: {
   const labels = READER_COPY[match.language];
   const reader = useSpeechReader({
     words, markPage:"classroom/" + match.id, lang:SPEECH_LANG_TAGS[match.language],
-    serverEnabled:SPEECH_SERVICE_ENABLED,
+    serverEnabled:SPEECH_SERVICE_ENABLED, liveHints:false,
     onWordsVerified: indices => evidence.accept(indices),
     onPageComplete: () => {
       reader.pause();
