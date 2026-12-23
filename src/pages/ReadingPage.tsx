@@ -115,13 +115,13 @@ function fmtClock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export default function ReadingPage() {
+export default function ReadingPage({ freeReading = false }: { freeReading?: boolean }) {
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
-  return <ReadingSessionPage key={(params?.bookId || "")+"?"+search} />;
+  return <ReadingSessionPage key={(params?.bookId || "")+"?"+search} freeReading={freeReading} />;
 }
 
-function ReadingSessionPage() {
+function ReadingSessionPage({ freeReading }: { freeReading: boolean }) {
   const { user } = useAuth();
   const [, params] = useRoute("/read/:bookId");
   const search = useSearch();
@@ -1200,7 +1200,8 @@ function ReadingSessionPage() {
     els: { pause: pauseEl, mission: missionEl, surface: surfaceEl, gloss: glossEl, scene: sceneEl, guide: guideEl, rewards: rewardsEl,
       pageNav: pageNavEl, status: statusEl, go: goEl, tools: toolsEl },
     book, profile, page: pageIndex, coins, percent: progressPct, finished, listening: reader.isListening, starting: reader.isStarting,
-    ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(), toMarket: () => void stopAndExit("market"),
+    ui, guideLanguage, fontSize: fontSizePx, adjustType, back: () => void stopAndExit(),
+    toMarket: freeReading ? undefined : () => void stopAndExit("market"),
     talk: speechServiceEnabled ? openShyraq : undefined, prev: () => movePage(pageIndex - 1), next: forward, pageReady: pageDone,
     showSource: source ? () => setShowSource(true) : undefined,
   };

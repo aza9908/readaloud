@@ -40,7 +40,10 @@ export function narrationChunks(text: string): string[] {
 
 async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "speak", data: object, signal: AbortSignal) {
   const token = LOCAL_DATA ? await sessionKey() : await auth.currentUser?.getIdToken();
-  if (!LOCAL_DATA && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
+  // A sign-in lookup may outlive the capture. Only the same-origin web app
+  // can authenticate with a cookie in place of the bearer token.
+  if (signal.aborted) throw signal.reason ?? new Error("Request cancelled");
+  if ((!LOCAL_DATA || isNativeApp) && !token) throw Object.assign(new Error("Sign in to read."), { code: "unauthenticated" });
   const response = await fetch(bookserOrigin + "/api/speech/" + route, {
     method: "POST", headers: { ...(token && { Authorization: "Bearer " + token }), "Content-Type": "application/json" },
     body: JSON.stringify(data), signal, cache: "no-store",
@@ -48,7 +51,8 @@ async function postSpeech(route: "transcribe" | "pronunciation" | "reading" | "s
   });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    const code = error?.code ?? (response.status === 429 ? "busy" : "unavailable");
+    const code = error?.code ?? (response.status === 401 || response.status === 403 ? "unauthenticated" :
+      response.status === 429 ? "busy" : "unavailable");
     // A full server says when to come back (503 + Retry-After, the same in retryAfterMs).
     const retryAfterMs = Number(error?.retryAfterMs) || Number(response.headers.get("Retry-After")) * 1000 || undefined;
     throw Object.assign(new Error("Speech service failed."), { code, retryAfterMs });

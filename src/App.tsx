@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { WebUpdate } from "./components/WebUpdate";
-import { Route, Switch, Redirect, useLocation } from "wouter";
+import { Route, Switch, Redirect, useLocation, useSearch } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
+import { freeDestination } from "@/lib/freeReading";
 import { useSubscription } from "@/hooks/useSubscription";
 import { isIOSApp, isNativeApp } from "@/lib/platform";
 import { InternalSession } from "@/components/InternalSession";
@@ -30,6 +31,7 @@ import { WordTooltip } from "@/shyrak/WordTooltip";
 import IntroStory from "@/shyrak/IntroStory";
 import { markIntroSeen, startWithIntro } from "@/shyrak/state";
 
+const FreeShelf = lazy(() => import("@/pages/FreeShelf"));
 const CreditsPage = lazy(() => import("@/pages/CreditsPage"));
 // The child's tabs beside the library load on first visit; the skeleton keeps their shape meanwhile.
 // The default campfire shell draws its own home (src/shyrak); VITE_SHELL=classic keeps the old one.
@@ -84,8 +86,7 @@ function ShellTheme() {
 function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: () => void }) {
   const auth = useAuth();
   const { user, loading } = auth;
-  // Без подписки дальше экрана подписки не пройти, но только в iOS-приложении:
-  // на сайте и без ключа RevenueCat access всегда "open".
+  const [path, navigate] = useLocation();
   const { access, refresh, markSubscribed } = useSubscription(user?.uid ?? null);
   const destination = bookserRedirect(window.location, loading, user, !LOCAL_DATA && stayOnLegacy(), guestAlreadyMoved(user?.uid));
   useEffect(() => {
@@ -106,37 +107,65 @@ function AppContent({ launchStory, replay }: { launchStory: ReactNode; replay: (
     return LOCAL_DATA ? <LocalGuestTransferPage /> : <GuestTransferPage user={user} />;
   }
   const shelf = new URLSearchParams(window.location.search).has("profile") ? "/library" + window.location.search : "/profiles";
+  const limited = access === "locked" || access === "unreachable";
+  const free = limited && isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
+  const offer = user && limited ? <PaywallPage user={user} unreachable={access === "unreachable"}
+    onSubscribed={markSubscribed} onRetry={refresh}
+    onFree={free ? () => navigate(shelf, { replace: true }) : undefined} /> : null;
   return (
     <ToastProvider>
-      {user && (access === "locked" || access === "unreachable") ? (
+      {user ? (
         <ParentAccessProvider key={user.uid} uid={user.uid}>
-          <PaywallPage user={user} unreachable={access === "unreachable"} onSubscribed={markSubscribed} onRetry={refresh} />
-        </ParentAccessProvider>
-      ) : user ? (
-        <ParentAccessProvider key={user.uid} uid={user.uid}>
+        {limited && (!free || atWelcome) ? offer :
         <FamilyReaders uid={user.uid}>
           <SignInParentStep signedIn={!user.isAnonymous} replay={replay}>
+          {free ? <FreeRoutes path={path} offer={offer} /> :
           <Switch>
-            <Route path="/profiles" component={ProfileSelectPage} />
+            <Route path="/profiles"><ProfileSelectPage /></Route>
+            <Route path="/pro"><Redirect to={shelf} /></Route>
             <Route path="/home"><Suspense fallback={<ChildSkeleton cards={3} />}><HomePage /></Suspense></Route>
             <Route path="/library" component={LibraryPage} />
             <Route path="/heroes"><Suspense fallback={<ChildSkeleton cards={2} />}><HeroesPage /></Suspense></Route>
             <Route path="/progress"><Suspense fallback={<ChildSkeleton cards={3} />}><ProgressPage /></Suspense></Route>
             <Route path="/read/:bookId/:mode"><Suspense fallback={<ChildSkeleton cards={1} />}><BookModePage /></Suspense></Route>
-            <Route path="/read/:bookId" component={ReadingPage} />
+            <Route path="/read/:bookId"><ReadingPage /></Route>
             <Route path="/math"><Redirect to={shelf} /></Route>
             <Route path="/arena"><Suspense fallback={<ChildSkeleton cards={2} />}><ArenaPage /></Suspense></Route>
             <Route path="/dashboard" component={DashboardPage} />
             <Route path="/credits"><Suspense fallback={null}><CreditsPage /></Suspense></Route>
             <Route><Redirect to="/profiles" /></Route>
-          </Switch>
+          </Switch>}
           </SignInParentStep>
           {!isNativeApp && <InstallPrompt />}
-        </FamilyReaders>
+        </FamilyReaders>}
         </ParentAccessProvider>
       ) : (
         <LandingPage auth={auth} replay={replay} />
       )}
     </ToastProvider>
   );
+}
+
+// Check every navigation, including a restored link or expiry of a subscription mid-book.
+function FreeRoutes({ path, offer }: { path: string; offer: ReactNode }) {
+  const { profiles } = useFamilyReaders();
+  const id = new URLSearchParams(useSearch()).get("profile");
+  // Native profiles poll every 2.5 s. The server may have committed a new
+  // profile before the first snapshot containing it reaches this screen.
+  const [createdId, setCreatedId] = useState<string>();
+  useEffect(() => {
+    if (createdId && profiles?.some(profile => profile.id === createdId)) setCreatedId(undefined);
+  }, [profiles, createdId]);
+  const destination = freeDestination(path);
+  if (destination === "offer") return <>{offer}</>;
+  if (destination === "profiles") return <ProfileSelectPage onFreeProfileCreated={setCreatedId} />;
+  if (destination === "credits") return <Suspense fallback={null}><CreditsPage /></Suspense>;
+  if (!profiles) return <ReaderWelcome />;
+  if (!id || (createdId !== id && !profiles.some(profile => profile.id === id))) return <Redirect to="/profiles" replace />;
+  if (destination === "aloud") return <ReadingPage freeReading />;
+  return <Suspense fallback={<ChildSkeleton cards={3} />}>
+    {destination === "self"
+      ? <Route path="/read/:bookId/:mode"><BookModePage key={path + "?" + id} knownProfile={profiles.find(p => p.id === id)} /></Route>
+      : <FreeShelf profileId={id} />}
+  </Suspense>;
 }

@@ -1,8 +1,9 @@
 import { SUBSCRIPTION_COPY } from "@/lib/subscriptionCopy";
+import { FREE_COPY } from "@/lib/freeReading";
 import { PARENT_COPY } from "@/lib/parentDashboardCopy";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft, BookOpen, Check } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ParentGate } from "@/components/ParentGate";
 import { DeleteAccountCard } from "@/components/DeleteAccountCard";
@@ -17,7 +18,7 @@ import {
 } from "@/lib/purchases";
 
 /**
- * Жёсткий пейвол iOS-приложения: без подписки дальше этого экрана не пройти.
+ * Выбор между бесплатными сказками (если доступны) и подпиской.
  *
  * Путь: этот экран → родительский код → нативный пейвол RevenueCat (его вид,
  * тарифы и A/B-тесты настраиваются в панели RevenueCat) → системное окно
@@ -37,9 +38,10 @@ interface Props {
   unreachable: boolean;
   onSubscribed: (status: SubscriptionStatus) => void;
   onRetry: () => void;
+  onFree?: () => void;
 }
 
-export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }: Props) {
+export default function PaywallPage({ user, unreachable, onSubscribed, onRetry, onFree }: Props) {
   const { language } = useGuidePreferences();
   const c = SUBSCRIPTION_COPY[language];
   const parent = PARENT_COPY[language];
@@ -147,6 +149,13 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
 
       <main className="flex-1 flex flex-col justify-center px-6 pb-8">
         <div className="w-full max-w-sm mx-auto animate-fade-up">
+          {onFree && <div className="mb-6 pb-5 border-b border-black/10 dark:border-white/15 text-center">
+            <button type="button" className="btn-primary w-full" disabled={stage === "busy" || restoring}
+              onClick={() => { lock(); onFree(); }}>
+              <BookOpen size={20} aria-hidden="true" />{FREE_COPY[language].start}
+            </button>
+            <p className="mt-2 text-sm text-ink-soft">{FREE_COPY[language].note}</p>
+          </div>}
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand-500 mb-3">
             {import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1" ? "Bookser Pro" : c.title}
           </p>
@@ -187,7 +196,7 @@ export default function PaywallPage({ user, unreachable, onSubscribed, onRetry }
 
           <div className="mt-7 space-y-3">
             <button className="btn-primary w-full" disabled={stage === "busy" || restoring} onClick={() => void openPaywall()}>
-              {stage === "busy" ? c.open : c.select}
+              {stage === "busy" ? c.open : onFree ? "Bookser Pro" : c.select}
             </button>
             <button className="btn-ghost w-full" disabled={restoring || stage === "busy"} onClick={() => void restore()}>
               {restoring ? c.checking : c.restore}

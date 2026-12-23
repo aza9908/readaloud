@@ -49,7 +49,9 @@ fi
 
 if [ -z "${SKIP_WEB:-}" ]; then
   log "check continuous reading and unspoken pronouns"
-  node --import tsx --test test/englishReading.test.mjs test/readingMotion.test.mjs test/verifiedReading.test.mjs test/billing.test.mjs test/iosSubscription.test.mjs test/storeKitMonthly.test.mjs
+  node --import tsx --test test/englishReading.test.mjs test/readingMotion.test.mjs test/verifiedReading.test.mjs \
+    test/billing.test.mjs test/iosSubscription.test.mjs test/storeKitMonthly.test.mjs \
+    test/freeReading.test.mjs test/readingLatency.test.mjs
   log "web build + cap sync ios (npm run ios:sync)"
   npm run ios:sync
   grep -q bookser_pro_monthly ios/App/App/public/assets/index-*.js || { echo "Monthly StoreKit product missing" >&2; exit 1; }

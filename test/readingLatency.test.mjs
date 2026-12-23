@@ -93,10 +93,10 @@ async function liveReader(t, frame, platform = {}) {
   };
   const module = { exports: {} };
   runInNewContext(code, {
-    module, require: name => imports[name], crypto, AbortController, performance,
-    window: { setTimeout, clearTimeout },
+    module, require: name => imports[name], crypto, AbortController, performance: platform.clock ?? performance,
+    window: Object.assign(platform.events ?? {}, { setTimeout, clearTimeout }),
     AudioWorkletNode: platform.worklet ? class {} : undefined,
-    navigator: { mediaDevices: { getUserMedia: async () => {
+    navigator: { connection: platform.connection, mediaDevices: { getUserMedia: async () => {
       await platform.permission?.();
       return { getTracks: () => [], getAudioTracks: () => [] };
     } } },
@@ -104,7 +104,7 @@ async function liveReader(t, frame, platform = {}) {
   const client = new module.exports.ServerReading(platform.language ?? "ru");
   t.after(() => client.stop());
   await client.start({
-    frame, hint: platform.hint, resetHint: platform.resetHint, ready() {}, failed: message => failures.push(message),
+    frame, hint: platform.hint, resetHint: platform.resetHint, connection: platform.status, ready() {}, failed: message => failures.push(message),
     retrying: platform.retrying, transcript: platform.transcript ?? (text => heard.push(text)), tentative: words => heard.push(words.join(" ")),
   });
   const speak = (seconds, loud) => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds, loud);
@@ -112,6 +112,198 @@ async function liveReader(t, frame, platform = {}) {
 }
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("a failed cellular delta is retried in full and only a verified word moves the cursor", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const cursor = new VerifiedReadingCursor();
+  cursor.setPage(["Бабушка", "испекла", "пирог."], 0, "ru");
+  const states = [];
+  const { speak, calls, failures } = await liveReader(t, undefined, {
+    status: state => states.push(state),
+    transcript: (...args) => cursor.confirm(...args).accepted,
+  });
+  speak(.6);
+  speak(1, false);
+  calls[0].resolve(answer(["бабушка", .1]));
+  await settle();
+  assert.ok(calls[1].body.keep > 0);
+  calls[1].reject(new TypeError("Load failed"));
+  await settle();
+  assert.equal(cursor.cursor, 0);
+  assert.equal(states.at(-1), "slow");
+  t.mock.timers.tick(200);
+  assert.equal(calls.length, 3);
+  const full = calls[2].body;
+  assert.equal(full.keep, 0);
+  assert.equal(full.prevId, undefined);
+  assert.equal(full.session, calls[0].body.session);
+  assert.equal(full.pcm, Buffer.concat(calls.slice(0, 2).map(c => Buffer.from(c.body.pcm, "base64"))).toString("base64"));
+  calls[2].resolve(answer(["бабушка", .1]));
+  await settle();
+  assert.equal(cursor.cursor, 1);
+  assert.equal(states.at(-1), null);
+  assert.deepEqual(failures, []);
+});
+
+test("a stalled request drops the optional PCM stream and cannot block or overwrite its retry", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const streams = [], states = [];
+  class Stream {
+    start() { streams.push(this); }
+    push() { assert.ok(!this.stopped); }
+    stop() { this.stopped = true; }
+  }
+  const { client, speak, calls, failures, heard } = await liveReader(t, undefined, {
+    Stream, hint() {}, status: state => states.push(state), retrying: () => true,
+  });
+  speak(.24);
+  speak(.36, false);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1250);
+  assert.ok(streams[0].stopped);
+  assert.equal(states.at(-1), "slow");
+  assert.deepEqual(heard, []);
+  t.mock.timers.tick(3000);
+  await settle();
+  assert.ok(calls[0].signal.aborted);
+  t.mock.timers.tick(200);
+  assert.equal(calls[1].body.pcm, calls[0].body.pcm);
+  calls[1].resolve(answer(["кот", .02]));
+  await settle();
+  calls[0].resolve(answer(["лишнее", .02]));
+  await settle();
+  assert.deepEqual(heard, ["кот", ""], "one verified word, then the tentative focus clears");
+  assert.deepEqual(failures, []);
+  client.resetReading();
+  speak(.42);
+  assert.equal(streams.length, 1);
+  assert.equal(calls.length, 2, "no speculative look while limited");
+});
+
+test("a brief offline interval preserves the pending phrase, excludes offline audio and honors stop", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const events = new EventTarget(), states = [];
+  const { client, speak, calls, failures, heard } = await liveReader(t, undefined, {
+    events, status: state => states.push(state), retrying: () => true,
+  });
+  speak(.24);
+  speak(.36, false);
+  events.dispatchEvent(new Event("offline"));
+  await settle();
+  assert.ok(calls[0].signal.aborted);
+  assert.equal(states.at(-1), "offline");
+  speak(2);
+  speak(1, false);
+  t.mock.timers.tick(3000);
+  assert.equal(calls.length, 1);
+  events.dispatchEvent(new Event("online"));
+  assert.equal(calls[1].body.pcm, calls[0].body.pcm);
+  calls[1].resolve(answer(["кот", .02]));
+  await settle();
+  assert.deepEqual(heard, ["кот", ""], "one verified word, then the tentative focus clears");
+  assert.equal(calls.length, 2, "offline speech is never submitted");
+  assert.equal(states.at(-1), null);
+  events.dispatchEvent(new Event("offline"));
+  client.stop();
+  events.dispatchEvent(new Event("online"));
+  t.mock.timers.tick(7000);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(failures, []);
+});
+
+test("slow mobile links skip optional probes, respect service backoff, and stop after a long outage", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const events = new EventTarget();
+  const { speak, calls, failures, heard } = await liveReader(t, undefined, {
+    clock: Date, events, connection: { effectiveType: "3g" }, hint() {},
+  });
+  speak(.4);
+  assert.equal(calls.length, 0);
+  speak(.44);
+  speak(1, false);
+  calls[0].reject({ code: "busy", retryAfterMs: 2000 });
+  await settle();
+  events.dispatchEvent(new Event("offline"));
+  events.dispatchEvent(new Event("online"));
+  t.mock.timers.tick(1950);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(550);
+  assert.equal(calls.length, 2);
+  events.dispatchEvent(new Event("offline"));
+  t.mock.timers.tick(6100);
+  events.dispatchEvent(new Event("online"));
+  await settle();
+  assert.equal(failures.length, 1);
+  assert.deepEqual(heard, []);
+  assert.equal(calls.length, 2);
+});
+
+test("a seek invalidates pending retries and an auth refusal is never replayed", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { client, speak, calls, failures } = await liveReader(t, undefined, { retrying: () => true });
+  speak(.24);
+  speak(.36, false);
+  calls[0].reject(new TypeError("Load failed"));
+  await settle();
+  client.resetReading();
+  t.mock.timers.tick(1000);
+  assert.equal(calls.length, 1);
+  speak(.24);
+  speak(.36, false);
+  calls[1].reject({ code: "unauthenticated" });
+  await settle();
+  t.mock.timers.tick(3000);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(failures, ["Обнови страницу, чтобы продолжить чтение."]);
+});
+
+test("losing the uplink without an offline event gives up after three retries with no credit", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { speak, calls, failures, heard } = await liveReader(t, undefined, { retrying: () => true });
+  speak(.24);
+  speak(.36, false);
+  for (const delay of [180, 700, 2000, 5000]) {
+    calls.at(-1).reject(new TypeError("Load failed"));
+    await settle();
+    t.mock.timers.tick(delay);
+  }
+  assert.equal(calls.length, 4);
+  assert.equal(failures.length, 1);
+  assert.deepEqual(heard, []);
+});
+
+test("the iOS transport cannot send audio after cancellation or without a session", async () => {
+  const source = readFileSync(new URL("../src/lib/speechService.ts", import.meta.url), "utf8");
+  const { code } = await transform(source, {
+    loader: "ts", format: "cjs", define: { "import.meta.env.VITE_KAZAKH_ASR": '"1"' },
+  });
+  const key = Promise.withResolvers(), requests = [];
+  let session = key.promise;
+  const imports = {
+    "./appAddress": { bookserOrigin: "https://example.invalid" },
+    "./appSession": { sessionKey: () => session },
+    "./firebase": {}, "./localData": { LOCAL_DATA: true }, "./platform": { isNativeApp: true },
+    "../../server/profanity.mjs": {},
+  };
+  const module = { exports: {} };
+  runInNewContext(code, { module, require: name => imports[name], fetch: async (...args) => {
+    requests.push(args);
+    return new Response("Unauthorized", { status: 401 });
+  } });
+  const transcribe = signal => module.exports.transcribeReading("kk", { session: "test", id: 1, pcm: "AAA=", keep: 0, prevLength: 0 }, signal);
+  const controller = new AbortController();
+  const cancelled = transcribe(controller.signal);
+  controller.abort();
+  key.resolve("test-session");
+  await assert.rejects(cancelled, { name: "AbortError" });
+  session = Promise.resolve(null);
+  await assert.rejects(transcribe(new AbortController().signal), { code: "unauthenticated" });
+  assert.equal(requests.length, 0);
+  session = Promise.resolve("test-session");
+  await assert.rejects(transcribe(new AbortController().signal), { code: "unauthenticated" });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0][1].credentials, "omit");
+});
 
 test("worklet loading overlaps microphone permission and a failed module uses the fallback", async t => {
   const order = [];

@@ -121,6 +121,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   const [isListening, setIsListening] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [listeningHint, setListeningHint] = useState<string | null>(null);
+  const [connectionHint, setConnectionHint] = useState<string | null>(null);
   const [issue, setIssue] = useState<ReadingIssue | null>(null);
   const issueRef = useRef<ReadingIssue | null>(null);
   const pauseInputRef = useRef<((paused: boolean) => void) | null>(null);
@@ -496,14 +497,18 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     let timer: number | undefined;
     let retries = 0;
     let watchdog: number | undefined;
+    let reconnect: number | undefined;
     let results = new SpeechResults();
     let fellBackFromServer = false;
     let serverGone = false;
     setEngine(mode);
     setDeviceStage(null);
     setSpeechError(null);
+    setConnectionHint(null);
 
     function stopCapture() {
+      window.clearTimeout(reconnect);
+      setConnectionHint(null);
       window.clearTimeout(timer);
       window.clearTimeout(watchdog);
       setListeningHint(null);
@@ -538,6 +543,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     function startServer() {
       if (!server) return;
+      window.clearTimeout(reconnect);
+      setConnectionHint(null);
       mode = "server";
       clearTimeout(watchdog);
       clearTimeout(timer);
@@ -560,6 +567,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }, 6500);
       void server.start({
         ready,
+        connection: state => setConnectionHint(state === "offline" ? "Связь пропала. Подожди, пока интернет вернётся." :
+          state === "slow" ? "Связь медленная. Проверяю прочитанные слова." : null),
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
         frame: (db, zcr, share, time) => {
@@ -595,11 +604,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           if (canFallback && !fellBackFromServer) {
             fellBackFromServer = true;
             server.stop();
-            window.setTimeout(() => { if (active && wantListeningRef.current) startServer(); }, 800);
+            reconnect = window.setTimeout(() => { if (active && wantListeningRef.current) startServer(); }, 800);
           } else if (canFallback && fallsBackFromServer(language) && (rec || device)) leaveServer(message);
           else fail(message);
         },
       });
+      if (guideSpeakingRef.current) server.pauseInput(true);
     }
     /** The server is unreachable twice in a row: go on with the browser or device recogniser (English). */
     function leaveServer(message: string) {
@@ -607,6 +617,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       focusRef.current.predict.setTiming("off");
       serverGone = true;
       server?.stop();
+      setConnectionHint(null);
       clearTimeout(watchdog);
       setListeningHint(null);
       if (!rec) { recover(message); return; }
@@ -757,6 +768,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     endRef.current = stopCapture;
     return () => {
       active = false;
+      window.clearTimeout(reconnect);
       window.clearTimeout(watchdog);
       window.clearTimeout(timer);
       wantListeningRef.current = false; listeningRef.current = false; stopClock();
@@ -863,7 +875,8 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     wpm,
     elapsedMs,
     isListening,
-    isSupported, isStarting, engine, mayPlayHint, deviceStage, deviceDownloadMB, speechError, listeningHint, issue, pauseForGuide, acceptPractice,
+    isSupported, isStarting, engine, mayPlayHint, deviceStage, deviceDownloadMB, speechError,
+    listeningHint: connectionHint ?? listeningHint, issue, pauseForGuide, acceptPractice,
     subscribeFocus,
     subscribeCursor,
     getCursor,

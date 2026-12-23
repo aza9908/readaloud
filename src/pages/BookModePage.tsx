@@ -23,7 +23,8 @@ import { KaraokeText } from "@/components/KaraokeText";
 import { GlossaryBubble } from "@/components/GlossaryBubble";
 import { useWordMeaning } from "@/hooks/useWordMeaning";
 import { ShyraqQuestions } from "@/components/ShyraqQuestions";
-import { ChildSkeleton, ReaderUnavailable } from "@/components/ChildShell";
+import { ChildSkeleton } from "@/components/ChildShell";
+import { LOAD_COPY } from "@/lib/readerCopy";
 import { completeSession, getBook, getProfile, openReadingSession } from "@/lib/firestore";
 import { narrationChunks, SPEECH_SERVICE_ENABLED } from "@/lib/speechService";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
@@ -54,7 +55,7 @@ function ScenePicture({ sources }: { sources: (string | null | undefined)[] }) {
   return url ? <img key={image.srcSet ?? url} sizes={SCENE_SIZES} alt="" decoding="async" {...image} /> : null;
 }
 
-export default function BookModePage() {
+export default function BookModePage({ knownProfile }: { knownProfile?: ChildProfile }) {
   const wide = useIsWideScreen();
   const { user } = useAuth();
   const params = useParams<{ bookId: string; mode: string }>();
@@ -63,6 +64,8 @@ export default function BookModePage() {
   const [, navigate] = useLocation();
   const [book, setBook] = useState<Book | null | undefined>(undefined);
   const [profile, setProfile] = useState<ChildProfile | null>(null);
+  const [loadError, setLoadError] = useState<"missing" | "network" | null>(null);
+  const [retry, setRetry] = useState(0);
   const [pageIndex, setPageIndex] = useState(0);
   const [step, setStep] = useState<"read" | "questions" | "done">("read");
   const [score, setScore] = useState<QuizScore | null>(null);
@@ -73,11 +76,25 @@ export default function BookModePage() {
 
   useEffect(() => {
     if (!user) return;
+    setLoadError(null);
     let live = true;
-    void getBook(params.bookId).then(found => { if (live) setBook(found); }).catch(() => { if (live) setBook(null); });
-    void getProfile(user.uid, profileId).then(found => { if (live) setProfile(found); }).catch(() => {});
-    return () => { live = false; };
-  }, [user, params.bookId, profileId]);
+    const timeout = window.setTimeout(() => {
+      live = false;
+      setLoadError("network");
+    }, 15000);
+    // On the free shelf both the story and the selected reader are already
+    // available. A lost cellular connection need not block silent reading.
+    void Promise.all([getBook(params.bookId),
+      knownProfile?.id === profileId ? knownProfile : getProfile(user.uid, profileId),
+    ]).then(([story, reader]) => {
+      if (!live) return;
+      if (!story || !reader) { setLoadError("missing"); return; }
+      setBook(story);
+      setProfile(reader);
+    }).catch(() => { if (live) setLoadError("network"); })
+      .finally(() => window.clearTimeout(timeout));
+    return () => { live = false; window.clearTimeout(timeout); };
+  }, [user, params.bookId, profileId, knownProfile, retry]);
 
   const language = book?.language ?? guide.language;
   const m = myBooksCopy[language];
@@ -173,7 +190,14 @@ export default function BookModePage() {
     } catch { /* the questions were answered; a lost record is not worth an error */ }
   }
 
-  if (book === null) return <ReaderUnavailable />;
+  if (loadError) {
+    const copy = LOAD_COPY[guide.language];
+    return <main className="world-shell max-w-xl py-10 space-y-4">
+      <p role="alert">{copy[loadError]}</p>
+      <button className="world-primary" onClick={() => setRetry(n => n + 1)}>{copy.retry}</button>
+      <button className="world-secondary" onClick={() => navigate("/profiles")}>{copy.readers}</button>
+    </main>;
+  }
   if (!user || !book || !profile) return <ChildSkeleton cards={1} />;
   const shelf = "/library?profile=" + encodeURIComponent(profileId);
   const last = pageIndex + 1 >= book.pages.length;

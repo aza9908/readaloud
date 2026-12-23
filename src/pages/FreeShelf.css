@@ -1,0 +1,40 @@
+.free-shelf { max-width: 64rem; color: var(--ink); }
+.free-shelf h1, .free-shelf h2 { font-family: var(--font-display); font-weight: 800; line-height: 1.1; text-wrap: balance; }
+.free-shelf h1 { font-size: clamp(1.65rem, 4.4vw, 2.45rem); margin: .6rem 0 1.2rem; }
+.free-stories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.free-stories > li {
+  display: grid; grid-template-rows: auto 1fr auto; border-radius: 1.45rem;
+  padding: .6rem; background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--lift);
+}
+.free-cover {
+  display: grid; place-items: center; overflow: hidden; border-radius: 1rem;
+  background: var(--accent-panel); font-size: 2rem; aspect-ratio: 3 / 2;
+}
+.free-cover img { height: 100%; width: 100%; object-fit: cover; }
+.free-heading { padding: .9rem .5rem; align-self: center; min-width: 0; }
+.free-heading span { display: block; font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
+.free-heading h2 { font-size: 1.35rem; margin-top: .3rem; overflow-wrap: anywhere; }
+.free-actions { display: grid; gap: .35rem; }
+.free-actions button, .free-more {
+  display: flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 46px; padding: .45rem; border-radius: 1rem; font-weight: 700;
+  line-height: 1.2; font-size: .96rem; background: var(--accent-panel); color: var(--ink);
+}
+.free-actions button:first-child { background: var(--stage-button); color: var(--stage-button-ink); }
+.free-actions svg, .free-more svg { flex: none; }
+.free-more { margin: 1.25rem auto 0; text-align: start; gap: .8rem; padding: .8rem 1rem; background: transparent; }
+.free-more span { display: grid; gap: .15rem; font-weight: 500; color: var(--muted); font-size: .86rem; }
+.free-more strong { color: var(--ink); font-size: 1rem; }
+@media (max-width: 719px) {
+  .free-stories { grid-template-columns: 1fr; gap: .75rem; }
+  .free-stories > li { grid-template-columns: 36% 1fr; grid-template-rows: auto auto; gap: .55rem .75rem; }
+  .free-heading { padding: 0; }
+  .free-heading h2 { font-size: 1.15rem; }
+  .free-actions { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+  .free-actions button { font-size: .88rem; }
+  .free-cover { align-self: center; }
+}
+@media (max-width: 370px) {
+  .free-shelf .bookser-wordmark { font-size: 1.1rem; }
+  .free-shelf .bookser-wordmark img, .free-actions svg { display: none; }
+}

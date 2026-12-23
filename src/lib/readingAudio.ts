@@ -332,7 +332,7 @@ export class ReadingAudio {
     return Math.max(timing.minProbe, this.pace.probeInterval * timing.paceShare);
   }
 
-  snapshot(): Snapshot | undefined {
+  snapshot(allowOpening = true): Snapshot | undefined {
     const utterance = this.pending[0];
     if (!utterance || (utterance.closed && utterance.finalTaken)) return;
     // No fresh speech while measuring the last pause. Reserve the next
@@ -346,7 +346,7 @@ export class ReadingAudio {
     // Use the gap once if speech continues and a short request should fit. Skip
     // late starts, slow links, pauses and readers without live focus feedback.
     const fastLink = this.warmLink && this.roundTrip <= QUICK_REPLY;
-    const opening = utterance.opening && !!this.onTentative && !utterance.closed && !utterance.quiet &&
+    const opening = allowOpening && utterance.opening && !!this.onTentative && !utterance.closed && !utterance.quiet &&
       end >= ReadingAudio.tuning.firstProbe && end + Math.max(0.3, this.roundTrip) <= utterance.nextProbe;
     // Only advance a regular follow-up while the child is still speaking.
     // Never shorten the first verification, a pause or the slow-link backoff.

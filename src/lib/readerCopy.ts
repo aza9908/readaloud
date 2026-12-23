@@ -305,6 +305,10 @@ const ENGINE_MESSAGES: Record<string, Record<"kk" | "en", string>> = {
     kk: "Тану үзіліп қалды. Байланысты тексеріп, белгіленген сөзден жалғастыр.", en: "Listening stopped. Check the connection and go on from the highlighted word." },
   "Связь замедлилась. Продолжи с выделенного слова.": {
     kk: "Байланыс баяулады. Белгіленген сөзден жалғастыр.", en: "The connection slowed down. Go on from the highlighted word." },
+  "Связь пропала. Подожди, пока интернет вернётся.": {
+    kk: "Байланыс үзілді. Интернет қайта қосылғанша күте тұр.", en: "You're offline. Wait for the connection to return." },
+  "Связь медленная. Проверяю прочитанные слова.": {
+    kk: "Байланыс баяу. Оқыған сөздеріңді тексеріп жатырмын.", en: "The connection is slow. I'm checking the words you read." },
   "Чтение на устройстве прервалось. Запусти его ещё раз.": {
     kk: "Құрылғыда оқу үзіліп қалды. Оны қайта баста.", en: "Reading on this device stopped. Start it again." },
   "Распознавание речи недоступно в этом браузере.": {

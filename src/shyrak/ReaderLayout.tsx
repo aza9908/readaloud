@@ -34,7 +34,7 @@ export interface ShyrakReaderProps {
   finished: boolean; listening: boolean; starting: boolean;
   ui: ReaderCopy; guideLanguage: Language;
   fontSize: number; adjustType: (delta: number) => void;
-  back: () => void; toMarket: () => void; talk?: () => void; prev: () => void; next: () => void; pageReady: boolean;
+  back: () => void; toMarket?: () => void; talk?: () => void; prev: () => void; next: () => void; pageReady: boolean;
   showSource?: () => void;
   readingLight?: number;
 }
@@ -190,7 +190,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
           <button type="button" ref={toggleRef} className="sh-more-toggle" aria-expanded={more} aria-controls="sh-more-menu" onClick={() => setMore(open => !open)}>
             {more ? <X size={22} aria-hidden="true" /> : <Ellipsis size={22} aria-hidden="true" />}{c.more}
           </button>
-          <ReaderMore open={more} close={closeMore} language={p.guideLanguage} ui={p.ui}
+          <ReaderMore open={more} close={closeMore} language={p.guideLanguage} ui={p.ui} market={!!p.toMarket}
             title={p.book.title} bookLanguage={p.book.language} fontSize={p.fontSize} adjustType={p.adjustType}
             pageNav={p.els.pageNav} tools={!p.listening && p.els.tools} dark={dark} toggleTheme={() => setDarkAppearance(!dark)}
             read={() => { setMore(false); pageRef.current?.focus({ preventScroll: true }); }}
@@ -199,7 +199,7 @@ export function ShyrakReaderLayout(p: ShyrakReaderProps) {
             <div className="sh-more-row">
               <LevelBadge level={level.level} rank={c.ranks[level.rank]} xp={level.xp} from={level.from} to={level.to}
                 levelLabel={c.level(level.level)} xpLabel={c.xp} />
-              <MarketButton label={c.market} language={p.guideLanguage} onClick={p.toMarket} />
+              {p.toMarket && <MarketButton label={c.market} language={p.guideLanguage} onClick={p.toMarket} />}
             </div>
             <div className="sh-stats">
               <div className="sh-stat" role="group" aria-label={`${c.goal}: ${c.goalValue(today, goal)}`}>

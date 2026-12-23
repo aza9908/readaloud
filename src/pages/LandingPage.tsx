@@ -1,3 +1,4 @@
+import { FREE_COPY } from "@/lib/freeReading";
 import { PROFILE_COPY } from "@/lib/profileCopy";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GUIDE_SETTINGS_COPY } from "@/lib/readerCopy";
@@ -5,7 +6,7 @@ import { ArrowRight, Pause, Play, Volume2 } from "lucide-react";
 import { bookserOrigin, transferLink } from "@/lib/appAddress";
 import type { useAuth } from "@/hooks/useAuth";
 import { prepareWebSignIn } from "@/lib/firebase";
-import { isNativeApp } from "@/lib/platform";
+import { isIOSApp, isNativeApp } from "@/lib/platform";
 import { useGuideVoice } from "@/hooks/useGuideVoice";
 import { ShyraqAvatar } from "@/components/ShyraqAvatar";
 import { GuideSettingsButton, useGuidePreferences } from "@/components/GuidePreferences";
@@ -54,7 +55,7 @@ const labels = {
 
 export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
   const { login, loginAsGuest, error } = auth;
-  const monthly = isNativeApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
+  const monthly = isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
   // The direct account picker can start while Bookser checks the session.
   // Guest creation and redirects still wait for that check.
   const busy = auth.loading || auth.busy;
@@ -172,11 +173,7 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
           {/* Shyraq's speech bubble: his greeting, then the words he is saying right now. */}
           <div className="guide-bubble" data-speaking={speaking ? "true" : undefined}>
             <h1 id="welcome-title" className={intro && (speaking || asked) ? "sr-only" : undefined}>{intro ? c.hello : c.parent}</h1>
-            {!intro && <p>{monthly ? {
-              ru: "Для чтения нужна ежемесячная подписка Bookser Pro. Продолжите как гость или войдите через Apple или Google.",
-              kk: "Оқу үшін ай сайынғы Bookser Pro жазылымы қажет. Қонақ ретінде жалғастырыңыз немесе Apple не Google арқылы кіріңіз.",
-              en: "Reading requires a monthly Bookser Pro subscription. Continue as a guest or sign in with Apple or Google.",
-            }[language] : isNativeApp ? c.appCopy : apple ? c.parentCopyApple : c.parentCopy}</p>}
+            {!intro && <p>{monthly ? FREE_COPY[language].welcome : isNativeApp ? c.appCopy : apple ? c.parentCopyApple : c.parentCopy}</p>}
             {intro && speaking && <p ref={caption} className="guide-karaoke" aria-live="off" lang={language}>
               {phrases.map((phrase, order) => <span key={speaking + order} className="guide-phrase" data-on={order === 0 ? "" : undefined}>
                 {phrase.map(({ word, index }) => <span key={index} data-k={index}>{word} </span>)}

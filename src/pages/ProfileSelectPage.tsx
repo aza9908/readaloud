@@ -1,4 +1,5 @@
 import { ageText, ageBandNote, PROFILE_COPY } from "@/lib/profileCopy";
+import { FREE_COPY } from "@/lib/freeReading";
 import { unitCount } from "@/lib/childCopy";
 import { useFamilyReaders } from "@/components/FamilyReaders";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -65,7 +66,8 @@ export function ReaderWelcome() {
 // The campfire shell asks «who is coming in» first (src/shyrak/EntryScreen.tsx), once per session.
 const EntryScreen = lazy(() => import("@/shyrak/EntryScreen"));
 
-export default function ProfileSelectPage() {
+export default function ProfileSelectPage({ onFreeProfileCreated }: { onFreeProfileCreated?: (id: string) => void }) {
+  const freeReading = !!onFreeProfileCreated;
   const authView = useAuth();
   const { user, logout, login, busy } = authView;
   const apple = useAppleSignIn(!!user?.isAnonymous);
@@ -98,6 +100,10 @@ export default function ProfileSelectPage() {
   function openReader(reader: FirstRunReader & { totalWords?: number; booksCompleted?: number }) {
     // Opening a child's shelf ends any parent unlock, whether the intro or the library comes next.
     parent.lock();
+    if (freeReading) {
+      navigate("/library?profile=" + encodeURIComponent(reader.id));
+      return;
+    }
     if (needsFirstRun({ totalWords: reader.totalWords ?? 0, booksCompleted: reader.booksCompleted ?? 0 },
       readFirstRun(localStorage, reader.id), onboardingEnabled(localStorage))) {
       voice.activate();
@@ -116,7 +122,7 @@ export default function ProfileSelectPage() {
   const [entry, setEntry] = useState(() => shyrakShell && !entryPassed());
   if (!user) return null;
   if (profiles === null) return <ReaderWelcome />;
-  if (entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
+  if (!freeReading && entry && profiles.length) return <Suspense fallback={<ReaderWelcome />}>
     <EntryScreen onChild={() => setEntry(false)} onParent={() => { parent.lock(); navigate("/dashboard"); }}>
       {(isIOSApp || (!isNativeApp && TELEGRAM_BOT_ID > 0)) && user.isAnonymous && "families" in authView && (
         <>
@@ -136,12 +142,13 @@ export default function ProfileSelectPage() {
     setSaving(true);
     setError("");
     // Inside the tap, so Shyraq may speak when the first run starts.
-    if (onboardingEnabled(localStorage)) voice.activate();
+    if (!freeReading && onboardingEnabled(localStorage)) voice.activate();
     try {
       const id = await createProfile(user.uid, { name: name.trim(), age, avatar, defaultLanguage: language });
+      onFreeProfileCreated?.(id);
       setCreating(false);
       setName("");
-      if (onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
+      if (freeReading || onboardingEnabled(localStorage)) openReader({ id, name: name.trim(), age, defaultLanguage: language });
     } catch {
       setError(c.saveError);
     } finally {
@@ -244,10 +251,10 @@ export default function ProfileSelectPage() {
           {/* Вход родителя отдельно от карточек детей и всегда через код:
               разрешение, оставшееся от прошлого раза, здесь сбрасывается. */}
           <div className="reader-parents">
-            <button className="world-secondary" onClick={() => { parent.lock(); navigate("/dashboard"); }}>
-              <LockKeyhole size={19} aria-hidden="true" />{parentEntry[guide.language].label}<ChevronRight size={17} aria-hidden="true" />
+            <button className="world-secondary" onClick={() => { parent.lock(); navigate(freeReading ? "/pro" : "/dashboard"); }}>
+              <LockKeyhole size={19} aria-hidden="true" />{freeReading ? "Bookser Pro" : parentEntry[language].label}<ChevronRight size={17} aria-hidden="true" />
             </button>
-            <p>{parentEntry[guide.language].hint}</p>
+            <p>{freeReading ? FREE_COPY[language].more : parentEntry[language].hint}</p>
           </div>
         </section>
       </main>

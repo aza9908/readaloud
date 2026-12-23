@@ -12,6 +12,7 @@ const labels = {
 };
 
 interface Props {
+  market: boolean;
   open: boolean; close: () => void; language: Language; ui: ReaderCopy;
   title: string; bookLanguage: Language; fontSize: number; adjustType: (delta: number) => void;
   pageNav: ReactNode; tools?: ReactNode; dark: boolean; toggleTheme: () => void; children: ReactNode;
@@ -73,7 +74,10 @@ export function ReaderMore(p: Props) {
       </button>
     </div>
     <details className="sh-more-progress">
-      <summary><Trophy size={19} aria-hidden="true" />{short.progress}<ChevronDown size={18} aria-hidden="true" /></summary>
+      <summary><Trophy size={19} aria-hidden="true" />
+        {p.market ? short.progress : { ru: "Успехи", kk: "Жетістіктер", en: "Progress" }[p.language]}
+        <ChevronDown size={18} aria-hidden="true" />
+      </summary>
       {p.children}
     </details>
     {p.showSource && <button type="button" className="reader-credit sh-more-link" aria-haspopup="dialog" onClick={p.showSource}>{p.ui.source}</button>}

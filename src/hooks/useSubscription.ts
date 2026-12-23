@@ -5,8 +5,8 @@ import { PILOT_UNTIL } from "@/lib/subscriptionOffer";
 import { billingEnabled, getSubscriptionStatus, observeSubscriptionStatus, type SubscriptionStatus } from "@/lib/purchases";
 
 /**
- * Пускать ли в приложение. Жёсткий пейвол: без подписки дальше экрана
- * подписки не пройти. Решение — в decideAccess (billing.ts, с тестами);
+ * Доступ к полной библиотеке. В iOS с месячной подпиской App отдельно
+ * открывает три бесплатные сказки. Решение о Pro — в decideAccess (billing.ts);
  * здесь только сбор трёх источников:
  *   1. RevenueCat (ответ App Store) — основной;
  *   2. запись на сервере Bookser от вебхука RevenueCat — её нельзя подделать

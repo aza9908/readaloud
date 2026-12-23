@@ -16,6 +16,7 @@ interface ReadingEvents {
   /** Unverified streaming words never enter transcript(). */
   hint?: (text: string, final: boolean, time: number) => void;
   resetHint?: () => void;
+  connection?: (state: "offline" | "slow" | null) => void;
   retrying?: () => boolean;
   transcript: (text: string, final: boolean, stablePartial?: boolean, attempt?: ReadingAttempt) => boolean | void;
   failed: (message: string, fallback?: boolean) => void;
@@ -42,6 +43,7 @@ interface ReadingSession {
   looks: number;
   active: number;
   retries: number;
+  retryTimer?: number;
 }
 
 function freshSession(): ReadingSession {
@@ -65,7 +67,24 @@ interface Capture {
   /** Includes the warm-up and any old look still decoding during a page change. */
   requests: Set<AbortController>;
   retryAt: number;
+  limited?: boolean;
+  offline?: boolean;
+  offlineTimer?: number;
+  unwatch?: () => void;
   inputPaused?: boolean;
+}
+
+// The request includes async session lookup and response parsing. An abort
+// must free its slot even if the network stack never settles the promise.
+async function untilAborted<T>(request: Promise<T>, signal: AbortSignal) {
+  let cancel: () => void;
+  const aborted = new Promise<never>((_, reject) => {
+    cancel = () => reject(signal.reason ?? new Error("Request cancelled"));
+    signal.addEventListener("abort", cancel);
+    if (signal.aborted) cancel();
+  });
+  try { return await Promise.race([request, aborted]); }
+  finally { signal.removeEventListener("abort", cancel!); }
 }
 
 async function loadInputWorklet(context: AudioContext) {
@@ -83,12 +102,59 @@ export class ServerReading {
 
   get canPrompt() {
     const run = this.capture;
-    return !run || (!run.inputPaused && !run.session.active && run.audio.canPrompt);
+    return !run || (!run.offline && !run.inputPaused && !run.session.active && run.audio.canPrompt);
+  }
+
+  // Optional live hints send a second, continuous PCM stream. Give the
+  // verified requests the entire uplink for the rest of a slow capture.
+  private limitUpload(run: Capture) {
+    if (run.limited) return;
+    run.limited = true;
+    run.hints?.stop();
+    run.hints = undefined;
+    run.events.resetHint?.();
+  }
+
+  private watchConnection(run: Capture) {
+    const connection = (navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }).connection;
+    run.limited = connection?.saveData || ["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
+    const offline = () => {
+      if (this.capture !== run || run.offline) return;
+      run.offline = true;
+      this.limitUpload(run);
+      run.events.connection?.("offline");
+      run.session.sent = undefined;
+      for (const request of run.requests) request.abort();
+      // Preserve only the pending phrase in memory through a brief handoff.
+      // Do not record offline or leave the microphone running indefinitely.
+      run.offlineTimer = window.setTimeout(() => {
+        if (this.capture !== run || !run.offline) return;
+        this.stop();
+        run.events.failed("Распознавание прервалось. Проверь связь и продолжи с выделенного слова.");
+      }, 6000);
+    };
+    const online = () => {
+      if (this.capture !== run || !run.offline) return;
+      run.offline = false;
+      window.clearTimeout(run.offlineTimer);
+      run.events.connection?.(null);
+      this.sendReady(run, run.events);
+    };
+    window.addEventListener?.("offline", offline);
+    window.addEventListener?.("online", online);
+    run.unwatch = () => {
+      window.removeEventListener?.("offline", offline);
+      window.removeEventListener?.("online", online);
+      window.clearTimeout(run.offlineTimer);
+    };
+    if (navigator.onLine === false) offline();
   }
 
   private beginHints(run: Capture, joiningSpeech = false) {
     const { events } = run;
-    if (!events.hint || run.inputPaused || !run.stream) return;
+    if (run.limited || !events.hint || run.inputPaused || !run.stream) return;
     run.quietFrames = run.voicedAfterDrop = 0;
     events.resetHint?.();
     const start = run.audio.tracker.clock;
@@ -112,7 +178,9 @@ export class ServerReading {
     if (!this.capture) return false;
     // A new page/seek gets its own PCM chain and decoder slot. Keep Retry-After
     // on the capture so resetting cannot bypass a server's backpressure.
+    window.clearTimeout(this.capture.session.retryTimer);
     this.capture.session = freshSession();
+    if (!this.capture.offline) this.capture.events.connection?.(null);
     this.capture.hintRecoveryUsed = false;
     this.capture.audio.reset();
     this.capture.hints?.stop();
@@ -126,6 +194,21 @@ export class ServerReading {
     this.capture.inputPaused = paused;
     if (paused) this.resetReading();
     else this.beginHints(this.capture);
+  }
+
+  private warmup(run: Capture) {
+    // Open TLS and check sign-in while the microphone starts. An empty
+    // window is never decoded and must not compete with speech for long.
+    const started = performance.now();
+    const warm = new AbortController();
+    run.requests.add(warm);
+    const timer = window.setTimeout(() => warm.abort(), 2500);
+    const expect = expectedWords(run.events.expected?.() ?? [], this.language);
+    void untilAborted(transcribeReading(this.language, {
+      session: run.session.id, prevLength: 0, keep: 0, pcm: "", ...(expect.length ? { expect } : {}),
+    }, warm.signal), warm.signal).then(() => {
+      if (this.capture === run && !run.limited) run.audio.noteWarmup((performance.now() - started) / 1000);
+    }).catch(() => {}).finally(() => { window.clearTimeout(timer); run.requests.delete(warm); });
   }
 
   async start(events: ReadingEvents) {
@@ -149,17 +232,8 @@ export class ServerReading {
     };
     let voiceReported = false;
     this.capture = run;
-    // Open the connection (TLS, sign-in check, CORS preflight) while the microphone starts, so the
-    // first look at the child's first word does not pay for it. An empty window is never decoded.
-    const warmStarted = performance.now();
-    const warm = new AbortController();
-    run.requests.add(warm);
-    const warmTimer = window.setTimeout(() => warm.abort(), 9000);
-    const expect = expectedWords(events.expected?.() ?? [], this.language);
-    void transcribeReading(this.language, { session: run.session.id, prevLength: 0, keep: 0, pcm: "", ...(expect.length ? { expect } : {}) },
-      warm.signal).then(() => {
-        if (this.capture === run) run.audio.noteWarmup((performance.now() - warmStarted) / 1000);
-      }).catch(() => {}).finally(() => { window.clearTimeout(warmTimer); run.requests.delete(warm); });
+    this.watchConnection(run);
+    if (!run.offline) this.warmup(run);
     const current = () => this.capture === run;
     const fail = (message: string) => { if (current()) events.failed(message); };
     try {
@@ -194,7 +268,7 @@ export class ServerReading {
           window.clearTimeout(run.inputTimer);
           run.inputTimer = undefined;
         }
-        if (run.inputPaused) return;
+        if (run.inputPaused || run.offline) return;
         if (!run.audio.push(samples)) {
           fail("Связь замедлилась. Продолжи с выделенного слова.");
           return;
@@ -254,8 +328,9 @@ export class ServerReading {
   private sendReady(run: Capture, events: ReadingEvents) {
     // The server allows two looks per family. A stale request can drain while
     // the new page starts, but rapid seeks must never queue a third decode.
-    if (run.requests.size >= 2 || run.session.active >= run.audio.looksAllowed || performance.now() < run.retryAt) return;
-    const snapshot = run.audio.snapshot();
+    if (this.capture !== run || run.inputPaused || run.offline || run.session.retryTimer !== undefined ||
+        run.requests.size >= 2 || run.session.active >= (run.limited ? 1 : run.audio.looksAllowed) || performance.now() < run.retryAt) return;
+    const snapshot = run.audio.snapshot(!run.limited);
     if (snapshot) void this.send(run, events, snapshot);
   }
 
@@ -266,11 +341,18 @@ export class ServerReading {
     session.active++;
     const controller = new AbortController();
     run.requests.add(controller);
-    // The optional look must yield its slot before the normal decode, even if
-    // the connection hangs. Leave the usual timeout in place for real attempts.
-    const timer = window.setTimeout(() => controller.abort(), snapshot.openingBudgetMs ?? 9000);
+    // WebKit may not report link type or a Wi-Fi to cellular handoff.
+    // Measure the actual request and leave more time for a large upload.
+    const slowTimer = snapshot.opening ? undefined : window.setTimeout(() => {
+      if (!current() || run.offline) return;
+      this.limitUpload(run);
+      events.connection?.("slow");
+    }, 1200);
+    const deadline = 3500 + Math.min(4500, 650 * snapshot.samples.length / run.context.sampleRate);
+    const timer = window.setTimeout(() => controller.abort(), snapshot.openingBudgetMs ?? deadline);
     let sentId: number | undefined;
-    let accepted = false;
+    let nextReady = false;
+    let awaitingResponse = false;
     try {
       const expect = expectedWords(events.expected?.() ?? [], this.language);
       const ask = (full: boolean) => {
@@ -286,48 +368,68 @@ export class ServerReading {
         const id = ++session.looks;
         sentId = id;
         session.sent = { utterance: snapshot.utterance, offset: snapshot.offset, length, id };
-        return transcribeReading(this.language, {
+        awaitingResponse = true;
+        return untilAborted(transcribeReading(this.language, {
           session: session.id, id, ...(keep ? { prevId: sent!.id } : {}), prevLength: keep ? sent!.length : 0, keep,
           pcm: pcm16Base64(pcm), ...(expect.length ? { expect } : {}),
-        }, controller.signal);
+        }, controller.signal), controller.signal);
       };
       let result;
       try { result = await ask(false); }
       catch (error) {
         if (!current()) return;
         // The server no longer holds the previous window (restart, another tab): send it whole.
-        if ((error as { code?: string } | null)?.code !== "resend") throw error;
+        if (controller.signal.aborted || (error as { code?: string } | null)?.code !== "resend") throw error;
         result = await ask(true);
       }
       if (!current()) return;
+      if (controller.signal.aborted) throw new Error("Request cancelled");
+      awaitingResponse = false;
       session.retries = 0;
+      events.connection?.(null);
       run.audio.accept(snapshot, result, (performance.now() - started) / 1000, events.transcript);
-      accepted = true;
+      nextReady = true;
     } catch (error) {
       if (!current()) return;
       run.audio.release(snapshot);
       // The server may not hold this window: the next look goes whole.
       if (session.sent?.id === sentId) session.sent = undefined;
-      if (snapshot.opening && controller.signal.aborted) return;
-      const { code, retryAfterMs } = (error ?? {}) as { code?: string; retryAfterMs?: number };
-      if ((code === "busy" || code === "unavailable") && session.retries < 3) {
-        // Backpressure: wait as long as the server asks (with jitter, so a class does not return at once);
-        // after three refusals the hook reconnects once, then reads on the device.
-        const wait = Math.max(350 * 2 ** session.retries++, retryAfterMs ?? 0);
-        run.retryAt = performance.now() + wait * (retryAfterMs ? 1 + Math.random() * 0.2 : 1);
+      if (run.offline) return;
+      const { code, name, retryAfterMs } = (error ?? {}) as { code?: string; name?: string; retryAfterMs?: number };
+      const interrupted = awaitingResponse && (controller.signal.aborted ||
+        (!code && (name === "TypeError" || name === "NetworkError" || name === "AbortError")));
+      if (interrupted && snapshot.opening) {
+        this.limitUpload(run);
+        nextReady = true;
+        return;
+      }
+      if ((interrupted || code === "busy" || code === "unavailable") && session.retries < 3) {
+        // Keep the same microphone and pending utterance. A fresh full
+        // window repairs an interrupted delta chain without replaying credit.
+        this.limitUpload(run);
+        events.connection?.("slow");
+        const wait = Math.max(interrupted ? [180, 700, 2000][session.retries] : 350 * 2 ** session.retries, retryAfterMs ?? 0);
+        session.retries++;
+        const delay = wait * (retryAfterMs ? 1 + Math.random() * 0.2 : 1);
+        if (!interrupted) run.retryAt = performance.now() + delay;
+        session.retryTimer = window.setTimeout(() => {
+          session.retryTimer = undefined;
+          if (current()) this.sendReady(run, events);
+        }, delay);
       } else {
         events.failed(code === "unauthenticated" ? "Обнови страницу, чтобы продолжить чтение." :
           code === "resource-exhausted" ? "Время распознавания на этот месяц закончилось." :
           "Распознавание прервалось. Проверь связь и продолжи с выделенного слова.",
-        code !== "unauthenticated" && code !== "resource-exhausted" && code !== "busy");
+        !interrupted && !retryAfterMs && code !== "unauthenticated" && code !== "resource-exhausted" && code !== "busy");
       }
     } finally {
       window.clearTimeout(timer);
+      window.clearTimeout(slowTimer);
       session.active--;
       run.requests.delete(controller);
       // The next window may already be ready. Free this slot before checking
       // so a successful reply need not wait for the next microphone callback.
-      if (accepted && current() && !run.inputPaused) this.sendReady(run, events);
+      if (nextReady && current()) this.sendReady(run, events);
     }
   }
 
@@ -346,6 +448,8 @@ export class ServerReading {
     const run = this.capture;
     this.capture = undefined;
     if (!run) return;
+    run.unwatch?.();
+    window.clearTimeout(run.session.retryTimer);
     run.hints?.stop();
     for (const request of run.requests) request.abort();
     run.audio.reset();
