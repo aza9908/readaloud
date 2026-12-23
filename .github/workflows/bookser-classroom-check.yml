@@ -13,7 +13,7 @@ concurrency:
 jobs:
   archive:
     if: github.repository == 'aza9908/readaloud'
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -31,7 +31,12 @@ jobs:
           unset TEAM_ID SKIP_WEB CHECK_ONLY GOOGLE_SERVICE_INFO
           export OUT="$RUNNER_TEMP/bookser-classroom"
           export BUILD_NUMBER="$(awk '/CURRENT_PROJECT_VERSION =/ { gsub(/;/,"",$3); print $3; exit }' ios/App/App.xcodeproj/project.pbxproj)"
+          # This separate Intel pool still compiles a device archive for arm64.
+          XCODE="$(ls -d /Applications/Xcode_26*.app | grep -E '/Xcode_26(\.[0-9]+)*\.app$' | sort -V | tail -1)"
+          export DEVELOPER_DIR="$XCODE/Contents/Developer"
           xcodebuild -version
+          SDK="$(xcrun --sdk iphoneos --show-sdk-version)"
+          test "${SDK%%.*}" -ge 26
           sh scripts/ios-archive.sh
           test -f "$OUT/Bookser.xcarchive/Info.plist"
           test ! -e "$OUT/Bookser.xcarchive/Products/Applications/App.app/GoogleService-Info.plist"
