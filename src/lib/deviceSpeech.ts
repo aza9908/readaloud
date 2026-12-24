@@ -1,5 +1,6 @@
 import { LocalReadingHints, installedModel } from "./localReadingHints";
-import { assetOrigin, isNativeApp } from "./platform";
+import { BookLanguage, bundledModel, packPath } from "./bundledSpeech";
+import { assetOrigin, isIOSApp, isNativeApp } from "./platform";
 import type { KaldiRecognizer, Model } from "vosk-browser";
 import workletUrl from "./readerMicrophone.worklet.js?worker&url";
 import { MIN_WORD_CONFIDENCE, UNKNOWN_WORD } from "./verifiedReading";
@@ -22,7 +23,7 @@ export function speechLanguage(tag: string): Language {
 
 export { dictationDownloadMB };
 
-export const languageDownloadMB = (lang: string) => models[speechLanguage(lang)].megabytes;
+export const languageDownloadMB = (lang: string) => isIOSApp ? 0 : models[speechLanguage(lang)].megabytes;
 
 interface Callbacks {
   stage: (stage: "model" | "microphone") => void;
@@ -59,28 +60,29 @@ function loadingWorker(model: Model): Worker {
   return (model as unknown as { worker: Worker }).worker;
 }
 
-const modelURL = (language: Language) => {
-  const spec = models[language];
-  return new URL("/assets/speech/" + spec.model + "-" + spec.sha256.slice(0, 12) + ".vosk", assetOrigin).href;
-};
+const modelURL = (language: Language) => new URL(packPath(language), assetOrigin).href;
+export const hasBundledSpeech = isIOSApp;
 let compactLoaded = false;
 
 export function cachedReadingHints(language: Language, rate: number, hint: (text: string, final: boolean, time: number) => void) {
-  // Web: don't download even the JS decoder on a limited link. Native
-  // bundles ship it locally. Both require a previously installed model.
-  if ((!isNativeApp && !compactLoaded) || !deviceSpeechAvailable()) return;
+  // On the web only an already loaded decoder and an installed model qualify.
+  if (isIOSApp || (!isNativeApp && !compactLoaded) || !deviceSpeechAvailable()) return;
   return new LocalReadingHints(rate, async signal => {
     if (!await installedModel(modelURL(language)) || signal.aborted) return;
     return loadModel(language, signal, true);
   }, hint);
 }
 
+function loadModel(language: Language, signal: AbortSignal, cacheOnly = false): Promise<Model> {
+  if (isIOSApp) return bundledModel(language, signal, openModel);
+  return openModel((cacheOnly ? "bookser-cache:" : "") + modelURL(language), signal, cacheOnly);
+}
+
 // The upstream convenience promise only handles successful worker messages.
-async function loadModel(language: Language, signal: AbortSignal, cacheOnly = false): Promise<Model> {
+async function openModel(source: string, signal: AbortSignal, cacheOnly = false): Promise<Model> {
   const { Model } = await import("vosk-browser");
   if (signal.aborted) throw aborted();
-  // Cache-only URLs cannot fall back to an HTTP download if storage was evicted.
-  const model = new Model((cacheOnly ? "bookser-cache:" : "") + modelURL(language), -1);
+  const model = new Model(source, -1);
   const worker = loadingWorker(model);
   return new Promise((resolve, reject) => {
     function finish(error?: Error) {
@@ -92,9 +94,9 @@ async function loadModel(language: Language, signal: AbortSignal, cacheOnly = fa
       if (error) { worker.terminate(); reject(error); } else { compactLoaded = true; resolve(model); }
     }
     const cancel = () => finish(aborted());
-    const failed = () => finish(new Error("Не удалось загрузить язык. Проверь соединение и запусти чтение на устройстве ещё раз."));
+    const failed = () => finish(new Error(isIOSApp ? "Не удалось запустить чтение на устройстве." : "Не удалось загрузить язык. Проверь соединение и запусти чтение на устройстве ещё раз."));
     const loaded = () => model.ready ? finish() : failed();
-    const timeout = window.setTimeout(failed, cacheOnly ? 6500 : 150000);
+    const timeout = window.setTimeout(failed, isIOSApp ? 12000 : cacheOnly ? 6500 : 150000);
     signal.addEventListener("abort", cancel, { once: true });
     model.addEventListener("load", loaded);
     model.addEventListener("error", failed);
@@ -116,7 +118,23 @@ export class DeviceSpeech {
   private capture?: Capture;
   private prepared?: AudioContext;
 
-  constructor(private language: Language) {}
+  private bundle?: BookLanguage;
+
+  constructor(private language: Language) {
+    if (isIOSApp) this.bundle = new BookLanguage(language, loadModel);
+  }
+
+  warmLanguage() {
+    // Purely local preparation. Never starts an audio context or microphone.
+    void this.bundle?.get().catch(() => {});
+  }
+
+  bundledHints(rate: number, hint: (text: string, final: boolean, time: number) => void,
+    unavailable: () => void) {
+    const bundle = this.bundle;
+    if (!bundle) return;
+    return new LocalReadingHints(rate, () => bundle.get(), hint, { unavailable });
+  }
 
   /** Unlock local audio during the original microphone tap, in case the browser service goes silent later. */
   prepare() {
@@ -157,7 +175,7 @@ export class DeviceSpeech {
     void context.resume().catch(() => {});
     let failure: "permission" | "microphone" | "model" | "activation" = "model";
     try {
-      const neuralLanguage = !compact && this.language !== "en" ? this.language : null;
+      const neuralLanguage = !this.bundle && !compact && this.language !== "en" ? this.language : null;
       if (neuralLanguage) {
         events.size?.(neuralLanguage === "ru" ? russianDownloadMB : dictationDownloadMB);
         this.model?.terminate(); this.model = undefined;
@@ -178,8 +196,10 @@ export class DeviceSpeech {
       if (!run.neural && !this.model) {
         events.size?.(languageDownloadMB(this.language));
         events.stage("model");
-        const model = await loadModel(this.language, run.controller.signal);
-        if (!current()) { model.terminate(); return; }
+        const model = this.bundle ? await this.bundle.get().catch(() => {
+          throw new Error("Не удалось запустить чтение на устройстве.");
+        }) : await loadModel(this.language, run.controller.signal);
+        if (!current()) { if (!this.bundle) model.terminate(); return; }
         this.model = model;
       }
       if (!current()) return;
@@ -359,7 +379,8 @@ export class DeviceSpeech {
 
   dispose() {
     this.stop();
-    this.model?.terminate();
+    if (this.bundle) this.bundle.dispose();
+    else this.model?.terminate();
     this.model = undefined;
     this.neural?.dispose(); this.neural = undefined;
   }

@@ -18,7 +18,7 @@ import type { GuideAudio, SubscribeVoiceLevel, VoiceOutcome } from "@/hooks/useG
 import { ShyraqAvatar } from "./ShyraqAvatar";
 import { RECORDING_COPY } from "@/lib/readerCopy";
 import { retellFeedback } from "../../server/retellGrade.mjs";
-import { languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
+import { hasBundledSpeech, languageDownloadMB, type DeviceSpeech } from "@/lib/deviceSpeech";
 import { useRecordedPhrase } from "@/hooks/useRecordedPhrase";
 import { useSpeechCapture, type SpeechEngine } from "@/hooks/useSpeechCapture";
 import { SPEECH_LANG_TAGS, type Language } from "@/lib/types";
@@ -26,6 +26,7 @@ import { PHRASE_SECONDS, SPEECH_SERVICE_ENABLED, transcribePhrase } from "@/lib/
 
 const COPY = {
   ru: {
+    localModel: "Готовим микрофон…", localError: "Не удалось запустить распознавание. Попробуй ещё раз.",
     model: "Загрузка языка",
     microphoneStage: "Включаю микрофон…",
     activation: "Микрофону нужно ещё одно нажатие. Нажми кнопку записи, чтобы начать.",
@@ -69,6 +70,7 @@ const COPY = {
     unsupported: "Распознавание недоступно. Можно написать пересказ.",
   },
   kk: {
+    localModel: "Микрофон дайындалуда…", localError: "Дауысты тану іске қосылмады. Қайталап көр.",
     model: "Тіл үлгісі жүктеліп жатыр",
     microphoneStage: "Микрофон қосылып жатыр…",
     activation: "Микрофонды қосу үшін жазу түймесін тағы бір рет бас.",
@@ -112,6 +114,7 @@ const COPY = {
     unsupported: "Бұл браузерде сөзді тану мүмкін емес. Жауабыңды жазуға болады.",
   },
   en: {
+    localModel: "Getting ready to listen…", localError: "Speech recognition could not start. Please try again.",
     model: "Downloading language",
     microphoneStage: "Opening the microphone…",
     activation: "Tap the recording button once more to turn on the microphone.",
@@ -242,7 +245,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, guideL
   const supported = serverVoice ? !!voiceProfile : speech.supported;
   const status = serverVoice ? (clip.stage === "requesting" ? c.microphoneStage
     : clip.stage === "recording" ? c.listening : clip.stage === "transcribing" ? c.finishing : "")
-    : speech.stage === "model" ? c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
+    : speech.stage === "model" ? hasBundledSpeech ? c.localModel : c.model + " (" + (speech.downloadMB ?? languageDownloadMB(language)) + " MB)…"
     : speech.stage === "microphone" ? c.microphoneStage : speech.stage === "listening" ? speech.waiting ? (speech.heardInput ? c.unclear : c.waiting) : speech.heardInput ? c.hearing : c.listening
     : speech.stage === "finishing" ? c.finishing : "";
 
@@ -278,7 +281,7 @@ export function RetellDialog({ open, device, engine, chunkText, language, guideL
             {status && <p role="status" className="text-center text-sm font-bold">{status}</p>}
             {voiceError && written === null && <p role="alert" className="text-center text-sm">{voiceError}</p>}
             {speech.problem && written === null && <p role="alert" className="text-center text-sm">
-              {speech.problem === "model" ? c.modelError : c[speech.problem]}
+              {speech.problem === "model" ? (hasBundledSpeech ? c.localError : c.modelError) : c[speech.problem]}
             </p>}
             <div className="retell-actions">
               {serverVoice ? <>

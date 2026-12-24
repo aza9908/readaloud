@@ -1150,7 +1150,7 @@ function ReadingSessionPage({ freeReading, school }: { freeReading: boolean; sch
           )}
 
           {reader.isListening && reader.useDevice && <button className="reader-bookmark" onClick={reader.useDevice}>{ui.deviceSwitch}</button>}
-          {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
+          {reader.deviceStage === "model" && reader.deviceDownloadMB > 0 && <p className="reader-compatibility" role="status">
             {ui.deviceDownload(reader.deviceDownloadMB)}
           </p>}
           {liveNotice && <p className="reader-live-hint" role="status">{liveNotice}</p>}

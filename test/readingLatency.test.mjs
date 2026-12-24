@@ -107,7 +107,7 @@ async function liveReader(t, frame, platform = {}) {
   const client = new module.exports.ServerReading(platform.language ?? "ru");
   t.after(() => client.stop());
   await client.start({
-    frame, hint: platform.hint, localHints: platform.localHints, resetHint: platform.resetHint, connection: platform.status, ready() {}, failed: message => failures.push(message),
+    frame, hint: platform.hint, preferLocalHints: platform.preferLocalHints, localHints: platform.localHints, resetHint: platform.resetHint, connection: platform.status, ready() {}, failed: message => failures.push(message),
     retrying: platform.retrying, transcript: platform.transcript ?? (text => heard.push(text)), tentative: words => heard.push(words.join(" ")),
   });
   const speak = (seconds, loud) => feed({ push: block => processor.onaudioprocess({ inputBuffer: { getChannelData: () => block } }) }, seconds, loud);
@@ -1392,4 +1392,62 @@ test("an absent language or a failing cache cannot block verified 3G speech", as
   await settle();
   assert.ok(heard.includes("сказка"));
   assert.deepEqual(failures, []);
+});
+
+test("iOS uses packaged speech from the first sample on an unknown link, including across a slow response", async t => {
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const display = [], channels = [], states = [];
+  let sockets = 0;
+  const {client, speak, calls, heard, failures} = await liveReader(t, undefined, {
+    language:"kk", preferLocalHints:true, hint: text => display.push(text), status: state => states.push(state),
+    Stream: class { start(){ sockets++; } stop(){} push(){} },
+    localHints(_, rate, report, unavailable) {
+      const local = { report, unavailable, count:0, push() { this.count++; }, stop() { this.ended = true; } };
+      channels.push(local);
+      return local;
+    },
+  });
+  speak(.24);
+  assert.equal(channels[0].count, 12);
+  channels[0].report("кітап", false, .24);
+  speak(.5, false);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1250);
+  assert.equal(states.at(-1), "slow");
+  channels[0].report("кітап оқы", false, .74);
+  assert.equal(channels.length, 1);
+  assert.deepEqual(display, ["кітап", "кітап оқы"]);
+  assert.deepEqual(heard, []);
+  channels[0].unavailable();
+  assert.equal(sockets, 0);
+  calls[0].resolve(answer(["кітап", .04]));
+  await settle();
+  assert.ok(heard.includes("кітап"));
+  assert.ok(!heard.includes("кітап оқы"));
+  assert.deepEqual(failures, []);
+  client.stop();
+});
+
+test("a missing bundled decoder restores the original live hints only on an unrestricted link", async t => {
+  const shown = [];
+  let fail, local, remote, sockets = 0;
+  const {speak} = await liveReader(t, undefined, {
+    preferLocalHints:true, hint: text => shown.push(text),
+    Stream: class {
+      constructor(_lang, _rate, report) { remote = report; }
+      start() { sockets++; }
+      stop() {} push() {}
+    },
+    localHints(_lang, _rate, report, unavailable) {
+      fail = unavailable; local = report;
+      return {push(){}, stop(){}};
+    },
+  });
+  assert.equal(sockets, 0);
+  speak(.06);
+  fail(); fail();
+  local("old", false, .06);
+  remote("new", false, .08);
+  assert.equal(sockets, 1);
+  assert.deepEqual(shown, ["new"]);
 });

@@ -11,7 +11,10 @@ import tar from "tar-stream";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const models = JSON.parse(await readFile(join(root, "src/lib/deviceSpeechModels.json"), "utf8"));
 const cache = join(root, ".cache/bookser-device-speech");
-const out = join(root, "public/assets/speech");
+// The native build runs after Vite. Work only on its disposable copy, so
+// previously prepared web dictation packs stay available to the website.
+const ios = process.argv.includes("--ios");
+const out = join(root, ios ? "dist" : "public", "assets/speech");
 await Promise.all([mkdir(cache, { recursive: true }), mkdir(out, { recursive: true })]);
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 
@@ -71,4 +74,9 @@ for (const { model, sha256 } of Object.values(models)) {
   }
 }
 
-await import("./prepare-kazakh-dictation.mjs");
+if (ios) {
+  const { finishIOSSpeech } = await import("./ios-speech.mjs");
+  await finishIOSSpeech(out, models);
+} else {
+  await import("./prepare-kazakh-dictation.mjs");
+}

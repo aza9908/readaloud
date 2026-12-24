@@ -4,7 +4,6 @@ import { useLocation } from "wouter";
 import { ProviderButtons } from "@/components/ProviderButtons";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import type { useLocalAuth } from "@/hooks/useLocalAuth";
-import { freeStoryLink } from "@/lib/freeReading";
 import { WelcomeHeader } from "@/components/WelcomeHeader";
 import { FirstStory } from "@/components/FirstStory";
 import book from "@/assets/objects/book.webp";
@@ -18,7 +17,7 @@ const pictures = { home: book, student: satchel, teacher: globe };
 const copy = {
   ru: {
     start: "С чего начнём?", hint: "Выбери, как хочешь читать сегодня.",
-    home: ["Читать дома", "Сказка без регистрации"],
+    home: ["Читать дома", "К сказкам без регистрации"],
     student: ["Я ученик", "Войти по коду от учителя"],
     teacher: ["Я учитель", "Открыть кабинет учителя"],
     account: "Уже есть аккаунт?", login: "Войти", replay: "Посмотреть вступление",
@@ -31,7 +30,7 @@ const copy = {
   },
   kk: {
     start: "Неден бастаймыз?", hint: "Бүгін қалай оқығың келеді?",
-    home: ["Үйде оқу", "Аккаунтсыз ертегі оқып көру"],
+    home: ["Үйде оқу", "Аккаунтсыз ертегілерге өту"],
     student: ["Мен оқушымын", "Мұғалім берген кодпен кіру"],
     teacher: ["Мен мұғаліммін", "Мұғалім кабинетін ашу"],
     account: "Аккаунтыңыз бар ма?", login: "Кіру", replay: "Кіріспені көру",
@@ -44,7 +43,7 @@ const copy = {
   },
   en: {
     start: "Where shall we start?", hint: "Choose how you’d like to read today.",
-    home: ["Read at home", "Try a story without signing in"],
+    home: ["Read at home", "See stories without signing in"],
     student: ["I’m a student", "Join with a code from my teacher"],
     teacher: ["I’m a teacher", "Open my teacher dashboard"],
     account: "Already have an account?", login: "Sign in", replay: "Watch the introduction",
@@ -87,7 +86,7 @@ export default function ReadingStart({ auth, replay }: Props) {
   const guestLabel = auth.busy ? c.busy : auth.loading ? c.wait : undefined;
 
   if (step === "home") return <FirstStory language={language} setLanguage={setLanguage} replay={replay}
-    onAccount={() => setStep("start")} onRead={id => guest(freeStoryLink(id, false))}
+    onAccount={() => setStep("start")} onContinue={() => guest("/library")}
     busy={guestBusy} accountBusy={auth.busy} error={auth.error} />;
 
   return <main className="bs-start" ref={main} lang={language} aria-labelledby="bs-question">
@@ -100,8 +99,8 @@ export default function ReadingStart({ auth, replay }: Props) {
           <h1 id="bs-question" tabIndex={-1}>{c.start}</h1>
           <p className="bs-hint">{c.hint}</p>
           <div className="bs-paths">
-            {paths.map(path => <button key={path} data-open={path} type="button" disabled={auth.busy}
-              onClick={() => setStep(path)}>
+            {paths.map(path => <button key={path} data-open={path} type="button" disabled={path === "home" ? guestBusy : auth.busy}
+              onClick={() => path === "home" ? guest("/library") : setStep(path)}>
               <img alt="" src={pictures[path]} width="90" height="90" />
               <span><strong>{c[path][0]}</strong><span>{c[path][1]}</span></span>
               <ChevronRight size={20} aria-hidden />

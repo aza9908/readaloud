@@ -11,6 +11,6 @@ export const isNativeApp = Capacitor.isNativePlatform();
 
 export const isIOSApp = isNativeApp && Capacitor.getPlatform() === "ios";
 
-/** Страница приложения лежит в самом приложении, а данные и модели речи — на сервере. */
+/** Страница приложения лежит в самом приложении, данные приходят с сервера. Встроенные модели iOS открываются из локального пакета. */
 export const serverOrigin = isNativeApp ? bookserOrigin : "";
 export const assetOrigin = isNativeApp ? bookserOrigin : globalThis.location?.origin ?? "";

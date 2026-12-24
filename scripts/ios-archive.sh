@@ -50,7 +50,8 @@ fi
 if [ -z "${SKIP_WEB:-}" ]; then
   log "check continuous reading and unspoken pronouns"
   node --import tsx --test test/englishReading.test.mjs test/readingMotion.test.mjs test/verifiedReading.test.mjs \
-    test/billing.test.mjs test/iosSubscription.test.mjs test/storeKitMonthly.test.mjs \
+    test/billing.test.mjs test/iosSubscription.test.mjs test/iosSpeech.test.mjs test/storeKitMonthly.test.mjs \
+    test/bundledSpeech.test.mjs test/localReadingHints.test.mjs test/voskCsp.test.mjs \
     test/readingStart.test.mjs test/localAuth.test.mjs test/signInProviders.test.mjs \
     test/freeReading.test.mjs test/readingLatency.test.mjs test/classPlans.test.mjs \
     test/classroomClient.test.mjs test/skinPractice.test.mjs
@@ -85,5 +86,16 @@ else
   codesign --verify --deep --strict "$APP"
   codesign -d --entitlements - "$APP" 2>/dev/null | grep -q applesignin || { echo "entitlements missing from the archive" >&2; exit 1; }
 fi
+
+# Also run for the standalone pre-synced Xcode project (SKIP_WEB=1).
+log "check bundled reading models in the archived app"
+MODELS="$ARCHIVE/Products/Applications/App.app/public/assets/speech"
+diff -qr ios/App/App/public/assets/speech "$MODELS"
+(
+  cd "$MODELS"
+  set -- *.vosk
+  test "$#" -eq 3 && test -s VOSK-LICENSE.txt || { echo "Incomplete iOS speech bundle" >&2; exit 1; }
+  shasum -a 256 -c SHA256SUMS
+)
 
 log "done: $ARCHIVE"

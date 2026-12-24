@@ -15,7 +15,8 @@ interface ReadingEvents {
   ready: () => void;
   /** Unverified streaming words never enter transcript(). */
   hint?: (text: string, final: boolean, time: number) => void;
-  localHints?: (language: Language, rate: number, hint: NonNullable<ReadingEvents["hint"]>) => LocalHints | undefined;
+  preferLocalHints?: boolean;
+  localHints?: (language: Language, rate: number, hint: NonNullable<ReadingEvents["hint"]>, unavailable: () => void) => LocalHints | undefined;
   resetHint?: () => void;
   connection?: (state: "offline" | "slow" | null) => void;
   retrying?: () => boolean;
@@ -65,6 +66,7 @@ interface Capture {
   events: ReadingEvents;
   hints?: ReadingStream;
   local?: LocalHints;
+  localFailed?: boolean;
   hintRecoveryUsed?: boolean;
   quietFrames?: number;
   voicedAfterDrop?: number;
@@ -132,6 +134,9 @@ export class ServerReading {
   private limitUpload(run: Capture) {
     if (run.limited) return;
     run.limited = true;
+    // Don't reset a working on-device transcript when the first HTTP
+    // timeout confirms a slow network. Only the upload cadence changes.
+    if (run.local) return;
     run.hints?.stop();
     run.hints = undefined;
     run.events.resetHint?.();
@@ -140,12 +145,20 @@ export class ServerReading {
 
   private startLocal(run: Capture) {
     const { events } = run;
-    if (run.local || run.offline || run.inputPaused || run.muted || !events.hint || !events.localHints) return;
+    if (run.local || run.localFailed || run.offline || run.inputPaused || run.muted || !events.hint || !events.localHints) return;
     try {
       const local = events.localHints(this.language, run.context.sampleRate, (text, final, time) => {
         if (this.capture === run && local && run.local === local && !run.inputPaused && !run.offline && !run.muted && !events.retrying?.()) {
           events.hint?.(text, final, time);
         }
+      }, () => {
+        if (this.capture !== run || !local || run.local !== local) return;
+        run.localFailed = true;
+        run.local = undefined;
+        events.resetHint?.();
+        // Fall back to the original preview stream only if the link can
+        // sustain it. The primary requests have never been interrupted.
+        if (run.stream && !run.limited) this.beginHints(run, run.audio.tracker.clock > .12);
       });
       run.local = local;
     } catch { /* The main stream remains authoritative without a cached decoder. */ }
@@ -194,7 +207,10 @@ export class ServerReading {
 
   private beginHints(run: Capture, joiningSpeech = false) {
     const { events } = run;
-    if (run.limited) { this.startLocal(run); return; }
+    if (run.limited || events.preferLocalHints) {
+      this.startLocal(run);
+      if (run.local || run.limited) return;
+    }
     if (!events.hint || run.inputPaused || run.muted || !run.stream) return;
     run.quietFrames = run.voicedAfterDrop = 0;
     events.resetHint?.();
@@ -284,7 +300,7 @@ export class ServerReading {
     this.capture = run;
     this.watchConnection(run);
     if (!run.offline) this.warmup(run);
-    if (run.limited) this.startLocal(run);
+    if (run.limited || events.preferLocalHints) this.startLocal(run);
     const current = () => this.capture === run;
     const fail = (message: string) => this.fail(run, message);
     try {

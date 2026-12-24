@@ -1,7 +1,7 @@
 // Сборка iOS-приложения: сайт Bookser с сервером в Казахстане → cap sync.
 // --test-store подставляет ключ RevenueCat Test Store только для этой сборки.
 import { readdirSync, rmSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { loadEnv } from "vite";
 
 // VITE_APPLE_SIGN_IN: в приложении есть вход через Google, поэтому по правилу 4.8 App Store
@@ -32,10 +32,10 @@ function run(...args) {
   }
 }
 
-// Не npm run build: prebuild скачивает модели речи, а приложение берёт их с сервера.
+// Для iOS нужны только три компактные модели. Полный prebuild сайта готовит и диктовку.
 run("tsc", "--noEmit");
 run("vite", "build");
-rmSync("dist/assets/speech", { recursive: true, force: true });
+execFileSync(process.execPath, ["scripts/prepare-device-speech.mjs", "--ios"], { stdio: "inherit", env });
 // iOS keeps the HEVC originals and a 1080p H.264 fallback. Only the web player asks for 720p.
 for (const f of readdirSync("dist/shyrak")) {
   // Only the complete film is played. The four source cuts stay in the repository.
@@ -45,3 +45,5 @@ for (const f of readdirSync("dist/shyrak")) {
 // (src/lib/libraryHd.ts, useLibraryHd), в бандле только 960 px.
 rmSync("dist/library-hd", { recursive: true, force: true });
 run("cap", "sync", "ios");
+// Catch an incomplete Capacitor copy before opening Xcode, even outside CI.
+execFileSync("diff", ["-qr", "dist/assets/speech", "ios/App/App/public/assets/speech"], { stdio: "inherit" });

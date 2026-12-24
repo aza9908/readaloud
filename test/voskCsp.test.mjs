@@ -82,3 +82,26 @@ test("a cache-only hint never downloads or writes, even if storage is evicted du
   assert.deepEqual(syncs, [true, true, true, false]);
   assert.equal(downloaded, 1);
 });
+
+test("the iOS worker accepts only in-memory pack URLs and never mounts IndexedDB", async () => {
+  const script = worker(voskCsp().transform(source,id).code)
+    .replace("new RecognizerWorker();", "self.worker = new RecognizerWorker();")
+    .replace("=> LoadVosk()", "=> Promise.resolve(self.mock)");
+  const extracted = [];
+  const location = {href:"blob:null/test"};
+  const mock = {
+    SetLogLevel() {},
+    FS: {mkdir(){}, mount:assert.fail},
+    syncFilesystem:assert.fail,
+    downloadAndExtract(url) { extracted.push(url); },
+    Model: class {},
+  };
+  const context = createContext({
+    location, self:{ location, mock, addEventListener() {} }, console, atob, btoa,
+    setTimeout, clearTimeout, importScripts() {}, TextDecoder, TextEncoder, URL,
+  }, {codeGeneration:{strings:false,wasm:true}});
+  const recognizer = runInContext(script + ";self.worker", context);
+  assert.equal(await recognizer.load("bookser-bundle:blob:null/bookser-model"), true);
+  await assert.rejects(recognizer.load("bookser-bundle:https://example.invalid/remote"), /in-memory/);
+  assert.deepEqual(extracted, ["blob:null/bookser-model"]);
+});

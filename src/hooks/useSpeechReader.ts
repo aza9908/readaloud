@@ -22,7 +22,7 @@ import { paintWordMark, ReadingMistakes, savedWordMarks, type WordDecision } fro
 import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cachedReadingHints, DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
+import { cachedReadingHints, hasBundledSpeech, DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { canRecordWave } from "@/lib/recordWave";
 import { EXPECTED_WORDS } from "@/lib/expectedWords";
 import { ServerReading } from "@/lib/serverReading";
@@ -135,10 +135,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   verifiedRef.current = onWordsVerified;
   const [speechError, setSpeechError] = useState<string | null>(null);
   const language = speechLanguage(lang);
-  const supportsDevice = language !== "kk" && deviceSpeechAvailable();
+  const bundled = hasBundledSpeech && liveHints;
+  const supportsDevice = (language !== "kk" || bundled) && deviceSpeechAvailable();
   const device = useMemo(() => supportsDevice ? new DeviceSpeech(language) : null, [supportsDevice, language]);
   const server = useMemo(() => serverEnabled && canRecordWave() ? new ServerReading(language) : null, [serverEnabled, language]);
-  const isSupported = !!server || (language !== "kk" && (supportsDevice || !!localRecognitionConstructor()));
+  const isSupported = !!server || supportsDevice || (language !== "kk" && !!localRecognitionConstructor());
+  const warmBook = bundled && words.length > 0;
+  useEffect(() => {
+    if (warmBook) device?.warmLanguage();
+  }, [device, warmBook]);
   const [engine, setEngine] = useState<SpeechReaderApi["engine"]>("browser");
   const [deviceDownloadMB, setDeviceDownloadMB] = useState(0);
   const [deviceStage, setDeviceStage] = useState<"model" | "microphone" | null>(null);
@@ -608,7 +613,12 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           const from = Math.max(0, cursor - 1);
           return Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => alignerRef.current.wordAt(from + i));
         },
-        localHints: liveHints ? cachedReadingHints : undefined,
+        // iOS may not expose the connection type at all. Start on-device
+        // evidence from the first sample, independently of upload speed.
+        preferLocalHints: !!device && bundled,
+        localHints: !liveHints ? undefined : device && bundled
+          ? (_, rate, hint, unavailable) => device.bundledHints(rate, hint, unavailable)
+          : cachedReadingHints,
         resetHint: () => focusRef.current.resetStream(),
         hint: !liveHints ? undefined : (text, final, time) => {
           if (!active || !wantListeningRef.current || !listeningRef.current || guideSpeakingRef.current) return;
@@ -622,8 +632,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         },
         failed: (message, canFallback) => {
           if (!active || !wantListeningRef.current) return;
-          // A network hiccup: reconnect to the server once. Falling back to the on-device model
-          // meant downloading the book's language (hundreds of MB) in the middle of reading.
+          // Keep the existing verifier recovery policy independent of local hints.
           if (canFallback && !fellBackFromServer) {
             fellBackFromServer = true;
             server.stop();
@@ -800,13 +809,13 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
         rec.onspeechstart = rec.onstart = rec.onresult = rec.onend = rec.onerror = null;
         try { rec.stop(); } catch { /* Already stopped. */ }
       }
-      device?.dispose();
       server?.stop();
+      device?.dispose();
       guideSpeakingRef.current = false;
       pauseInputRef.current = null;
       stalledNativeRef.current = endRef.current = beginRef.current = null;
     };
-  }, [lang, language, supportsDevice, device, server, liveHints, followCursor, aimFocus, showHeard, showNucleus, showTick, showLevel]);
+  }, [lang, language, supportsDevice, device, server, bundled, liveHints, followCursor, aimFocus, showHeard, showNucleus, showTick, showLevel]);
 
   const start = useCallback(() => { beginRef.current?.(); }, []);
   const pauseForGuide = useCallback((paused: boolean) => pauseInputRef.current?.(paused), []);

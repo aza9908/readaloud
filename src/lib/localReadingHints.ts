@@ -44,14 +44,15 @@ export class LocalReadingHints {
   private started = false;
 
   constructor(private rate: number, load: (signal: AbortSignal) => Promise<Model | undefined>,
-    private hint: (text: string, final: boolean, time: number) => void) {
+    private hint: (text: string, final: boolean, time: number) => void,
+    private borrowed?: { unavailable: () => void }) {
     this.packet = new Float32Array(Math.max(1, Math.round(rate * .06)));
     void load(this.controller.signal).then(model => {
-      if (!model) { this.stop(); return; }
-      if (this.controller.signal.aborted) { model.terminate(); return; }
+      if (!model) { this.fail(); return; }
+      if (this.controller.signal.aborted) { if (!this.borrowed) model.terminate(); return; }
       this.model = model;
       const decoder = this.decoder = new model.KaldiRecognizer(rate);
-      decoder.on("error", () => this.stop());
+      decoder.on("error", () => this.fail());
       decoder.on("partialresult", message => {
         if (message.event === "partialresult") this.receive(message.result.partial, false);
       });
@@ -65,13 +66,13 @@ export class LocalReadingHints {
         decoder.acceptWaveformFloat(this.prefix.subarray(0, this.buffered), rate);
         this.clearPrefix();
       }
-    }).catch(() => this.stop());
+    }).catch(() => this.fail());
   }
 
   private receive(text: string, final: boolean) {
     if (!this.decoder) return;
     const sample = this.sent.shift();
-    if (!sample || performance.now() - sample.wall > 430) { this.stop(); return; }
+    if (!sample || performance.now() - sample.wall > 430) { this.fail(); return; }
     const safe = this.stable.accept(text.trim(), final, sample.time);
     if (safe === undefined) return;
     text = safe;
@@ -119,15 +120,22 @@ export class LocalReadingHints {
       if (this.filled < this.packet.length) break;
       this.filled = 0;
       // Never replay a worker backlog. Drop this optional path instead.
-      if (this.sent.length >= 7) { this.stop(); return; }
+      if (this.sent.length >= 7) { this.fail(); return; }
       this.sent.push({ time: time - (samples.length - i) / this.rate, wall: performance.now() });
       try { decoder.acceptWaveformFloat(this.packet, this.rate); }
-      catch { this.stop(); return; }
+      catch { this.fail(); return; }
     }
+  }
+
+  private fail() {
+    if (this.controller.signal.aborted) return;
+    this.stop();
+    this.borrowed?.unavailable();
   }
 
   stop() {
     this.controller.abort();
+    const decoder = this.decoder;
     this.decoder = undefined;
     this.sent.length = this.filled = 0;
     this.packet.fill(0);
@@ -135,7 +143,7 @@ export class LocalReadingHints {
     this.stable = new StableHint();
     const model = this.model;
     this.model = undefined;
-    try { model?.terminate(); } catch { /* An already closed worker must not interrupt capture. */ }
+    try { if (this.borrowed) decoder?.remove(); else model?.terminate(); } catch { /* An already closed worker must not interrupt capture. */ }
   }
 }
 

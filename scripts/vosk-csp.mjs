@@ -55,18 +55,30 @@ function staticBindings(worker) {
   // The hint channel is strictly cache-only. Even if storage is evicted
   // between the IDB check and worker startup it must not fetch a language.
   replace('const storagePath = "/vosk";', 'const modelPath =', `
+    const bundled = modelUrl.startsWith("bookser-bundle:");
+    if (bundled) {
+      modelUrl = modelUrl.slice("bookser-bundle:".length);
+      if (!modelUrl.startsWith("blob:")) throw Error("Expected an in-memory app asset");
+    }
     const cacheOnly = modelUrl.startsWith("bookser-cache:");
     if (cacheOnly) modelUrl = modelUrl.slice("bookser-cache:".length);
     const storagePath = "/vosk";
   `);
+  // Native assets are already installed. Avoid hydrating unrelated web
+  // models from IndexedDB, or persisting another copy of the archive.
+  replace('this.Vosk.FS.mount(this.Vosk.IDBFS', 'return this.Vosk.syncFilesystem(true);', `
+    if (bundled) return;
+    this.Vosk.FS.mount(this.Vosk.IDBFS, {}, storagePath);
+  `);
   replace('// TODO parse Url', 'const fullModelUrl =', `
+    if (bundled) return this.Vosk.downloadAndExtract(modelUrl, modelPath);
     if (cacheOnly) {
       const fs = this.Vosk.FS;
       if (!fs.isFile(fs.stat(modelPath + "/extracted.ok").mode)) throw Error("Model not installed");
       return;
     }
   `);
-  replace('return this.Vosk.syncFilesystem(false);', '})', 'if (!cacheOnly) return this.Vosk.syncFilesystem(false);');
+  replace('return this.Vosk.syncFilesystem(false);', '})', 'if (!bundled && !cacheOnly) return this.Vosk.syncFilesystem(false);');
   return worker;
 }
 
