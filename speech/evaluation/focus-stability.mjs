@@ -1,4 +1,11 @@
 // node --import tsx speech/evaluation/focus-stability.mjs [--clips] [--backend] [--json] [--check] [--fast|--steady] [--motion]
+// --mobile=1200 isolates the three library passages (three reading speeds,
+// simulated RTT in milliseconds, 12 s to drain late responses). --limited
+// uses the mobile client cadence without the optional opening request.
+// Add --recordings [--cached] to --backend --motion --steady --limited --mobile=1200
+// for a short replay of our three fluent FLEURS fixtures. --cached includes
+// recorded compact recognizer updates, assuming a ready model. The primary
+// server is simulated in both cases. Does not measure device startup or LTE.
 // Paired replay: copy this file into both checkouts and run the same command.
 // Also try --backend in the new checkout (requires speech dependencies) to
 // measure agreement on live windows. By default replay legacy responses.
@@ -22,6 +29,16 @@ import { VerifiedReadingCursor } from "../../src/lib/verifiedReading.ts";
 // default still reports internal revisions, including on older checkouts.
 const Motion = process.argv.includes("--motion") ? (await import("../../src/lib/readingMotion.ts")).ReadingMotion : null;
 const RATE = 16000;
+const mobile = process.argv.find(arg => arg.startsWith("--mobile="))?.slice(9);
+const limited = process.argv.includes("--limited");
+if (mobile !== undefined && (!/^[1-9]\d*$/u.test(mobile) || Number(mobile) > 2500 || !Motion)) {
+  throw Error("Use --motion --mobile=1 to --mobile=2500");
+}
+const recordings = process.argv.includes("--recordings");
+const cached = process.argv.includes("--cached");
+if ((cached && !recordings) || (recordings && (!limited || !mobile || !process.argv.includes("--backend"))))
+  throw Error("Use --backend --motion --steady --limited --mobile=1200 --recordings [--cached]");
+const StableHint = cached ? (await import("../../src/lib/localReadingHints.ts")).StableHint : null;
 const agreement = process.argv.includes("--backend") ? (await import("../reading-agreement.js")).readingResult : undefined;
 const stories = {
   ru: ["кот шёл по тропе и нашёл дом под большой сосной", "1112121122", "птица"],
@@ -53,7 +70,7 @@ function synthetic(language, speed, scenario) {
     time = end + 0.035;
     if (i === count) break;
   }
-  const samples = new Float32Array(Math.ceil((time + 3) * RATE));
+  const samples = new Float32Array(Math.ceil((time + (mobile ? 12 : 3)) * RATE));
   for (const { start, end, peaks } of heard) {
     const interval = (end - start) / peaks;
     for (let i = Math.ceil(start * RATE); i < end * RATE; i++) {
@@ -100,14 +117,31 @@ function decode(snapshot, heard) {
   return { text: tokens.join(""), tokens, timestamps };
 }
 
+// See test/fixtures/device-speech/README.md for source recordings and licenses.
+// Frozen Vosk 0.0.8 output on 960-sample blocks: changes in cumulative text
+// and final word alignments. End times are estimates, not human labels.
+// The extra Russian audio beyond the six words is not part of the page.
+function recording(language) {
+  const {page, bounds, frames} = JSON.parse(readFileSync(new URL("./mobile-clips.json", import.meta.url), "utf8"))[language];
+  const pcm = readFileSync(new URL(`../../test/fixtures/device-speech/fluent-${language}.s16`, import.meta.url));
+  const samples = new Float32Array(pcm.length / 2 + RATE * 12);
+  for (let i = 0; i < pcm.length / 2; i++) samples[i] = pcm.readInt16LE(2*i) / 32768;
+  const words = page.split(" ");
+  const heard = bounds.map(([from, to], i) => ({
+    text: words[i].toLowerCase().replace(/[.,]/gu, ""), start: from / 1000, end: to / 1000,
+  }));
+  return { words, heard, samples, count: words.length, frames };
+}
+
 function replay(language, scenario, fixture, network) {
   const { words, heard, samples, count } = fixture;
   const cursor = new VerifiedReadingCursor(), focus = new ReadingFocus(cursor);
-  cursor.setPage(words);
+  cursor.setPage(words, 0, limited ? language : undefined);
   focus.setPage(words, language);
   const passed = [], verified = [], premature = new Set(), unseen = new Set(), credited = new Map();
   let time = 0, shown = 0, snaps = 0, back = 0, maxAhead = 0, maxUnseen = 0;
-  const marker = Motion && new Motion();
+  const marker = Motion && new Motion(mobile ? focus.auditor : undefined);
+  if (mobile) marker.reset(0, words);
   const BLOCK = marker ? (language === "ru" && focus.stepInterval ? RATE / 100 : 128) : 341;
   let lastStep = -Infinity;
   function observe() {
@@ -169,7 +203,8 @@ function replay(language, scenario, fixture, network) {
     focus.heard([], true);
     observe();
   } else {
-    const audio = new ReadingAudio(RATE);
+    const audio = limited ? new ReadingAudio(RATE, language === "en" ? undefined : () => cursor.awaitingRetry, true, language)
+      : new ReadingAudio(RATE);
     audio.onTentative = (tail, settle, timing) => focus.heard(tail, settle, timing);
     if (process.argv.includes("--fast") || process.argv.includes("--steady")) {
       focus.predict.setTiming(process.argv.includes("--fast") ? "fast" : "steady");
@@ -177,10 +212,22 @@ function replay(language, scenario, fixture, network) {
     }
     audio.tracker.onNucleus = n => focus.nucleus(n);
     audio.onBlock = t => focus.tick(t);
+    const guard = fixture.frames && StableHint ? new StableHint() : undefined;
+    let localAt = 60, localChange = 0, lastPartial = "";
     let pending, previous, rewrite = scenario === "rewrite";
     for (let i = 0; i < samples.length; i += BLOCK) {
       time = (i + BLOCK) / RATE;
       audio.push(samples.subarray(i, i + BLOCK));
+      // One block of delivery lag. Repeated hypotheses advance the
+      // stability check, never the verifier. No future audio is used.
+      while (guard && localChange < fixture.frames.length && localAt + 60 <= time * 1000) {
+        const [at, text, final = false] = fixture.frames[localChange];
+        const changed = at === localAt;
+        if (changed) { localChange++; lastPartial = text; }
+        const hint = guard.accept(lastPartial, changed && final, localAt / 1000);
+        if (hint !== undefined) focus.streamHint(hint, changed && final, localAt / 1000);
+        localAt += 60;
+      }
       if (pending && pending.due <= time) {
         const { snapshot, delay } = pending;
         const end = snapshot.utterance.start / RATE + snapshot.end;
@@ -208,13 +255,13 @@ function replay(language, scenario, fixture, network) {
       }
       observe();
       if (!pending) {
-        const snapshot = audio.snapshot();
+        const snapshot = audio.snapshot(!limited);
         if (!snapshot) continue;
         const delay = network + 0.11 * snapshot.samples.length / RATE;
         pending = { snapshot, delay, due: time + delay };
       }
     }
-    if (pending || audio.snapshot()) throw Error("Replay ended with unfinished audio");
+    if (pending || audio.snapshot(!limited)) throw Error("Replay ended with unfinished audio");
     if (rewrite) throw Error("Did not reach scripted CTC revision");
   }
   // A late final can leave verified words waiting for their next paint.
@@ -251,7 +298,12 @@ function summarize(language, scenario, trials) {
 
 const rows = [];
 for (const language of Object.keys(stories)) {
-  for (const scenario of ["clean", "library", "bursts", "stall", "rewrite", "browserClean", "browser", "guide"]) {
+  if (recordings) {
+    const clip = recording(language);
+    rows.push(summarize(language, "fluent", [replay(language, "fluent", clip, Number(mobile)/1000)]));
+    continue;
+  }
+  for (const scenario of mobile ? ["library"] : ["clean", "library", "bursts", "stall", "rewrite", "browserClean", "browser", "guide"]) {
     const trials = [];
     if (scenario === "guide") {
       if (language === "en" || !process.argv.includes("--clips")) continue;
@@ -261,7 +313,7 @@ for (const language of Object.keys(stories)) {
     } else {
       for (const speed of [0.23, 0.34, 0.49]) {
         const fixture = synthetic(language, speed, scenario);
-        for (const network of [0.08, 0.18, 0.35]) trials.push(replay(language, scenario, fixture, network));
+        for (const network of mobile ? [Number(mobile)/1000] : [0.08, 0.18, 0.35]) trials.push(replay(language, scenario, fixture, network));
       }
     }
     rows.push(summarize(language, scenario, trials));

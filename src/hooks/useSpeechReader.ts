@@ -22,7 +22,7 @@ import { paintWordMark, ReadingMistakes, savedWordMarks, type WordDecision } fro
 import { revealWord } from "@/lib/readerViewport";
 import { isProfane } from "../../server/profanity.mjs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
+import { cachedReadingHints, DeviceSpeech, deviceSpeechAvailable, speechLanguage } from "@/lib/deviceSpeech";
 import { canRecordWave } from "@/lib/recordWave";
 import { EXPECTED_WORDS } from "@/lib/expectedWords";
 import { ServerReading } from "@/lib/serverReading";
@@ -608,6 +608,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           const from = Math.max(0, cursor - 1);
           return Array.from({ length: EXPECTED_WORDS + 1 }, (_, i) => alignerRef.current.wordAt(from + i));
         },
+        localHints: liveHints ? cachedReadingHints : undefined,
         resetHint: () => focusRef.current.resetStream(),
         hint: !liveHints ? undefined : (text, final, time) => {
           if (!active || !wantListeningRef.current || !listeningRef.current || guideSpeakingRef.current) return;

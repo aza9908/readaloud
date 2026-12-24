@@ -17,6 +17,8 @@ export interface HeardTiming {
   ends?: number[];
   /** Initial tail words repeated on overlapping audio. Zero means no agreement yet. */
   stableTail?: number;
+  /** Measured turnaround for this window, omitted if its boundary was lost. */
+  responseSeconds?: number;
   /** First short look. Can only display a matching prefix, never block or count for credit. */
   opening?: boolean;
   /** The phrase's verified words were refused by the cursor (a word heard wrong at the cursor). */
@@ -366,6 +368,11 @@ export class ReadingFocus {
     }
     this.aligned = count >= 3 && timing?.starts && timing.ends && !this.cursor.awaitingRetry
       ? this.alignedPassage(spoken.slice(0,count), timing.starts, timing.ends) : 0;
+    if (count && timing?.starts && timing.ends && timing.responseSeconds !== undefined &&
+        Number.isFinite(timing.responseSeconds) && timing.responseSeconds >= .55 &&
+        !this.cursor.awaitingRetry && this.disputed < 0 && !this.predict.paused) {
+      this.aligned = Math.max(this.aligned, this.delayedPrefix(spoken, count, timing.starts, timing.ends, timing.base));
+    }
     if (count && timing?.ends) {
       if (clock && (this.disputed >= 0 || this.predict.paused) && clock.continuous(this.predict.now)) {
         this.rejoin = this.repeatRun(spoken, timing.ends);
@@ -377,6 +384,35 @@ export class ReadingFocus {
       else if (this.disputed >= 0 || this.predict.paused) clock.cancel();
     }
     return this.show();
+  }
+
+  // An already spoken prefix may arrive after the child's voice changed
+  // or paused. The live tempo guard is for guessing future boundaries, not
+  // for replaying this recording. Use literal matches with their own vowel.
+  // Never adjust the verifier, prediction anchors or the end of the page.
+  private delayedPrefix(tokens: string[], count: number, starts: number[], ends: number[], base = 0) {
+    const at = this.cursor.cursor, now = this.predict.now;
+    const key = (s: string) => s.normalize("NFC").toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+    const limit = Math.min(count, this.supported - at, this.cursor.length - 1 - at);
+    let steps = 0;
+    for (let i = 0; i < limit; i++) {
+      const word = key(tokens[i]), start = starts[i], end = ends[i];
+      const previous = i ? ends[i - 1] : base;
+      // The decoder can timestamp a one-letter word as a single
+      // 40 ms frame at its release. Its vowel must still be AFTER the
+      // preceding word and BEFORE the next one. Never extend to the right.
+      const short = word.length === 1 && Math.abs(end - start - .04) < .001 &&
+        i + 1 < tokens.length && starts[i + 1] >= end && (i > 0 || base > 0);
+      const from = short ? Math.max(previous + .04, end - .32) : start;
+      if (!word || tokens[i] === UNKNOWN_WORD || word !== key(this.cursor.wordAt(at + i)) ||
+          (i && word === key(tokens[i - 1])) || !(start >= previous && end - from >= .12) ||
+          now - end < .4 || now - end > 5 || !this.predict.voicedInside(from, end)) break;
+      // A final-looking word can be a clipped stem. Only cross it with
+      // subsequent speech, not merely because the request took a long time.
+      if (!this.predict.voicedInside(end + .10, end + .75)) break;
+      steps++;
+    }
+    return at + steps;
   }
 
   // A late HTTP answer can arrive in a pause, after the live clock

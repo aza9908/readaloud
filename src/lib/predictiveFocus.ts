@@ -142,6 +142,12 @@ export class PredictiveFocus {
   get index() { return this.predicted; }
   syllablesOf(index: number) { return this.syllables[index] ?? 0; }
 
+  /** A delayed transcript needs its own acoustic evidence in each
+   * non-overlapping word interval. No tolerance into the next vowel. */
+  voicedInside(start: number, end: number) {
+    return this.nuclei.some(({ peak }) => peak >= start && peak < end);
+  }
+
   /** Independent support for a short word whose CTC output spans only one or two frames. */
   voicedNear(start: number, end: number, leftMargin = 0.08) {
     return this.nuclei.some(({ peak }) => peak >= start - leftMargin && peak <= end + 0.08);

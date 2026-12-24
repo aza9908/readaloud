@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { voskCsp } from "./scripts/vosk-csp.mjs";
 import path from "path";
 import { prepareIntro } from "./scripts/shyrak-media/prepare-intro.mjs";
 
@@ -9,7 +10,7 @@ const BUILD_ID = new Date().toISOString().slice(0, 16).replace("T", " ");
 
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
-  plugins: [react()],
+  plugins: [voskCsp(), react()],
   resolve: { alias: [
     // Only native distribution builds select StoreKit. The web and the explicit
     // RevenueCat Test Store retain their original purchase implementation.

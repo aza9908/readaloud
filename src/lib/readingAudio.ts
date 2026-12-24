@@ -506,6 +506,7 @@ export class ReadingAudio {
       starts: update.tailTimes!.map(([from]) => start + from),
       ends: update.tailTimes!.map(([, to]) => start + to),
       stableTail: update.stableTail,
+      responseSeconds: update.lostBoundary ? undefined : seconds,
     } : undefined);
     if (!accepted) return;
     item.reading.closed = update.verified!;
