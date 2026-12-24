@@ -43,7 +43,7 @@
   width: 100%; max-width: 1000px; margin: auto; padding-block: 10px; display: grid;
   justify-items: center; align-items: center; gap: clamp(5px, 1.5svh, 18px);
 }
-.fs-scene { position: relative; width: min(60vw, 26svh, 250px); aspect-ratio: 1 / 1.1; }
+.fs-scene { position: relative; width: min(60vw, 26svh, 250px); aspect-ratio: 1 / 1.1; margin-bottom: clamp(22px, 3.8svh, 38px); }
 .fs-night .fs-character.sh-shelf-mascot {
   display: block; position: absolute; width: 78%; height: auto; left: 11%; top: -4%;
 }
@@ -109,7 +109,7 @@
       url(/shyrak/intro-1.webp) 54% center / cover;
   }
   .fs-guide { grid-template-columns: 1fr 1.17fr; column-gap: 4%; }
-  .fs-scene { width: min(100%, 57svh, 380px); }
+  .fs-scene { width: min(100%, 57svh, 380px); margin-bottom: 0; }
 }
 @media (max-height: 540px) and (min-width: 540px) {
   .fs-guide { grid-template-columns: .75fr 1.25fr; gap: 2%; }
