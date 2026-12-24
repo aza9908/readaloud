@@ -5,6 +5,9 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { FREE_BOOK_IDS, freeDestination, FREE_COPY, freeStoryLink, afterReaderSelection } from "../src/lib/freeReading.ts";
+import { gateCopy } from "../src/lib/parentCopy.ts";
+import { PARENT_COPY } from "../src/lib/parentDashboardCopy.ts";
+import { SUBSCRIPTION_COPY } from "../src/lib/subscriptionCopy.ts";
 
 const all = JSON.parse(readFileSync("src/lib/libraryBooks.json", "utf8"));
 const libraryShelf = all.map(book => ({
@@ -112,7 +115,26 @@ function render(path, options = {}) {
     user: { uid: "family", isAnonymous: true }, access: "locked", env: { VITE_IOS_STOREKIT_MONTHLY: "1" }, ...options };
   const location = new URL(path, "https://localhost");
   const mod = { exports: {} };
-  instantiate(mod, createRequire(import.meta.url), fixture, { location }, location);
+  const require = createRequire(import.meta.url);
+  // Fire a real button handler during the server render. React renders the new
+  // state again, so this exercises the menu without a DOM or a store account.
+  const taps = [...(options.taps ?? [])];
+  function load(id) {
+    if (id !== "react/jsx-runtime" || !taps.length) return require(id);
+    const runtime = require(id);
+    const interact = create => (tag, props, key) => {
+      if (tag === "button" && !props.disabled && taps.length) {
+        const children = [].concat(props.children);
+        if (props["aria-label"] === taps[0] || children.some(node => node?.props?.children === taps[0])) {
+          taps.shift();
+          props.onClick();
+        }
+      }
+      return create(tag, props, key);
+    };
+    return { ...runtime, jsx: interact(runtime.jsx), jsxs: interact(runtime.jsxs) };
+  }
+  instantiate(mod, load, fixture, { location }, location);
   return mod.exports.render();
 }
 
@@ -159,14 +181,33 @@ test("new and shared families can pick a free book before choosing their reader"
   }
 });
 
-test("only the unlocked parent area shows plans and restore after deliberate navigation", async () => {
+test("entering the parent PIN opens family controls, not the offer, even during a StoreKit outage", async () => {
   assert.match(await render("/pro?profile=abc"), /pin-dashboard/);
   assert.doesNotMatch(await render("/pro"), /Bookser Pro/);
   assert.match(await render("/pro", { consent: false, unlocked: true }), /parent-consent/);
-  const approved = await render("/pro", { unlocked: true });
-  assert.match(approved, /Bookser Pro/);
-  assert.match(approved, /Восстановить покупки/);
-  assert.ok(approved.includes(FREE_COPY.ru.start));
+  const billing = /Bookser Pro|тариф|оплат|покупк|подписк|төлем|сатып алу|жазылым|subscription|payment|purchase|₸/i;
+  for (const [language, choice] of [["ru", "Полная библиотека и восстановление доступа"],
+    ["kk", "Толық кітапхана және қолжетімділікті қалпына келтіру"], ["en", "Explore the full library or restore access"]]) {
+    const pin = gateCopy[language];
+    assert.doesNotMatch([pin.createWhy, pin.why, pin.purpose.review, pin.purpose.dashboard].join(" "), billing);
+    for (const access of ["locked", "unreachable"]) {
+      const approved = await render("/pro", { unlocked: true, language, access });
+      assert.doesNotMatch(approved, billing);
+      assert.ok(approved.includes(PARENT_COPY[language].dashboard));
+      assert.ok(approved.includes(PARENT_COPY[language].deleteAccount));
+      assert.ok(approved.includes(choice));
+      assert.ok(approved.includes('href="/credits"'));
+      assert.ok(!approved.includes(SUBSCRIPTION_COPY[language].headline));
+      if (access === "unreachable") assert.ok(approved.includes(SUBSCRIPTION_COPY[language].retry));
+    }
+    const details = await render("/pro", { unlocked: true, language, taps: [choice] });
+    assert.match(details, /Bookser Pro/);
+    const c = SUBSCRIPTION_COPY[language];
+    for (const text of [c.restore, c.select, c.headline]) assert.ok(details.includes(text));
+    const back = await render("/pro", { unlocked: true, language, taps: [choice, c.back] });
+    assert.ok(back.includes(choice));
+    assert.doesNotMatch(back, billing);
+  }
 });
 
 test("a free reader sees all three stories and only those, with their language first", async () => {

@@ -51,6 +51,7 @@ if [ -z "${SKIP_WEB:-}" ]; then
   log "check continuous reading and unspoken pronouns"
   node --import tsx --test test/englishReading.test.mjs test/readingMotion.test.mjs test/verifiedReading.test.mjs \
     test/billing.test.mjs test/iosSubscription.test.mjs test/storeKitMonthly.test.mjs \
+    test/readingStart.test.mjs test/localAuth.test.mjs test/signInProviders.test.mjs \
     test/freeReading.test.mjs test/readingLatency.test.mjs test/classPlans.test.mjs \
     test/classroomClient.test.mjs test/skinPractice.test.mjs
   node --test server/test/classroom.test.mjs server/test/classroomBilling.test.mjs

@@ -15,15 +15,20 @@ export function markIntroSeen() {
 
 /** Only a fresh launch at the app's front door. Do not cover an auth return,
  * a shared book, a migration from the old site or an explicit navigation. */
-export function startWithIntro({ protocol, hostname, pathname, search, hash }: Pick<Location, "protocol" | "hostname" | "pathname" | "search" | "hash">) {
+export function isFrontDoor({ protocol, hostname, pathname, search, hash }: Pick<Location, "protocol" | "hostname" | "pathname" | "search" | "hash">) {
   const localIndex = protocol === "capacitor:" && hostname === "localhost" && pathname === "/index.html";
   if ((pathname !== "/" && !localIndex) || hash || hostname === oldBookserHost) return false;
   for (const key of new URLSearchParams(search).keys()) {
     if (!["lang", "__bookser", "gclid", "fbclid"].includes(key) && !key.startsWith("utm_")) return false;
   }
-  if (get("bookser.onboarding") === "off" || get(filmKey) === filmVersion) return false;
+  if (get("bookser.onboarding") === "off") return false;
+  try { return !sessionStorage.getItem("bookser.google-redirect"); } catch { return true; }
+}
+
+export function startWithIntro(location: Parameters<typeof isFrontDoor>[0]) {
+  if (!isFrontDoor(location) || get(filmKey) === filmVersion) return false;
   try {
-    return sessionStorage.getItem(filmKey) !== filmVersion && !sessionStorage.getItem("bookser.google-redirect");
+    return sessionStorage.getItem(filmKey) !== filmVersion;
   } catch { return true; }
 }
 

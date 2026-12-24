@@ -11,7 +11,7 @@ const ru = {
   loadFailed: "Не удалось проверить код. Проверьте интернет.",
   retry: "Повторить",
   createTitle: "Придумайте родительский код",
-  createWhy: "Четыре цифры, которые знаете только вы. Код защищает награды, оплату и настройки.",
+  createWhy: "Выберите четыре цифры, которые знаете только вы. Этот код открывает раздел для взрослых.",
   resetTitle: "Придумайте новый код",
   confirmTitle: "Повторите код",
   confirmHint: "Введите те же цифры ещё раз",
@@ -59,7 +59,7 @@ const ru = {
   faceHint: "Можно не набирать код: телефон узнает вас по лицу или отпечатку. Код останется запасным.",
   faceOn: "Открывать по Face ID",
   faceUse: "Открыть по Face ID",
-  why: "Код защищает награды, оплату и настройки от самого ребёнка.",
+  why: "С этим кодом только вы сможете менять семейные настройки.",
 };
 
 type GateCopy = typeof ru;
@@ -69,7 +69,7 @@ const kk: GateCopy = {
   loadFailed: "Кодты тексеру мүмкін болмады. Интернетті тексеріңіз.",
   retry: "Қайталау",
   createTitle: "Ата-ана кодын ойлап табыңыз",
-  createWhy: "Тек сіз білетін төрт сан. Код марапаттарды, төлемді және баптауларды қорғайды.",
+  createWhy: "Өзіңіз ғана білетін төрт цифрды таңдаңыз. Бұл код ересектерге арналған бөлімді ашады.",
   resetTitle: "Жаңа код ойлап табыңыз",
   confirmTitle: "Кодты қайталаңыз",
   confirmHint: "Сол сандарды тағы бір рет енгізіңіз",
@@ -117,7 +117,7 @@ const kk: GateCopy = {
   faceHint: "Кодты термей-ақ қоюға болады: телефон сізді бетіңізден немесе саусақ ізіңізден таниды. Код қосалқы болып қалады.",
   faceOn: "Face ID арқылы ашу",
   faceUse: "Face ID арқылы ашу",
-  why: "Код марапаттарды, төлемді және баптауларды баладан қорғайды.",
+  why: "Бұл кодпен отбасы баптауларын тек сіз өзгерте аласыз.",
 };
 
 const en: GateCopy = {
@@ -125,7 +125,7 @@ const en: GateCopy = {
   loadFailed: "Could not check the code. Please check your connection.",
   retry: "Try again",
   createTitle: "Create a parent code",
-  createWhy: "Four digits only you know. The code protects rewards, payments and settings.",
+  createWhy: "Choose four digits only you know. This PIN opens the area for adults.",
   resetTitle: "Create a new code",
   confirmTitle: "Repeat the code",
   confirmHint: "Enter the same digits once more",
@@ -173,7 +173,7 @@ const en: GateCopy = {
   faceHint: "Skip typing the code: the phone recognises your face or fingerprint. The code stays as a backup.",
   faceOn: "Open with Face ID",
   faceUse: "Open with Face ID",
-  why: "The code keeps rewards, payments and settings safe from the child.",
+  why: "Your PIN keeps family settings private.",
 };
 
 export const gateCopy = { ru, kk, en } as const;

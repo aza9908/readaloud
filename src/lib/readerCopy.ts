@@ -341,6 +341,14 @@ export function engineText(language: Language, text: string | null | undefined):
   return ENGINE_GENERAL[language];
 }
 
+/** A retry already has a guide button. A network interruption still needs a visible explanation. */
+export function liveReadingNotice(language: Language, reader: {
+  isListening: boolean; issue: object | null; connectionHint: string | null; listeningHint: string | null;
+}): string | null {
+  if (!reader.isListening) return null;
+  return engineText(language, reader.connectionHint ?? (reader.issue ? null : reader.listeningHint));
+}
+
 /** Every table above, for the completeness test. */
 export const READER_TABLES = {
   READER_COPY, LOAD_COPY, RECORDING_COPY, GUIDE_PANEL_COPY, PAGE_REWARDS_COPY, WORD_HELP_COPY, PRONUNCIATION_COPY, GUIDE_SETTINGS_COPY,

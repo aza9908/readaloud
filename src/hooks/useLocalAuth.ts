@@ -218,11 +218,16 @@ async function login(provider: AccountProvider = "google", onAccountOpened?: () 
   }
 }
 
-async function loginAsGuest() {
+async function loginAsGuest(onGuestOpened?: () => void) {
   if (state.loading || state.busy) return;
   update({ error: null, busy: true });
-  try { update(await changeSession("auth/guest", {})); }
-  catch { update({ error: "guest" }); }
+  try {
+    const session = await changeSession("auth/guest", {});
+    if (!session.user) { update({ error: "guest" }); return; }
+    update(session);
+    // A concurrent sign-in can return an existing family instead. Never route it as a student.
+    if (session.user.isAnonymous) onGuestOpened?.();
+  } catch { update({ error: "guest" }); }
   finally { update({ busy: false }); }
 }
 

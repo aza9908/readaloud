@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState, type ReactNode } from "react";
-import { ShieldCheck } from "lucide-react";
+import { BookOpen, Mic, Sparkles, Users, PlayCircle } from "lucide-react";
 import { CLASS_ENTRY } from "@/lib/classEntry";
-import { LANGUAGES } from "@/lib/types";
+import { WelcomeHeader } from "./WelcomeHeader";
 import { useGuidePreferences } from "@/hooks/useGuidePreferences";
 import { BACKGROUND_GRACE_MS } from "@/lib/parentGate";
 import { beginReview, endReview } from "@/lib/reviewSession";
@@ -10,13 +10,13 @@ import { useParentAccess } from "./ParentAccess";
 
 const copy = {
   ru: {
-    title: "Родителям перед чтением",
+    title: "Перед чтением",
     limit: "Bookser сохранит профиль, имя, прогресс и монеты. Для рейтинга лучше выбрать псевдоним.",
     audio: "При чтении вслух и разговоре сервер Bookser распознаёт голос. Для озвучивания текст может передаваться в ElevenLabs. Не называйте в разговоре адрес или телефон.",
     ai: "Приложение проверяет пересказ и ответы на устройстве. OpenAI может получить готовую тему или отрывок из встроенной библиотеки для подготовки подсказок. Снимки страниц распознаются на устройстве.",
     classroom: "Для входа в класс нужно разрешение учителя. Во время соревнований учитель и участники класса видят номер места, скорость чтения и число верных ответов.",
     agree: "Я родитель или законный представитель. Разрешаю такую обработку на время этого сеанса.",
-    start: "Подтвердить родительским кодом", cancel: "Пока только посмотреть вступление",
+    start: "Подтвердить родительским кодом", cancel: "Посмотреть вступление",
   },
   kk: {
     title: "Оқуды бастамас бұрын ата-анаға",
@@ -40,7 +40,7 @@ const copy = {
 
 // A parent must approve this session again after a family change or expiry.
 export function InternalSession({ replay, onTeacher, children }: { replay: () => void; onTeacher?: () => void; children: ReactNode }) {
-  const { language, setLanguage } = useGuidePreferences();
+  const { language } = useGuidePreferences();
   const { lock } = useParentAccess();
   const [stage, setStage] = useState<"notice" | "pin" | "active">("notice");
   const [agreed, agree] = useState(false);
@@ -75,25 +75,22 @@ export function InternalSession({ replay, onTeacher, children }: { replay: () =>
   if (stage === "active") return <>{children}</>;
   if (stage === "pin") return <ParentGate purpose="review" onCancel={() => { agree(false); setStage("notice"); }}
     onUnlocked={() => { if (agreed) setStage("active"); }} />;
-  return <main className="fixed inset-0 overflow-y-auto bg-[#fff6e6] text-[#3c2519]" lang={language}
-    style={{ padding: "calc(1rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom))" }}>
-    <div className="mx-auto max-w-md grid gap-4 leading-snug">
-      <div className="language-choices mx-auto">
-        {LANGUAGES.map(({ value, label }) => <button key={value} type="button" lang={value}
-          aria-pressed={language === value} onClick={() => { agree(false); setLanguage(value); }}>{label}</button>)}
+  return <main className="bs-start" lang={language} aria-labelledby="bs-privacy">
+    <div className="bs-wrap bs-consent">
+      <WelcomeHeader onLanguage={() => agree(false)} />
+      {onTeacher && <button type="button" className="bs-link" onClick={onTeacher}>{CLASS_ENTRY[language].teacher}</button>}
+      <h1 id="bs-privacy">{c.title}</h1>
+      <div className="bs-details">
+        <p><BookOpen aria-hidden />{c.limit}</p>
+        <p><Mic aria-hidden />{c.audio}</p>
+        <p><Sparkles aria-hidden />{c.ai}</p>
+        <p><Users aria-hidden />{c.classroom}</p>
       </div>
-      <div className="grid gap-4 p-5 rounded-3xl bg-white border-2 border-[#e6d2b6]">
-        {onTeacher && <button type="button" className="bar-link min-h-12" onClick={onTeacher}>{CLASS_ENTRY[language].teacher}</button>}
-        <ShieldCheck size={36} color="#39713e" aria-hidden />
-        <h1 className="text-2xl font-extrabold">{c.title}</h1>
-        <strong>{c.limit}</strong><p>{c.audio}</p><p>{c.ai}</p><p>{c.classroom}</p>
-        <label className="flex gap-3 items-start font-bold">
-          <input className="w-6 h-6 shrink-0 accent-[#376535]" type="checkbox" checked={agreed}
-            onChange={event => agree(event.target.checked)} />{c.agree}
-        </label>
-        <button className="btn-primary w-full h-auto min-h-12 whitespace-normal py-3" disabled={!agreed} onClick={() => setStage("pin")}>{c.start}</button>
-        <button className="min-h-12 underline font-bold" onClick={replay}>{c.cancel}</button>
-      </div>
+      <label className="bs-agree">
+        <input type="checkbox" checked={agreed} onChange={event => agree(event.currentTarget.checked)} />{c.agree}
+      </label>
+      <button type="button" className="bs-action" disabled={!agreed} onClick={() => setStage("pin")}>{c.start}</button>
+      <button type="button" className="bs-movie" onClick={replay}><PlayCircle size={18} aria-hidden />{c.cancel}</button>
     </div>
   </main>;
 }
