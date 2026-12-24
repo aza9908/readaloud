@@ -1,0 +1,270 @@
+name: Bookser first story preview
+on:
+  push:
+    branches: [preview/bookser-first-story]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: >-
+      github.repository == 'aza9908/readaloud' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/preview/bookser-first-story' &&
+      github.event.deleted == false && github.event.forced == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build without deployment credentials
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          node scripts/build-first-story.mjs
+          test -s dist-onboarding/index.html
+          test -d dist-onboarding/assets
+          test -z "$(find dist-onboarding -type l -print -quit)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: first-story-${{ github.sha }}
+          path: dist-onboarding/
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  publish:
+    needs: build
+    if: >-
+      github.repository == 'aza9908/readaloud' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/preview/bookser-first-story' &&
+      github.event.deleted == false && github.event.forced == false
+    concurrency:
+      group: vps-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    # Fresh runner. No source checkout, npm, deployment scripts or execution of the downloaded files.
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: first-story-${{ github.sha }}
+          path: dist-onboarding
+      - name: Prepare trusted SSH client
+        run: |
+          if ! test -x /usr/bin/sshpass; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends sshpass
+          fi
+      - name: Install only onboarding and verify HTTPS
+        env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set +x
+          ulimit -c 0
+          umask 077
+          cat > "$RUNNER_TEMP/first-story.py" <<'PY'
+          import base64, json, os, re, shlex, shutil, stat, subprocess, sys, tempfile
+          from html.parser import HTMLParser
+          from pathlib import Path
+          HOST = '89.35.124.238'
+          DOMAIN = 'bookser.airl.kz'
+          # Public key pinned from the operator's known_hosts entry.
+          PIN = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDY8hkshZ0Nhs9jOJzO1aYdJqf2UjZHqpvlnAKDV552G'
+          WEB = Path('/var/www/readaloud')
+          CLEAN = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C'}
+          MARKER = b'<meta name="application-name" content="Bookser First Story"'
+          LIMIT = 16 * 1024**2
+
+          def check(ok, message):
+              if not ok:
+                  raise ValueError(message)
+
+          class Entry(HTMLParser):
+              def __init__(self, files):
+                  super().__init__()
+                  self.files, self.kinds, self.script = files, set(), False
+
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  check(tag in {'html','head','title','meta','link','body','div','main','noscript','script'} and
+                        len(a) == len(attrs) and not any(k.startswith('on') for k in a) and
+                        (a.get('http-equiv') or '').lower() != 'refresh', 'Unexpected preview HTML')
+                  if tag not in ('script','link'):
+                      return
+                  url = a.get('src' if tag == 'script' else 'href') or ''
+                  name = re.sub(r'^(?:/onboarding/|\./)', '', url)
+                  check(name in self.files and name.startswith('assets/'), 'Asset outside preview')
+                  if tag == 'script' or a.get('rel') == 'stylesheet':
+                      ext = '.js' if tag == 'script' else '.css'
+                      check(name.endswith(ext), 'Wrong entry type')
+                      self.kinds.add(ext)
+                  self.script = tag == 'script'
+
+              def handle_endtag(self, tag):
+                  if tag == 'script':
+                      self.script = False
+
+              def handle_data(self, data):
+                  check(not self.script or not data.strip(), 'Disallowed inline script')
+
+          def validate(files):
+              check(2 < len(files) <= 160 and sum(map(len, files.values())) <= LIMIT, 'Invalid bundle size')
+              for name, data in files.items():
+                  check(data and (name == 'index.html' or
+                        re.fullmatch(r'assets/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,155}\.(js|css|woff2|webp|png|svg)', name)),
+                        'Unexpected preview file')
+              html = files.get('index.html', b'')
+              check(len(html) <= 131072 and MARKER in html, 'Missing Bookser preview marker')
+              page = Entry(files)
+              page.feed(html.decode('utf-8'))
+              page.close()
+              check(page.kinds == {'.js','.css'} and not page.script, 'Expected external JS and CSS')
+
+          def verify(url, data, local):
+              # A missing path falls back to the main SPA. Require exact bytes over verified HTTPS.
+              cmd = ['/usr/bin/curl','-q','--silent','--fail','--proto','=https','--max-time','12',
+                     '--max-filesize',str(LIMIT),'--noproxy','*','-H','Cache-Control: no-cache',
+                     '-H','Accept-Encoding: identity']
+              if local:
+                  cmd.extend(['--resolve', DOMAIN + ':443:127.0.0.1'])
+              body = subprocess.run(cmd + ['https://' + DOMAIN + url], stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, env=CLEAN, timeout=16, check=True).stdout
+              check(body == data, 'HTTPS verification failed')
+
+          def atomic_write(path, data):
+              fd, tmp = tempfile.mkstemp(prefix='.preview-', dir=path.parent)
+              try:
+                  with os.fdopen(fd, 'wb') as out:
+                      out.write(data)
+                      out.flush()
+                      os.fchmod(out.fileno(), 0o644)
+                      os.fsync(out.fileno())
+                  os.replace(tmp, path)
+              finally:
+                  if os.path.exists(tmp):
+                      os.unlink(tmp)
+
+          def install(files):
+              validate(files)
+              check(WEB.resolve(strict=True) == WEB and WEB.is_dir(), 'Unexpected web root')
+              check(shutil.disk_usage(WEB).free >= 1500 * 1024**2 + LIMIT, 'Not enough free space')
+              site = WEB / 'index.html'
+              check(not site.is_symlink() and site.is_file(), 'Missing Bookser home')
+              main = site.read_bytes()
+              check(main and MARKER not in main, 'Unexpected Bookser home')
+              verify('/', main, True)
+              preview = WEB / 'onboarding'
+              entry = preview / 'index.html'
+              assets = preview / 'assets'
+              previous = None
+              if preview.exists() or preview.is_symlink():
+                  check(not preview.is_symlink() and preview.is_dir() and
+                        not entry.is_symlink() and entry.is_file(), 'Refusing existing path')
+                  previous = entry.read_bytes()
+                  check(MARKER in previous, 'Existing page is not our preview')
+              created = []
+              changed = False
+              os.umask(0o022)
+              try:
+                  for folder in (preview, assets):
+                      if not folder.exists():
+                          folder.mkdir(mode=0o755)
+                          created.append(folder)
+                      st = folder.lstat()
+                      check(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not (st.st_mode & 0o022),
+                            'Unsafe preview directory')
+                  for name, data in files.items():
+                      if name == 'index.html':
+                          continue
+                      target = preview / name
+                      check(not target.is_symlink(), 'Unexpected symlink')
+                      if target.exists():
+                          check(target.is_file() and target.read_bytes() == data, 'Asset collision')
+                      else:
+                          atomic_write(target, data)
+                          created.append(target)
+                      if name.endswith(('.js','.css')):
+                          verify('/onboarding/' + name, data, True)
+                  if previous != files['index.html']:
+                      atomic_write(entry, files['index.html'])
+                      changed = True
+                  verify('/onboarding/', files['index.html'], True)
+                  check(site.read_bytes() == main, 'Bookser home changed')
+                  verify('/', main, True)
+              except BaseException:
+                  if changed:
+                      if previous is None:
+                          entry.unlink()
+                      else:
+                          atomic_write(entry, previous)
+                  for path in reversed(created):
+                      if path.is_dir():
+                          path.rmdir()
+                      else:
+                          path.unlink()
+                  raise
+
+          def publish():
+              secret = os.environ.pop('SSHPASS', '').encode()
+              check(0 < len(secret) < 2048 and b'\n' not in secret and b'\r' not in secret, 'Missing VPS credential')
+              bundle = Path('dist-onboarding')
+              check(not bundle.is_symlink() and bundle.is_dir(), 'Invalid preview directory')
+              files = {}
+              for path in bundle.rglob('*'):
+                  name = path.relative_to(bundle).as_posix()
+                  check(not path.is_symlink(), 'Preview links are forbidden')
+                  if name == 'assets' and path.is_dir():
+                      continue
+                  check(path.is_file() and path.stat().st_size <= LIMIT and len(files) < 160, 'Invalid file')
+                  files[name] = path.read_bytes()
+                  check(sum(map(len, files.values())) <= LIMIT, 'Preview too large')
+              validate(files)
+              payload = json.dumps({k:base64.b64encode(v).decode('ascii') for k,v in files.items()}).encode()
+              with tempfile.TemporaryDirectory() as tmp:
+                  known = Path(tmp) / 'known_hosts'
+                  known.write_text(HOST + ' ' + PIN + '\n')
+                  source = Path(__file__).read_text()
+                  read_fd, write_fd = os.pipe()
+                  try:
+                      with os.fdopen(write_fd, 'wb') as pipe:
+                          pipe.write(secret + b'\n')
+                      cmd = ['/usr/bin/sshpass', '-d', str(read_fd), '/usr/bin/ssh', '-F', '/dev/null', '-T',
+                             '-o', 'UserKnownHostsFile=' + str(known), '-o', 'GlobalKnownHostsFile=/dev/null',
+                             '-o', 'StrictHostKeyChecking=yes', '-o', 'HostKeyAlgorithms=ssh-ed25519',
+                             '-o', 'VerifyHostKeyDNS=no', '-o', 'UpdateHostKeys=no', '-o', 'ConnectTimeout=15',
+                             '-o', 'NumberOfPasswordPrompts=1', '-o', 'PreferredAuthentications=password',
+                             '-o', 'ForwardAgent=no', '-o', 'ClearAllForwardings=yes', 'root@' + HOST,
+                             'ulimit -c 0 && exec /usr/bin/python3 -IB -c ' + shlex.quote(source) + ' receive']
+                      result = subprocess.run(cmd, input=payload, pass_fds=(read_fd,), env=CLEAN, timeout=180,
+                                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                      check(result.returncode == 0 and result.stdout.strip() == b'preview-verified',
+                            'Preview installation failed. Check host pin, existing preview and HTTPS.')
+                  finally:
+                      os.close(read_fd)
+              for name, data in files.items():
+                  if name == 'index.html' or name.endswith(('.css','.js')):
+                      verify('/onboarding/' + ('' if name == 'index.html' else name), data, False)
+              print('Verified https://bookser.airl.kz/onboarding/ and external JS/CSS. Main page unchanged.')
+
+          try:
+              if sys.argv[1:] == ['receive']:
+                  incoming = json.loads(sys.stdin.buffer.read(2 * LIMIT))
+                  install({k:base64.b64decode(v,validate=True) for k,v in incoming.items()})
+                  print('preview-verified')
+              elif not sys.argv[1:]:
+                  publish()
+              else:
+                  raise ValueError('Unexpected mode')
+          except ValueError as error:
+              sys.exit(str(error))
+          except Exception:
+              sys.exit('Preview publication stopped. Check host, network and file permissions.')
+          PY
+          /usr/bin/python3 -IB "$RUNNER_TEMP/first-story.py"
+

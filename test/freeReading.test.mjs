@@ -75,7 +75,8 @@ const mocks = {
   "@/lib/shell": "export const shyrakShell = true",
   "@/lib/appearance": "export const markChildArea = () => {}",
   "@/shyrak/WordTooltip": "export const WordTooltip = () => null",
-  "@/shyrak/state": "export const markIntroSeen = () => {}, startWithIntro = () => false",
+  "@/shyrak/state": "export const markIntroSeen = () => {}, startWithIntro = () => !!fixture.launchFilm",
+  "@/shyrak/IntroStory": 'export default () => "opening-film"',
   "@/components/ReadingWorld": 'export const BookserWordmark = () => "Bookser"',
   "@/components/ThemeToggle": "export const ThemeToggle = () => null",
   "@/shyrak/SkinPractice": "export const SkinPractice = () => null",
@@ -103,7 +104,7 @@ const result = await build({
   plugins: [{ name: "free-reading", setup(b) {
     b.onResolve({ filter: /.*/ }, ({ path }) => {
       if (Object.hasOwn(mocks, path) || path.startsWith("@/pages/") && !["PaywallPage", "FreeShelf", "ClassroomAccess"].includes(path.split("/").at(-1))
-        || ["@/shyrak/ShyrakHome", "@/shyrak/IntroStory", "./FreeShelf.css"].includes(path)) return { path, namespace: "fixture" };
+        || ["@/shyrak/ShyrakHome", "./FreeShelf.css"].includes(path)) return { path, namespace: "fixture" };
     });
     b.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({ resolveDir: process.cwd(), contents: mocks[path] ?? "export default () => null" }));
   } }],
@@ -137,6 +138,16 @@ function render(path, options = {}) {
   instantiate(mod, load, fixture, { location }, location);
   return mod.exports.render();
 }
+
+test("monthly iOS starts with the film even during session restore, and still allows replay", async () => {
+  for (const path of ["/", "/index.html"]) {
+    const first = { user: null, launchFilm: true, access: "checking" };
+    assert.equal(await render(path, first), "opening-film");
+    assert.equal(await render(path, { ...first, launchFilm: false }), "sign-in");
+  }
+  assert.equal(await render("/intro", { user: null }), "opening-film");
+  assert.doesNotMatch(await render("/profiles", { launchFilm: true }), /opening-film/);
+});
 
 test("sign-in and relaunch open the three stories without pricing, including during StoreKit outages", async () => {
   for (const language of ["kk", "en", "ru"]) {

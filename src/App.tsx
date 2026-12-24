@@ -67,9 +67,8 @@ export default function App() {
   const [path, navigate] = useLocation();
   const query = new URLSearchParams(location.search);
   const lang = query.get("lang");
-  // Native readers choose a story first. The movie stays available on request.
-  const [launch, setLaunch] = useState(() =>
-    !(isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1") && startWithIntro(window.location));
+  // The first launch includes the skippable film on iOS too. Replays are explicit.
+  const [launch, setLaunch] = useState(() => startWithIntro(window.location));
   const story = <IntroStory locale={lang === "kk" || lang === "en" || lang === "ru" ? lang : undefined}
     onDone={() => {
       markIntroSeen();
