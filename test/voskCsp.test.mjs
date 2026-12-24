@@ -1,0 +1,45 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createContext, runInContext } from "node:vm";
+import { voskCsp } from "../scripts/vosk-csp.mjs";
+
+const id = createRequire(import.meta.url).resolve("vosk-browser");
+const source = readFileSync(id, "utf8");
+const worker = js => Buffer.from(js.split("var WorkerFactory = createBase64WorkerFactory('")[1].split("'")[0], "base64").toString();
+const wasm = js => js.split('wasmBinaryFile="data:application/octet-stream;base64,')[1].split('"')[0];
+
+async function load(js) {
+  // Exercise real WASM and its embind methods without a microphone or a model.
+  const location = { href:"blob:https://example.invalid/test" };
+  const context = createContext({
+    location, self:{ location, addEventListener() {} }, console, atob, btoa,
+    setTimeout, clearTimeout, importScripts() {}, TextDecoder, TextEncoder, URL,
+    fetch(url) {
+      assert.ok(url.startsWith("data:application/octet-stream;base64,"));
+      return fetch(url);
+    }
+  }, {codeGeneration:{strings:false,wasm:true}});
+  return runInContext(js.replace("new RecognizerWorker();", "self.module = LoadVosk({});") + ";self.module", context);
+}
+
+test("on-device recognition initializes without JS eval or acoustic decoder changes", async () => {
+  const stock = worker(source);
+  const safe = worker(voskCsp().transform(source, id).code);
+  assert.ok(wasm(stock).length > 100000);
+  assert.equal(wasm(stock), wasm(safe));
+  await assert.rejects(load(stock), { name:"EvalError" });
+  const mod = await load(safe);
+  assert.equal(typeof mod.Model, "function");
+  assert.equal(typeof mod.Recognizer, "function");
+  mod.SetLogLevel(-1);
+  assert.equal(mod.GetLogLevel(), -1);
+});
+
+test("the Vosk adapter ignores other modules and fails closed on version changes", () => {
+  const plugin = voskCsp();
+  assert.equal(plugin.transform(source, "/app/reader.js"), undefined);
+  const modified = source.replace("WorkerFactory = createBase64WorkerFactory('", "WorkerFactory = createBase64WorkerFactory('QUJD");
+  assert.throws(() => plugin.transform(modified, id), /Unexpected Vosk worker/);
+});

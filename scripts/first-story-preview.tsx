@@ -12,7 +12,7 @@ import "@/shyrak/theme.css";
 import "./first-story-preview.css";
 
 // A single sample per story. No catalogue or full reader.
-// No account, microphone, storage or analytics in this entry point.
+// Optional microphone practice uses only the local model. No accounts or analytics.
 declare const __STORY_ICON__: string;
 function Preview() {
   const initial = new URLSearchParams(location.search).get("lang");

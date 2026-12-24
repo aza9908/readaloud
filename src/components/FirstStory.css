@@ -163,3 +163,18 @@
 @media (prefers-reduced-motion: reduce) {
   .fs-night *, .fs-night *::before, .fs-night *::after { animation: none !important; transition: none !important; }
 }
+
+/* The short practice uses the same amber current word and subtle read trail as the book. */
+.fs-words [data-read=true] span { box-shadow: inset 0 -2px #ca9e6a; border-radius: 2px; }
+.fs-words [aria-current=true] span {
+  color: #913800; background: #ffe1af; box-shadow: inset 0 -3px var(--sh-orange);
+}
+.fs-night .fs-mic[data-stage=listening] { color: #fff; background: linear-gradient(#bb4229,#942b22); border-color: #ffac74; }
+.fs-night .fs-mic[data-stage=listening] svg { border-radius: 3px; }
+.fs-feedback[data-stage=ask], .fs-feedback[data-stage=unsupported], .fs-feedback[data-stage=permission] {
+  max-width: 600px; font: 600 clamp(15px,1.5vw,17px)/1.4 var(--ui); text-wrap: pretty;
+}
+@media (max-width: 730px) {
+  .fs-quest .fs-controls { gap: 8px; }
+  .fs-quest .fs-feedback[data-stage=ask] > .bookser { width: 46px; }
+}

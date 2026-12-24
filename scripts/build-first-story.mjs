@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 
 import { resolve } from "node:path";
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
+import { voskCsp } from "./vosk-csp.mjs";
 
 const out = resolve("dist-onboarding");
 const base = "/onboarding/";
@@ -18,7 +19,7 @@ function picture(path) {
 const icon = picture("public/icon-180.png");
 const bundle = await build({
   base, envFile: false, publicDir: false, configFile: false,
-  plugins:[react(), {name: "woff2-only", enforce:"pre", transform(css, path) {
+  plugins:[voskCsp(), react(), {name: "woff2-only", enforce:"pre", transform(css, path) {
     if (path.includes("/@fontsource/") && path.endsWith(".css"))
       return css.replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g,"");
   }}], resolve:{ alias:{ "@":resolve("src") } },
@@ -41,7 +42,7 @@ writeFileSync(resolve(out,"index.html"), `<!doctype html>
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071127">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';media-src 'self';connect-src 'none';img-src 'self' data:;font-src 'self' data:;base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'wasm-unsafe-eval';worker-src 'self' blob:;style-src 'self' 'unsafe-inline';media-src 'self';connect-src https://bookser.airl.kz/assets/speech/ data:;img-src 'self' data:;font-src 'self' data:;base-uri 'none';form-action 'none'">
 <title>Bookser · Первая сказка</title>
 <link rel="icon" href="${icon}">
 <link rel="stylesheet" href="${base + css}">

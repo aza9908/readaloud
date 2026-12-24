@@ -10,6 +10,7 @@ import { FREE_BOOK_IDS, freeStoryLink } from "../src/lib/freeReading.ts";
 const catalogue = JSON.parse(readFileSync("src/lib/libraryBooks.json", "utf8"));
 const require = createRequire(import.meta.url);
 const stubs = {
+  "worker-url": "export default '/unused-worker.js'",
   "wouter": "export const useLocation = () => ['/', fixture.go]",
   "@/hooks/useGuidePreferences": "export const useGuidePreferences = () => fixture",
   "@/lib/platform": "export const isNativeApp = true, isIOSApp = true",
@@ -32,6 +33,7 @@ const result = await build({
   external: ["react", "react-dom", "lucide-react"], alias: { "@": resolve("src") },
   loader: {".webp":"empty",".css":"empty"},
   plugins: [{name:"welcome-test",setup(b) {
+    b.onResolve({filter:/\?worker&url$/}, () => ({path:"worker-url",namespace:"mock"}));
     b.onResolve({filter:/.*/}, ({path}) => Object.hasOwn(stubs,path) ? {path, namespace:"mock"} : undefined);
     b.onLoad({filter:/.*/,namespace:"mock"}, ({path}) => ({contents:stubs[path]}));
   }}],

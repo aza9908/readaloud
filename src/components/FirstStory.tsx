@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Globe2, PlayCircle, Star, UsersRound } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Globe2, Mic, PlayCircle, Square, Star, UsersRound, X } from "lucide-react";
 import { LANGUAGES, type Language } from "@/lib/types";
+import { useFirstStoryMic } from "@/hooks/useFirstStoryMic";
 import { Bookser } from "@/shyrak/Bookser";
 import { GoldButton, WoodButton } from "@/shyrak/ui";
 import "@/shyrak/shyrak.css";
@@ -32,21 +33,48 @@ export const stories = {
 };
 const strings = {
   ru: {
-    choose: "Какую сказку откроем?", intro: "Прочитай пару строк и найди ответ в тексте.",
+    choose: "Какую сказку откроем?", intro: "Прочитай пару строк вслух и найди ответ в тексте.",
     replay: "Посмотреть вступление", account: "Войти в аккаунт или класс", back: "К сказкам", lang: "Язык",
-    tap: "Нажми на слово с ответом.", read: "Читать вслух", more: "Другая сказка", retry: "Ещё раз",
+    tap: "Читай со мной или нажми на слово с ответом.", read: "Открыть книгу",
+    aloud: "Читать вслух", allow: "Разрешаю", silent: "Без микрофона", cancel: "Отмена", stop: "Остановить",
+    ask: (size: number) => `Для взрослого. Разрешить чтение с микрофоном? Голос останется на устройстве. На первую загрузку языка нужно около ${size} МБ.`,
+    model: "Загружаю язык… Микрофон пока выключен.", microphone: "Включаю микрофон…",
+    listening: "Слушаю! Читай с выделенного слова.", repeat: (word: string) => `Повтори «${word}».`,
+    done: "Готово! Теперь нажми на слово с ответом.", quiet: "Микрофон выключен. Можно прочитать ещё раз.",
+    unsupported: "Здесь микрофон недоступен. Открой сказку в Safari или Chrome или найди ответ в тексте.",
+    permission: "Микрофон выключен. Попроси взрослого разрешить доступ в настройках или читай про себя.",
+    activation: "Язык готов! Нажми на микрофон ещё раз.", failed: "Не слышу тебя. Проверь микрофон или читай про себя.",
+    download: "Не удалось загрузить язык. Проверь связь или читай про себя.", more: "Другая сказка", retry: "Ещё раз",
     earned: "Звезда получена", find: "Найди звезду", busy: "Открываем…",
   },
   kk: {
-    choose: "Қай ертегіні оқимыз?", intro: "Бір-екі жолды оқып, мәтіннен жауапты тап.",
+    choose: "Қай ертегіні оқимыз?", intro: "Бір-екі жолды дауыстап оқы да, мәтіннен жауапты тап.",
     replay: "Кіріспені көру", account: "Аккаунтқа немесе сыныпқа кіру", back: "Ертегілерге", lang: "Тіл",
-    tap: "Жауап болатын сөзді бас.", read: "Дауыстап оқу", more: "Басқа ертегі", retry: "Тағы бір рет",
+    tap: "Менімен бірге оқы немесе жауап болатын сөзді бас.", read: "Кітапты ашу",
+    aloud: "Дауыстап оқу", allow: "Рұқсат беремін", silent: "Микрофонсыз", cancel: "Бас тарту", stop: "Тоқтату",
+    ask: (size: number) => `Ересек адамға. Микрофонмен оқуға рұқсат бересіз бе? Дауыс құрылғыдан тыс жіберілмейді. Тілді алғаш жүктеу үшін шамамен ${size} МБ қажет.`,
+    model: "Тілді жүктеп жатырмын… Микрофон әзірге өшірулі.", microphone: "Микрофонды қосып жатырмын…",
+    listening: "Тыңдап тұрмын! Белгіленген сөзден бастап оқы.", repeat: (word: string) => `«${word}» сөзін қайтала.`,
+    done: "Жарайсың! Енді жауап болатын сөзді бас.", quiet: "Микрофон өшірулі. Тағы оқып көр.",
+    unsupported: "Микрофон қолжетімсіз. Ертегіні Safari немесе Chrome арқылы аш немесе мәтіннен жауапты тап.",
+    permission: "Микрофон өшірулі. Ересек адамнан микрофонға рұқсат сұра немесе ішіңнен оқы.",
+    activation: "Тіл дайын! Микрофонды тағы бір рет бас.", failed: "Естімей тұрмын. Микрофонды тексер немесе ішіңнен оқы.",
+    download: "Тілді жүктеу мүмкін болмады. Байланысты тексер немесе ішіңнен оқы.", more: "Басқа ертегі", retry: "Тағы бір рет",
     earned: "Жұлдыз сенікі", find: "Жұлдызды тап", busy: "Ашылуда…",
   },
   en: {
-    choose: "Which story shall we open?", intro: "Read a few lines and find the answer in the story.",
+    choose: "Which story shall we open?", intro: "Read a few lines aloud and find the answer in the story.",
     replay: "Watch the intro", account: "Sign in or join a class", back: "Stories", lang: "Language",
-    tap: "Tap the answer in the story.", read: "Read aloud", more: "Another story", retry: "Try again",
+    tap: "Read with me or tap the answer in the story.", read: "Open book",
+    aloud: "Read aloud", allow: "I agree", silent: "Without mic", cancel: "Cancel", stop: "Stop",
+    ask: (size: number) => `For a grown-up. Allow reading with the microphone? Speech stays on this device. The first language download is about ${size} MB.`,
+    model: "Getting the language ready… The mic is still off.", microphone: "Turning on the microphone…",
+    listening: "I’m listening! Start with the highlighted word.", repeat: (word: string) => `Try “${word}” again.`,
+    done: "Done! Now tap the answer in the story.", quiet: "The mic is off. You can read again.",
+    unsupported: "The mic is unavailable here. Try Safari or Chrome, or tap the answer in the story.",
+    permission: "The mic is off. Ask a grown-up for microphone access or read silently.",
+    activation: "Language ready! Tap the mic again.", failed: "I can’t hear you. Check the mic or read silently.",
+    download: "The language didn’t download. Check your connection or read silently.", more: "Another story", retry: "Try again",
     earned: "Star earned", find: "Find a star", busy: "Opening…",
   },
 };
@@ -76,12 +104,21 @@ export function FirstStory({ language, setLanguage, onAccount, onRead, replay, b
   const story = stories[lang];
   const words = story.text.split(" ");
   const hit = attempt !== null && isStoryAnswer(words[attempt], story.target);
+  const { mic, stage, mark, verified, retry, megabytes } = useFirstStoryMic(lang, story.text);
+  const listening = stage === "listening";
+  const starting = stage === "model" || stage === "microphone";
+  const pending = stage === "ask" || starting || listening;
+  const cue = stage === "ask" ? c.ask(megabytes) :
+    stage === "idle" ? attempt !== null ? story.clue : c.tap :
+    listening && retry ? c.repeat(words[verified].replace(/[.,!?]+$/u, "")) : c[stage];
   function open(next: Language | null) {
+    if (selected) { mic.stop(); mic.dispose(); }
     choose(next);
     setAttempt(null);
   }
   function answer(index: number) {
-    if (hit) return;
+    if (hit || pending) return;
+    mic.stop();
     setAttempt(index);
     if (isStoryAnswer(words[index], story.target) && !found.includes(lang))
       setFound(old => old.includes(lang) ? old : [...old,lang]);
@@ -144,17 +181,33 @@ export function FirstStory({ language, setLanguage, onAccount, onRead, replay, b
           <img src={story.art} alt="" width="960" height="640" />
           <div role="group" className="fs-words" aria-label={story.text}>
             {words.map((word,i) => <button type="button" key={i}
-              aria-pressed={i === attempt} aria-disabled={hit} data-hit={hit && i === attempt}
+              aria-pressed={i === attempt} aria-disabled={hit || pending} data-hit={hit && i === attempt}
+              aria-current={listening && i === mark ? "true" : undefined}
+              data-read={i < Math.min(mark, verified)}
               onClick={() => answer(i)}><span>{word}</span></button>)}
           </div>
         </article>
-        <div className="fs-feedback">
-          <Bookser mood={hit ? "celebrate" : attempt !== null ? "think" : "hello"} readingLight={hit ? .95 : .3} />
-          <span role="status" aria-live="polite">{hit ? story.praise : attempt !== null ? story.clue : c.tap}</span>
+        <div className="fs-feedback" data-stage={stage}>
+          <Bookser mood={hit ? "celebrate" : listening ? "listen" : attempt !== null ? "think" : "hello"}
+            paused={listening} readingLight={hit ? .95 : .3 + .5 * verified / words.length} />
+          <span id="fs-tip" role="status" aria-live="polite">{hit ? story.praise : cue}</span>
         </div>
         <div className="fs-controls">
+          {!hit && <>
+            <GoldButton className="fs-primary fs-mic" data-stage={stage} aria-describedby="fs-tip" disabled={accountBusy && !pending}
+              onClick={() => {
+                if (listening || starting) mic.stop();
+                else if (stage === "ask") mic.start();
+                else { setAttempt(null); mic.request(); }
+              }}>
+              {listening ? <Square size={18} fill="currentColor" aria-hidden /> :
+                starting ? <X size={20} aria-hidden /> : <Mic size={22} aria-hidden />}
+              {listening ? c.stop : starting ? c.cancel : stage === "ask" ? c.allow : c.aloud}
+            </GoldButton>
+            {stage === "ask" && <button type="button" className="fs-link" onClick={() => mic.stop()}>{c.silent}</button>}
+          </>}
           {hit && <GoldButton className="fs-primary" data-open="another" onClick={() => open(null)}>{c.more}<ChevronRight size={21} aria-hidden /></GoldButton>}
-          {onRead ? <button type="button" className="fs-link" data-open="read" disabled={busy} onClick={() => onRead(story.id)}>
+          {onRead && !pending ? <button type="button" className="fs-link" data-open="read" disabled={busy} onClick={() => { mic.dispose(); onRead(story.id); }}>
             <BookOpen size={19} aria-hidden />{busy ? c.busy : c.read}
           </button> : hit && <button type="button" className="fs-link" data-open="restart" onClick={() => setAttempt(null)}>{c.retry}</button>}
         </div>
