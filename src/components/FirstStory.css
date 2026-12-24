@@ -106,6 +106,30 @@
   .fs-words button:not([aria-disabled=true]):not([aria-pressed=true]):hover span { background: #ffe8af; }
   .fs-night .fs-primary:hover { filter: brightness(1.07); }
 }
+/* A spread on wider screens keeps the picture and the answer visible together. */
+@media (min-width: 860px) {
+  .fs-night :is(.fs-quest,.fs-reading) { max-width: 990px; }
+  .fs-night .fs-sheet { display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; }
+  .fs-sheet > img { align-self: center; width: 100%; height: auto; aspect-ratio: 1.5; border-radius: 0 16px 16px 0; }
+  .fs-reading .fs-sheet > img { align-self: start; }
+  .fs-words { align-content: center; padding: 18px 20px; }
+  .fs-words button { font-size: clamp(23px,2.1vw,28px); }
+  .fs-reading .fs-sheet p { align-self: center; font-size: clamp(21px,2vw,26px); }
+  .fs-reading .fs-controls { max-width: 760px; }
+}
+@media (min-width: 731px) and (max-height: 790px) {
+  .fs-night .fs-quest { padding: 0 0 8px; }
+  .fs-quest h1 { font-size: 34px; }
+  .fs-quest .fs-sheet { margin-top: 15px; }
+  .fs-quest .fs-feedback { min-height: 62px; margin: 9px auto; }
+  .fs-quest .fs-feedback img { width: 60px; height: 60px; }
+}
+@media (min-width: 731px) and (max-width: 859px) {
+  .fs-words { padding: 10px; }
+  .fs-words button { min-height: 44px; }
+  .fs-book-label { padding: 12px 3px 14px 10px; }
+  .fs-arrow { width: 30px; height: 30px; margin-right: 8px; }
+}
 @media (max-width: 730px) {
   .fs-shell { max-width: 520px; padding-inline: max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right)); padding-top: max(10px,env(safe-area-inset-top)); }
   .fs-brand { font-size: 21px; gap: 8px; }
@@ -141,8 +165,13 @@
   .fs-night .fs-pick { padding-block: 4px; }
   .fs-night .fs-quest { padding-top: 2px; }
   .fs-quest .fs-sheet > img { max-height: 25svh; }
+  .fs-quest .fs-words { padding-block: 6px; }
+  .fs-quest .fs-words button { min-height: 44px; }
   .fs-feedback img { width: 52px; height: 52px; }
   .fs-feedback { min-height: 54px; margin: 12px auto; }
+}
+@media (min-width: 860px) and (max-height: 690px) {
+  .fs-quest .fs-sheet > img { max-height: 44svh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fs-night *, .fs-night *::before, .fs-night *::after { animation: none !important; transition: none !important; }
