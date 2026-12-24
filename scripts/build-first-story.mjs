@@ -15,16 +15,6 @@ function picture(path) {
   writeFileSync(resolve(out,dest), bytes);
   return base + dest;
 }
-const catalogue = JSON.parse(readFileSync("src/lib/libraryBooks.json","utf8"));
-const pages = {};
-for (const id of ["folk-ru-kurochka-ryaba", "folk-kk-bauyrsaq", "folk-en-gingerbread-man"]) {
-  const book = catalogue.find(b => b.id === id);
-  if (!book || book.source.license !== "LicenseRef-Bookser-Original" || book.pages.length !== book.images.pages.length)
-    throw Error("Check edition " + id);
-  pages[book.language] = book.pages.map((text,i) => ({
-    text, image: picture("src/assets/library/" + book.images.pages[i] + ".webp")
-  }));
-}
 const icon = picture("public/icon-180.png");
 const bundle = await build({
   base, envFile: false, publicDir: false, configFile: false,
@@ -32,7 +22,7 @@ const bundle = await build({
     if (path.includes("/@fontsource/") && path.endsWith(".css"))
       return css.replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g,"");
   }}], resolve:{ alias:{ "@":resolve("src") } },
-  define:{ __PUBLIC_STORY_PAGES__: JSON.stringify(pages), __STORY_ICON__: JSON.stringify(icon) },
+  define:{ __STORY_ICON__: JSON.stringify(icon) },
   build:{ write:false, cssCodeSplit:false, assetsInlineLimit:0, target:"es2020",
     rollupOptions:{ input:resolve("scripts/first-story-preview.tsx") } }
 });
@@ -59,4 +49,6 @@ writeFileSync(resolve(out,"index.html"), `<!doctype html>
 </head>
 <body><div id="root"></div><noscript>Для просмотра Bookser включите JavaScript.</noscript></body>
 </html>`);
-console.log("Prepared Bookser preview with", Object.keys(pages).length, "stories.");
+const forbidden = /shyraq-flame|(?:bauyrsaq|gingerbread|kurochka)-0[2-9]|libraryBooks|__PUBLIC_STORY_PAGES__/;
+if (outputs.some(f => forbidden.test(f.fileName) || (f.type === "chunk" && forbidden.test(f.code)))) throw Error("Unexpected preview content");
+console.log("Built three one-page samples using the shared Bookser mascot.");

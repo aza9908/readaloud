@@ -23,6 +23,7 @@ const result = await build({
     import IntroStory from "./src/shyrak/IntroStory";
     import { FirstStory, stories } from "./src/components/FirstStory";
     export { FirstStory, stories };
+    export { GoldButton } from "./src/shyrak/ui";
     export { WelcomeHeader } from "./src/components/WelcomeHeader";
     export const intro = () => renderToStaticMarkup(<IntroStory onDone={fixture.done} />);
     export const render = () => renderToStaticMarkup(<ReadingStart auth={fixture.auth} replay={fixture.replay} />);
@@ -59,6 +60,10 @@ function preview(language, commands = [], {confirm=true, loading=false, film=fal
       if (clicks[0] === "roles" && !props.accountBusy) { clicks.shift(); props.onAccount(); }
     }
     if (tag === mod.exports.WelcomeHeader && clicks[0] === "back" && !props.disabled) { clicks.shift(); props.back(); }
+    // Invoke the shared button's callback on the owning component's render pass.
+    if (tag === mod.exports.GoldButton && props["data-open"] === "another" && clicks[0] === "another") {
+      clicks.shift(); props.onClick();
+    }
     if (tag === "main") tapped = false;
     if (tag === "button" && props["data-open"] === "roles") accountButton = props;
     if (tag === "button" && !tapped && !props.disabled && !props["aria-disabled"] && clicks.length) {
@@ -100,12 +105,12 @@ for (const language of ["ru", "kk", "en"]) {
     const edition = catalogue.find(book => "bookser-library-" + book.id === story.id);
     assert.equal(edition.language,language);
     assert.equal(edition.title,story.title);
-    assert.equal(story.tasks.length,2);
-    for (const [i, task] of story.tasks.entries()) {
-      assert.ok(edition.pages[i].includes(task.text));
-      assert.ok(task.text.toLowerCase().includes(task.target.toLowerCase()));
-      assert.ok(task.question && task.clue);
-    }
+    assert.ok(edition.pages[0].startsWith(story.text));
+    assert.ok(story.text.split(" ").length <= 14);
+    assert.ok(story.text.toLowerCase().includes(story.target.toLowerCase()));
+    assert.ok(story.question && story.clue);
+    assert.match(html, /shyrak\/bookser\/rig\/still.webp/);
+    assert.doesNotMatch(html, /shyraq-flame|fs-reading/);
     assert.deepEqual(preview(language,["replay"]).visits,[["film"]]);
     const pick = ["book-" + language];
     const reading = preview(language,[...pick,"read"]);
@@ -120,24 +125,29 @@ for (const language of ["ru", "kk", "en"]) {
       assert.deepEqual(home.authCalls, []);
     }
   });
-  test(language + " lights both stars with genuine word taps, offers a hint, and waits for the reader", () => {
-    const languageOfMenu = language === "ru" ? "kk" : "ru";
+  test(language + " keeps a single page, a hint and one star until an explicit choice", () => {
+    const menu = language === "ru" ? "kk" : "ru";
     const pick = ["book-" + language];
-    const {stories, html} = preview(languageOfMenu, pick);
+    const {stories, html} = preview(menu, pick);
     const story = stories[language];
-    const [first, second] = story.tasks;
-    assert.ok(html.includes(first.question));
-    const wrong = preview(languageOfMenu,[...pick, first.text.split(" ")[0]]);
-    assert.ok(wrong.html.includes(first.clue));
-    assert.equal(wrong.html.match(/data-lit="true"/g)?.length ?? 0, 0);
-    const one = preview(languageOfMenu,[...pick,first.target]);
-    assert.equal(one.html.match(/data-lit="true"/g).length,1);
-    const both = [...pick,first.target,"fs-primary",second.target];
-    const solved = preview(languageOfMenu,both);
-    assert.ok(solved.html.includes(second.question));
-    assert.equal(solved.html.match(/data-lit="true"/g).length,2);
+    assert.ok(html.includes(story.question));
+    assert.match(html, /shyrak\/bookser\/rig\/still.webp/);
+    const wrong = preview(menu,[...pick, story.text.split(" ")[0]]);
+    assert.ok(wrong.html.includes(story.clue));
+    assert.doesNotMatch(wrong.html, /data-lit="true"/);
+    const solved = preview(menu,[...pick,story.target]);
+    assert.equal(solved.html.match(/data-lit="true"/g).length,1);
+    assert.ok(solved.html.includes(story.praise));
+    assert.ok(solved.html.includes(story.text));
+    assert.match(solved.html, /data-motion="happy"/);
+    assert.equal(solved.html.match(/<article/g).length,1);
+    assert.doesNotMatch(solved.html, /fs-reading|Читать дальше|Keep reading|Оқуды жалғастыру/);
     assert.deepEqual(solved.authCalls,[]);
-    const open = preview(languageOfMenu,[...both,"fs-primary"]);
+    const again = preview(menu,[...pick,story.target,"another"]);
+    assert.match(again.html,/class="fs-books"/);
+    assert.match(again.html,/class="fs-earned"/);
+    assert.deepEqual(again.authCalls,[]);
+    const open = preview(menu,[...pick,story.target,"read"]);
     assert.deepEqual(open.authCalls,["guest"]);
     assert.deepEqual(open.visits,[[freeStoryLink(story.id,false),{replace:true}]]);
   });
