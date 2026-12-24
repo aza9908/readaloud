@@ -3,7 +3,6 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync } from 
 import { resolve } from "node:path";
 import { build } from "vite";
 import react from "@vitejs/plugin-react";
-import { voskCsp } from "./vosk-csp.mjs";
 
 const out = resolve("dist-onboarding");
 const base = "/onboarding/";
@@ -19,7 +18,7 @@ function picture(path) {
 const icon = picture("public/icon-180.png");
 const bundle = await build({
   base, envFile: false, publicDir: false, configFile: false,
-  plugins:[voskCsp(), react(), {name: "woff2-only", enforce:"pre", transform(css, path) {
+  plugins:[react(), {name: "woff2-only", enforce:"pre", transform(css, path) {
     if (path.includes("/@fontsource/") && path.endsWith(".css"))
       return css.replace(/,\s*url\([^)]+\.woff\)\s*format\('woff'\)/g,"");
   }}], resolve:{ alias:{ "@":resolve("src") } },
@@ -42,14 +41,14 @@ writeFileSync(resolve(out,"index.html"), `<!doctype html>
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071127">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'wasm-unsafe-eval';worker-src 'self' blob:;style-src 'self' 'unsafe-inline';media-src 'self';connect-src https://bookser.airl.kz/assets/speech/ data:;img-src 'self' data:;font-src 'self' data:;base-uri 'none';form-action 'none'">
-<title>Bookser · Первая сказка</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';worker-src 'none';style-src 'self' 'unsafe-inline';media-src 'self';connect-src 'none';img-src 'self' data:;font-src 'self' data:;base-uri 'none';form-action 'none'">
+<title>Bookser · Знакомство</title>
 <link rel="icon" href="${icon}">
 <link rel="stylesheet" href="${base + css}">
 <script type="module" src="${base + js}"></script>
 </head>
 <body><div id="root"></div><noscript>Для просмотра Bookser включите JavaScript.</noscript></body>
 </html>`);
-const forbidden = /shyraq-flame|(?:bauyrsaq|gingerbread|kurochka)-0[2-9]|libraryBooks|__PUBLIC_STORY_PAGES__/;
+const forbidden = /shyraq-flame|bauyrsaq-|gingerbread-|kurochka-|getUserMedia|\.vosk|WebAssembly|useFirstStoryMic|speechRecognition|libraryBooks|__PUBLIC_STORY_PAGES__/;
 if (outputs.some(f => forbidden.test(f.fileName) || (f.type === "chunk" && forbidden.test(f.code)))) throw Error("Unexpected preview content");
-console.log("Built three one-page samples using the shared Bookser mascot.");
+console.log("Built intro and child navigation guide without microphone or speech models.");
