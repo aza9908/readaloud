@@ -356,7 +356,7 @@ import { CLASS_ENTRY } from "../src/lib/classEntry.ts";
 import { GUIDE_SETTINGS_COPY } from "../src/lib/readerCopy.ts";
 import { LANGUAGES } from "../src/lib/types.ts";
 
-test("the full-size intro leads the welcome buttons, with Apple before Google on iPhone", async () => {
+test("fallback account landing retains intro and provider order for deep links and web", async () => {
   const [buttons, welcome] = await Promise.all(["components/ProviderButtons", "pages/LandingPage"].map(async path =>
     (await transform(readFileSync(new URL("../src/" + path + ".tsx", import.meta.url), "utf8"), {
       loader: "tsx", format: "cjs", jsx: "automatic", define: { "import.meta.env.VITE_IOS_STOREKIT_MONTHLY": '"1"' },
@@ -369,6 +369,7 @@ test("the full-size intro leads the welcome buttons, with Apple before Google on
       "react/jsx-runtime": nodeRequire("react/jsx-runtime"), "lucide-react": nodeRequire("lucide-react"),
       wouter: { useLocation: () => ["/", () => {}] },
       "@/lib/freeReading": { FREE_COPY }, "@/lib/classEntry": { CLASS_ENTRY },
+      "@/shyrak/state": { isFrontDoor: () => false },
       "@/lib/platform": { isNativeApp:native, isIOSApp:native }, "@/lib/appAddress": { bookserOrigin:"https://bookser.example" },
       "@/lib/landingCopy": { LANDING: { [language]: { meet: "Bookser" } } },
       "@/components/LandingHero": { LandingHero:blank, LandingMore:blank },

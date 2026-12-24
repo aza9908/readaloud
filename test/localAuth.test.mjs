@@ -16,7 +16,7 @@ const modules = await Promise.all(["lib/firebase", "hooks/useLocalAuth"].map(asy
     }) },
   })).code));
 
-function fixture({ active = null, result, signIn, telegramProof, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, direct = false, redirectFails } = {}) {
+function fixture({ active = null, guestResponse, result, signIn, telegramProof, accounts = {}, slots = [], native = false, legacy = false, migrated = false, returning = false, sameSite = false, direct = false, redirectFails } = {}) {
   const values = new Map([["bookser.family.slots", JSON.stringify(slots)]]);
   if (migrated) values.set(migration, "1");
   if (returning) values.set(redirect, returning === true ? "1" : returning);
@@ -72,6 +72,7 @@ function fixture({ active = null, result, signIn, telegramProof, accounts = {}, 
         if (route === "session") { calls.push(route); await session.promise; return live; }
         if (route === "auth/guest") {
           calls.push("guest");
+          if (guestResponse) return guestResponse();
           const guest = { uid: "guest", isAnonymous: true };
           return { user: guest, families: [guest] };
         }
@@ -474,4 +475,27 @@ test("Telegram cancellation leaves the guest library active and confirmation ope
   assert.deepEqual(f.view().families.map(f => f.uid), ["guest", "telegram-42"]);
   assert.equal(f.view().busy, false);
   assert.equal(f.calls.filter(route => route === "auth/telegram").length, 1);
+});
+
+test("student and story routes wait for a confirmed guest and never survive a failed attempt", async () => {
+  const destinations = [];
+  let fail = true;
+  const f = fixture({native: true, guestResponse: () => {
+    if (fail) throw Error("offline");
+    return {user:{uid:"reader", isAnonymous:true}, families:[]};
+  }});
+  const student = () => destinations.push("class");
+  await f.view().loginAsGuest(student);
+  f.session.resolve(); await tick();
+  await f.view().loginAsGuest(student);
+  assert.equal(f.view().error, "guest error");
+  assert.deepEqual(destinations, []);
+  fail = false;
+  await f.view().loginAsGuest(() => destinations.push("home"));
+  assert.deepEqual(destinations, ["home"]);
+  const adult = fixture({native:true, guestResponse:() => ({user:{uid:"adult",isAnonymous:false}, families:[]})});
+  adult.view(); adult.session.resolve(); await tick();
+  await adult.view().loginAsGuest(student);
+  assert.equal(adult.view().user.uid, "adult");
+  assert.deepEqual(destinations, ["home"]);
 });

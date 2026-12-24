@@ -1246,3 +1246,94 @@ test("full server agreement at a natural pause rescues a unique noun without acc
     assert.deepEqual(accepted.skipped, count === 4 ? [2] : []);
   }
 });
+
+test("a word retry does not hide a slow connection or an outage in RU, KK and EN", async () => {
+  const { liveReadingNotice, engineText } = await import("../src/lib/readerCopy.ts");
+  const retry = "Слышу «кот». Повтори «кит».";
+  const offline = "Связь пропала. Подожди, пока интернет вернётся.";
+  const slow = "Связь медленная. Проверяю прочитанные слова.";
+  for (const language of ["ru", "kk", "en"]) {
+    const reader = { isListening: true, issue: { word: "кит" }, connectionHint: null, listeningHint: retry };
+    assert.equal(liveReadingNotice(language, reader), null, "the guide already shows the retry");
+    for (const connectionHint of [offline, slow]) {
+      assert.equal(liveReadingNotice(language, { ...reader, connectionHint }), engineText(language, connectionHint));
+      assert.equal(liveReadingNotice(language, { ...reader, connectionHint, isListening: false }), null);
+    }
+    assert.equal(liveReadingNotice(language, { ...reader, issue: null }), engineText(language, retry));
+  }
+});
+
+test("personal reading time excludes offline blocks, keeps slow speech and respects the guide", async t => {
+  // Mount the actual hook once, then drive its microphone events and inspect
+  // the same progress snapshots a reading session uses for personal pace.
+  const { createRequire } = await import("node:module");
+  const path = new URL("../src/hooks/useSpeechReader.ts", import.meta.url);
+  const load = createRequire(path);
+  const react = load("react");
+  const { renderToStaticMarkup } = load("react-dom/server");
+  const effects = [];
+  let events, reader, elapsed;
+  const imports = {
+    react: { ...react, useEffect: effect => effects.push(effect), useLayoutEffect: effect => effects.push(effect) },
+    "@/lib/serverReading": { ServerReading: class { start(next) { events = next; } resetReading() { return false; } stop() {} pauseInput() {} } },
+    "@/lib/localData": { LOCAL_DATA: true },
+    "@/lib/recordWave": { canRecordWave: () => true },
+    "@/lib/deviceSpeech": { speechLanguage: () => "kk" },
+    "@/lib/speechResults": { SpeechResults: class {} },
+    "@/lib/readerViewport": {}, "./focusGlide": {},
+  };
+  const { code } = await transform(readFileSync(path, "utf8"), {
+    loader: "ts", format: "cjs", define: { "import.meta.env": "{}" },
+  });
+  t.mock.timers.enable({ apis: ["Date"], now: 10_000 });
+  const module = { exports: {} };
+  runInNewContext(code, {
+    module, Date, performance, clearTimeout, window: { clearTimeout, setTimeout },
+    requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+    require: name => imports[name] ?? load(name.replace(/^@\//, "../")),
+  });
+  function Reader() {
+    reader = module.exports.useSpeechReader({
+      words: ["бір", "кітап"], lang: "kk-KZ", markPage: "story", serverEnabled: true,
+      onProgress: snapshot => { elapsed = snapshot.elapsedMs; },
+    });
+    return null;
+  }
+  renderToStaticMarkup(react.createElement(Reader));
+  for (const effect of effects) {
+    const cleanup = effect();
+    if (cleanup) t.after(cleanup);
+  }
+  const tick = ms => t.mock.timers.tick(ms);
+  reader.start();
+  events.ready();
+  tick(1000);
+  events.connection("slow");
+  tick(1300);
+  events.connection(null);
+  tick(400);
+  events.connection("offline");
+  tick(2500);
+  reader.pauseForGuide(true);
+  tick(500);
+  events.connection(null);
+  tick(500);
+  reader.pauseForGuide(false);
+  tick(800);
+  events.connection("offline");
+  reader.pauseForGuide(true);
+  reader.pauseForGuide(false);
+  tick(3000);
+  events.connection(null);
+  tick(500);
+  reader.pause();
+  assert.equal(elapsed, 4000);
+  reader.start();
+  events.connection("offline");
+  events.ready();
+  tick(1200);
+  events.connection(null);
+  tick(1000);
+  reader.pause();
+  assert.equal(elapsed, 5000, "starting offline preserves the old page time without counting the outage");
+});

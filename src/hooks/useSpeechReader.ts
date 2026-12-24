@@ -78,6 +78,8 @@ export interface SpeechReaderApi {
   deviceStage: "model" | "microphone" | null;
   speechError: string | null;
   listeningHint: string | null;
+  /** Connectivity notices must remain visible while the guide asks for a word retry. */
+  connectionHint: string | null;
   issue: ReadingIssue | null;
   pauseForGuide: (paused: boolean) => void;
   deviceDownloadMB: number;
@@ -345,7 +347,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
   }, [paintWord]);
 
   const computeElapsed = () =>
-    accumulatedMsRef.current + (startedAtRef.current ? Date.now() - startedAtRef.current : 0);
+    accumulatedMsRef.current + (startedAtRef.current !== null ? Date.now() - startedAtRef.current : 0);
 
   const syncStateNow = useCallback(() => {
     const elapsed = computeElapsed();
@@ -504,12 +506,21 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     let results = new SpeechResults();
     let fellBackFromServer = false;
     let serverGone = false;
+    let offline = false;
     setEngine(mode);
     setDeviceStage(null);
     setSpeechError(null);
     setConnectionHint(null);
 
+    // ServerReading drops microphone samples while offline. A slow response
+    // still counts as reading. Repeated success notices must never restart
+    // the running clock.
+    function syncClock() {
+      if (offline || guideSpeakingRef.current || !listeningRef.current) stopClock();
+      else startedAtRef.current ??= Date.now();
+    }
     function stopCapture() {
+      offline = false;
       window.clearTimeout(reconnect);
       setConnectionHint(null);
       window.clearTimeout(timer);
@@ -538,7 +549,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       alignerRef.current.beginRecognition();
       showHeard([], true);
       listeningRef.current = true;
-      startedAtRef.current = Date.now();
+      syncClock();
       setDeviceStage(null);
       setIsStarting(false);
       setIsListening(true);
@@ -546,6 +557,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     }
     function startServer() {
       if (!server) return;
+      offline = false;
       window.clearTimeout(reconnect);
       setConnectionHint(null);
       mode = "server";
@@ -570,8 +582,15 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       }, 6500);
       void server.start({
         ready,
-        connection: state => setConnectionHint(state === "offline" ? "Связь пропала. Подожди, пока интернет вернётся." :
-          state === "slow" ? "Связь медленная. Проверяю прочитанные слова." : null),
+        connection: state => {
+          if (!active || !wantListeningRef.current) return;
+          if (offline !== (state === "offline")) {
+            offline = state === "offline";
+            syncClock();
+          }
+          setConnectionHint(state === "offline" ? "Связь пропала. Подожди, пока интернет вернётся." :
+            state === "slow" ? "Связь медленная. Проверяю прочитанные слова." : null);
+        },
         voice: () => { voiceHeard = true; setListeningHint(null); },
         tentative: (words, settle, timing) => { if (wantListeningRef.current && listeningRef.current) showHeard(words, settle, timing); },
         frame: (db, zcr, share, time) => {
@@ -620,6 +639,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
       focusRef.current.predict.setTiming("off");
       serverGone = true;
       server?.stop();
+      offline = false;
       setConnectionHint(null);
       clearTimeout(watchdog);
       setListeningHint(null);
@@ -766,7 +786,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
           try { if (rec?.abort) rec.abort(); else rec?.stop(); } catch { /* Already stopped. */ }
         }
       } else if (mode === "browser") launchNative();
-      else if (listeningRef.current) startedAtRef.current = Date.now();
+      else syncClock();
     };
     endRef.current = stopCapture;
     return () => {
@@ -879,7 +899,7 @@ export function useSpeechReader(opts: SpeechReaderOptions): SpeechReaderApi {
     elapsedMs,
     isListening,
     isSupported, isStarting, engine, mayPlayHint, deviceStage, deviceDownloadMB, speechError,
-    listeningHint: connectionHint ?? listeningHint, issue, pauseForGuide, acceptPractice,
+    listeningHint: connectionHint ?? listeningHint, connectionHint, issue, pauseForGuide, acceptPractice,
     subscribeFocus,
     subscribeCursor,
     getCursor,

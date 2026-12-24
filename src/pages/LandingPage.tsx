@@ -1,3 +1,5 @@
+import { isFrontDoor } from "@/shyrak/state";
+import ReadingStart from "./ReadingStart";
 import { FREE_COPY } from "@/lib/freeReading";
 import { CLASS_ENTRY } from "@/lib/classEntry";
 import { useLocation } from "wouter";
@@ -55,7 +57,18 @@ const labels = {
   },
 };
 
-export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof useAuth>; replay: () => void }) {
+type LandingProps = { auth: ReturnType<typeof useAuth>; replay: () => void };
+
+export default function LandingPage(props: LandingProps) {
+  // Do not capture shared books, transferred accounts, sign-in redirects or the web landing page.
+  if (isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1" &&
+      "families" in props.auth && isFrontDoor(window.location)) {
+    return <ReadingStart auth={props.auth} replay={props.replay} />;
+  }
+  return <AccountLanding {...props} />;
+}
+
+function AccountLanding({ auth, replay }: LandingProps) {
   const { login, loginAsGuest, error } = auth;
   const [, navigate] = useLocation();
   const monthly = isIOSApp && import.meta.env.VITE_IOS_STOREKIT_MONTHLY === "1";
@@ -215,7 +228,7 @@ export default function LandingPage({ auth, replay }: { auth: ReturnType<typeof 
                   <p className="sign-in-or" aria-hidden="true"><span>{c.or}</span></p>
                   <button className="world-primary" disabled={busy} onClick={() => void loginAsGuest()}>{monthly ? { ru: "Продолжить как гость", kk: "Қонақ ретінде жалғастыру", en: "Continue as a guest" }[language] : c.appStart}<ArrowRight size={20} aria-hidden="true" /></button>
                   {monthly && <button className="sign-in-provider sign-in-guest" disabled={busy}
-                    onClick={() => { navigate("/profiles?class=1"); void loginAsGuest(); }}>{CLASS_ENTRY[language].student}</button>}
+                    onClick={() => void loginAsGuest(() => navigate("/profiles?class=1", { replace: true }))}>{CLASS_ENTRY[language].student}</button>}
                 </>
                 : <>
                   {/* With Apple on the website both providers are equal buttons, Apple first on Apple devices. */}

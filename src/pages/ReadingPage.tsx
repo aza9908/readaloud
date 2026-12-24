@@ -74,7 +74,7 @@ import { useWordMeaning } from "@/hooks/useWordMeaning";
 import { tappedPronunciation } from "@/lib/practicePronunciation";
 import { bookStressTable, narrationText } from "@/lib/narrationStress";
 import { GlossaryBubble } from "@/components/GlossaryBubble";
-import { LOAD_COPY, READER_COPY, engineText } from "@/lib/readerCopy";
+import { LOAD_COPY, READER_COPY, engineText, liveReadingNotice } from "@/lib/readerCopy";
 import { BADGE_COPY } from "@/lib/childCopy";
 
 const AUTOSAVE_MS = 15_000; // READ-10
@@ -1126,6 +1126,7 @@ function ReadingSessionPage({ freeReading, school }: { freeReading: boolean; sch
   const pauseEl = <button className="reader-pause" aria-label={ui.pause} title={ui.pause} onClick={reader.pause}>
     <Pause size={18} strokeWidth={2.3} aria-hidden="true" /><span>{ui.pause}</span>
   </button>;
+  const liveNotice = liveReadingNotice(guideLanguage, reader);
   const statusEl = <>
         {guideError && <p role="status" className="reader-compatibility">{ui.voiceDown}</p>}
         <div className={reader.isListening ? "reader-live" : "reader-paused"}>
@@ -1152,7 +1153,7 @@ function ReadingSessionPage({ freeReading, school }: { freeReading: boolean; sch
           {reader.deviceStage === "model" && <p className="reader-compatibility" role="status">
             {ui.deviceDownload(reader.deviceDownloadMB)}
           </p>}
-          {reader.isListening && !reader.issue && reader.listeningHint && <p className="reader-live-hint" role="status">{engineText(guideLanguage, reader.listeningHint)}</p>}
+          {liveNotice && <p className="reader-live-hint" role="status">{liveNotice}</p>}
           {reader.speechError && <p role="alert" className="reader-compatibility">{engineText(guideLanguage, reader.speechError)}</p>}
           {!reader.isSupported && (
             <p className="reader-compatibility">{ui.unsupported}</p>
